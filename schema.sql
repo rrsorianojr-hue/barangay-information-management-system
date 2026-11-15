@@ -158,3 +158,72 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS sitios (
+  id SERIAL PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS families (
+  id SERIAL PRIMARY KEY,
+  household_id INT REFERENCES households(id) ON DELETE CASCADE,
+  head_resident_id INT REFERENCES residents(id) ON DELETE SET NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id SERIAL PRIMARY KEY,
+  name TEXT,
+  mime TEXT NOT NULL,
+  size INT,
+  is_public BOOLEAN DEFAULT true,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS content (
+  id SERIAL PRIMARY KEY,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS content_type_idx ON content(type);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id SERIAL PRIMARY KEY,
+  tracking_no TEXT UNIQUE,
+  type TEXT NOT NULL,
+  subject TEXT,
+  message TEXT NOT NULL,
+  location TEXT,
+  rating INT,
+  name TEXT,
+  contact TEXT,
+  anonymous BOOLEAN DEFAULT false,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'received',
+  response TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS feedback_logs (
+  id SERIAL PRIMARY KEY,
+  feedback_id INT REFERENCES feedback(id) ON DELETE CASCADE,
+  action TEXT,
+  note TEXT,
+  username TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE households ADD COLUMN IF NOT EXISTS sitio_id INT REFERENCES sitios(id) ON DELETE SET NULL;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS sitio_id INT REFERENCES sitios(id) ON DELETE SET NULL;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS family_id INT REFERENCES families(id) ON DELETE SET NULL;
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS photo_id INT REFERENCES files(id) ON DELETE SET NULL;
+ALTER TABLE templates ADD COLUMN IF NOT EXISTS layout TEXT;
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'staff';
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS reported_by INT REFERENCES users(id) ON DELETE SET NULL;

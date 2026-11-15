@@ -1,0 +1,47 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Barangay Officials', sub: 'Elected officials, staff and frontline workers serving Barangay ' + settings.barangay }) %>
+<div class="container py-5">
+  <% if (!groups.length) { %>
+    <div class="official-card lead-official mx-auto"><span class="avatar"><i class="fa-solid fa-user-tie"></i></span><b><%= settings.captain %></b><small>Punong Barangay</small></div>
+    <p class="text-center text-muted mt-4">The full list of officials will be posted soon.</p>
+  <% } %>
+  <% groups.forEach(([group, list]) => { %>
+    <section class="mb-5">
+      <h2 class="gov-title"><%= group %></h2>
+      <div class="row g-4 <%= group === 'Punong Barangay' ? 'justify-content-center' : '' %>">
+        <% list.forEach(o => { %>
+          <div class="<%= group === 'Punong Barangay' ? 'col-sm-8 col-md-5 col-lg-4' : 'col-6 col-md-4 col-lg-3' %>">
+            <div class="official-card <%= group === 'Punong Barangay' ? 'lead-official' : '' %>">
+              <span class="avatar"><% if (o.photo) { %><img src="/files/<%= o.photo %>" alt="<%= o.name %>" loading="lazy"><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
+              <b><%= o.name %></b>
+              <small><%= o.position %></small>
+              <% if (o.committee) { %><span class="committee"><%= o.committee %></span><% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </section>
+  <% }) %>
+
+  <% const directory = officials.filter(o => o.responsibilities || o.phone || o.email); %>
+  <% if (directory.length) { %>
+  <section id="directory">
+    <h2 class="gov-title">Office directory</h2>
+    <div class="table-responsive">
+      <table class="table directory-table align-middle">
+        <thead><tr><th>Name and position</th><th>Responsibilities</th><th>Contact</th></tr></thead>
+        <tbody>
+          <% directory.forEach(o => { %>
+            <tr>
+              <td><b><%= o.name %></b><br><small class="text-muted"><%= o.position %><%= o.committee ? ' · ' + o.committee : '' %></small></td>
+              <td><%= o.responsibilities || '—' %></td>
+              <td class="text-nowrap small"><% if (o.phone) { %><a href="tel:<%= o.phone.replace(/[^0-9+]/g, '') %>"><i class="fa-solid fa-phone me-1"></i><%= o.phone %></a><br><% } %><% if (o.email) { %><a href="mailto:<%= o.email %>"><i class="fa-solid fa-envelope me-1"></i><%= o.email %></a><% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <% } %>
+</div>
+<%- include('_foot') %>

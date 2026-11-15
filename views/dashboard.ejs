@@ -1,19 +1,20 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Dashboard</h1><span class="text-muted">Welcome, <%= user.full_name || user.username %></span></div>
+<div class="page-head"><h1>Dashboard</h1><span class="text-muted">Welcome, <%= user.full_name || user.username %> · <%= fmtDate(new Date()) %></span></div>
 <% const cards = [
-  ['/residents', 'fa-users', stats.residents, 'Active residents'],
-  ['/households', 'fa-house-user', stats.households, 'Households'],
-  ['/documents', 'fa-file-lines', stats.documents, 'Documents issued'],
-  ['/requests', 'fa-inbox', stats.pendingRequests, 'Pending online requests'],
-  ['/permits?status=pending', 'fa-file-signature', stats.pendingPermits, 'Pending permits'],
-  ['/incidents?status=open', 'fa-triangle-exclamation', stats.openIncidents, 'Unsettled incidents'],
-  ['/residents?status=pending', 'fa-user-clock', stats.pendingResidents, 'Residents awaiting verification'],
+  ['/residents', 'fa-users', stats.residents, 'Active residents', 'primary'],
+  ['/households', 'fa-house-user', stats.households, 'Households', 'primary'],
+  ['/households', 'fa-people-roof', stats.families, 'Families', 'primary'],
+  ['/requests', 'fa-file-lines', stats.pendingCerts, 'Pending certification requests', 'warning'],
+  ['/permits?status=pending', 'fa-file-signature', stats.pendingPermits, 'Pending permit applications', 'warning'],
+  ['/incidents', 'fa-scale-balanced', stats.openIncidents, 'Unsettled incidents', 'danger'],
+  ['/residents?status=pending', 'fa-user-clock', stats.pendingResidents, 'Residents awaiting verification', 'warning'],
+  ['/concerns?status=received', 'fa-comments', stats.newConcerns, 'New community concerns', 'info'],
 ]; %>
 <div class="row g-3 mb-4">
-  <% cards.forEach(([href, icon, num, label]) => { %>
+  <% cards.forEach(([href, icon, num, label, tone]) => { %>
     <div class="col-6 col-lg-3">
-      <a href="<%= href %>" class="card stat d-block">
-        <div class="d-flex justify-content-between"><div class="num"><%= num %></div><i class="fa-solid <%= icon %> fa-lg text-primary"></i></div>
+      <a href="<%= href %>" class="card stat stat-<%= tone %> d-block h-100">
+        <div class="d-flex justify-content-between align-items-start"><div class="num"><%= num.toLocaleString('en-PH') %></div><span class="stat-icon"><i class="fa-solid <%= icon %>"></i></span></div>
         <div class="lbl"><%= label %></div>
       </a>
     </div>
@@ -32,13 +33,15 @@
   </div>
   <div class="col-lg-7">
     <div class="card p-3 h-100">
-      <h2 class="h6">Recent activity</h2>
-      <% if (!activity.length) { %><p class="text-muted mb-0">No activity yet.</p><% } %>
-      <ul class="timeline">
-        <% activity.forEach(a => { %>
-          <li><b><%= a.username %></b> <%= a.action %> <%= a.entity %><% if (a.detail) { %>: <%= a.detail %><% } %><div class="when"><%= fmtDate(a.created_at, true) %></div></li>
-        <% }) %>
-      </ul>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Per sitio</h2>
+        <a class="small" href="/sitios">Manage sitios</a>
+      </div>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Residents</th></tr></thead>
+        <% sitios.forEach(s => { %><tr><td><a href="/households?sitio=<%= s.id %>"><%= s.name %></a></td><td class="text-end"><%= s.households %></td><td class="text-end"><%= s.residents %></td></tr><% }) %>
+        <% if (!sitios.length) { %><tr><td colspan="3" class="text-muted">No sitios yet. <a href="/sitios">Add sitios</a> to group households.</td></tr><% } %>
+      </table>
     </div>
   </div>
 </div>

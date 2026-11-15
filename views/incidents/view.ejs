@@ -1,5 +1,14 @@
 <%- include('../partials/head') %>
-<div class="page-head"><h1><%= inc.case_no %> <%- badge(inc.status) %></h1><a class="btn btn-outline-secondary" href="/incidents">Back to list</a></div>
+<div class="page-head">
+  <h1><%= inc.case_no %> <%- badge(inc.status) %></h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="/incidents/<%= inc.id %>/print" target="_blank"><i class="fa-solid fa-print me-1"></i>Print blotter entry</a>
+    <a class="btn btn-outline-secondary" href="/incidents">Back to list</a>
+  </div>
+</div>
+<% if (inc.status === 'reported') { %>
+  <div class="alert alert-warning">Filed online<%= inc.reporter ? ' by ' + inc.reporter : '' %>. Review the details, then set the status to <b>open</b> to enter it in the blotter.</div>
+<% } %>
 <div class="row g-3">
   <div class="col-lg-6">
     <div class="card p-3 mb-3">
@@ -9,6 +18,7 @@
         <dt>Respondent</dt><dd><% if (inc.respondent_resident_id) { %><a href="/residents/<%= inc.respondent_resident_id %>"><%= inc.respondent %></a><% } else { %><%= inc.respondent || '—' %><% } %></dd>
         <dt>Date and time</dt><dd><%= fmtDate(inc.incident_date) %> <%= inc.incident_time || '' %></dd>
         <dt>Location</dt><dd><%= inc.location || '—' %></dd>
+        <dt>Source</dt><dd><%= inc.source === 'online' ? 'Filed online by resident' : 'Recorded by staff' %></dd>
         <dt>Details</dt><dd style="white-space:pre-wrap"><%= inc.details %></dd>
         <dt>Resolution</dt><dd style="white-space:pre-wrap"><%= inc.resolution || '—' %></dd>
       </dl>

@@ -54,20 +54,27 @@ async function main() {
     res.locals.path = req.path;
     res.locals.flash = req.session && req.session.flash;
     if (req.session && req.session.flash) delete req.session.flash;
-    Object.assign(res.locals, { fmtDate: u.fmtDate, age: u.age, fullName: u.fullName, badge: u.badge });
+    Object.assign(res.locals, { fmtDate: u.fmtDate, age: u.age, fullName: u.fullName, badge: u.badge, escapeHtml: u.esc });
     // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
   });
 
+  app.use(require('./lib/files').router);
+  app.use(require('./routes/site'));
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
   app.use(u.requireStaff, require('./routes/records'));
   app.use(u.requireStaff, require('./routes/services'));
+  app.use(u.requireStaff, require('./routes/cms'));
   app.use(u.requireStaff, require('./routes/admin'));
 
   app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'The page you are looking for does not exist.' }));
   app.use((err, req, res, next) => {
+    if (err instanceof u.UserError) {
+      u.flash(req, 'danger', err.message);
+      return res.redirect(req.get('referer') || '/');
+    }
     console.error(err);
     res.status(500).render('error', { title: 'Something went wrong', message: 'An unexpected error occurred. Please try again.' });
   });

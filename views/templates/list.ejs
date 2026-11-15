@@ -15,7 +15,8 @@
           <td>PHP <%= Number(t.fee).toFixed(2) %></td>
           <td><%- badge(t.active ? 'active' : 'archived') %></td>
           <td class="text-nowrap"><%= fmtDate(t.updated_at, true) %></td>
-          <td class="text-end"><% if (user.role === 'admin') { %><a class="btn btn-sm btn-outline-primary" href="/templates/<%= t.id %>/edit"><i class="fa-solid fa-pen-nib"></i> Edit</a><% } %></td>
+          <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye"></i> Preview</a>
+            <% if (user.role === 'admin') { %><a class="btn btn-sm btn-outline-primary" href="/templates/<%= t.id %>/edit"><i class="fa-solid fa-pen-nib"></i> Edit</a><% } %></td>
         </tr>
       <% }) %>
     </tbody>

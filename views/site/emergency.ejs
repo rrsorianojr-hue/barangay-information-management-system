@@ -1,0 +1,90 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Emergency Information', sub: 'Hotlines, evacuation centers, hazard areas and disaster preparedness' }) %>
+<% const tel = n => String(n).split(/[\/,;]/)[0].replace(/[^0-9+]/g, '');
+   const riskClass = { High: 'danger', Moderate: 'warning', Low: 'success' }; %>
+<div class="container py-5">
+  <div class="alert alert-danger d-flex gap-3 align-items-center mb-5">
+    <i class="fa-solid fa-truck-medical fs-2"></i>
+    <div><b class="fs-5">In a life-threatening emergency, call 911 immediately.</b><br>Then inform the barangay<%= settings.hotline ? ' at ' + settings.hotline : '' %>.</div>
+  </div>
+
+  <section class="mb-5">
+    <h2 class="gov-title">Emergency hotlines</h2>
+    <div class="row g-3">
+      <% if (settings.hotline) { %>
+        <div class="col-sm-6 col-lg-4"><a class="hotline-card" href="tel:<%= tel(settings.hotline) %>"><i class="fa-solid fa-landmark"></i><span><small>Barangay</small><b>Barangay <%= settings.barangay %> Hall</b><em><%= settings.hotline %></em></span></a></div>
+      <% } %>
+      <% groups.forEach(([cat, list]) => list.forEach(h => { %>
+        <div class="col-sm-6 col-lg-4">
+          <a class="hotline-card" href="tel:<%= tel(h.number) %>">
+            <i class="fa-solid <%= { Police: 'fa-shield-halved', Fire: 'fa-fire-extinguisher', 'Ambulance and health': 'fa-truck-medical', 'Disaster response': 'fa-house-flood-water', Utilities: 'fa-bolt', Barangay: 'fa-landmark' }[cat] || 'fa-phone' %>"></i>
+            <span><small><%= cat %></small><b><%= h.name %></b><em><%= h.number %></em><% if (h.notes) { %><small class="d-block"><%= h.notes %></small><% } %></span>
+          </a>
+        </div>
+      <% })) %>
+    </div>
+  </section>
+
+  <div class="row g-5">
+    <div class="col-lg-6">
+      <section class="mb-5">
+        <h2 class="gov-title">Evacuation centers</h2>
+        <% if (evac.length) { %>
+          <div class="table-responsive"><table class="table directory-table">
+            <thead><tr><th>Center</th><th>Capacity</th><th>Contact</th></tr></thead>
+            <tbody><% evac.forEach(e => { %><tr><td><b><%= e.name %></b><br><small class="text-muted"><%= e.location || '' %></small><% if (e.notes) { %><br><small><%= e.notes %></small><% } %></td><td><%= e.capacity || '—' %></td><td><%= e.contact || '—' %></td></tr><% }) %></tbody>
+          </table></div>
+        <% } else { %><p class="text-muted">To be posted.</p><% } %>
+      </section>
+    </div>
+    <div class="col-lg-6">
+      <section class="mb-5">
+        <h2 class="gov-title">Flood-prone and landslide-prone areas</h2>
+        <% if (hazards.length) { %>
+          <div class="table-responsive"><table class="table directory-table">
+            <thead><tr><th>Area</th><th>Hazard</th><th>Risk</th></tr></thead>
+            <tbody><% hazards.forEach(h => { %><tr><td><b><%= h.area %></b><% if (h.notes) { %><br><small class="text-muted"><%= h.notes %></small><% } %></td><td><%= h.hazard %></td><td><% if (h.risk) { %><span class="badge text-bg-<%= riskClass[h.risk] || 'secondary' %>"><%= h.risk %></span><% } %></td></tr><% }) %></tbody>
+          </table></div>
+        <% } else { %><p class="text-muted">To be posted.</p><% } %>
+      </section>
+    </div>
+  </div>
+
+  <section class="mb-5">
+    <h2 class="gov-title">Barangay Disaster Risk Reduction and Management Committee</h2>
+    <div class="prose"><%- settings.bdrrmc ? pageText(settings.bdrrmc, settings) : '<p class="text-muted">The BDRRMC members and functions will be posted soon.</p>' %></div>
+  </section>
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="guide-card">
+        <h2><i class="fa-solid fa-person-running me-2"></i>Emergency procedures</h2>
+        <div class="prose">
+          <% if (settings.emergency_procedures) { %><%- pageText(settings.emergency_procedures, settings) %><% } else { %>
+            <ul>
+              <li>Stay calm and move to a safe place. Keep away from floodwater, landslide areas and damaged structures.</li>
+              <li>Call 911 for injuries, fires or crimes. Inform the barangay of your location.</li>
+              <li>Follow instructions from barangay officials and tanods. Evacuate immediately when told.</li>
+              <li>Bring your go-bag, IDs and medicines. Turn off electricity and gas before leaving.</li>
+            </ul>
+          <% } %>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="guide-card">
+        <h2><i class="fa-solid fa-kit-medical me-2"></i>Disaster preparedness guide</h2>
+        <div class="prose">
+          <% if (settings.preparedness) { %><%- pageText(settings.preparedness, settings) %><% } else { %>
+            <ul>
+              <li>Prepare a go-bag: water, ready-to-eat food for 3 days, flashlight, radio, batteries, first-aid kit, medicines, copies of IDs, cash, and a whistle.</li>
+              <li>Know the nearest evacuation center and the safest route to it.</li>
+              <li>Agree on a meeting place with your family.</li>
+              <li>Monitor PAGASA and PHIVOLCS advisories and barangay announcements.</li>
+            </ul>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('_foot') %>

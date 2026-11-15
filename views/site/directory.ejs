@@ -1,0 +1,27 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Government Directory', sub: 'Official websites of national government offices' }) %>
+<% const links = [
+  ['Official Gazette', 'https://www.officialgazette.gov.ph', 'Laws, issuances and official notices'],
+  ['GOV.PH', 'https://www.gov.ph', 'Philippine government portal'],
+  ['Department of the Interior and Local Government', 'https://www.dilg.gov.ph', 'Local governance and barangay affairs'],
+  ['Philippine Statistics Authority', 'https://psa.gov.ph', 'Civil registry documents and statistics'],
+  ['PhilHealth', 'https://www.philhealth.gov.ph', 'National health insurance'],
+  ['Social Security System', 'https://www.sss.gov.ph', 'Social security for private-sector workers'],
+  ['Pag-IBIG Fund', 'https://www.pagibigfund.gov.ph', 'Housing and savings'],
+  ['Department of Social Welfare and Development', 'https://www.dswd.gov.ph', 'Social welfare programs'],
+  ['Department of Health', 'https://doh.gov.ph', 'Public health programs and advisories'],
+  ['NDRRMC', 'https://ndrrmc.gov.ph', 'Disaster risk reduction and management'],
+  ['PAGASA', 'https://www.pagasa.dost.gov.ph', 'Weather forecasts and typhoon warnings'],
+  ['PHIVOLCS', 'https://www.phivolcs.dost.gov.ph', 'Earthquake and volcano advisories'],
+  ['Commission on Elections', 'https://comelec.gov.ph', 'Voter registration and elections'],
+  ['Philippine National Police', 'https://pnp.gov.ph', 'Police services'],
+  ['Bureau of Fire Protection', 'https://bfp.gov.ph', 'Fire safety and protection'],
+]; %>
+<div class="container py-5">
+  <div class="row g-3">
+    <% links.forEach(([name, url, desc]) => { %>
+      <div class="col-md-6 col-lg-4"><a class="quick-link" href="<%= url %>" target="_blank" rel="noopener"><i class="fa-solid fa-building-columns"></i><span><b><%= name %></b><small><%= desc %></small></span></a></div>
+    <% }) %>
+  </div>
+</div>
+<%- include('_foot') %>

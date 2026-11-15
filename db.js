@@ -74,6 +74,18 @@ async function init() {
   if (!(await one('SELECT id FROM templates LIMIT 1'))) {
     for (const t of defaults.templates) await ins('templates', t);
   }
+  // Control numbers continue from the existing documents.
+  await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
+  // Starting website content, added once.
+  if (!(await one("SELECT value FROM settings WHERE key='_content_seeded'"))) {
+    const tpl = {};
+    for (const t of await q('SELECT id, name FROM templates')) tpl[t.name] = String(t.id);
+    const addContent = (type, data) => q('INSERT INTO content (type, data) VALUES ($1,$2)', [type, JSON.stringify(data)]);
+    let n = 0;
+    for (const s of defaults.services) await addContent('service', { ...s, template: tpl[s.template] || null, active: true, sort: ++n });
+    for (const h of defaults.hotlines) await addContent('hotline', h);
+    await q("INSERT INTO settings (key, value) VALUES ('_content_seeded','1') ON CONFLICT (key) DO NOTHING");
+  }
   if (!(await one('SELECT id FROM users LIMIT 1'))) {
     // Online with no ADMIN_PASSWORD: the first visitor creates the admin account at /setup.
     // (Set FIRST_RUN_SETUP=1 to get the same setup page on your own PC.)

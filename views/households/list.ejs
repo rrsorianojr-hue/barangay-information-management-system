@@ -1,26 +1,44 @@
 <%- include('../partials/head') %>
 <div class="page-head">
   <h1>Households</h1>
-  <a class="btn btn-primary" href="/households/new"><i class="fa-solid fa-plus me-1"></i>Add household</a>
+  <div class="d-flex flex-wrap gap-2">
+    <div class="dropdown">
+      <button class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-print me-1"></i>Print list</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <% const q = sitio ? `&sitio=${sitio}` : ''; %>
+        <li><a class="dropdown-item" target="_blank" href="/households/print?scope=heads<%= q %>">Household heads only</a></li>
+        <li><a class="dropdown-item" target="_blank" href="/households/print?scope=members<%= q %>">Members only</a></li>
+        <li><a class="dropdown-item" target="_blank" href="/households/print?scope=all<%= q %>">Everyone</a></li>
+      </ul>
+    </div>
+    <a class="btn btn-primary" href="/households/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add household</a>
+  </div>
 </div>
 <form class="row g-2 mb-3" method="get">
-  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search number, address, purok or head"></div>
+  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search number, address or head"></div>
+  <div class="col-auto">
+    <select class="form-select" name="sitio">
+      <option value="">All sitios</option>
+      <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+    </select>
+  </div>
   <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
 </form>
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Household no.</th><th>Head</th><th>Address</th><th>Purok</th><th class="text-end">Members</th></tr></thead>
+    <thead><tr><th>Household no.</th><th>Sitio</th><th>Household head</th><th>Address</th><th class="text-end">Families</th><th class="text-end">Members</th></tr></thead>
     <tbody>
       <% rows.forEach(h => { %>
         <tr>
-          <td><a href="/households/<%= h.id %>"><%= h.household_no %></a></td>
+          <td><a href="/households/<%= h.id %>"><b><%= h.household_no %></b></a></td>
+          <td><%= h.sitio || '—' %></td>
           <td><%= h.first_name ? fullName(h) : '—' %></td>
           <td><%= h.address %></td>
-          <td><%= h.purok %></td>
+          <td class="text-end"><%= h.families %></td>
           <td class="text-end"><%= h.members %></td>
         </tr>
       <% }) %>
-      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No households found.</td></tr><% } %>
+      <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No households found.</td></tr><% } %>
     </tbody>
   </table>
 </div>

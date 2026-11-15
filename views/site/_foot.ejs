@@ -1,0 +1,59 @@
+</main>
+<% const socials = [['social_facebook', 'fa-facebook', 'Facebook'], ['social_youtube', 'fa-youtube', 'YouTube'], ['social_tiktok', 'fa-tiktok', 'TikTok'], ['social_x', 'fa-x-twitter', 'X']].filter(([k]) => settings[k]); %>
+<footer class="gov-footer" id="footer">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <span class="gov-seal small-seal"><% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } else { %><i class="fa-solid fa-landmark"></i><% } %></span>
+          <div><b class="fs-5">Barangay <%= settings.barangay %></b><br><small><%= settings.municipality %>, <%= settings.province %></small></div>
+        </div>
+        <p class="small opacity-75 mb-3"><%= settings.tagline %></p>
+        <% if (socials.length) { %>
+          <div class="d-flex gap-2">
+            <% socials.forEach(([k, icon, label]) => { %><a class="social" href="<%= settings[k] %>" target="_blank" rel="noopener" aria-label="<%= label %>"><i class="fa-brands <%= icon %>"></i></a><% }) %>
+          </div>
+        <% } %>
+      </div>
+      <div class="col-sm-6 col-lg-4">
+        <h3>Barangay hall</h3>
+        <ul class="list-unstyled small mb-0">
+          <% if (settings.address) { %><li><i class="fa-solid fa-location-dot fa-fw me-2"></i><%= settings.address %></li><% } %>
+          <% if (settings.office_hours) { %><li><i class="fa-regular fa-clock fa-fw me-2"></i><%= settings.office_hours %></li><% } %>
+          <% if (settings.hotline) { %><li><i class="fa-solid fa-phone fa-fw me-2"></i><a href="tel:<%= settings.hotline.replace(/[^0-9+]/g, '') %>"><%= settings.hotline %></a></li><% } %>
+          <% if (settings.email) { %><li><i class="fa-solid fa-envelope fa-fw me-2"></i><a href="mailto:<%= settings.email %>"><%= settings.email %></a></li><% } %>
+          <% if (!settings.address && !settings.hotline && !settings.email) { %><li class="opacity-75">Contact details coming soon.</li><% } %>
+        </ul>
+      </div>
+      <div class="col-sm-6 col-lg-4">
+        <h3>Quick links</h3>
+        <div class="row small">
+          <ul class="list-unstyled col-6 mb-0">
+            <li><a href="/services">Services</a></li>
+            <li><a href="/news">News</a></li>
+            <li><a href="/transparency">Transparency</a></li>
+            <li><a href="/emergency">Emergency</a></li>
+          </ul>
+          <ul class="list-unstyled col-6 mb-0">
+            <li><a href="/community">Submit a concern</a></li>
+            <li><a href="/track">Track a request</a></li>
+            <li><a href="/gallery">Gallery</a></li>
+            <li><a href="/register">Register</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer-links">
+      <a href="/privacy">Privacy Notice</a><span>·</span>
+      <a href="/terms">Terms of Use</a><span>·</span>
+      <a href="/accessibility">Accessibility</a><span>·</span>
+      <a href="/contact#social">Official Social Media</a><span>·</span>
+      <a href="/directory">Government Directory</a>
+    </div>
+    <div class="gov-copy">© <%= new Date().getFullYear() %> Barangay <%= settings.barangay %>. All content is in the public domain unless otherwise stated. Personal information is handled under the Data Privacy Act of 2012 (RA 10173).</div>
+  </div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/main.js"></script>
+</body>
+</html>

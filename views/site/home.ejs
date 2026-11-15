@@ -1,0 +1,139 @@
+<%- include('_head') %>
+<% const portal = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register';
+   const tel = n => String(n).split(/[\/,;]/)[0].replace(/[^0-9+]/g, ''); %>
+<section class="gov-hero">
+  <div class="container">
+    <p class="gov-kicker">Official Website of Barangay <%= settings.barangay %></p>
+    <h1>Welcome to Barangay <%= settings.barangay %></h1>
+    <p class="hero-tagline"><%= settings.tagline || 'Serbisyong Tapat, Mabilis, at Online' %></p>
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <a class="btn btn-gold btn-lg" href="/services"><i class="fa-solid fa-list-check me-2"></i>View services</a>
+      <a class="btn btn-light btn-lg" href="<%= portal %>"><i class="fa-solid fa-file-circle-plus me-2"></i>Request a document</a>
+      <a class="btn btn-outline-light btn-lg" href="/track"><i class="fa-solid fa-magnifying-glass me-2"></i>Track my request</a>
+    </div>
+  </div>
+</section>
+
+<% if (notices.length) { %>
+<section class="notice-strip" aria-label="Important notices">
+  <div class="container">
+    <% notices.forEach(n => { %>
+      <a class="notice" href="/news/<%= n.id %>"><span class="badge text-bg-danger me-2">Notice</span><b><%= n.title %></b><span class="d-none d-md-inline text-muted ms-2"><%= fmtDate(n.date) %></span><i class="fa-solid fa-chevron-right ms-auto"></i></a>
+    <% }) %>
+  </div>
+</section>
+<% } %>
+
+<section class="gov-section">
+  <div class="container">
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-4 text-center">
+        <div class="captain-photo">
+          <% if (captain && captain.photo) { %><img src="/files/<%= captain.photo %>" alt="<%= captain.name %>"><% } else { %><i class="fa-solid fa-user-tie"></i><% } %>
+        </div>
+        <div class="mt-3"><b class="fs-5 text-navy"><%= captain ? captain.name : 'Hon. ' + settings.captain %></b><br><span class="text-muted">Punong Barangay</span></div>
+      </div>
+      <div class="col-lg-8">
+        <h2 class="gov-title">Message from the Punong Barangay</h2>
+        <div class="prose">
+          <% if (welcome) { %><%- welcome %><% } else { %>
+            <p>Magandang araw! Welcome to the official website of Barangay <%= settings.barangay %>. Here you can learn about our barangay, request documents online, read the latest announcements, and see how public funds are used.</p>
+            <p>Our office is committed to honest, fast and accessible service for every resident.</p>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="gov-section gov-alt">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
+      <h2 class="gov-title mb-0">Latest announcements</h2>
+      <a class="more-link" href="/news">All news <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+    <% if (latest.length) { %>
+      <div class="row g-4">
+        <% latest.forEach(p => { %><div class="col-md-6 col-lg-4"><%- include('_post-card', { p }) %></div><% }) %>
+      </div>
+    <% } else { %><p class="text-muted">No announcements yet.</p><% } %>
+  </div>
+</section>
+
+<section class="gov-section">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
+      <h2 class="gov-title mb-0">Commonly requested services</h2>
+      <a class="more-link" href="/services">All services <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+    <div class="row g-3">
+      <% services.forEach(s => { %>
+        <div class="col-sm-6 col-lg-4">
+          <a class="quick-link" href="/services/<%= s.id %>">
+            <i class="fa-solid <%= s.category === 'Permits and business' ? 'fa-store' : s.category === 'Peace and order' ? 'fa-scale-balanced' : s.category === 'Social services' ? 'fa-hand-holding-heart' : 'fa-file-lines' %>"></i>
+            <span><b><%= s.name %></b><small><%= s.processing_time || s.category %></small></span>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+
+<section class="emergency-band">
+  <div class="container">
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-3">
+        <h2 class="h3 mb-1"><i class="fa-solid fa-phone-volume me-2"></i>Emergency hotlines</h2>
+        <a class="text-white-50 small" href="/emergency">Evacuation centers and preparedness →</a>
+      </div>
+      <div class="col-lg-9">
+        <div class="row g-2">
+          <% if (settings.hotline) { %>
+            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(settings.hotline) %>"><small>Barangay hall</small><b><%= settings.hotline %></b></a></div>
+          <% } %>
+          <% hotlines.forEach(h => { %>
+            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(h.number) %>"><small><%= h.name %></small><b><%= h.number %></b></a></div>
+          <% }) %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="gov-section">
+  <div class="container">
+    <div class="row g-5">
+      <div class="col-lg-7">
+        <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
+          <h2 class="gov-title mb-0">Community photos</h2>
+          <a class="more-link" href="/gallery">Gallery <i class="fa-solid fa-arrow-right"></i></a>
+        </div>
+        <% if (photos.length) { %>
+          <div class="photo-grid">
+            <% photos.slice(0, 6).forEach(ph => { %><a href="/gallery?album=<%= encodeURIComponent(ph.album) %>" title="<%= ph.title %>"><img src="/files/<%= ph.image %>" alt="<%= ph.title %>" loading="lazy"></a><% }) %>
+          </div>
+        <% } else { %><p class="text-muted">Photos will be posted soon.</p><% } %>
+      </div>
+      <div class="col-lg-5">
+        <h2 class="gov-title">Upcoming events</h2>
+        <% if (events.length) { %>
+          <ul class="event-list">
+            <% events.forEach(e => { const d = new Date(e.event_date + 'T00:00:00+08:00'); %>
+              <li><a href="/news/<%= e.id %>">
+                <span class="date"><b><%= d.toLocaleDateString('en-PH', { day: 'numeric', timeZone: 'Asia/Manila' }) %></b><%= d.toLocaleDateString('en-PH', { month: 'short', timeZone: 'Asia/Manila' }) %></span>
+                <span><b><%= e.title %></b><small><%= e.event_time || e.category %></small></span>
+              </a></li>
+            <% }) %>
+          </ul>
+        <% } else { %><p class="text-muted">No upcoming events.</p><% } %>
+        <% if (projects.length) { %>
+          <h3 class="h5 text-navy mt-4">Ongoing projects</h3>
+          <% projects.forEach(p => { %>
+            <a class="project-mini" href="/projects/<%= p.id %>"><span><%= p.title %></span><span class="progress" role="progressbar" aria-label="Progress" aria-valuenow="<%= Number(p.progress) || 0 %>" aria-valuemin="0" aria-valuemax="100"><span class="progress-bar" style="width:<%= Math.min(100, Number(p.progress) || 0) %>%"></span></span></a>
+          <% }) %>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</section>
+<%- include('_foot') %>

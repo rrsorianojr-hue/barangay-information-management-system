@@ -1,0 +1,48 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: s.name, parent: ['/services', 'Services'], sub: s.summary }) %>
+<% const fee = s.fee || (t ? (Number(t.fee) > 0 ? 'PHP ' + Number(t.fee).toFixed(2) : 'Free') : '—');
+   const lines = v => String(v || '').split('\n').filter(Boolean);
+   const portal = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register'; %>
+<div class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-8">
+      <div class="facts mb-5">
+        <div><small>Fee</small><b><%= fee %></b></div>
+        <div><small>Processing time</small><b><%= s.processing_time || '—' %></b></div>
+        <div><small>Who may apply</small><b><%= s.who || 'Residents' %></b></div>
+        <div><small>Office hours</small><b><%= settings.office_hours || 'Weekdays' %></b></div>
+      </div>
+      <section class="mb-5">
+        <h2 class="gov-title">Requirements</h2>
+        <% if (lines(s.requirements).length) { %>
+          <ul class="check-list"><% lines(s.requirements).forEach(r => { %><li><%= r %></li><% }) %></ul>
+        <% } else { %><p class="text-muted">Please ask at the barangay hall.</p><% } %>
+      </section>
+      <section class="mb-5">
+        <h2 class="gov-title">How to apply</h2>
+        <% if (lines(s.steps).length) { %>
+          <ol class="step-list"><% lines(s.steps).forEach(r => { %><li><%= r %></li><% }) %></ol>
+        <% } else { %><p class="text-muted">Visit the barangay hall during office hours.</p><% } %>
+      </section>
+    </div>
+    <aside class="col-lg-4">
+      <div class="side-card mb-4">
+        <h3>Apply</h3>
+        <% if (t) { %>
+          <p class="small">You can request this online. Sign in to the resident portal and choose <b><%= t.name %></b>.</p>
+          <a class="btn btn-gold w-100 mb-2" href="<%= portal %>"><i class="fa-solid fa-file-circle-plus me-1"></i>Request online</a>
+        <% } else { %>
+          <p class="small">Visit the barangay hall during office hours with the requirements.</p>
+        <% } %>
+        <% if (s.form) { %><a class="btn btn-outline-primary w-100" href="/files/<%= s.form %>?download=1"><i class="fa-solid fa-file-arrow-down me-1"></i>Download the form (PDF)</a><% } %>
+      </div>
+      <% if (others.length) { %>
+        <div class="side-card">
+          <h3>Other services</h3>
+          <ul class="list-unstyled mb-0"><% others.forEach(o => { %><li><a href="/services/<%= o.id %>"><%= o.name %></a></li><% }) %></ul>
+        </div>
+      <% } %>
+    </aside>
+  </div>
+</div>
+<%- include('_foot') %>

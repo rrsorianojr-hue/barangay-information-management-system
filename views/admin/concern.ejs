@@ -1,0 +1,43 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><%= f.tracking_no %> <%- badge(f.status) %></h1>
+  <a class="btn btn-outline-secondary" href="/concerns">Back to list</a>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card p-3 mb-3">
+      <dl class="info">
+        <dt>Type</dt><dd><%= f.type %></dd>
+        <dt>Subject</dt><dd><%= f.subject || '—' %></dd>
+        <dt>Location</dt><dd><%= f.location || '—' %></dd>
+        <dt>From</dt><dd><%= f.anonymous ? 'Anonymous (identity hidden)' : (f.name || 'Not given') %></dd>
+        <% if (!f.anonymous) { %><dt>Contact</dt><dd><%= f.contact || '—' %></dd><% } %>
+        <% if (f.rating) { %><dt>Satisfaction</dt><dd><%= '★'.repeat(f.rating) %><%= '☆'.repeat(5 - f.rating) %></dd><% } %>
+        <dt>Received</dt><dd><%= fmtDate(f.created_at, true) %></dd>
+        <dt>Message</dt><dd style="white-space:pre-wrap"><%= f.message %></dd>
+        <dt>Reply</dt><dd style="white-space:pre-wrap"><%= f.response || '—' %></dd>
+      </dl>
+    </div>
+    <div class="card p-3">
+      <h2 class="h6">Update</h2>
+      <form method="post" action="/concerns/<%= f.id %>">
+        <label class="form-label small mb-0">Status</label>
+        <select class="form-select mb-2" name="status"><% statuses.forEach(s => { %><option <%= f.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select>
+        <label class="form-label small mb-0">Reply shown to the sender (on the tracking page)</label>
+        <textarea class="form-control mb-2" name="response" rows="3"></textarea>
+        <label class="form-label small mb-0">Internal note (staff only)</label>
+        <textarea class="form-control mb-3" name="note" rows="2"></textarea>
+        <button class="btn btn-primary">Save update</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">History</h2>
+      <ul class="timeline">
+        <% logs.forEach(l => { %><li><b><%= l.action %></b> by <%= l.username %><% if (l.note) { %><br><%= l.note %><% } %><div class="when"><%= fmtDate(l.created_at, true) %></div></li><% }) %>
+      </ul>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

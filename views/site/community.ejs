@@ -1,0 +1,59 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Community', sub: 'Submit concerns and feedback, see upcoming events and community photos' }) %>
+<div class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-7" id="feedback">
+      <h2 class="gov-title">Submit a concern or feedback</h2>
+      <p class="text-muted">Report community problems, file a complaint, send suggestions or ask for assistance. You will get a tracking number to follow up.</p>
+      <form class="form-card" method="post" action="/community/feedback">
+        <div class="row g-3">
+          <div class="col-md-6"><label class="form-label" for="ftype">What is this about?</label>
+            <select class="form-select" id="ftype" name="type"><% types.forEach(t => { %><option><%= t %></option><% }) %></select></div>
+          <div class="col-md-6"><label class="form-label" for="floc">Location (if any)</label><input class="form-control" id="floc" name="location" placeholder="Street, sitio or landmark"></div>
+          <div class="col-12"><label class="form-label" for="fsub">Subject</label><input class="form-control" id="fsub" name="subject" maxlength="150"></div>
+          <div class="col-12"><label class="form-label" for="fmsg">Details *</label><textarea class="form-control" id="fmsg" name="message" rows="5" required minlength="10"></textarea></div>
+          <div class="col-12" data-rating hidden>
+            <label class="form-label">How satisfied are you with our services?</label>
+            <div class="rating">
+              <% for (let i = 5; i >= 1; i--) { %><input type="radio" name="rating" value="<%= i %>" id="r<%= i %>"><label for="r<%= i %>" title="<%= i %> star<%= i > 1 ? 's' : '' %>"><i class="fa-solid fa-star"></i></label><% } %>
+            </div>
+          </div>
+          <div class="col-md-6" data-identity><label class="form-label" for="fname">Your name</label><input class="form-control" id="fname" name="name" value="<%= user ? user.full_name || '' : '' %>"></div>
+          <div class="col-md-6" data-identity><label class="form-label" for="fcon">Mobile or email</label><input class="form-control" id="fcon" name="contact"></div>
+          <div class="col-12">
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="anonymous" value="1" id="fanon"><label class="form-check-label" for="fanon"><b>Submit anonymously</b> — your name and contact will not be recorded.</label></div>
+          </div>
+          <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+          <div class="col-12"><button class="btn btn-primary btn-lg">Submit</button></div>
+        </div>
+      </form>
+      <p class="small text-muted mt-2">For emergencies, call 911. To report an incident for the blotter, <a href="/portal?tab=incident">use the resident portal</a> or visit the barangay hall.</p>
+    </div>
+    <aside class="col-lg-5">
+      <div class="side-card mb-4">
+        <h3><i class="fa-solid fa-magnifying-glass me-2"></i>Track a submitted concern</h3>
+        <form class="d-flex gap-2" method="get" action="/track">
+          <input class="form-control" name="no" placeholder="e.g. FB-2026-00012" required aria-label="Tracking number">
+          <button class="btn btn-primary">Track</button>
+        </form>
+      </div>
+      <div class="side-card mb-4">
+        <h3><i class="fa-regular fa-calendar me-2"></i>Upcoming events</h3>
+        <% if (events.length) { %>
+          <ul class="event-list compact">
+            <% events.forEach(e => { const d = new Date(e.event_date + 'T00:00:00+08:00'); %>
+              <li><a href="/news/<%= e.id %>"><span class="date"><b><%= d.toLocaleDateString('en-PH', { day: 'numeric', timeZone: 'Asia/Manila' }) %></b><%= d.toLocaleDateString('en-PH', { month: 'short', timeZone: 'Asia/Manila' }) %></span><span><b><%= e.title %></b><small><%= e.event_time || e.category %></small></span></a></li>
+            <% }) %>
+          </ul>
+        <% } else { %><p class="text-muted mb-0">No upcoming events.</p><% } %>
+      </div>
+      <div class="side-card">
+        <div class="d-flex justify-content-between align-items-center"><h3 class="mb-0"><i class="fa-solid fa-images me-2"></i>Gallery</h3><a class="small" href="/gallery">View all</a></div>
+        <% if (photos.length) { %>
+          <div class="photo-grid small-grid mt-3"><% photos.forEach(ph => { %><a href="/gallery?album=<%= encodeURIComponent(ph.album) %>"><img src="/files/<%= ph.image %>" alt="<%= ph.title %>" loading="lazy"></a><% }) %></div>
+        <% } else { %><p class="text-muted mb-0 mt-2">Photos will be posted soon.</p><% } %>
+      </div>
+    </aside>
+  </div>
+</div>
+<%- include('_foot') %>

@@ -1,40 +1,65 @@
 <%- include('../partials/head') %>
-<div class="page-head"><h1><%= title %></h1></div>
-<form class="card p-4" method="post" action="<%= t.id ? '/templates/' + t.id : '/templates' %>">
-  <div class="row g-3 mb-3">
-    <div class="col-md-5"><label class="form-label">Template name *</label><input class="form-control" name="name" value="<%= t.name || '' %>" required>
-      <div class="form-text">Printed as the title of the document.</div></div>
-    <div class="col-md-3"><label class="form-label">Type</label>
-      <select class="form-select" id="category" name="category">
-        <option value="certificate" <%= t.category === 'certificate' ? 'selected' : '' %>>Certificate / clearance</option>
-        <option value="permit" <%= t.category === 'permit' ? 'selected' : '' %>>Permit</option>
-      </select></div>
-    <div class="col-md-2"><label class="form-label">Fee (PHP)</label><input class="form-control" type="number" step="0.01" min="0" name="fee" value="<%= Number(t.fee || 0).toFixed(2) %>"></div>
-    <div class="col-md-2 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="active" name="active" value="1" <%= t.active ? 'checked' : '' %>><label class="form-check-label" for="active">Available for use</label></div></div>
+<% const chk = k => layout[k] ? 'checked' : ''; %>
+<div class="page-head">
+  <h1><%= title %></h1>
+  <% if (t.id) { %><a class="btn btn-outline-primary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye me-1"></i>Preview</a><% } %>
+</div>
+<form method="post" action="<%= t.id ? '/templates/' + t.id : '/templates' %>">
+  <div class="card p-4 mb-3">
+    <div class="row g-3 mb-3">
+      <div class="col-md-5"><label class="form-label">Template name *</label><input class="form-control" name="name" value="<%= t.name || '' %>" required></div>
+      <div class="col-md-3"><label class="form-label">Type</label>
+        <select class="form-select" id="category" name="category">
+          <option value="certificate" <%= t.category === 'certificate' ? 'selected' : '' %>>Certificate / clearance</option>
+          <option value="permit" <%= t.category === 'permit' ? 'selected' : '' %>>Permit</option>
+        </select></div>
+      <div class="col-md-2"><label class="form-label">Fee (PHP)</label><input class="form-control" type="number" step="0.01" min="0" name="fee" value="<%= Number(t.fee || 0).toFixed(2) %>"></div>
+      <div class="col-md-2 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="active" name="active" value="1" <%= t.active ? 'checked' : '' %>><label class="form-check-label" for="active">Available</label></div></div>
+    </div>
+    <label class="form-label">Content</label>
+    <%- include('../partials/rich', { name: 'body', value: t.body, doc: true }) %>
+    <div class="mt-3">
+      <div class="form-text mb-1">Click a field to insert it where the cursor is. It is replaced with the real value when a document is generated.</div>
+      <% Object.entries(placeholders).forEach(([group, keys]) => { %>
+        <div class="mb-1" data-group="<%= group %>">
+          <span class="small text-muted me-1"><%= group === 'common' ? 'Barangay:' : group === 'permit' ? 'Permit:' : 'Resident:' %></span>
+          <% keys.forEach(k => { %><button type="button" class="btn btn-sm btn-outline-primary mb-1" data-insert="<%= k %>"><%= k %></button> <% }) %>
+        </div>
+      <% }) %>
+    </div>
   </div>
 
-  <label class="form-label">Content</label>
-  <div class="editor-bar">
-    <button type="button" class="btn btn-sm btn-light" data-cmd="bold" title="Bold"><i class="fa-solid fa-bold"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="italic" title="Italic"><i class="fa-solid fa-italic"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="underline" title="Underline"><i class="fa-solid fa-underline"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyLeft" title="Align left"><i class="fa-solid fa-align-left"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyCenter" title="Center"><i class="fa-solid fa-align-center"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyFull" title="Justify"><i class="fa-solid fa-align-justify"></i></button>
-    <button type="button" class="btn btn-sm btn-light" data-cmd="undo" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
-  </div>
-  <div class="editor" id="editor" contenteditable="true"></div>
-  <textarea class="d-none" id="body" name="body"><%= t.body %></textarea>
-
-  <div class="mt-3">
-    <div class="form-text mb-1">Click a field to insert it where the cursor is. It is replaced with the real value when a document is generated.</div>
-    <% Object.entries(placeholders).forEach(([group, keys]) => { %>
-      <div class="mb-1" data-group="<%= group %>">
-        <span class="small text-muted me-1"><%= group === 'common' ? 'Barangay:' : group === 'permit' ? 'Permit:' : 'Resident:' %></span>
-        <% keys.forEach(k => { %><button type="button" class="btn btn-sm btn-outline-primary mb-1" data-insert="<%= k %>"><%= k %></button> <% }) %>
+  <div class="card p-4 mb-3">
+    <h2 class="h5 mb-3"><i class="fa-solid fa-table-columns me-2 text-primary"></i>Layout</h2>
+    <div class="row g-3">
+      <div class="col-md-3"><label class="form-label">Paper size</label>
+        <select class="form-select" name="paper"><% [['letter', 'Letter (8.5 × 11 in)'], ['a4', 'A4'], ['legal', 'Legal (8.5 × 13/14 in)']].forEach(([v, l]) => { %><option value="<%= v %>" <%= layout.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+      <div class="col-md-2"><label class="form-label">Text size (pt)</label><input class="form-control" type="number" min="10" max="16" name="font_size" value="<%= layout.font_size %>"></div>
+      <div class="col-md-7"><label class="form-label">Printed title <span class="text-muted">(leave empty to use the template name)</span></label><input class="form-control" name="layout_title" value="<%= layout.title %>"></div>
+      <div class="col-md-6"><label class="form-label">Office line under the barangay name</label><input class="form-control" name="office_line" value="<%= layout.office_line %>"></div>
+      <div class="col-md-6"><label class="form-label">Footer note</label><input class="form-control" name="footer_note" value="<%= layout.footer_note %>"></div>
+      <div class="col-md-6">
+        <label class="form-label">Signatories <span class="text-muted">(one per line: Name | Position)</span></label>
+        <textarea class="form-control font-monospace" name="signatories" rows="4"><%= layout.signatories %></textarea>
+        <div class="form-text">Use {{captain}}, {{secretary}} or {{treasurer}} to take the name from Settings. Example: <code>{{secretary}} | Barangay Secretary</code></div>
       </div>
-    <% }) %>
+      <div class="col-md-6">
+        <label class="form-label">Show on the printed document</label>
+        <div class="row">
+          <% [['show_logos', 'Barangay and municipal logos'], ['watermark', 'Faded logo behind the text'], ['show_photo', "Requester's photo"], ['show_applicant_signature', "Applicant's signature line"], ['show_thumbmark', 'Thumbmark box'], ['show_control', 'Control number'], ['show_or', 'O.R. number'], ['show_ctc', 'CTC (cedula) number'], ['show_amount', 'Amount paid'], ['show_date', 'Date issued']].forEach(([k, l]) => { %>
+            <div class="col-sm-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="<%= k %>" name="<%= k %>" value="1" <%= chk(k) %>><label class="form-check-label" for="<%= k %>"><%= l %></label></div></div>
+          <% }) %>
+        </div>
+        <label class="form-label mt-2 small mb-0">Label in the empty photo box</label>
+        <input class="form-control form-control-sm" name="photo_label" value="<%= layout.photo_label %>" style="max-width:220px">
+        <div class="form-text">The requester's photo comes from their resident record.</div>
+      </div>
+    </div>
   </div>
-  <div class="mt-4"><button class="btn btn-primary">Save template</button> <a class="btn btn-link" href="/templates">Cancel</a></div>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary">Save template</button>
+    <button class="btn btn-outline-primary" name="after" value="preview">Save and preview</button>
+    <a class="btn btn-link" href="/templates">Cancel</a>
+  </div>
 </form>
 <%- include('../partials/foot') %>

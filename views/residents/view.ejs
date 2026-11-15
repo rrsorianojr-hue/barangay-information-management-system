@@ -1,6 +1,9 @@
 <%- include('../partials/head') %>
 <div class="page-head">
-  <h1><%= fullName(r) %> <%- badge(r.status) %></h1>
+  <div class="d-flex align-items-center gap-3">
+    <% if (r.photo_id) { %><img src="/files/<%= r.photo_id %>" alt="" class="avatar-lg"><% } else { %><span class="avatar-lg avatar-empty"><i class="fa-solid fa-user"></i></span><% } %>
+    <h1 class="mb-0"><%= fullName(r) %> <%- badge(r.status) %></h1>
+  </div>
   <div class="d-flex flex-wrap gap-2">
     <% if (r.status === 'active') { %><a class="btn btn-primary" href="/documents/new?resident=<%= r.id %>"><i class="fa-solid fa-file-lines me-1"></i>Issue document</a><% } %>
     <a class="btn btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a>
@@ -26,8 +29,10 @@
         <dt>Occupation</dt><dd><%= r.occupation %></dd>
         <dt>Mobile</dt><dd><%= r.phone %></dd>
         <dt>Email</dt><dd><%= r.email %></dd>
-        <dt>Address</dt><dd><%= [r.address, r.purok].filter(Boolean).join(', ') %></dd>
-        <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a> <%= r.relation_to_head ? '(' + r.relation_to_head + ')' : '' %><% } else { %>—<% } %></dd>
+        <dt>Sitio</dt><dd><%= r.sitio || '—' %></dd>
+        <dt>Address</dt><dd><%= r.address %></dd>
+        <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } else { %>—<% } %></dd>
+        <dt>Family head</dt><dd><%= familyHead || '—' %> <%= r.relation_to_head ? '(' + r.relation_to_head + ')' : '' %></dd>
         <dt>Sectors</dt><dd><%= [r.voter && 'Registered voter', r.is_pwd && 'PWD', r.is_4ps && '4Ps', age(r.birthdate) >= 60 && 'Senior citizen'].filter(Boolean).join(', ') || '—' %></dd>
         <dt>Online account</dt><dd><%= account ? account.username : 'None' %></dd>
         <dt>Remarks</dt><dd><%= r.remarks %></dd>

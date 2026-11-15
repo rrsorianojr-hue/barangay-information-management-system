@@ -8,6 +8,31 @@ const { placeholders } = require('../lib/defaults');
 const residentOptions = () =>
   db.q("SELECT id, first_name, middle_name, last_name, suffix, address FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
 
+/* ---------- Printing ---------- */
+
+function metaRows(layout, v) {
+  return [
+    layout.show_control && ['Control No.', v.control_no],
+    layout.show_or && ['O.R. No.', v.or_no],
+    layout.show_ctc && ['CTC No.', v.ctc_no],
+    layout.show_amount && ['Amount paid', v.amount != null ? 'PHP ' + Number(v.amount).toFixed(2) : null],
+    layout.show_date && ['Date issued', v.date],
+    ...(v.extra || []),
+  ].filter((m) => m && m[1]);
+}
+
+async function renderPrint(res, { template, title, body, values, photoId, back, editUrl }) {
+  const layout = docs.layoutOf(template);
+  const settings = await u.getSettings();
+  res.render('print', {
+    title: layout.title || title,
+    body, layout, back, editUrl,
+    signatories: docs.signatories(layout, settings),
+    photo: photoId ? '/files/' + photoId : null,
+    meta: metaRows(layout, values),
+  });
+}
+
 /* ---------- Templates ---------- */
 
 router.get('/templates', async (req, res) => {
@@ -15,13 +40,28 @@ router.get('/templates', async (req, res) => {
 });
 
 router.get('/templates/new', u.requireAdmin, (req, res) => {
-  res.render('templates/form', { title: 'New template', t: { category: 'certificate', fee: 0, body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>', active: true }, placeholders });
+  const t = { category: 'certificate', fee: 0, body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>', active: true };
+  res.render('templates/form', { title: 'New template', t, layout: docs.layoutOf(t), placeholders });
 });
 
 router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
   if (!t) return next();
-  res.render('templates/form', { title: 'Edit template', t, placeholders });
+  res.render('templates/form', { title: 'Edit template', t, layout: docs.layoutOf(t), placeholders });
+});
+
+// Preview with sample details so the layout can be checked before use.
+router.get('/templates/:id/preview', async (req, res, next) => {
+  const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
+  if (!t) return next();
+  const sample = { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
+  const body = t.category === 'permit'
+    ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
+    : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000' });
+  await renderPrint(res, {
+    template: t, title: t.name, body, back: `/templates/${t.id}/edit`,
+    values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000', amount: t.fee, date: u.fmtDate(u.today()) },
+  });
 });
 
 async function saveTemplate(req, res, id) {
@@ -32,6 +72,7 @@ async function saveTemplate(req, res, id) {
     fee: u.toNum(b.fee),
     body: u.sanitizeHtml(b.body),
     active: !!b.active,
+    layout: JSON.stringify(docs.layoutFromForm(b)),
     updated_at: new Date(),
   };
   const back = id ? `/templates/${id}/edit` : '/templates/new';
@@ -46,7 +87,7 @@ async function saveTemplate(req, res, id) {
   const t = id ? await db.upd('templates', id, data) : await db.ins('templates', data);
   await u.audit(req, id ? 'updated' : 'added', 'template', t.id, t.name);
   u.flash(req, 'success', 'Template saved.');
-  res.redirect('/templates');
+  res.redirect(b.after === 'preview' ? `/templates/${t.id}/preview` : `/templates/${t.id}/edit`);
 }
 
 router.post('/templates', u.requireAdmin, (req, res) => saveTemplate(req, res, null));
@@ -96,16 +137,85 @@ router.post('/documents', async (req, res) => {
   res.redirect(`/documents/${doc.id}/print`);
 });
 
+const loadDoc = (id) => db.one('SELECT * FROM documents WHERE id=$1', [u.toInt(id)]);
+
 router.get('/documents/:id/print', async (req, res, next) => {
-  const d = await db.one('SELECT * FROM documents WHERE id=$1', [u.toInt(req.params.id)]);
+  const d = await loadDoc(req.params.id);
   if (!d) return next();
-  res.render('print', {
-    title: d.template_name,
-    body: d.body,
-    back: '/documents',
-    meta: [['Control No.', d.control_no], ['O.R. No.', d.or_no], ['CTC No.', d.ctc_no], ['Amount paid', 'PHP ' + Number(d.amount).toFixed(2)], ['Date issued', u.fmtDate(d.issued_at)]],
-    applicantSignature: true,
+  const template = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
+  const r = await db.one('SELECT photo_id FROM residents WHERE id=$1', [d.resident_id]);
+  await renderPrint(res, {
+    template, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
+    photoId: r && r.photo_id,
+    values: { control_no: d.control_no, or_no: d.or_no, ctc_no: d.ctc_no, amount: d.amount, date: u.fmtDate(d.issued_at) },
   });
+});
+
+router.get('/documents/:id/edit', async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
+  res.render('documents/edit', { title: 'Edit document', d, r });
+});
+
+router.post('/documents/:id', async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const b = req.body;
+  const control_no = u.clean(b.control_no);
+  if (!control_no) {
+    u.flash(req, 'danger', 'The control number cannot be empty.');
+    return res.redirect(`/documents/${d.id}/edit`);
+  }
+  await db.upd('documents', d.id, {
+    control_no,
+    purpose: u.clean(b.purpose),
+    or_no: u.clean(b.or_no),
+    ctc_no: u.clean(b.ctc_no),
+    amount: u.toNum(b.amount),
+    body: u.sanitizeHtml(b.body),
+  });
+  await u.audit(req, 'edited', 'document', d.id, `${d.template_name} ${control_no}`);
+  u.flash(req, 'success', 'Document updated.');
+  res.redirect(`/documents/${d.id}/print`);
+});
+
+// Rebuilds the text from the current template and resident record (e.g. after a correction).
+router.post('/documents/:id/regenerate', async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const t = await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
+  if (!t || !r) {
+    u.flash(req, 'danger', 'The template or resident for this document no longer exists.');
+    return res.redirect(`/documents/${d.id}/edit`);
+  }
+  const body = await docs.buildBody(t, r, d);
+  await db.upd('documents', d.id, { body, template_name: t.name });
+  await u.audit(req, 'regenerated', 'document', d.id, d.control_no);
+  u.flash(req, 'success', 'The text was rebuilt from the current template and resident record.');
+  res.redirect(`/documents/${d.id}/edit`);
+});
+
+router.post('/documents/:id/renumber', async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const control_no = await docs.nextControlNo();
+  const body = String(d.body || '').split(d.control_no).join(control_no);
+  await db.upd('documents', d.id, { control_no, body });
+  await u.audit(req, 'renumbered', 'document', d.id, `${d.control_no} → ${control_no}`);
+  u.flash(req, 'success', `New control number assigned: ${control_no}.`);
+  res.redirect(`/documents/${d.id}/edit`);
+});
+
+router.post('/documents/:id/delete', async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  await db.q('UPDATE requests SET document_id=NULL WHERE document_id=$1', [d.id]);
+  await db.q('DELETE FROM documents WHERE id=$1', [d.id]);
+  await u.audit(req, 'deleted', 'document', d.id, `${d.template_name} ${d.control_no}`);
+  u.flash(req, 'success', `Document ${d.control_no} deleted.`);
+  res.redirect('/documents');
 });
 
 /* ---------- Online requests ---------- */
@@ -118,7 +228,8 @@ router.get('/requests', async (req, res) => {
      WHERE q.status=$1 ORDER BY q.id DESC LIMIT 300`,
     [status]
   );
-  res.render('requests/list', { title: 'Online requests', rows, status });
+  const pendingPermits = (await db.one("SELECT count(*)::int n FROM permits WHERE status='pending'")).n;
+  res.render('requests/list', { title: 'Online requests', rows, status, pendingPermits });
 });
 
 router.post('/requests/:id/:action', async (req, res, next) => {
@@ -152,6 +263,7 @@ router.post('/requests/:id/:action', async (req, res, next) => {
   if (action === 'release' && r.status === 'approved') {
     await db.upd('requests', id, { status: 'released', ...handled });
     await u.audit(req, 'released', 'request', id, template.name);
+    await u.notifyResident(r.resident_id, `Your ${template.name} has been released. Thank you.`);
     u.flash(req, 'success', 'Marked as released.');
     return res.redirect('/requests?status=approved');
   }
@@ -165,7 +277,6 @@ const PERMIT_STATUSES = ['pending', 'approved', 'rejected', 'expired', 'revoked'
 router.get('/permits', async (req, res) => {
   const status = PERMIT_STATUSES.includes(req.query.status) ? req.query.status : '';
   const search = String(req.query.q || '').trim();
-  // Approved permits past their validity date are shown as expired.
   await db.q("UPDATE permits SET status='expired' WHERE status='approved' AND valid_until IS NOT NULL AND valid_until < $1", [u.today()]);
   const rows = await db.q(
     `SELECT * FROM permits WHERE ($1='' OR status=$1)
@@ -194,15 +305,10 @@ router.post('/permits', async (req, res) => {
     return res.redirect('/permits/new');
   }
   const p = await db.ins('permits', {
-    template_id: template.id,
-    type: template.name,
-    applicant_name: applicant,
+    template_id: template.id, type: template.name, applicant_name: applicant,
     resident_id: resident ? resident.id : null,
-    business_name: u.clean(b.business_name),
-    address: u.clean(b.address),
-    details: u.clean(b.details),
-    fee: template.fee,
-    created_by: req.user.id,
+    business_name: u.clean(b.business_name), address: u.clean(b.address), details: u.clean(b.details),
+    fee: template.fee, created_by: req.user.id,
   });
   await db.ins('permit_logs', { permit_id: p.id, action: 'applied', note: 'Application encoded by staff', username: req.user.username });
   await u.audit(req, 'added', 'permit', p.id, `${template.name} for ${applicant}`);
@@ -215,8 +321,7 @@ router.get('/permits/:id', async (req, res, next) => {
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
   const logs = await db.q('SELECT * FROM permit_logs WHERE permit_id=$1 ORDER BY id', [id]);
-  const defaultValid = `${u.today().slice(0, 4)}-12-31`;
-  res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid });
+  res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid: `${docs.year()}-12-31` });
 });
 
 router.post('/permits/:id/action', async (req, res, next) => {
@@ -263,12 +368,11 @@ router.get('/permits/:id/print', async (req, res, next) => {
     u.flash(req, 'danger', 'Only approved permits can be printed.');
     return res.redirect('/permits/' + p.id);
   }
-  res.render('print', {
-    title: p.type,
-    body: await docs.permitBody(p, template),
-    back: '/permits/' + p.id,
-    meta: [['Permit No.', p.permit_no], ['O.R. No.', p.or_no], ['Amount paid', 'PHP ' + Number(p.fee).toFixed(2)], ['Valid until', u.fmtDate(p.valid_until)]],
-    applicantSignature: false,
+  const r = p.resident_id ? await db.one('SELECT photo_id FROM residents WHERE id=$1', [p.resident_id]) : null;
+  await renderPrint(res, {
+    template, title: p.type, body: await docs.permitBody(p, template), back: '/permits/' + p.id,
+    photoId: r && r.photo_id,
+    values: { control_no: p.permit_no, or_no: p.or_no, amount: p.fee, date: u.fmtDate(p.applied_at), extra: [['Valid until', u.fmtDate(p.valid_until)]] },
   });
 });
 

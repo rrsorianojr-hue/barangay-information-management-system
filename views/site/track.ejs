@@ -1,0 +1,44 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Track a Request', parent: ['/community', 'Community'] }) %>
+<% const steps = ['received', 'in progress', 'resolved']; %>
+<div class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-7">
+      <h2 class="gov-title">Concerns and feedback</h2>
+      <form class="d-flex gap-2 mb-4" method="get" action="/track">
+        <input class="form-control form-control-lg" name="no" value="<%= no %>" placeholder="Tracking number, e.g. FB-2026-00012" required aria-label="Tracking number">
+        <button class="btn btn-primary btn-lg">Track</button>
+      </form>
+      <% if (no && !item) { %>
+        <div class="alert alert-warning">No concern was found with tracking number <b><%= no %></b>. Please check the number and try again.</div>
+      <% } else if (item) { %>
+        <div class="form-card">
+          <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+            <div><small class="text-muted">Tracking no.</small><div class="fs-4 fw-bold text-navy"><%= item.tracking_no %></div></div>
+            <div class="text-end"><small class="text-muted">Status</small><div><%- badge(item.status) %></div></div>
+          </div>
+          <ol class="tracker">
+            <% const reached = item.status === 'closed' ? 3 : steps.indexOf(item.status) + 1; %>
+            <% steps.forEach((s, i) => { %><li class="<%= i < reached ? 'done' : '' %>"><span><%= i + 1 %></span><%= s[0].toUpperCase() + s.slice(1) %></li><% }) %>
+          </ol>
+          <dl class="info mt-3">
+            <dt>Type</dt><dd><%= item.type %></dd>
+            <dt>Subject</dt><dd><%= item.subject || '—' %></dd>
+            <dt>Submitted</dt><dd><%= fmtDate(item.created_at, true) %></dd>
+            <dt>Last update</dt><dd><%= fmtDate(item.updated_at, true) %></dd>
+            <% if (item.response) { %><dt>Reply from the barangay</dt><dd style="white-space:pre-wrap"><%= item.response %></dd><% } %>
+          </dl>
+        </div>
+      <% } %>
+    </div>
+    <aside class="col-lg-5">
+      <div class="side-card">
+        <h3><i class="fa-solid fa-file-lines me-2"></i>Document and permit requests</h3>
+        <p class="small">Requests for clearances, certificates and permits are tracked in the resident portal, where you also get notified when they are ready.</p>
+        <a class="btn btn-gold w-100" href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/login' %>"><i class="fa-solid fa-right-to-bracket me-1"></i><%= user ? 'Open my portal' : 'Sign in to the portal' %></a>
+        <p class="small text-muted mt-2 mb-0">No account yet? <a href="/register">Register as a resident</a>.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+<%- include('_foot') %>

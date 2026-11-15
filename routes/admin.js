@@ -52,10 +52,14 @@ router.post('/users/:id/password', async (req, res) => {
 });
 
 const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
-  'tagline', 'address', 'hotline', 'email', 'office_hours', 'officials'];
+  'tagline', 'address', 'hotline', 'email', 'office_hours'];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
-router.get('/settings', (req, res) => res.render('settings', { title: 'Barangay settings' }));
+router.get('/settings', async (req, res) => {
+  const next = Number((await db.one("SELECT value FROM settings WHERE key='control_next'") || {}).value) || 1;
+  const { formatControl } = require('../lib/docs');
+  res.render('settings', { title: 'Barangay settings', controlNext: next, controlSample: formatControl(res.locals.settings.control_format, next) });
+});
 
 router.post('/settings', async (req, res) => {
   const save = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
@@ -66,10 +70,29 @@ router.post('/settings', async (req, res) => {
     if (v === 'remove') await save(key, '');
     else if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700000) await save(key, v);
   }
+  const format = String(req.body.control_format || '').trim();
+  if (format) {
+    if (/\{N+\}/.test(format) && format.length <= 40) await save('control_format', format);
+    else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
+  }
   u.clearSettingsCache();
   await u.audit(req, 'updated', 'settings', null, 'Barangay settings');
-  u.flash(req, 'success', 'Settings saved.');
+  if (!req.session.flash) u.flash(req, 'success', 'Settings saved.');
   res.redirect('/settings');
+});
+
+// Sets where the control number sequence continues, e.g. back to 1 at the start of a year.
+router.post('/settings/control-number', async (req, res) => {
+  // The "Reset to 1" button sends a second value after the typed one.
+  const n = u.toInt([].concat(req.body.next).pop());
+  if (!n || n < 1) u.flash(req, 'danger', 'Please enter a number of 1 or more.');
+  else {
+    await db.q("INSERT INTO settings (key, value) VALUES ('control_next',$1) ON CONFLICT (key) DO UPDATE SET value=$1", [String(n)]);
+    u.clearSettingsCache();
+    await u.audit(req, 'reset', 'control number', null, 'Next number set to ' + n);
+    u.flash(req, 'success', `The next control number will use ${n}.`);
+  }
+  res.redirect('/settings#control');
 });
 
 router.get('/audit', async (req, res) => {

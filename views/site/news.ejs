@@ -1,0 +1,35 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'News and Announcements', sub: 'Advisories, schedules, programs and public notices' }) %>
+<div class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-8">
+      <div class="chip-row mb-4">
+        <a class="chip <%= !category ? 'active' : '' %>" href="/news">All</a>
+        <% categories.forEach(c => { %><a class="chip <%= category === c ? 'active' : '' %>" href="/news?category=<%= encodeURIComponent(c) %>"><%= c %></a><% }) %>
+      </div>
+      <% if (posts.length) { %>
+        <div class="row g-4"><% posts.forEach(p => { %><div class="col-md-6"><%- include('_post-card', { p }) %></div><% }) %></div>
+      <% } else { %><p class="text-muted">No posts in this category yet.</p><% } %>
+      <% if (pages > 1) { const link = n => `/news?page=${n}${category ? '&category=' + encodeURIComponent(category) : ''}`; %>
+        <nav class="d-flex justify-content-between align-items-center mt-4">
+          <a class="btn btn-outline-primary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Newer</a>
+          <span class="text-muted">Page <%= page %> of <%= pages %></span>
+          <a class="btn btn-outline-primary <%= page >= pages ? 'disabled' : '' %>" href="<%= link(page + 1) %>">Older</a>
+        </nav>
+      <% } %>
+    </div>
+    <aside class="col-lg-4">
+      <div class="side-card">
+        <h3><i class="fa-regular fa-calendar me-2"></i>Events calendar</h3>
+        <% if (events.length) { %>
+          <ul class="event-list compact">
+            <% events.forEach(e => { const d = new Date(e.event_date + 'T00:00:00+08:00'); %>
+              <li><a href="/news/<%= e.id %>"><span class="date"><b><%= d.toLocaleDateString('en-PH', { day: 'numeric', timeZone: 'Asia/Manila' }) %></b><%= d.toLocaleDateString('en-PH', { month: 'short', timeZone: 'Asia/Manila' }) %></span><span><b><%= e.title %></b><small><%= e.event_time || e.category %></small></span></a></li>
+            <% }) %>
+          </ul>
+        <% } else { %><p class="text-muted mb-0">No upcoming events.</p><% } %>
+      </div>
+    </aside>
+  </div>
+</div>
+<%- include('_foot') %>

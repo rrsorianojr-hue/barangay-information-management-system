@@ -1,9 +1,15 @@
 <%- include('../partials/head') %>
 <div class="page-head"><h1><%= title %></h1></div>
-<form class="card p-4" method="post" action="<%= h.id ? '/households/' + h.id : '/households' %>" style="max-width:720px">
+<form class="card p-4" method="post" action="<%= h.id ? '/households/' + h.id : '/households' %>" style="max-width:760px">
   <div class="row g-3">
     <div class="col-md-4"><label class="form-label">Household no. *</label><input class="form-control" name="household_no" value="<%= h.household_no || '' %>" required></div>
-    <div class="col-md-8"><label class="form-label">Purok / zone</label><input class="form-control" name="purok" value="<%= h.purok || '' %>"></div>
+    <div class="col-md-8"><label class="form-label">Sitio</label>
+      <select class="form-select" name="sitio_id">
+        <option value="">— Choose —</option>
+        <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= Number(h.sitio_id) === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+      </select>
+      <% if (!sitios.length) { %><div class="form-text">No sitios yet. <a href="/sitios">Add sitios first</a>.</div><% } %>
+    </div>
     <div class="col-12"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= h.address || '' %>"></div>
     <div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" placeholder="House ownership, water source, etc."><%= h.notes || '' %></textarea></div>
   </div>

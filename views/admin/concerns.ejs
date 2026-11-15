@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1>Community concerns</h1></div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-auto"><select class="form-select" name="status"><option value="">All statuses</option><% statuses.forEach(s => { %><option <%= status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
+  <div class="col-auto"><select class="form-select" name="type"><option value="">All types</option><% types.forEach(t => { %><option <%= type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
+  <div class="col-auto"><button class="btn btn-outline-primary">Filter</button></div>
+</form>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Tracking no.</th><th>Type</th><th>Subject</th><th>From</th><th>Received</th><th>Status</th></tr></thead>
+    <tbody>
+      <% rows.forEach(f => { %>
+        <tr>
+          <td><a href="/concerns/<%= f.id %>"><b><%= f.tracking_no %></b></a></td>
+          <td><%= f.type %></td>
+          <td><%= f.subject || f.message.slice(0, 60) %></td>
+          <td><%= f.anonymous ? 'Anonymous' : (f.name || '—') %></td>
+          <td class="text-nowrap"><%= fmtDate(f.created_at, true) %></td>
+          <td><%- badge(f.status) %></td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No concerns found.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

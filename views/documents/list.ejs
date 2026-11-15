@@ -20,7 +20,11 @@
           <td><%= d.or_no %></td>
           <td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td>
           <td><%= d.issuer %></td>
-          <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/documents/<%= d.id %>/print"><i class="fa-solid fa-print"></i> Print</a></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary" href="/documents/<%= d.id %>/print"><i class="fa-solid fa-print"></i> Print</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/documents/<%= d.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a>
+            <form class="d-inline" method="post" action="/documents/<%= d.id %>/delete" data-confirm="Delete document <%= d.control_no %>? This cannot be undone."><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
+          </td>
         </tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="8" class="text-center text-muted py-4">No documents issued yet.</td></tr><% } %>

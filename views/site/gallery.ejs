@@ -1,0 +1,19 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Gallery', parent: ['/community', 'Community'], sub: 'Barangay events, community projects and historical photographs' }) %>
+<div class="container py-5">
+  <div class="chip-row mb-4">
+    <a class="chip <%= !album ? 'active' : '' %>" href="/gallery">All photos</a>
+    <% albums.forEach(a => { %><a class="chip <%= album === a ? 'active' : '' %>" href="/gallery?album=<%= encodeURIComponent(a) %>"><%= a %></a><% }) %>
+  </div>
+  <% if (photos.length) { %>
+    <div class="gallery-grid">
+      <% photos.forEach(p => { %>
+        <figure>
+          <a href="/files/<%= p.image %>" target="_blank"><img src="/files/<%= p.image %>" alt="<%= p.title %>" loading="lazy"></a>
+          <figcaption><b><%= p.title %></b><% if (p.caption || p.date) { %><small><%= p.caption || '' %><%= p.caption && p.date ? ' · ' : '' %><%= fmtDate(p.date) %></small><% } %></figcaption>
+        </figure>
+      <% }) %>
+    </div>
+  <% } else { %><p class="text-muted">No photos in this album yet.</p><% } %>
+</div>
+<%- include('_foot') %>

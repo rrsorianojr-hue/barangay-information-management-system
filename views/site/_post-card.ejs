@@ -1,0 +1,9 @@
+<a class="post-card" href="/news/<%= p.id %>">
+  <div class="post-img"><% if (p.image) { %><img src="/files/<%= p.image %>" alt="" loading="lazy"><% } else { %><i class="fa-solid fa-bullhorn"></i><% } %></div>
+  <div class="post-body">
+    <span class="post-cat"><%= p.category %></span>
+    <h3><%= p.title %></h3>
+    <% if (p.summary) { %><p><%= p.summary %></p><% } %>
+    <span class="post-date"><i class="fa-regular fa-calendar me-1"></i><%= fmtDate(p.date) %><% if (p.event_date) { %> · Event: <%= fmtDate(p.event_date) %><% } %></span>
+  </div>
+</a>

@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <h1>Sitios</h1>
+  <a class="btn btn-outline-primary" href="/households/print"><i class="fa-solid fa-print me-1"></i>Print household list</a>
+</div>
+<div class="card p-3 mb-3">
+  <h2 class="h6">Add a sitio</h2>
+  <form class="row g-2 align-items-end" method="post" action="/sitios">
+    <div class="col-md-4"><label class="form-label small mb-0">Sitio name</label><input class="form-control" name="name" required></div>
+    <div class="col-md-6"><label class="form-label small mb-0">Notes</label><input class="form-control" name="notes" placeholder="e.g. landmarks, sitio leader"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+  </form>
+</div>
+<div class="card table-responsive">
+  <table class="table align-middle mb-0">
+    <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Families</th><th class="text-end">Residents</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(s => { %>
+        <tr>
+          <td>
+            <b><%= s.name %></b><% if (s.notes) { %><br><small class="text-muted"><%= s.notes %></small><% } %>
+            <details class="mt-1"><summary class="small text-primary">Rename</summary>
+              <form class="d-flex flex-wrap gap-1 mt-1" method="post" action="/sitios/<%= s.id %>">
+                <input class="form-control form-control-sm" name="name" value="<%= s.name %>" required style="max-width:180px">
+                <input class="form-control form-control-sm" name="notes" value="<%= s.notes || '' %>" placeholder="Notes" style="max-width:240px">
+                <button class="btn btn-sm btn-outline-primary">Save</button>
+              </form>
+            </details>
+          </td>
+          <td class="text-end"><a href="/households?sitio=<%= s.id %>"><%= s.households %></a></td>
+          <td class="text-end"><%= s.families %></td>
+          <td class="text-end"><a href="/residents?sitio=<%= s.id %>"><%= s.residents %></a></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="/households/print?sitio=<%= s.id %>"><i class="fa-solid fa-print"></i></a>
+            <a class="btn btn-sm btn-outline-primary" href="/households/new?sitio=<%= s.id %>">Add household</a>
+            <% if (user.role === 'admin') { %>
+              <form class="d-inline" method="post" action="/sitios/<%= s.id %>/delete" data-confirm="Delete sitio <%= s.name %>? Its households and residents are kept."><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No sitios yet. Add the first one above.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/foot') %>

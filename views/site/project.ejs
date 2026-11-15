@@ -1,0 +1,24 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: p.title, parent: ['/projects', 'Projects'] }) %>
+<% const peso = n => n != null && n !== '' ? 'PHP ' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2 }) : '—';
+   const pct = Math.min(100, Math.max(0, Number(p.progress) || (p.status === 'Completed' ? 100 : 0))); %>
+<div class="container py-5">
+  <div class="facts mb-4">
+    <div><small>Status</small><b><%= p.status %></b></div>
+    <div><small>Budget</small><b><%= peso(p.budget) %></b></div>
+    <div><small>Source of funds</small><b><%= p.fund_source || '—' %></b></div>
+    <div><small>Location</small><b><%= p.location || '—' %></b></div>
+    <div><small>Start</small><b><%= fmtDate(p.start_date) || '—' %></b></div>
+    <div><small><%= p.status === 'Completed' ? 'Completed' : 'Target completion' %></small><b><%= fmtDate(p.end_date) || '—' %></b></div>
+  </div>
+  <div class="mb-4">
+    <div class="d-flex justify-content-between small mb-1"><span>Implementation progress</span><b><%= pct %>%</b></div>
+    <div class="progress" style="height:14px" role="progressbar" aria-label="Implementation progress" aria-valuenow="<%= pct %>" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:<%= pct %>%"></div></div>
+  </div>
+  <% if (p.description) { %><div class="prose mb-5"><%- p.description %></div><% } %>
+  <% if (p.photos && p.photos.length) { %>
+    <h2 class="gov-title">Project photos</h2>
+    <div class="photo-grid big"><% p.photos.forEach(id => { %><a href="/files/<%= id %>" target="_blank"><img src="/files/<%= id %>" alt="Photo of <%= p.title %>" loading="lazy"></a><% }) %></div>
+  <% } %>
+</div>
+<%- include('_foot') %>

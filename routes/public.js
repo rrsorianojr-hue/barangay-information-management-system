@@ -17,18 +17,6 @@ const failed = (ip) => {
   else a.count++;
 };
 
-router.get('/', async (req, res) => {
-  const s = res.locals.settings;
-  const officials = [
-    ['Punong Barangay', s.captain],
-    ...String(s.officials || '').split('\n').map((line) => line.split('|').map((x) => x.trim())).filter((p) => p.length >= 2 && p[1]),
-    ['Barangay Secretary', s.secretary],
-    ['Barangay Treasurer', s.treasurer],
-  ].filter(([, name]) => name);
-  const services = await db.q('SELECT name, category, fee FROM templates WHERE active ORDER BY category, name');
-  res.render('home', { title: 'Home', officials, services, landing: true });
-});
-
 // First-run setup: available only while the system has no accounts at all.
 router.get('/setup', (req, res) => {
   if (!db.state.needsSetup) return res.redirect('/login');
@@ -86,9 +74,9 @@ router.post('/logout', (req, res) => {
   res.redirect('/');
 });
 
-router.get('/register', (req, res) => {
+router.get('/register', async (req, res) => {
   if (req.user) return res.redirect(homeFor(req.user));
-  res.render('register', { title: 'Resident registration', form: {} });
+  res.render('register', { title: 'Resident registration', form: {}, sitios: await db.q('SELECT id, name FROM sitios ORDER BY name') });
 });
 
 router.post('/register', async (req, res) => {
@@ -102,7 +90,7 @@ router.post('/register', async (req, res) => {
   else if (password !== b.password2) error = 'The two passwords do not match.';
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) error = 'That username is already taken.';
   if (error) {
-    return res.status(400).render('register', { title: 'Resident registration', form: b, flash: { type: 'danger', message: error } });
+    return res.status(400).render('register', { title: 'Resident registration', form: b, flash: { type: 'danger', message: error }, sitios: await db.q('SELECT id, name FROM sitios ORDER BY name') });
   }
   const resident = await db.ins('residents', {
     first_name: u.clean(b.first_name),
@@ -114,7 +102,7 @@ router.post('/register', async (req, res) => {
     citizenship: 'Filipino',
     phone: u.clean(b.phone),
     address: u.clean(b.address),
-    purok: u.clean(b.purok),
+    sitio_id: (await db.one('SELECT id FROM sitios WHERE id=$1', [u.toInt(b.sitio_id) || 0]) || {}).id || null,
     status: 'pending',
     remarks: 'Self-registered online',
   });

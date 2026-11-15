@@ -1,0 +1,26 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: p.title, parent: ['/news', 'News'] }) %>
+<div class="container py-5">
+  <div class="row g-5">
+    <article class="col-lg-8">
+      <div class="post-meta mb-3"><span class="post-cat"><%= p.category %></span> · <%= fmtDate(p.date) %></div>
+      <% if (p.event_date) { %>
+        <div class="alert alert-primary d-flex gap-3 align-items-center"><i class="fa-regular fa-calendar-check fs-3"></i><div><b><%= fmtDate(p.event_date) %></b><% if (p.event_time) { %><br><%= p.event_time %><% } %></div></div>
+      <% } %>
+      <% if (p.image) { %><img class="img-fluid rounded mb-4 w-100" src="/files/<%= p.image %>" alt=""><% } %>
+      <% if (p.summary) { %><p class="lead"><%= p.summary %></p><% } %>
+      <div class="prose"><%- p.body || '' %></div>
+    </article>
+    <aside class="col-lg-4">
+      <% if (more.length) { %>
+        <div class="side-card">
+          <h3>More news</h3>
+          <ul class="list-unstyled mb-0 more-news">
+            <% more.forEach(m => { %><li><a href="/news/<%= m.id %>"><b><%= m.title %></b><small><%= fmtDate(m.date) %></small></a></li><% }) %>
+          </ul>
+        </div>
+      <% } %>
+    </aside>
+  </div>
+</div>
+<%- include('_foot') %>

@@ -1,0 +1,17 @@
+<%- include('../partials/print-head', { landscape: true }) %>
+<h2 class="report-title">Barangay Blotter Report</h2>
+<p class="report-sub"><%= fmtDate(from) %> to <%= fmtDate(to) %><%= status ? ' · Status: ' + status : '' %> · <%= rows.length %> entr<%= rows.length === 1 ? 'y' : 'ies' %></p>
+<table class="report-table">
+  <thead><tr><th>Case no.</th><th>Date</th><th>Nature</th><th>Complainant</th><th>Respondent</th><th>Place</th><th>Status</th><th>Resolution</th></tr></thead>
+  <tbody>
+    <% rows.forEach(i => { %>
+      <tr><td class="text-nowrap"><%= i.case_no %></td><td class="text-nowrap"><%= fmtDate(i.incident_date) %></td><td><%= i.type %></td><td><%= i.complainant %></td><td><%= i.respondent || '' %></td><td><%= i.location || '' %></td><td><%= i.status %></td><td><%= i.resolution || '' %></td></tr>
+    <% }) %>
+    <% if (!rows.length) { %><tr><td colspan="8" class="text-center">No blotter entries in this period.</td></tr><% } %>
+  </tbody>
+</table>
+<div class="report-signs">
+  <div><div class="line"><b><%= settings.secretary ? settings.secretary.toUpperCase() : '' %></b></div>Prepared by (Barangay Secretary)</div>
+  <div><div class="line"><b><%= settings.captain.toUpperCase() %></b></div>Noted by (Punong Barangay)</div>
+</div>
+<%- include('../partials/print-foot') %>

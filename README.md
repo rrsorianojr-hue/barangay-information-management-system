@@ -2,8 +2,14 @@
 
 An online system for a barangay office, with a portal for residents.
 
+**Public website:** Home, About Us, Officials, Services, News, Transparency (PDF downloads),
+Programs and Projects, Emergency Information, Community (concerns with tracking numbers, events,
+gallery) and Contact, all edited by staff under **Website** in the dashboard. Uploaded photos and PDFs
+are stored in the database, so they survive redeploys.
+
 | Feature | What it does |
 | --- | --- |
+| Sitios, households and families | Residents grouped per sitio; each household can hold several families, each with its own head and relationships; printable name lists ordered by household number |
 | Resident Management | Searchable list of residents with detailed records, sector tags and a history of changes |
 | Household Management | Households with members, household head and relationships |
 | Document Issuance | Barangay Clearance, Indigency, Residency, Good Moral and more, with control numbers and a print / PDF view |

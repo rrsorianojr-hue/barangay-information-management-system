@@ -1,0 +1,190 @@
+// Public website pages.
+const router = require('express').Router();
+const db = require('../db');
+const u = require('../lib/util');
+const content = require('../lib/content');
+const feedback = require('../lib/feedback');
+
+const count = async (sql, params) => (await db.one(sql, params)).n;
+
+router.use((req, res, next) => {
+  res.locals.site = true;
+  next();
+});
+
+// Fills {{barangay}} etc. in page text written by staff.
+const pageText = (html, s) => String(html || '').replace(/\{\{\s*(barangay|municipality|province|captain)\s*\}\}/g, (m, k) => u.esc(s[k] || ''));
+
+router.get('/', async (req, res) => {
+  const [posts, hotlines, photos, services, projects, officials] = await Promise.all(
+    ['post', 'hotline', 'photo', 'service', 'project', 'official'].map((t) => content.list(t))
+  );
+  const today = u.today();
+  const featured = hotlines.filter((h) => h.featured);
+  res.render('site/home', {
+    title: null,
+    notices: posts.filter((p) => p.pinned).slice(0, 3),
+    latest: posts.slice(0, 3),
+    events: posts.filter((p) => p.event_date && p.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 4),
+    hotlines: (featured.length ? featured : hotlines).slice(0, 6),
+    photos: photos.slice(0, 8),
+    services: services.slice(0, 6),
+    projects: projects.filter((p) => p.status === 'Ongoing').slice(0, 3),
+    captain: officials.find((o) => o.group === 'Punong Barangay'),
+    welcome: pageText(res.locals.settings.welcome_message, res.locals.settings),
+  });
+});
+
+router.get('/about', async (req, res) => {
+  const seniorCutoff = `${Number(u.today().slice(0, 4)) - 60}${u.today().slice(4)}`;
+  const minorCutoff = `${Number(u.today().slice(0, 4)) - 18}${u.today().slice(4)}`;
+  const active = "status='active'";
+  const stats = {
+    population: await count(`SELECT count(*)::int n FROM residents WHERE ${active}`),
+    households: await count('SELECT count(*)::int n FROM households'),
+    families: await count('SELECT count(*)::int n FROM families'),
+    sitios: await count('SELECT count(*)::int n FROM sitios'),
+    male: await count(`SELECT count(*)::int n FROM residents WHERE ${active} AND sex='Male'`),
+    female: await count(`SELECT count(*)::int n FROM residents WHERE ${active} AND sex='Female'`),
+    minors: await count(`SELECT count(*)::int n FROM residents WHERE ${active} AND birthdate > $1`, [minorCutoff]),
+    seniors: await count(`SELECT count(*)::int n FROM residents WHERE ${active} AND birthdate <= $1`, [seniorCutoff]),
+    voters: await count(`SELECT count(*)::int n FROM residents WHERE ${active} AND voter`),
+  };
+  stats.adults = Math.max(0, stats.population - stats.minors - stats.seniors);
+  const sitios = await db.q(`SELECT s.name, (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
+    (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households FROM sitios s ORDER BY s.name`);
+  const officials = await content.list('official');
+  res.render('site/about', { title: 'About Us', stats, sitios, officials, pageText });
+});
+
+router.get('/officials', async (req, res) => {
+  const officials = await content.list('official');
+  const groups = content.OFFICIAL_GROUPS.map((g) => [g, officials.filter((o) => o.group === g)]).filter(([, list]) => list.length);
+  res.render('site/officials', { title: 'Barangay Officials', groups, officials });
+});
+
+router.get('/services', async (req, res) => {
+  const services = await content.list('service');
+  const fees = {};
+  for (const t of await db.q('SELECT id, fee FROM templates')) fees[t.id] = t.fee;
+  const groups = content.SERVICE_CATEGORIES.map((c) => [c, services.filter((s) => s.category === c)]).filter(([, l]) => l.length);
+  res.render('site/services', { title: 'Barangay Services', groups, fees });
+});
+
+router.get('/services/:id', async (req, res, next) => {
+  const s = await content.get('service', req.params.id);
+  if (!s || s.active === false) return next();
+  const t = s.template ? await db.one('SELECT id, name, fee FROM templates WHERE id=$1', [u.toInt(s.template)]) : null;
+  const others = (await content.list('service')).filter((x) => x.id !== s.id).slice(0, 6);
+  res.render('site/service', { title: s.name, s, t, others });
+});
+
+router.get('/news', async (req, res) => {
+  const category = content.POST_CATEGORIES.includes(req.query.category) ? req.query.category : '';
+  const all = await content.list('post');
+  const list = category ? all.filter((p) => p.category === category) : all;
+  const page = Math.max(1, u.toInt(req.query.page) || 1);
+  const per = 9;
+  const today = u.today();
+  res.render('site/news', {
+    title: 'News and Announcements', category, categories: content.POST_CATEGORIES,
+    posts: list.slice((page - 1) * per, page * per), page, pages: Math.max(1, Math.ceil(list.length / per)),
+    events: all.filter((p) => p.event_date && p.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 6),
+  });
+});
+
+router.get('/news/:id', async (req, res, next) => {
+  const p = await content.get('post', req.params.id);
+  if (!p || p.published === false) return next();
+  const more = (await content.list('post')).filter((x) => x.id !== p.id).slice(0, 4);
+  res.render('site/post', { title: p.title, p, more });
+});
+
+router.get('/transparency', async (req, res) => {
+  const all = await content.list('disclosure');
+  const years = [...new Set(all.map((d) => d.year).filter(Boolean))].sort((a, b) => b - a);
+  const year = u.toInt(req.query.year) || 0;
+  const list = year ? all.filter((d) => Number(d.year) === year) : all;
+  const groups = content.DISCLOSURE_CATEGORIES.map((c) => [c, list.filter((d) => d.category === c)]);
+  res.render('site/transparency', { title: 'Transparency', groups, years, year, total: list.length });
+});
+
+router.get('/projects', async (req, res) => {
+  const status = content.PROJECT_STATUSES.includes(req.query.status) ? req.query.status : '';
+  const category = content.PROJECT_CATEGORIES.includes(req.query.category) ? req.query.category : '';
+  const all = await content.list('project');
+  const list = all.filter((p) => (!status || p.status === status) && (!category || p.category === category));
+  const totals = Object.fromEntries(content.PROJECT_STATUSES.map((s) => [s, all.filter((p) => p.status === s).length]));
+  res.render('site/projects', { title: 'Programs and Projects', projects: list, status, category, statuses: content.PROJECT_STATUSES, categories: content.PROJECT_CATEGORIES, totals });
+});
+
+router.get('/projects/:id', async (req, res, next) => {
+  const p = await content.get('project', req.params.id);
+  if (!p) return next();
+  res.render('site/project', { title: p.title, p });
+});
+
+router.get('/emergency', async (req, res) => {
+  const [hotlines, evac, hazards] = await Promise.all(['hotline', 'evacuation', 'hazard'].map((t) => content.list(t)));
+  const groups = content.HOTLINE_CATEGORIES.map((c) => [c, hotlines.filter((h) => h.category === c)]).filter(([, l]) => l.length);
+  res.render('site/emergency', { title: 'Emergency Information', groups, evac, hazards, pageText });
+});
+
+router.get('/community', async (req, res) => {
+  const [posts, photos] = await Promise.all([content.list('post'), content.list('photo')]);
+  const today = u.today();
+  res.render('site/community', {
+    title: 'Community', types: content.FEEDBACK_TYPES,
+    events: posts.filter((p) => p.event_date && p.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 6),
+    photos: photos.slice(0, 6),
+  });
+});
+
+// Simple limit on public submissions: 8 per address per hour.
+const recent = new Map();
+router.post('/community/feedback', async (req, res) => {
+  if (req.body.website) return res.redirect('/community'); // hidden field that only bots fill in
+  const now = Date.now();
+  const hits = (recent.get(req.ip) || []).filter((t) => now - t < 3600000);
+  if (hits.length >= 8) {
+    u.flash(req, 'danger', 'Too many submissions from your connection. Please try again later or visit the barangay hall.');
+    return res.redirect('/community#feedback');
+  }
+  try {
+    const no = await feedback.create(req, req.body, { userId: req.user ? req.user.id : null });
+    recent.set(req.ip, [...hits, now]);
+    u.flash(req, 'success', `Thank you. Your tracking number is ${no}. Keep it to check the status of your concern.`);
+    res.redirect('/track?no=' + encodeURIComponent(no));
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+    res.redirect('/community#feedback');
+  }
+});
+
+router.get('/track', async (req, res) => {
+  const no = String(req.query.no || '').trim().toUpperCase().slice(0, 30);
+  const item = no ? await db.one('SELECT id, tracking_no, type, subject, status, response, created_at, updated_at FROM feedback WHERE tracking_no=$1', [no]) : null;
+  const logs = item ? await db.q("SELECT action, created_at FROM feedback_logs WHERE feedback_id=$1 AND action <> 'updated' ORDER BY id", [item.id]) : [];
+  res.render('site/track', { title: 'Track a Request', no, item, logs });
+});
+
+router.get('/gallery', async (req, res) => {
+  const album = content.ALBUMS.includes(req.query.album) ? req.query.album : '';
+  const all = await content.list('photo');
+  res.render('site/gallery', { title: 'Gallery', photos: album ? all.filter((p) => p.album === album) : all, album, albums: content.ALBUMS });
+});
+
+router.get('/contact', async (req, res) => {
+  const officials = (await content.list('official')).filter((o) => o.phone || o.email);
+  res.render('site/contact', { title: 'Contact Us', officials });
+});
+
+const POLICY = { privacy: ['Privacy Notice', 'privacy_notice'], terms: ['Terms of Use', 'terms_of_use'], accessibility: ['Accessibility', 'accessibility'] };
+for (const [path, [title, key]] of Object.entries(POLICY)) {
+  router.get('/' + path, (req, res) => res.render('site/page', { title, html: pageText(res.locals.settings[key], res.locals.settings) }));
+}
+
+router.get('/directory', (req, res) => res.render('site/directory', { title: 'Government Directory' }));
+
+module.exports = router;

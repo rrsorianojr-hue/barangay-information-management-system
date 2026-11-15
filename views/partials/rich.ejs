@@ -1,0 +1,19 @@
+<div class="rich-wrap">
+  <div class="editor-bar">
+    <button type="button" class="btn btn-sm btn-light" data-cmd="bold" title="Bold"><i class="fa-solid fa-bold"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="italic" title="Italic"><i class="fa-solid fa-italic"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="underline" title="Underline"><i class="fa-solid fa-underline"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="formatBlock" data-arg="<h3>" title="Heading"><i class="fa-solid fa-heading"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="formatBlock" data-arg="<p>" title="Normal text"><i class="fa-solid fa-paragraph"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="insertUnorderedList" title="Bulleted list"><i class="fa-solid fa-list-ul"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="insertOrderedList" title="Numbered list"><i class="fa-solid fa-list-ol"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyLeft" title="Align left"><i class="fa-solid fa-align-left"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyCenter" title="Center"><i class="fa-solid fa-align-center"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="justifyFull" title="Justify"><i class="fa-solid fa-align-justify"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="createLink" title="Link"><i class="fa-solid fa-link"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="removeFormat" title="Clear formatting"><i class="fa-solid fa-text-slash"></i></button>
+    <button type="button" class="btn btn-sm btn-light" data-cmd="undo" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
+  </div>
+  <div class="editor <%= locals.doc ? 'editor-doc' : '' %>" contenteditable="true"></div>
+  <textarea class="d-none" name="<%= name %>"><%= locals.value || '' %></textarea>
+</div>

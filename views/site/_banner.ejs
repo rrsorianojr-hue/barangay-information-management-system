@@ -1,0 +1,9 @@
+<section class="page-banner">
+  <div class="container">
+    <nav aria-label="breadcrumb"><ol class="breadcrumb mb-2"><li class="breadcrumb-item"><a href="/">Home</a></li>
+      <% if (locals.parent) { %><li class="breadcrumb-item"><a href="<%= parent[0] %>"><%= parent[1] %></a></li><% } %>
+      <li class="breadcrumb-item active" aria-current="page"><%= heading %></li></ol></nav>
+    <h1><%= heading %></h1>
+    <% if (locals.sub) { %><p class="lead mb-0"><%= sub %></p><% } %>
+  </div>
+</section>

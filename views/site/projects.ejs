@@ -1,0 +1,33 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Programs and Projects', sub: 'Infrastructure, health, youth, livelihood and environmental programs' }) %>
+<% const peso = n => n != null && n !== '' ? 'PHP ' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2 }) : '—';
+   const q = (k, v) => { const p = new URLSearchParams(); if (k !== 'status' && status) p.set('status', status); if (k !== 'category' && category) p.set('category', category); if (v) p.set(k, v); const s = p.toString(); return '/projects' + (s ? '?' + s : ''); }; %>
+<div class="container py-5">
+  <div class="row g-3 mb-4">
+    <% statuses.forEach(s => { %>
+      <div class="col-4"><a class="stat-box link <%= status === s ? 'active' : '' %>" href="<%= q('status', status === s ? '' : s) %>"><b><%= totals[s] %></b><span><%= s %></span></a></div>
+    <% }) %>
+  </div>
+  <div class="chip-row mb-4">
+    <a class="chip <%= !category ? 'active' : '' %>" href="<%= q('category', '') %>">All categories</a>
+    <% categories.forEach(c => { %><a class="chip <%= category === c ? 'active' : '' %>" href="<%= q('category', c) %>"><%= c %></a><% }) %>
+  </div>
+  <% if (projects.length) { %>
+    <div class="row g-4">
+      <% projects.forEach(p => { const pct = Math.min(100, Math.max(0, Number(p.progress) || (p.status === 'Completed' ? 100 : 0))); %>
+        <div class="col-md-6 col-lg-4">
+          <a class="post-card" href="/projects/<%= p.id %>">
+            <div class="post-img"><% if (p.photos && p.photos[0]) { %><img src="/files/<%= p.photos[0] %>" alt="" loading="lazy"><% } else { %><i class="fa-solid fa-helmet-safety"></i><% } %></div>
+            <div class="post-body">
+              <span class="post-cat"><%= p.category %></span> <%- badge(p.status) %>
+              <h3><%= p.title %></h3>
+              <dl class="mini-facts"><div><dt>Budget</dt><dd><%= peso(p.budget) %></dd></div><div><dt>Location</dt><dd><%= p.location || '—' %></dd></div></dl>
+              <div class="progress" role="progressbar" aria-label="Progress" aria-valuenow="<%= pct %>" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:<%= pct %>%"><%= pct %>%</div></div>
+            </div>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  <% } else { %><p class="text-muted">No projects to show.</p><% } %>
+</div>
+<%- include('_foot') %>

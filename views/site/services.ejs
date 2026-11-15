@@ -1,0 +1,32 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Barangay Services', sub: 'Requirements, fees, processing time and how to apply' }) %>
+<% const feeOf = s => s.fee || (s.template && fees[s.template] != null ? (Number(fees[s.template]) > 0 ? 'PHP ' + Number(fees[s.template]).toFixed(2) : 'Free') : '—'); %>
+<div class="container py-5">
+  <div class="info-bar mb-5">
+    <div><i class="fa-regular fa-clock"></i><span><b>Office hours</b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></span></div>
+    <div><i class="fa-solid fa-laptop"></i><span><b>Request online</b><a href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register' %>">Register or sign in to the resident portal</a></span></div>
+    <div><i class="fa-solid fa-receipt"></i><span><b>Payment</b>Fees are paid at the barangay hall upon release</span></div>
+  </div>
+  <% groups.forEach(([cat, list]) => { %>
+    <section class="mb-5">
+      <h2 class="gov-title"><%= cat %></h2>
+      <div class="row g-4">
+        <% list.forEach(s => { %>
+          <div class="col-md-6 col-lg-4">
+            <a class="service-card" href="/services/<%= s.id %>">
+              <h3><%= s.name %></h3>
+              <% if (s.summary) { %><p><%= s.summary %></p><% } %>
+              <dl>
+                <div><dt>Fee</dt><dd><%= feeOf(s) %></dd></div>
+                <div><dt>Processing time</dt><dd><%= s.processing_time || '—' %></dd></div>
+              </dl>
+              <span class="more-link">Requirements and steps <i class="fa-solid fa-arrow-right"></i></span>
+            </a>
+          </div>
+        <% }) %>
+      </div>
+    </section>
+  <% }) %>
+  <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
+</div>
+<%- include('_foot') %>

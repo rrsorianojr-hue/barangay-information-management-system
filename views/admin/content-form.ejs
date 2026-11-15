@@ -1,0 +1,16 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div><a class="small" href="/website/<%= type %>">← <%= d.label %></a><h1><%= title %></h1></div>
+</div>
+<form class="card p-4" method="post" action="<%= item.id ? `/website/${type}/${item.id}` : `/website/${type}` %>" enctype="multipart/form-data" style="max-width:980px">
+  <div class="row g-3">
+    <% fields.forEach(f => { %><%- include('../partials/field', { f, value: item[f.key] }) %><% }) %>
+  </div>
+  <div class="mt-4 d-flex flex-wrap gap-2">
+    <button class="btn btn-primary">Save</button>
+    <% if (!item.id) { %><button class="btn btn-outline-primary" name="after" value="new">Save and add another</button><% } %>
+    <a class="btn btn-link" href="/website/<%= type %>">Cancel</a>
+  </div>
+  <p class="small text-muted mt-3 mb-0">Photos are resized automatically before uploading. Maximum file size is 10 MB.</p>
+</form>
+<%- include('../partials/foot') %>

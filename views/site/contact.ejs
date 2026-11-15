@@ -1,0 +1,41 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Contact Us', sub: 'Visit, call or message the barangay hall' }) %>
+<% const socials = [['social_facebook', 'fa-facebook', 'Facebook'], ['social_youtube', 'fa-youtube', 'YouTube'], ['social_tiktok', 'fa-tiktok', 'TikTok'], ['social_x', 'fa-x-twitter', 'X (Twitter)']].filter(([k]) => settings[k]); %>
+<div class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-5">
+      <div class="contact-list">
+        <div><i class="fa-solid fa-location-dot"></i><span><small>Barangay hall</small><b><%= settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province %></b></span></div>
+        <div><i class="fa-regular fa-clock"></i><span><small>Office hours</small><b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></b></span></div>
+        <% if (settings.hotline) { %><div><i class="fa-solid fa-phone"></i><span><small>Telephone</small><b><a href="tel:<%= settings.hotline.replace(/[^0-9+]/g, '') %>"><%= settings.hotline %></a></b></span></div><% } %>
+        <% if (settings.email) { %><div><i class="fa-solid fa-envelope"></i><span><small>Email</small><b><a href="mailto:<%= settings.email %>"><%= settings.email %></a></b></span></div><% } %>
+      </div>
+      <section class="mt-4" id="social">
+        <h2 class="h5 text-navy">Official social media</h2>
+        <% if (socials.length) { %>
+          <div class="d-flex flex-wrap gap-2"><% socials.forEach(([k, icon, label]) => { %><a class="btn btn-outline-primary" href="<%= settings[k] %>" target="_blank" rel="noopener"><i class="fa-brands <%= icon %> me-1"></i><%= label %></a><% }) %></div>
+          <p class="small text-muted mt-2">Only the accounts listed here are official. Be careful of fake pages using the barangay's name.</p>
+        <% } else { %><p class="text-muted">To be posted.</p><% } %>
+      </section>
+      <% if (officials.length) { %>
+        <section class="mt-4">
+          <h2 class="h5 text-navy">Officials' contact numbers</h2>
+          <ul class="list-unstyled small">
+            <% officials.forEach(o => { %><li class="mb-2"><b><%= o.name %></b> · <%= o.position %><br><% if (o.phone) { %><a href="tel:<%= o.phone.replace(/[^0-9+]/g, '') %>"><%= o.phone %></a> <% } %><% if (o.email) { %><a href="mailto:<%= o.email %>"><%= o.email %></a><% } %></li><% }) %>
+          </ul>
+        </section>
+      <% } %>
+    </div>
+    <div class="col-lg-7">
+      <h2 class="gov-title">Location map</h2>
+      <% if (settings.map_embed) { %><iframe class="map-frame tall" src="<%= settings.map_embed %>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Location of the barangay hall"></iframe>
+      <% } else { %><div class="map-placeholder"><i class="fa-solid fa-map-location-dot"></i><p>The map will be added soon.</p></div><% } %>
+      <div class="side-card mt-4">
+        <h3>Have a concern?</h3>
+        <p class="small mb-2">Send it online and get a tracking number.</p>
+        <a class="btn btn-primary" href="/community#feedback">Submit a concern</a>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('_foot') %>

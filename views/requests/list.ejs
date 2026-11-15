@@ -1,5 +1,8 @@
 <%- include('../partials/head') %>
-<div class="page-head"><h1>Online requests</h1></div>
+<div class="page-head">
+  <h1>Online requests</h1>
+  <a class="btn btn-outline-primary" href="/permits?status=pending">Pending permit applications <span class="badge text-bg-warning"><%= pendingPermits %></span></a>
+</div>
 <ul class="nav nav-pills mb-3">
   <% ['pending', 'approved', 'released', 'rejected'].forEach(s => { %>
     <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>

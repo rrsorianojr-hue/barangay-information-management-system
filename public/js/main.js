@@ -21,37 +21,87 @@ document.querySelectorAll('input[data-filter]').forEach(function (input) {
   });
 });
 
-// Template editor
+// Rich text editors: <div class="rich-wrap"> with a toolbar, an editable area and a hidden textarea.
 (function () {
-  var editor = document.getElementById('editor');
-  if (!editor) return;
-  var hidden = document.getElementById('body');
-  editor.innerHTML = hidden.value;
-  document.querySelectorAll('[data-cmd]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      editor.focus();
-      document.execCommand(btn.getAttribute('data-cmd'), false, null);
+  var last = null;
+  document.querySelectorAll('.rich-wrap').forEach(function (wrap) {
+    var editor = wrap.querySelector('.editor');
+    var field = wrap.querySelector('textarea');
+    editor.innerHTML = field.value;
+    editor.addEventListener('focus', function () { last = editor; });
+    wrap.querySelectorAll('[data-cmd]').forEach(function (btn) {
+      btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      btn.addEventListener('click', function () {
+        editor.focus();
+        var cmd = btn.getAttribute('data-cmd');
+        if (cmd === 'createLink') {
+          var url = window.prompt('Link address (https://...)');
+          if (url && /^https?:\/\//i.test(url)) document.execCommand('createLink', false, url);
+          return;
+        }
+        document.execCommand(cmd, false, btn.getAttribute('data-arg'));
+      });
     });
+    var form = editor.closest('form');
+    if (form) form.addEventListener('submit', function () { field.value = editor.innerHTML; });
+    if (!last) last = editor;
   });
+  // Placeholder buttons in the template editor insert {{field}} into the last used editor.
   document.querySelectorAll('[data-insert]').forEach(function (btn) {
+    btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
     btn.addEventListener('click', function () {
-      editor.focus();
+      if (!last) return;
+      last.focus();
       document.execCommand('insertText', false, '{{' + btn.getAttribute('data-insert') + '}}');
     });
   });
   var category = document.getElementById('category');
-  function showGroups() {
-    document.querySelectorAll('[data-group]').forEach(function (g) {
-      var name = g.getAttribute('data-group');
-      g.style.display = name === 'common' || name === category.value ? '' : 'none';
-    });
+  if (category && document.querySelector('[data-group]')) {
+    var showGroups = function () {
+      document.querySelectorAll('[data-group]').forEach(function (g) {
+        var name = g.getAttribute('data-group');
+        g.style.display = name === 'common' || name === category.value ? '' : 'none';
+      });
+    };
+    category.addEventListener('change', showGroups);
+    showGroups();
   }
-  category.addEventListener('change', showGroups);
-  showGroups();
-  editor.closest('form').addEventListener('submit', function () {
-    hidden.value = editor.innerHTML;
-  });
 })();
+
+// Shrinks large photos in the browser before upload (max 1600 px, JPEG), so uploads are fast and small.
+document.querySelectorAll('input[type=file][data-compress]').forEach(function (input) {
+  input.addEventListener('change', function () {
+    if (!window.DataTransfer || !window.createImageBitmap) return;
+    var form = input.form;
+    var buttons = form ? form.querySelectorAll('button') : [];
+    buttons.forEach(function (b) { b.disabled = true; });
+    var out = new DataTransfer();
+    var jobs = Array.prototype.map.call(input.files, function (file) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024) return Promise.resolve(file);
+      return createImageBitmap(file).then(function (img) {
+        var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return new Promise(function (resolve) {
+          canvas.toBlob(function (blob) {
+            resolve(blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file);
+          }, 'image/jpeg', 0.82);
+        });
+      }).catch(function () { return file; });
+    });
+    Promise.all(jobs).then(function (files) {
+      files.forEach(function (f) { out.items.add(f); });
+      input.files = out.files;
+    }).finally(function () {
+      buttons.forEach(function (b) { b.disabled = false; });
+    });
+  });
+});
 
 // Logo upload on the settings page: the image is stored as text in the database.
 document.querySelectorAll('input[type=file][data-logo]').forEach(function (input) {
@@ -72,3 +122,32 @@ document.querySelectorAll('input[type=file][data-logo]').forEach(function (input
     reader.readAsDataURL(file);
   });
 });
+
+// Resident portal: show the right fields for a certificate or a permit.
+(function () {
+  var select = document.getElementById('requestType');
+  if (!select) return;
+  var update = function () {
+    var opt = select.options[select.selectedIndex];
+    var kind = opt ? opt.getAttribute('data-kind') : null;
+    document.querySelectorAll('[data-kind-show]').forEach(function (el) {
+      el.hidden = kind ? el.getAttribute('data-kind-show') !== kind : el.getAttribute('data-kind-show') !== 'certificate';
+    });
+  };
+  select.addEventListener('change', update);
+  update();
+})();
+
+// Community form: hide name fields when anonymous, show the rating for feedback.
+(function () {
+  var anon = document.getElementById('fanon');
+  var type = document.getElementById('ftype');
+  if (anon) anon.addEventListener('change', function () {
+    document.querySelectorAll('[data-identity]').forEach(function (el) { el.hidden = anon.checked; });
+  });
+  if (type) {
+    var toggle = function () { var r = document.querySelector('[data-rating]'); if (r) r.hidden = type.value !== 'Feedback'; };
+    type.addEventListener('change', toggle);
+    toggle();
+  }
+})();

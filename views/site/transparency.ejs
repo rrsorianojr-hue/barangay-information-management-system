@@ -1,0 +1,35 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Transparency', sub: 'Budget, financial reports and procurement documents, in compliance with the Full Disclosure Policy' }) %>
+<div class="container py-5">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <p class="mb-0 text-muted">Download official PDF copies. <%= total %> document<%= total === 1 ? '' : 's' %><%= year ? ' for ' + year : '' %>.</p>
+    <% if (years.length) { %>
+      <div class="chip-row">
+        <a class="chip <%= !year ? 'active' : '' %>" href="/transparency">All years</a>
+        <% years.forEach(y => { %><a class="chip <%= year === Number(y) ? 'active' : '' %>" href="/transparency?year=<%= y %>"><%= y %></a><% }) %>
+      </div>
+    <% } %>
+  </div>
+  <div class="row g-4">
+    <% groups.forEach(([cat, list]) => { %>
+      <div class="col-lg-6">
+        <section class="doc-group">
+          <h2><%= cat %></h2>
+          <% if (list.length) { %>
+            <ul class="doc-list">
+              <% list.forEach(d => { %>
+                <li>
+                  <i class="fa-solid fa-file-pdf"></i>
+                  <span><b><%= d.title %></b><small><%= d.period %><%= d.date ? ' · posted ' + fmtDate(d.date) : '' %></small></span>
+                  <a class="btn btn-sm btn-outline-primary" href="/files/<%= d.file %>" target="_blank" rel="noopener">View</a>
+                  <a class="btn btn-sm btn-primary" href="/files/<%= d.file %>?download=1" aria-label="Download <%= d.title %>"><i class="fa-solid fa-download"></i></a>
+                </li>
+              <% }) %>
+            </ul>
+          <% } else { %><p class="text-muted small mb-0">No documents posted<%= year ? ' for ' + year : '' %>.</p><% } %>
+        </section>
+      </div>
+    <% }) %>
+  </div>
+</div>
+<%- include('_foot') %>
