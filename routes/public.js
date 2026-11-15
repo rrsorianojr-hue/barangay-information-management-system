@@ -19,6 +19,36 @@ const failed = (ip) => {
 
 router.get('/', (req, res) => res.render('home', { title: 'Home' }));
 
+// First-run setup: available only while the system has no accounts at all.
+router.get('/setup', (req, res) => {
+  if (!db.state.needsSetup) return res.redirect('/login');
+  res.render('setup', { title: 'First-time setup' });
+});
+
+router.post('/setup', async (req, res) => {
+  if (!db.state.needsSetup) return res.redirect('/login');
+  const username = String(req.body.username || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  let error = null;
+  if (!/^[a-z0-9._]{4,30}$/.test(username)) error = 'Username must be 4-30 characters: letters, numbers, dot or underscore.';
+  else if (password.length < 10) error = 'Password must be at least 10 characters.';
+  else if (password !== req.body.password2) error = 'The two passwords do not match.';
+  if (error) return res.status(400).render('setup', { title: 'First-time setup', flash: { type: 'danger', message: error } });
+  // Claim the flag before saving so two simultaneous submissions cannot both create an admin.
+  db.state.needsSetup = false;
+  if (await db.one('SELECT id FROM users LIMIT 1')) return res.redirect('/login');
+  const user = await db.ins('users', {
+    username,
+    password_hash: bcrypt.hashSync(password, 10),
+    full_name: u.clean(req.body.full_name) || 'System Administrator',
+    role: 'admin',
+  });
+  await db.ins('audit_log', { username, action: 'created', entity: 'user', entity_id: user.id, detail: 'First administrator account' });
+  req.session.uid = user.id;
+  u.flash(req, 'success', 'Administrator account created. Next, fill in your barangay details under Settings.');
+  res.redirect('/settings');
+});
+
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect(homeFor(req.user));
   res.render('login', { title: 'Sign in' });

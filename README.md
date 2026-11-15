@@ -49,12 +49,14 @@ The app needs two things: a Postgres database and a place to run Node.js. Both h
    | Name | Value |
    | --- | --- |
    | `NODE_ENV` | `production` |
-   | `DATABASE_URL` | the connection string from step 1 |
-   | `SESSION_SECRET` | a long random text (40+ characters) |
-   | `ADMIN_PASSWORD` | the first password for the `admin` account |
+   | `DATABASE_URL` | the connection string from step 1 (required) |
+   | `SESSION_SECRET` | optional; when empty the app generates one and keeps it in the database |
+   | `ADMIN_PASSWORD` | optional; when empty you create the administrator on the setup page |
 
 5. Deploy. Tables and the starting templates are created automatically on first start.
-   Sign in as `admin` and change the password.
+6. Open the site right away. With no `ADMIN_PASSWORD` set it shows a one-time
+   **First-time setup** page where you create the administrator account. Do this
+   immediately, because the first person to open the page gets to create that account.
 
 Any other Node.js host (Railway, Fly.io, a VPS) works the same way. Always serve the
 site over HTTPS, which these hosts do by default.

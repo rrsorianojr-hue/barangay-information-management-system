@@ -14,6 +14,9 @@ async function connect() {
     const pool = new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false } });
     impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
     console.log('Database: cloud Postgres');
+  } else if (process.env.NODE_ENV === 'production') {
+    // Hosting disks are wiped on every restart, so local file storage would lose all records.
+    throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
     const dir = path.join(__dirname, 'data', 'pglite');
@@ -52,22 +55,32 @@ async function init() {
     for (const t of defaults.templates) await ins('templates', t);
   }
   if (!(await one('SELECT id FROM users LIMIT 1'))) {
-    let password = process.env.ADMIN_PASSWORD;
-    if (!password) {
-      if (process.env.NODE_ENV === 'production') {
-        password = require('crypto').randomBytes(9).toString('base64url');
-        console.log('First admin account created. Username: admin  Temporary password: ' + password);
-      } else {
-        password = 'admin123';
-      }
+    // Online with no ADMIN_PASSWORD: the first visitor creates the admin account at /setup.
+    // (Set FIRST_RUN_SETUP=1 to get the same setup page on your own PC.)
+    const useSetupPage = process.env.NODE_ENV === 'production' || process.env.FIRST_RUN_SETUP === '1';
+    const password = process.env.ADMIN_PASSWORD || (useSetupPage ? null : 'admin123');
+    if (password) {
+      await ins('users', {
+        username: 'admin',
+        password_hash: bcrypt.hashSync(password, 10),
+        full_name: 'System Administrator',
+        role: 'admin',
+      });
+    } else {
+      state.needsSetup = true;
     }
-    await ins('users', {
-      username: 'admin',
-      password_hash: bcrypt.hashSync(password, 10),
-      full_name: 'System Administrator',
-      role: 'admin',
-    });
   }
 }
 
-module.exports = { init, q, one, ins, upd };
+const state = { needsSetup: false };
+
+// Secret used to sign login cookies. Taken from SESSION_SECRET when set; otherwise
+// generated once and kept in the database so logins survive restarts.
+async function sessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const fresh = require('crypto').randomBytes(48).toString('hex');
+  await q("INSERT INTO settings (key, value) VALUES ('_session_secret', $1) ON CONFLICT (key) DO NOTHING", [fresh]);
+  return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
+}
+
+module.exports = { init, q, one, ins, upd, state, sessionSecret };
