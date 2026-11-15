@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card p-4">
+      <h1 class="h4 mb-1">Resident registration</h1>
+      <p class="text-muted">Create an account to request barangay documents online. Your record will be verified by barangay staff before requests are processed.</p>
+      <form method="post" action="/register" class="row g-3">
+        <div class="col-md-4"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= form.first_name || '' %>" required></div>
+        <div class="col-md-4"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= form.middle_name || '' %>"></div>
+        <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= form.last_name || '' %>" required></div>
+        <div class="col-md-4"><label class="form-label">Birthdate *</label><input class="form-control" type="date" name="birthdate" value="<%= form.birthdate || '' %>" required></div>
+        <div class="col-md-4"><label class="form-label">Sex</label>
+          <select class="form-select" name="sex"><% ['', 'Male', 'Female'].forEach(o => { %><option <%= form.sex === o ? 'selected' : '' %>><%= o %></option><% }) %></select></div>
+        <div class="col-md-4"><label class="form-label">Civil status</label>
+          <select class="form-select" name="civil_status"><% ['', 'Single', 'Married', 'Widowed', 'Separated'].forEach(o => { %><option <%= form.civil_status === o ? 'selected' : '' %>><%= o %></option><% }) %></select></div>
+        <div class="col-md-6"><label class="form-label">House no. / street address *</label><input class="form-control" name="address" value="<%= form.address || '' %>" required></div>
+        <div class="col-md-3"><label class="form-label">Purok / zone</label><input class="form-control" name="purok" value="<%= form.purok || '' %>"></div>
+        <div class="col-md-3"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= form.phone || '' %>"></div>
+        <div class="col-12"><hr class="my-1"></div>
+        <div class="col-md-4"><label class="form-label">Username *</label><input class="form-control" name="username" value="<%= form.username || '' %>" autocomplete="username" required></div>
+        <div class="col-md-4"><label class="form-label">Password * <small class="text-muted">(8+ characters)</small></label><input class="form-control" type="password" name="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="col-md-4"><label class="form-label">Repeat password *</label><input class="form-control" type="password" name="password2" autocomplete="new-password" required></div>
+        <div class="col-12"><button class="btn btn-primary">Create account</button> <a class="btn btn-link" href="/login">I already have an account</a></div>
+      </form>
+    </div>
+  </div>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,51 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><%= p.type %> <%- badge(p.status) %></h1>
+  <% if (p.status === 'approved') { %><a class="btn btn-primary" href="/permits/<%= p.id %>/print"><i class="fa-solid fa-print me-1"></i>Print permit</a><% } %>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card p-3 mb-3">
+      <dl class="info">
+        <dt>Permit no.</dt><dd><%= p.permit_no || '— (assigned on approval)' %></dd>
+        <dt>Applicant</dt><dd><% if (p.resident_id) { %><a href="/residents/<%= p.resident_id %>"><%= p.applicant_name %></a><% } else { %><%= p.applicant_name %><% } %></dd>
+        <dt>Business / project</dt><dd><%= p.business_name || '—' %></dd>
+        <dt>Location</dt><dd><%= p.address || '—' %></dd>
+        <dt>Details</dt><dd><%= p.details || '—' %></dd>
+        <dt>Fee</dt><dd>PHP <%= Number(p.fee).toFixed(2) %></dd>
+        <dt>O.R. no.</dt><dd><%= p.or_no || '—' %></dd>
+        <dt>Applied</dt><dd><%= fmtDate(p.applied_at, true) %></dd>
+        <dt>Valid until</dt><dd><%= fmtDate(p.valid_until) || '—' %></dd>
+      </dl>
+    </div>
+    <div class="card p-3">
+      <h2 class="h6">Take action</h2>
+      <% if (p.status === 'pending' || p.status === 'expired') { %>
+        <form class="row g-2 align-items-end mb-3" method="post" action="/permits/<%= p.id %>/action">
+          <input type="hidden" name="action" value="approve">
+          <div class="col-sm-4"><label class="form-label small mb-0">Valid until</label><input class="form-control" type="date" name="valid_until" value="<%= defaultValid %>" required></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">O.R. no.</label><input class="form-control" name="or_no" value="<%= p.or_no || '' %>"></div>
+          <div class="col-sm-4"><button class="btn btn-success w-100"><%= p.status === 'expired' ? 'Renew' : 'Approve' %></button></div>
+          <div class="col-12"><input class="form-control" name="note" placeholder="Note (optional)"></div>
+        </form>
+      <% } %>
+      <form class="row g-2" method="post" action="/permits/<%= p.id %>/action">
+        <div class="col-12"><input class="form-control" name="note" placeholder="Note or reason" required></div>
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-outline-secondary" name="action" value="note">Add note</button>
+          <% if (p.status === 'pending') { %><button class="btn btn-outline-danger" name="action" value="reject">Reject</button><% } %>
+          <% if (p.status === 'approved') { %><button class="btn btn-outline-danger" name="action" value="revoke">Revoke</button><% } %>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">Approval log</h2>
+      <ul class="timeline">
+        <% logs.forEach(l => { %><li><b><%= l.action %></b> by <%= l.username %><% if (l.note) { %><br><%= l.note %><% } %><div class="when"><%= fmtDate(l.created_at, true) %></div></li><% }) %>
+      </ul>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

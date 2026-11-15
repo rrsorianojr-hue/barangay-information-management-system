@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Document templates</h1>
+  <% if (user.role === 'admin') { %><a class="btn btn-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a><% } %>
+</div>
+<% if (user.role !== 'admin') { %><p class="text-muted">Only administrators can edit templates.</p><% } %>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Name</th><th>Type</th><th>Fee</th><th>Status</th><th>Last updated</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(t => { %>
+        <tr>
+          <td><%= t.name %></td>
+          <td><%= t.category === 'permit' ? 'Permit' : 'Certificate' %></td>
+          <td>PHP <%= Number(t.fee).toFixed(2) %></td>
+          <td><%- badge(t.active ? 'active' : 'archived') %></td>
+          <td class="text-nowrap"><%= fmtDate(t.updated_at, true) %></td>
+          <td class="text-end"><% if (user.role === 'admin') { %><a class="btn btn-sm btn-outline-primary" href="/templates/<%= t.id %>/edit"><i class="fa-solid fa-pen-nib"></i> Edit</a><% } %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

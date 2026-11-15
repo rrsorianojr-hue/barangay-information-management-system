@@ -1,0 +1,41 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Residents <small class="text-muted fs-6">(<%= total %>)</small></h1>
+  <a class="btn btn-primary" href="/residents/new"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
+</div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search name, address or purok"></div>
+  <div class="col-auto">
+    <select class="form-select" name="status">
+      <% [['active', 'Active'], ['pending', 'Awaiting verification'], ['archived', 'Archived']].forEach(([v, l]) => { %><option value="<%= v %>" <%= status === v ? 'selected' : '' %>><%= l %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
+</form>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Name</th><th>Age</th><th>Sex</th><th>Civil status</th><th>Address</th><th>Household</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(r => { %>
+        <tr>
+          <td><a href="/residents/<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></a></td>
+          <td><%= age(r.birthdate) %></td>
+          <td><%= r.sex %></td>
+          <td><%= r.civil_status %></td>
+          <td><%= [r.address, r.purok].filter(Boolean).join(', ') %></td>
+          <td><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } %></td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a></td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No residents found.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&page=${p}`; %>
+  <div class="d-flex justify-content-between align-items-center mt-3">
+    <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
+    <span class="text-muted">Page <%= page %> of <%= pages %></span>
+    <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="<%= link(page + 1) %>">Next</a>
+  </div>
+<% } %>
+<%- include('../partials/foot') %>

@@ -1,0 +1,68 @@
+:root { --brand: #007bff; --brand-dark: #0062cc; }
+body { background: #f5f7fb; color: #333; }
+.topbar { background: var(--brand); }
+a { text-decoration: none; }
+
+/* Staff layout */
+.app-shell { display: flex; min-height: calc(100vh - 56px); }
+.sidebar { width: 220px; flex-shrink: 0; background: #fff; border-right: 1px solid #e3e7ef; padding: 12px 8px; }
+.sidebar a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #445; font-weight: 500; }
+.sidebar a:hover { background: #eef4ff; }
+.sidebar a.active { background: var(--brand); color: #fff; }
+.content { flex: 1; min-width: 0; padding: 24px; }
+@media (max-width: 767px) {
+  .app-shell { display: block; }
+  .sidebar { width: auto; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid #e3e7ef; padding: 8px; gap: 4px; }
+  .sidebar a { white-space: nowrap; padding: 7px 10px; }
+  .content { padding: 16px; }
+}
+
+.card { border: 1px solid #e3e7ef; border-radius: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, .06); }
+.page-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.page-head h1 { font-size: 1.5rem; margin: 0; font-weight: 700; }
+.table { background: #fff; }
+.table thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: #667; }
+.stat { padding: 16px; }
+.stat .num { font-size: 1.8rem; font-weight: 700; color: var(--brand); line-height: 1.1; }
+.stat .lbl { color: #667; font-size: .9rem; }
+dl.info { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0; }
+dl.info dt { color: #667; font-weight: 500; }
+dl.info dd { margin: 0; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { border-left: 3px solid #cfe2ff; padding: 0 0 14px 14px; position: relative; }
+.timeline li::before { content: ''; position: absolute; left: -7px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--brand); }
+.timeline .when { color: #778; font-size: .85rem; }
+
+/* Landing page */
+.hero { background: linear-gradient(135deg, var(--brand), var(--brand-dark)); color: #fff; padding: 72px 16px; text-align: center; }
+.hero h1 { font-weight: 800; }
+.features { padding: 48px 16px 64px; }
+.features h2 { color: var(--brand); font-weight: 700; text-align: center; margin-bottom: 28px; }
+.feature { background: #fff; border: 1px solid #e3e7ef; border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, .12); padding: 22px 24px; text-align: center; height: 100%; }
+.feature h3 { color: var(--brand); font-size: 1.25rem; font-weight: 700; }
+.feature p { color: #666; margin: 0; font-size: 1.05rem; }
+
+/* Template editor */
+.editor { min-height: 320px; border: 1px solid #ced4da; border-radius: 0 0 8px 8px; background: #fff; padding: 16px; font-family: 'Times New Roman', serif; font-size: 1.1rem; }
+.editor:focus { outline: 2px solid #9ec5fe; }
+.editor-bar { border: 1px solid #ced4da; border-bottom: 0; border-radius: 8px 8px 0 0; background: #f1f3f7; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Printable certificate */
+.paper { background: #fff; width: 8.5in; max-width: 100%; min-height: 11in; margin: 16px auto; padding: .8in .9in; box-shadow: 0 2px 12px rgba(0, 0, 0, .15); font-family: 'Times New Roman', serif; font-size: 13pt; color: #000; display: flex; flex-direction: column; }
+.paper-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: center; border-bottom: 3px double #000; padding-bottom: 10px; }
+.paper-head .logo { width: 95px; height: 95px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.paper-head img { max-width: 95px; max-height: 95px; }
+.paper-head .lines { line-height: 1.25; flex: 1; }
+.paper-title { text-align: center; font-size: 20pt; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; margin: 28px 0 24px; }
+.paper-body { flex: 1; }
+.paper-body p { text-align: justify; text-indent: .5in; line-height: 1.7; margin-bottom: 14px; }
+.paper-body p:first-child { text-indent: 0; }
+.paper-sign { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 40px; }
+.paper-sign .line { border-top: 1px solid #000; min-width: 230px; text-align: center; padding-top: 4px; }
+.paper-foot { margin-top: 28px; font-size: 10.5pt; display: flex; justify-content: space-between; align-items: flex-end; }
+@media print {
+  .no-print, .topbar { display: none !important; }
+  body { background: #fff; }
+  .paper { box-shadow: none; margin: 0; width: auto; min-height: 9.4in; padding: 0; }
+  @page { size: letter; margin: .8in .9in; }
+}

@@ -1,0 +1,66 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><%= fullName(r) %> <%- badge(r.status) %></h1>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (r.status === 'active') { %><a class="btn btn-primary" href="/documents/new?resident=<%= r.id %>"><i class="fa-solid fa-file-lines me-1"></i>Issue document</a><% } %>
+    <a class="btn btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a>
+    <% if (r.status === 'pending') { %>
+      <form method="post" action="/residents/<%= r.id %>/status"><input type="hidden" name="status" value="active"><button class="btn btn-success">Verify resident</button></form>
+    <% } %>
+    <% if (r.status === 'archived') { %>
+      <form method="post" action="/residents/<%= r.id %>/status"><input type="hidden" name="status" value="active"><button class="btn btn-outline-success">Restore</button></form>
+    <% } else { %>
+      <form method="post" action="/residents/<%= r.id %>/status" data-confirm="Archive this resident? The record is kept but hidden from active lists."><input type="hidden" name="status" value="archived"><button class="btn btn-outline-danger">Archive</button></form>
+    <% } %>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">Personal information</h2>
+      <dl class="info">
+        <dt>Birthdate</dt><dd><%= fmtDate(r.birthdate) %><% if (r.birthdate) { %> (<%= age(r.birthdate) %> years old)<% } %></dd>
+        <dt>Sex</dt><dd><%= r.sex %></dd>
+        <dt>Civil status</dt><dd><%= r.civil_status %></dd>
+        <dt>Citizenship</dt><dd><%= r.citizenship %></dd>
+        <dt>Occupation</dt><dd><%= r.occupation %></dd>
+        <dt>Mobile</dt><dd><%= r.phone %></dd>
+        <dt>Email</dt><dd><%= r.email %></dd>
+        <dt>Address</dt><dd><%= [r.address, r.purok].filter(Boolean).join(', ') %></dd>
+        <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a> <%= r.relation_to_head ? '(' + r.relation_to_head + ')' : '' %><% } else { %>—<% } %></dd>
+        <dt>Sectors</dt><dd><%= [r.voter && 'Registered voter', r.is_pwd && 'PWD', r.is_4ps && '4Ps', age(r.birthdate) >= 60 && 'Senior citizen'].filter(Boolean).join(', ') || '—' %></dd>
+        <dt>Online account</dt><dd><%= account ? account.username : 'None' %></dd>
+        <dt>Remarks</dt><dd><%= r.remarks %></dd>
+      </dl>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">Record history</h2>
+      <% if (!history.length) { %><p class="text-muted mb-0">No history yet.</p><% } %>
+      <ul class="timeline">
+        <% history.forEach(a => { %><li><b><%= a.username %></b> <%= a.action %> this record<div class="when"><%= fmtDate(a.created_at, true) %></div></li><% }) %>
+      </ul>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">Documents issued</h2>
+      <table class="table table-sm mb-0">
+        <% documents.forEach(d => { %><tr><td><a href="/documents/<%= d.id %>/print"><%= d.control_no %></a></td><td><%= d.template_name %></td><td><%= d.purpose %></td><td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td></tr><% }) %>
+        <% if (!documents.length) { %><tr><td class="text-muted">None yet.</td></tr><% } %>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3 h-100">
+      <h2 class="h6">Permits and incidents</h2>
+      <table class="table table-sm mb-0">
+        <% permits.forEach(p => { %><tr><td><a href="/permits/<%= p.id %>"><%= p.permit_no || 'Application #' + p.id %></a></td><td><%= p.type %></td><td><%- badge(p.status) %></td></tr><% }) %>
+        <% incidents.forEach(i => { %><tr><td><a href="/incidents/<%= i.id %>"><%= i.case_no %></a></td><td>Respondent — <%= i.type %></td><td><%- badge(i.status) %></td></tr><% }) %>
+        <% if (!permits.length && !incidents.length) { %><tr><td class="text-muted">None.</td></tr><% } %>
+      </table>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

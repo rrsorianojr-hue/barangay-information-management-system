@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1>Issue document</h1></div>
+<form class="card p-4" method="post" action="/documents" style="max-width:760px">
+  <div class="row g-3">
+    <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#resident" placeholder="Type a name"></div>
+    <div class="col-md-8"><label class="form-label">Resident *</label>
+      <select class="form-select" id="resident" name="resident_id" required>
+        <option value="">— Choose —</option>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" <%= selected === r.id ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %><%= r.address ? ' — ' + r.address : '' %></option><% }) %>
+      </select></div>
+    <div class="col-md-6"><label class="form-label">Document *</label>
+      <select class="form-select" name="template_id" required>
+        <% templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+      </select></div>
+    <div class="col-md-6"><label class="form-label">Purpose *</label><input class="form-control" name="purpose" placeholder="e.g. employment, scholarship" required></div>
+    <div class="col-md-6"><label class="form-label">O.R. number</label><input class="form-control" name="or_no"></div>
+    <div class="col-md-6"><label class="form-label">CTC (cedula) number</label><input class="form-control" name="ctc_no"></div>
+    <div class="col-12">
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="override" name="override" value="1"><label class="form-check-label" for="override">Issue despite unsettled case <span class="text-muted">(only needed when the resident is a respondent in an open incident)</span></label></div>
+    </div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-file-circle-check me-1"></i>Generate document</button> <a class="btn btn-link" href="/documents">Cancel</a></div>
+</form>
+<%- include('../partials/foot') %>

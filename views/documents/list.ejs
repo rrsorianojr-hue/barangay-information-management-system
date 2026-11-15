@@ -1,0 +1,30 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Documents issued</h1>
+  <a class="btn btn-primary" href="/documents/new"><i class="fa-solid fa-plus me-1"></i>Issue document</a>
+</div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search resident, control no. or document"></div>
+  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
+</form>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Control no.</th><th>Document</th><th>Resident</th><th>Purpose</th><th>O.R. no.</th><th>Issued</th><th>By</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(d => { %>
+        <tr>
+          <td><%= d.control_no %></td>
+          <td><%= d.template_name %></td>
+          <td><a href="/residents/<%= d.resident_id %>"><%= fullName(d) %></a></td>
+          <td><%= d.purpose %></td>
+          <td><%= d.or_no %></td>
+          <td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td>
+          <td><%= d.issuer %></td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/documents/<%= d.id %>/print"><i class="fa-solid fa-print"></i> Print</a></td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="8" class="text-center text-muted py-4">No documents issued yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

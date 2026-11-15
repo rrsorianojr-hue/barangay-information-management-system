@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Audit log</h1></div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search user, action or record"></div>
+  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
+</form>
+<div class="card table-responsive">
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead>
+    <tbody>
+      <% rows.forEach(a => { %>
+        <tr><td class="text-nowrap"><%= fmtDate(a.created_at, true) %></td><td><%= a.username %></td><td><%= a.action %></td><td><%= a.entity %><%= a.entity_id ? ' #' + a.entity_id : '' %></td><td><%= a.detail %></td></tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">Nothing recorded.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/foot') %>

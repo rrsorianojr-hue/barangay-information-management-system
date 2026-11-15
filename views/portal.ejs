@@ -1,0 +1,80 @@
+<%- include('partials/head') %>
+<% const verified = resident && resident.status === 'active';
+   const certs = templates.filter(t => t.category === 'certificate');
+   const permitTypes = templates.filter(t => t.category === 'permit');
+   const unread = notifications.filter(n => !n.is_read).length; %>
+<div class="page-head"><h1>Welcome, <%= resident ? resident.first_name : user.username %></h1></div>
+<% if (!resident) { %>
+  <div class="alert alert-warning">Your account is not linked to a resident record. Please visit the barangay hall.</div>
+<% } else if (resident.status === 'pending') { %>
+  <div class="alert alert-warning"><i class="fa-solid fa-user-clock me-1"></i>Your resident record is awaiting verification by barangay staff. You can request documents once it is verified.</div>
+<% } else if (resident.status === 'archived') { %>
+  <div class="alert alert-secondary">Your resident record is no longer active. Please contact the barangay hall.</div>
+<% } %>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3 mb-3">
+      <h2 class="h6"><i class="fa-solid fa-file-lines text-primary me-1"></i>Request a document</h2>
+      <form class="row g-2 align-items-end" method="post" action="/portal/requests">
+        <div class="col-md-5"><label class="form-label small mb-0">Document</label>
+          <select class="form-select" name="template_id" required <%= verified ? '' : 'disabled' %>><% certs.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %></select></div>
+        <div class="col-md-5"><label class="form-label small mb-0">Purpose</label><input class="form-control" name="purpose" placeholder="e.g. employment" required <%= verified ? '' : 'disabled' %>></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" <%= verified ? '' : 'disabled' %>>Request</button></div>
+      </form>
+      <table class="table table-sm mt-3 mb-0">
+        <thead><tr><th>Document</th><th>Purpose</th><th>Requested</th><th>Status</th></tr></thead>
+        <tbody>
+          <% requests.forEach(r => { %>
+            <tr><td><%= r.template_name %></td><td><%= r.purpose %></td><td class="text-nowrap"><%= fmtDate(r.created_at, true) %></td>
+              <td><%- badge(r.status) %><% if (r.status === 'approved') { %> <small class="text-muted">ready for pickup</small><% } %><% if (r.memo) { %><br><small class="text-muted"><%= r.memo %></small><% } %></td></tr>
+          <% }) %>
+          <% if (!requests.length) { %><tr><td colspan="4" class="text-muted">No requests yet.</td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+    <div class="card p-3">
+      <h2 class="h6"><i class="fa-solid fa-file-signature text-primary me-1"></i>Apply for a permit</h2>
+      <form class="row g-2" method="post" action="/portal/permits">
+        <div class="col-md-6"><label class="form-label small mb-0">Permit type</label>
+          <select class="form-select" name="template_id" required <%= verified ? '' : 'disabled' %>><% permitTypes.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %></select></div>
+        <div class="col-md-6"><label class="form-label small mb-0">Business / project name</label><input class="form-control" name="business_name" <%= verified ? '' : 'disabled' %>></div>
+        <div class="col-12"><label class="form-label small mb-0">Location / address</label><input class="form-control" name="address" required <%= verified ? '' : 'disabled' %>></div>
+        <div class="col-12"><label class="form-label small mb-0">Details</label><textarea class="form-control" name="details" rows="2" <%= verified ? '' : 'disabled' %>></textarea></div>
+        <div class="col-12"><button class="btn btn-primary" <%= verified ? '' : 'disabled' %>>Submit application</button></div>
+      </form>
+      <table class="table table-sm mt-3 mb-0">
+        <thead><tr><th>Permit</th><th>Applied</th><th>Valid until</th><th>Status</th></tr></thead>
+        <tbody>
+          <% permits.forEach(p => { %><tr><td><%= p.type %><%= p.business_name ? ' — ' + p.business_name : '' %></td><td class="text-nowrap"><%= fmtDate(p.applied_at) %></td><td class="text-nowrap"><%= fmtDate(p.valid_until) %></td><td><%- badge(p.status) %></td></tr><% }) %>
+          <% if (!permits.length) { %><tr><td colspan="4" class="text-muted">No permit applications yet.</td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0"><i class="fa-solid fa-bell text-primary me-1"></i>Notifications <% if (unread) { %><span class="badge text-bg-danger"><%= unread %></span><% } %></h2>
+        <% if (unread) { %><form method="post" action="/portal/notifications/read"><button class="btn btn-sm btn-link p-0">Mark all read</button></form><% } %>
+      </div>
+      <% if (!notifications.length) { %><p class="text-muted mb-0">No notifications.</p><% } %>
+      <ul class="timeline">
+        <% notifications.forEach(n => { %><li class="<%= n.is_read ? 'text-muted' : 'fw-semibold' %>"><%= n.message %><div class="when"><%= fmtDate(n.created_at, true) %></div></li><% }) %>
+      </ul>
+    </div>
+    <% if (resident) { %>
+      <div class="card p-3">
+        <h2 class="h6">My record <%- badge(resident.status) %></h2>
+        <dl class="info">
+          <dt>Name</dt><dd><%= fullName(resident) %></dd>
+          <dt>Birthdate</dt><dd><%= fmtDate(resident.birthdate) %></dd>
+          <dt>Civil status</dt><dd><%= resident.civil_status %></dd>
+          <dt>Address</dt><dd><%= [resident.address, resident.purok].filter(Boolean).join(', ') %></dd>
+          <dt>Mobile</dt><dd><%= resident.phone %></dd>
+        </dl>
+        <p class="small text-muted mt-2 mb-0">Something incorrect? Ask the barangay staff to update your record.</p>
+      </div>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<div class="row justify-content-center">
+  <div class="col-md-5 col-lg-4">
+    <div class="card p-4 mt-4">
+      <h1 class="h4 mb-3 text-center"><i class="fa-solid fa-landmark text-primary me-2"></i>Sign in</h1>
+      <form method="post" action="/login">
+        <label class="form-label">Username</label>
+        <input class="form-control mb-3" name="username" autocomplete="username" required autofocus>
+        <label class="form-label">Password</label>
+        <input class="form-control mb-3" type="password" name="password" autocomplete="current-password" required>
+        <button class="btn btn-primary w-100">Sign in</button>
+      </form>
+      <p class="text-center mt-3 mb-0 small">Resident without an account? <a href="/register">Register here</a></p>
+    </div>
+  </div>
+</div>
+<%- include('partials/foot') %>

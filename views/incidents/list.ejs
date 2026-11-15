@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Incidents</h1>
+  <a class="btn btn-primary" href="/incidents/new"><i class="fa-solid fa-plus me-1"></i>Log incident</a>
+</div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-sm-6 col-lg-5"><input class="form-control" name="q" value="<%= search %>" placeholder="Search case no., complainant or respondent"></div>
+  <div class="col-auto">
+    <select class="form-select" name="status">
+      <option value="">All statuses</option>
+      <% statuses.forEach(s => { %><option <%= status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
+</form>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Case no.</th><th>Type</th><th>Complainant</th><th>Respondent</th><th>Date</th><th>Status</th></tr></thead>
+    <tbody>
+      <% rows.forEach(i => { %>
+        <tr>
+          <td><a href="/incidents/<%= i.id %>"><%= i.case_no %></a></td>
+          <td><%= i.type %></td>
+          <td><%= i.complainant %></td>
+          <td><%= i.respondent %></td>
+          <td class="text-nowrap"><%= fmtDate(i.incident_date) %></td>
+          <td><%- badge(i.status) %></td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No incidents found.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

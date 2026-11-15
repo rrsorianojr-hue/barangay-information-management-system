@@ -1,0 +1,35 @@
+<%- include('../partials/head') %>
+<% const v = k => r[k] == null ? '' : r[k];
+   const opts = (name, list) => list.map(o => `<option${v(name) === o ? ' selected' : ''}>${o}</option>`).join(''); %>
+<div class="page-head"><h1><%= title %></h1></div>
+<form class="card p-4" method="post" action="<%= r.id ? '/residents/' + r.id : '/residents' %>">
+  <div class="row g-3">
+    <div class="col-md-3"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= v('first_name') %>" required></div>
+    <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
+    <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
+    <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
+    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
+    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated']) %></select></div>
+    <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
+    <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= v('occupation') %>"></div>
+    <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= v('phone') %>"></div>
+    <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= v('email') %>"></div>
+    <div class="col-md-8"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= v('address') %>"></div>
+    <div class="col-md-4"><label class="form-label">Purok / zone</label><input class="form-control" name="purok" value="<%= v('purok') %>"></div>
+    <div class="col-md-6"><label class="form-label">Household</label>
+      <select class="form-select" name="household_id">
+        <option value="">— None —</option>
+        <% households.forEach(h => { %><option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>><%= h.household_no %><%= h.address ? ' — ' + h.address : '' %></option><% }) %>
+      </select></div>
+    <div class="col-md-6"><label class="form-label">Relationship to household head</label><input class="form-control" name="relation_to_head" value="<%= v('relation_to_head') %>" placeholder="Head, Spouse, Child..."></div>
+    <div class="col-12">
+      <% [['voter', 'Registered voter'], ['is_pwd', 'Person with disability'], ['is_4ps', '4Ps beneficiary']].forEach(([k, l]) => { %>
+        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="<%= k %>" name="<%= k %>" value="1" <%= r[k] && r[k] !== 'false' ? 'checked' : '' %>><label class="form-check-label" for="<%= k %>"><%= l %></label></div>
+      <% }) %>
+    </div>
+    <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= v('remarks') %></textarea></div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary">Save</button> <a class="btn btn-link" href="<%= r.id ? '/residents/' + r.id : '/residents' %>">Cancel</a></div>
+</form>
+<%- include('../partials/foot') %>

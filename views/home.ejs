@@ -1,0 +1,37 @@
+<%- include('partials/head', { bare: true }) %>
+<section class="hero">
+  <div class="container">
+    <h1 class="display-5">Barangay <%= settings.barangay %></h1>
+    <p class="lead mb-4">Barangay Information Management System<br><%= settings.municipality %>, <%= settings.province %></p>
+    <% if (user) { %>
+      <a class="btn btn-light btn-lg" href="<%= user.role === 'resident' ? '/portal' : '/dashboard' %>">Open my <%= user.role === 'resident' ? 'portal' : 'dashboard' %></a>
+    <% } else { %>
+      <a class="btn btn-light btn-lg me-2" href="/login"><i class="fa-solid fa-right-to-bracket me-1"></i>Sign in</a>
+      <a class="btn btn-outline-light btn-lg" href="/register">Register as resident</a>
+    <% } %>
+  </div>
+</section>
+<section class="features">
+  <div class="container">
+    <h2 class="display-6">Features</h2>
+    <% const features = [
+      ['fa-users', 'Resident Management', 'Maintain a centralized, searchable list of all residents with detailed records and history.'],
+      ['fa-house-user', 'Household Management', 'Organized recording, updating, and tracking of families or groups of people living under the same roof (household unit) within the barangay.'],
+      ['fa-file-lines', 'Document Issuance', 'Generate Barangay Clearances, Certificates of Indigency, Residency, and more in just a few clicks.'],
+      ['fa-file-signature', 'Permit Management', 'Track business permits, construction permits, and more with approval logs and notifications.'],
+      ['fa-pen-nib', 'Template Editor', 'Allows barangay administrators to design and manage document templates for certificates, permits, and certifications.'],
+      ['fa-triangle-exclamation', 'Incident Logging', 'Log complaints, disputes, and other incidents with resolution tracking and audit trail.'],
+    ]; %>
+    <div class="row g-4">
+      <% features.forEach(([icon, name, text]) => { %>
+        <div class="col-md-6 col-lg-4">
+          <div class="feature">
+            <h3><i class="fa-solid <%= icon %> me-2"></i><%= name %></h3>
+            <p><%= text %></p>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<%- include('partials/foot') %>

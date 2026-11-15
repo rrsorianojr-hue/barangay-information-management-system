@@ -1,0 +1,22 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1>New permit application</h1></div>
+<form class="card p-4" method="post" action="/permits" style="max-width:760px">
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Permit type *</label>
+      <select class="form-select" name="template_id" required>
+        <% templates.forEach(t => { %><option value="<%= t.id %>"><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+      </select></div>
+    <div class="col-md-6"><label class="form-label">Business / project name</label><input class="form-control" name="business_name"></div>
+    <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#resident" placeholder="Type a name"></div>
+    <div class="col-md-8"><label class="form-label">Applicant (resident)</label>
+      <select class="form-select" id="resident" name="resident_id">
+        <option value="">— Not a registered resident —</option>
+        <% residents.forEach(r => { %><option value="<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+      </select></div>
+    <div class="col-12"><label class="form-label">Applicant name <span class="text-muted">(fill in when the applicant is not a registered resident)</span></label><input class="form-control" name="applicant_name"></div>
+    <div class="col-12"><label class="form-label">Location / address</label><input class="form-control" name="address"></div>
+    <div class="col-12"><label class="form-label">Details</label><textarea class="form-control" name="details" rows="3" placeholder="Nature of business, scope of work, event date..."></textarea></div>
+  </div>
+  <div class="mt-4"><button class="btn btn-primary">Save application</button> <a class="btn btn-link" href="/permits">Cancel</a></div>
+</form>
+<%- include('../partials/foot') %>

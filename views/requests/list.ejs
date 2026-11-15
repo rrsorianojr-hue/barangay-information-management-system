@@ -1,0 +1,39 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1>Online requests</h1></div>
+<ul class="nav nav-pills mb-3">
+  <% ['pending', 'approved', 'released', 'rejected'].forEach(s => { %>
+    <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>
+  <% }) %>
+</ul>
+<% if (!rows.length) { %><div class="card p-4 text-center text-muted">No <%= status %> requests.</div><% } %>
+<% rows.forEach(r => { %>
+  <div class="card p-3 mb-3">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div>
+        <b><%= r.template_name %></b> for <a href="/residents/<%= r.resident_id %>"><%= fullName(r) %></a> <%- badge(r.status) %><br>
+        <span class="text-muted">Purpose:</span> <%= r.purpose %> · <span class="text-muted">Fee:</span> PHP <%= Number(r.fee).toFixed(2) %> · <span class="text-muted">Requested</span> <%= fmtDate(r.created_at, true) %>
+        <% if (r.memo) { %><br><span class="text-muted">Reason:</span> <%= r.memo %><% } %>
+      </div>
+      <div class="d-flex gap-2 align-items-start">
+        <% if (r.document_id) { %><a class="btn btn-sm btn-outline-primary" href="/documents/<%= r.document_id %>/print">Print document</a><% } %>
+        <% if (r.status === 'approved') { %><form method="post" action="/requests/<%= r.id %>/release"><button class="btn btn-sm btn-success">Mark as released</button></form><% } %>
+      </div>
+    </div>
+    <% if (r.status === 'pending') { %>
+      <hr>
+      <div class="row g-3">
+        <form class="col-lg-7 row g-2 align-items-end" method="post" action="/requests/<%= r.id %>/approve">
+          <div class="col-sm-4"><label class="form-label small mb-0">O.R. no.</label><input class="form-control form-control-sm" name="or_no"></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">CTC no.</label><input class="form-control form-control-sm" name="ctc_no"></div>
+          <div class="col-sm-4"><button class="btn btn-sm btn-primary w-100">Approve</button></div>
+          <div class="col-12"><div class="form-check small"><input class="form-check-input" type="checkbox" name="override" value="1" id="ov<%= r.id %>"><label class="form-check-label" for="ov<%= r.id %>">Approve despite unsettled case</label></div></div>
+        </form>
+        <form class="col-lg-5 row g-2 align-items-end" method="post" action="/requests/<%= r.id %>/reject">
+          <div class="col-8"><label class="form-label small mb-0">Reason for rejection</label><input class="form-control form-control-sm" name="memo" required></div>
+          <div class="col-4"><button class="btn btn-sm btn-outline-danger w-100">Reject</button></div>
+        </form>
+      </div>
+    <% } %>
+  </div>
+<% }) %>
+<%- include('../partials/foot') %>
