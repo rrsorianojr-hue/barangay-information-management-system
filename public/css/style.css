@@ -69,6 +69,24 @@ dl.info dd { margin: 0; }
 .map-frame { width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 10px; }
 .map-frame.tall { height: 420px; }
 
+.role-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.role-choice { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; background: #fff; }
+.role-choice input { margin-top: 5px; accent-color: var(--navy); }
+.role-choice b { display: block; color: var(--navy); }
+.role-choice small { color: var(--muted); font-size: .85rem; line-height: 1.3; display: block; }
+.role-choice.active { border-color: var(--navy); background: #eef3fb; box-shadow: 0 0 0 1px var(--navy); }
+.mini-stat { background: var(--soft); border-radius: 8px; padding: 8px 4px; color: var(--ink); }
+.mini-stat b { display: block; font-size: 1.3rem; color: var(--navy); line-height: 1.1; }
+.mini-stat span { font-size: .78rem; color: var(--muted); }
+.sitio-card a h2 { color: var(--navy); }
+tr.row-link { cursor: pointer; }
+.family-card .card-header { background: #f7f9fc; }
+.family-letter { display: inline-flex; width: 30px; height: 30px; border-radius: 8px; background: var(--navy); color: #fff; font-weight: 700; align-items: center; justify-content: center; margin-right: 8px; }
+
+.print-options { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; background: #fafbfd; }
+.print-options summary { font-weight: 600; color: var(--navy); cursor: pointer; }
+.font-sample { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; background: #fff; font-size: 13pt; }
+
 /* Rich text editor */
 .editor-bar { border: 1px solid #ced4da; border-bottom: 0; border-radius: 8px 8px 0 0; background: #f1f3f7; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
 .editor { min-height: 180px; max-height: 520px; overflow: auto; border: 1px solid #ced4da; border-radius: 0 0 8px 8px; background: #fff; padding: 14px 16px; font-size: 1rem; line-height: 1.6; }

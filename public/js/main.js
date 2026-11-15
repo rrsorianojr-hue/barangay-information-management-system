@@ -123,6 +123,70 @@ document.querySelectorAll('input[type=file][data-logo]').forEach(function (input
   });
 });
 
+// Resident form: show only the fields for the chosen household role.
+(function () {
+  var radios = document.querySelectorAll('input[name=hh_role]');
+  if (!radios.length) return;
+  var update = function () {
+    var checked = document.querySelector('input[name=hh_role]:checked');
+    var role = checked ? checked.value : '';
+    document.querySelectorAll('[data-role-show]').forEach(function (el) {
+      var show = el.getAttribute('data-role-show') === role;
+      el.hidden = !show;
+      el.querySelectorAll('input, select').forEach(function (i) { i.disabled = !show; });
+    });
+    document.querySelectorAll('.role-choice').forEach(function (l) { l.classList.toggle('active', l.querySelector('input').checked); });
+  };
+  radios.forEach(function (r) { r.addEventListener('change', update); });
+  update();
+})();
+
+// Sitio access checkboxes: "All sitios" turns the individual ones off.
+document.querySelectorAll('[data-access]').forEach(function (box) {
+  var all = box.querySelector('input[name=all_sitios]');
+  var each = box.querySelectorAll('input[name=sitio_ids]');
+  var sync = function () { each.forEach(function (c) { c.disabled = all.checked; }); };
+  all.addEventListener('change', sync);
+  sync();
+});
+
+// Print options: preview the chosen font, and load a template's defaults when it is picked.
+(function () {
+  var fontSelect = document.querySelector('[data-font-preview]');
+  var sample = document.querySelector('[data-font-sample]');
+  var sizeInput = document.querySelector('[data-opt=font_size]');
+  var showSample = function () {
+    if (!fontSelect || !sample) return;
+    sample.style.fontFamily = fontSelect.options[fontSelect.selectedIndex].style.fontFamily;
+    if (sizeInput) sample.style.fontSize = (Number(sizeInput.value) || 13) + 'pt';
+  };
+  if (fontSelect) fontSelect.addEventListener('change', showSample);
+  if (sizeInput) sizeInput.addEventListener('input', showSample);
+  var source = document.querySelector('[data-layout-source]');
+  var load = function () {
+    if (!source) return;
+    var opt = source.options[source.selectedIndex];
+    var o = opt ? JSON.parse(opt.getAttribute('data-options') || '{}') : {};
+    document.querySelectorAll('[data-opt]').forEach(function (el) {
+      var key = el.getAttribute('data-opt');
+      if (!(key in o)) return;
+      if (el.type === 'checkbox') el.checked = !!o[key]; else el.value = o[key];
+    });
+    showSample();
+  };
+  if (source) source.addEventListener('change', load);
+  load();
+  showSample();
+})();
+
+// Table rows that open a page when clicked anywhere on the row.
+document.querySelectorAll('tr[data-href]').forEach(function (row) {
+  row.addEventListener('click', function (e) {
+    if (e.target.closest('a, button, input, select, form')) return;
+    window.location.href = row.getAttribute('data-href');
+  });
+});
+
 // Resident portal: show the right fields for a certificate or a permit.
 (function () {
   var select = document.getElementById('requestType');

@@ -8,7 +8,16 @@ const { pad, year } = require('../lib/docs');
 const count = async (sql, params) => (await db.one(sql, params)).n;
 // Sorts household numbers by their digits, so HH-2 comes before HH-10.
 const HH_ORDER = "coalesce(nullif(regexp_replace(h.household_no, '\\D', '', 'g'), ''), '0')::numeric, h.household_no";
+// Family letter within its household: the first family is A, the next B, and so on.
+const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
+const LIVING = "('active','pending')";
 const sitioOptions = () => db.q('SELECT id, name FROM sitios ORDER BY name');
+const editableSitios = async (user) => (await sitioOptions()).filter((s) => u.canEditSitio(user, s.id));
+
+function deny(req, res, back) {
+  u.flash(req, 'danger', u.SITIO_DENIED);
+  res.redirect(back);
+}
 
 router.get('/dashboard', async (req, res) => {
   const seniorCutoff = `${Number(u.today().slice(0, 4)) - 60}${u.today().slice(4)}`;
@@ -30,7 +39,8 @@ router.get('/dashboard', async (req, res) => {
   };
   const sitios = await db.q(`SELECT s.id, s.name,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
-      (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households
+      (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
+      (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families
     FROM sitios s ORDER BY s.name`);
   res.render('dashboard', { title: 'Dashboard', stats, sitios });
 });
@@ -46,43 +56,51 @@ router.get('/sitios', async (req, res) => {
   res.render('sitios', { title: 'Sitios', rows });
 });
 
-router.post('/sitios', async (req, res) => {
-  const name = u.clean(req.body.name);
-  if (!name) u.flash(req, 'danger', 'Please enter the sitio name.');
-  else if (await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1)', [name])) u.flash(req, 'danger', 'That sitio already exists.');
-  else {
-    const s = await db.ins('sitios', { name, notes: u.clean(req.body.notes) });
-    await u.audit(req, 'added', 'sitio', s.id, name);
-    u.flash(req, 'success', `Sitio ${name} added.`);
+// One sitio (or all of them) as lists of household heads, families or residents.
+router.get('/sitios/:id', async (req, res, next) => {
+  const all = req.params.id === 'all';
+  const sitio = all ? null : await db.one('SELECT * FROM sitios WHERE id=$1', [u.toInt(req.params.id)]);
+  if (!all && !sitio) return next();
+  const view = ['heads', 'families', 'residents'].includes(req.query.view) ? req.query.view : 'heads';
+  const sid = sitio ? sitio.id : 0;
+  const search = String(req.query.q || '').trim();
+  const nameMatch = (a) => `($2='' OR (${a}.first_name||' '||coalesce(${a}.middle_name,'')||' '||${a}.last_name) ILIKE '%'||$2||'%' OR (${a}.first_name||' '||${a}.last_name) ILIKE '%'||$2||'%')`;
+  let rows;
+  if (view === 'heads') {
+    rows = await db.q(`SELECT h.*, s.name AS sitio, r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex,
+        (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families,
+        (SELECT count(*)::int FROM residents m WHERE m.household_id=h.id AND m.status IN ${LIVING}) AS members
+      FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
+      WHERE ($1=0 OR h.sitio_id=$1) AND ($2='' OR h.household_no ILIKE '%'||$2||'%' OR ${nameMatch('r')})
+      ORDER BY s.name NULLS LAST, ${HH_ORDER} LIMIT 3000`, [sid, search]);
+  } else if (view === 'families') {
+    rows = await db.q(`SELECT f.id, h.id AS hid, h.household_no, s.name AS sitio, ${FAMILY_LETTER} AS letter,
+        r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, (r.id = h.head_resident_id) AS is_hh_head,
+        (SELECT count(*)::int FROM residents m WHERE m.family_id=f.id AND m.status IN ${LIVING}) AS members
+      FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
+      WHERE ($1=0 OR h.sitio_id=$1) AND ($2='' OR h.household_no ILIKE '%'||$2||'%' OR ${nameMatch('r')})
+      ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id LIMIT 5000`, [sid, search]);
+  } else {
+    rows = await db.q(`SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head, s.name AS sitio,
+        CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter
+      FROM residents r LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id LEFT JOIN sitios s ON s.id=r.sitio_id
+      WHERE r.status='active' AND ($1=0 OR r.sitio_id=$1) AND ${nameMatch('r')}
+      ORDER BY s.name NULLS LAST, h.household_no IS NULL, ${HH_ORDER.replace(/h\.household_no/g, "coalesce(h.household_no,'')")}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST LIMIT 5000`, [sid, search]);
   }
-  res.redirect('/sitios');
+  res.render('sitio', { title: sitio ? 'Sitio ' + sitio.name : 'All sitios', sitio, all, view, rows, search, sitios: await sitioOptions() });
 });
 
-router.post('/sitios/:id', async (req, res) => {
+router.post('/sitios/:id', u.requireAdmin, async (req, res) => {
   const id = u.toInt(req.params.id);
-  const name = u.clean(req.body.name);
-  if (name && !(await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1) AND id<>$2', [name, id]))) {
-    await db.upd('sitios', id, { name, notes: u.clean(req.body.notes) });
-    await u.audit(req, 'updated', 'sitio', id, name);
-    u.flash(req, 'success', 'Sitio updated.');
-  } else u.flash(req, 'danger', 'Please enter a sitio name that is not already used.');
-  res.redirect('/sitios');
-});
-
-router.post('/sitios/:id/delete', u.requireAdmin, async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const s = await db.one('SELECT * FROM sitios WHERE id=$1', [id]);
-  if (s) {
-    await db.q('DELETE FROM sitios WHERE id=$1', [id]);
-    await u.audit(req, 'deleted', 'sitio', id, s.name);
-    u.flash(req, 'success', `Sitio ${s.name} deleted. Its households and residents were kept without a sitio.`);
-  }
+  await db.q('UPDATE sitios SET notes=$1 WHERE id=$2', [u.clean(req.body.notes), id]);
+  u.flash(req, 'success', 'Sitio notes saved.');
   res.redirect('/sitios');
 });
 
 /* ---------- Residents ---------- */
 
 const PER_PAGE = 50;
+const RESIDENT_STATUSES = ['active', 'pending', 'deceased', 'transferred', 'archived'];
 
 function residentFromBody(b) {
   return {
@@ -99,8 +117,6 @@ function residentFromBody(b) {
     email: u.clean(b.email),
     address: u.clean(b.address),
     sitio_id: u.toInt(b.sitio_id),
-    household_id: u.toInt(b.household_id),
-    relation_to_head: u.clean(b.relation_to_head),
     voter: !!b.voter,
     is_pwd: !!b.is_pwd,
     is_4ps: !!b.is_4ps,
@@ -108,24 +124,92 @@ function residentFromBody(b) {
   };
 }
 
-const householdOptions = () => db.q(`SELECT h.id, h.household_no, h.address, s.name AS sitio FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id ORDER BY ${HH_ORDER}`);
+// Choices for placing a resident in a household, limited to the sitios the user may edit.
+async function placementOptions(user) {
+  const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix,
+      (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families
+    FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id ORDER BY s.name NULLS LAST, ${HH_ORDER}`))
+    .filter((h) => u.canEditSitio(user, h.sitio_id));
+  const families = (await db.q(`SELECT f.id, h.id AS hid, h.household_no, h.sitio_id, s.name AS sitio, ${FAMILY_LETTER} AS letter,
+      r.first_name, r.middle_name, r.last_name, r.suffix
+    FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
+    ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`)).filter((f) => u.canEditSitio(user, f.sitio_id));
+  return { households, families };
+}
 
-// Keeps a resident's sitio and family consistent with the household they belong to.
-async function placeResident(data, residentId) {
-  if (data.household_id) {
-    const h = await db.one('SELECT id, sitio_id FROM households WHERE id=$1', [data.household_id]);
-    if (!h) data.household_id = null;
-    else if (h.sitio_id) data.sitio_id = h.sitio_id;
+async function nextHouseholdNo() {
+  const n = await count("SELECT coalesce(max(nullif(regexp_replace(household_no, '\\D', '', 'g'), '')::numeric), 0)::int + 1 n FROM households");
+  return `HH-${String(n).padStart(4, '0')}`;
+}
+
+// Checks the household role chosen on the resident form. Returns a plan or { error }.
+async function planPlacement(req, b) {
+  const role = b.hh_role == null ? 'keep' : b.hh_role;
+  if (role === 'keep') return { role, relation: u.clean(b.relation_to_head) };
+  if (role === '') return { role: 'none' };
+  if (role === 'new_head') {
+    const no = u.clean(b.new_household_no);
+    const sitio = u.toInt(b.sitio_id);
+    if (!no) return { error: 'Enter the household number for the new household.' };
+    if (!sitio) return { error: 'Choose the sitio of the new household.' };
+    if (!u.canEditSitio(req.user, sitio)) return { error: u.SITIO_DENIED };
+    if (await db.one('SELECT id FROM households WHERE household_no=$1', [no])) return { error: `Household number ${no} is already used.` };
+    return { role, no, sitio };
   }
-  if (residentId) {
-    const cur = await db.one('SELECT household_id, family_id FROM residents WHERE id=$1', [residentId]);
-    if (cur && cur.household_id !== data.household_id) {
-      data.family_id = null;
-      await db.q('UPDATE families SET head_resident_id=NULL WHERE head_resident_id=$1', [residentId]);
-      await db.q('UPDATE households SET head_resident_id=NULL WHERE head_resident_id=$1', [residentId]);
-    }
+  if (role === 'family_head') {
+    const h = await db.one('SELECT * FROM households WHERE id=$1', [u.toInt(b.household_id)]);
+    if (!h) return { error: 'Choose the household where this new family lives.' };
+    if (!u.canEditSitio(req.user, h.sitio_id)) return { error: u.SITIO_DENIED };
+    return { role, h };
   }
-  return data;
+  if (role === 'member') {
+    const f = await db.one('SELECT f.*, h.sitio_id FROM families f JOIN households h ON h.id=f.household_id WHERE f.id=$1', [u.toInt(b.family_id)]);
+    const relation = u.clean(b.relation_to_head);
+    if (!f) return { error: 'Choose the family this resident belongs to.' };
+    if (!relation) return { error: 'Enter the relationship to the family head (e.g. Spouse, Son).' };
+    if (!u.canEditSitio(req.user, f.sitio_id)) return { error: u.SITIO_DENIED };
+    return { role, f, relation };
+  }
+  return { error: 'Please choose the household role.' };
+}
+
+// Gives up household and family headship, e.g. before moving or when deceased.
+async function releaseHeadship(rid) {
+  const wasHead = await db.one(`SELECT
+      (SELECT count(*)::int FROM households WHERE head_resident_id=$1) AS hh,
+      (SELECT count(*)::int FROM families WHERE head_resident_id=$1) AS fam`, [rid]);
+  await db.q('UPDATE households SET head_resident_id=NULL WHERE head_resident_id=$1', [rid]);
+  await db.q('UPDATE families SET head_resident_id=NULL WHERE head_resident_id=$1', [rid]);
+  return wasHead.hh > 0 || wasHead.fam > 0;
+}
+
+async function applyPlacement(req, rid, plan, address) {
+  if (plan.role === 'keep') {
+    const r = await db.one('SELECT r.family_id, f.head_resident_id FROM residents r LEFT JOIN families f ON f.id=r.family_id WHERE r.id=$1', [rid]);
+    if (r && r.family_id && r.head_resident_id !== rid && plan.relation) await db.upd('residents', rid, { relation_to_head: plan.relation });
+    return;
+  }
+  await releaseHeadship(rid);
+  if (plan.role === 'none') {
+    await db.q('UPDATE residents SET household_id=NULL, family_id=NULL, relation_to_head=NULL WHERE id=$1', [rid]);
+    return;
+  }
+  if (plan.role === 'new_head') {
+    const h = await db.ins('households', { household_no: plan.no, sitio_id: plan.sitio, address, head_resident_id: rid });
+    const f = await db.ins('families', { household_id: h.id, head_resident_id: rid });
+    await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL, sitio_id=$3 WHERE id=$4', [h.id, f.id, plan.sitio, rid]);
+    await u.audit(req, 'added', 'household', h.id, `${h.household_no} (household head)`);
+    return;
+  }
+  if (plan.role === 'family_head') {
+    const f = await db.ins('families', { household_id: plan.h.id, head_resident_id: rid });
+    await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL, sitio_id=coalesce($3, sitio_id) WHERE id=$4', [plan.h.id, f.id, plan.h.sitio_id, rid]);
+    if (!plan.h.head_resident_id) await db.upd('households', plan.h.id, { head_resident_id: rid });
+    await u.audit(req, 'added family', 'household', plan.h.id, `${plan.h.household_no}`);
+    return;
+  }
+  await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=$3, sitio_id=coalesce($4, sitio_id) WHERE id=$5',
+    [plan.f.household_id, plan.f.id, plan.relation, plan.f.sitio_id, rid]);
 }
 
 async function savePhoto(req, residentId) {
@@ -141,9 +225,24 @@ async function savePhoto(req, residentId) {
   }
 }
 
+// Describes where a resident currently is, e.g. "Household head of HH-0003 (Family A)".
+async function placementOf(r) {
+  if (!r.household_id) return null;
+  const row = await db.one(`SELECT h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
+      CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter,
+      fh.first_name, fh.middle_name, fh.last_name, fh.suffix
+    FROM households h LEFT JOIN families f ON f.id=$2 LEFT JOIN residents fh ON fh.id=f.head_resident_id WHERE h.id=$1`, [r.household_id, r.family_id || 0]);
+  if (!row) return null;
+  const fam = row.letter ? ` · Family ${row.letter}` : '';
+  if (row.hh_head === r.id) return { text: `Household head of ${row.household_no}${fam}`, isHead: true, household_no: row.household_no };
+  if (row.fam_head === r.id) return { text: `Head of Family ${row.letter} in ${row.household_no}`, isHead: true, household_no: row.household_no };
+  const head = row.first_name ? u.fullName(row) : 'no head set';
+  return { text: `${r.relation_to_head || 'Member'} of ${head} — ${row.household_no}${fam}`, isHead: false, household_no: row.household_no };
+}
+
 router.get('/residents', async (req, res) => {
   const search = String(req.query.q || '').trim();
-  const status = ['active', 'pending', 'archived'].includes(req.query.status) ? req.query.status : 'active';
+  const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
   const where = `r.status=$1 AND ($3=0 OR r.sitio_id=$3) AND ($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
@@ -151,41 +250,53 @@ router.get('/residents', async (req, res) => {
     OR coalesce(r.address,'') ILIKE '%'||$2||'%')`;
   const total = await count(`SELECT count(*)::int n FROM residents r WHERE ${where}`, [status, search, sitio]);
   const rows = await db.q(
-    `SELECT r.*, h.household_no, s.name AS sitio FROM residents r
-     LEFT JOIN households h ON h.id=r.household_id LEFT JOIN sitios s ON s.id=r.sitio_id
+    `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head, s.name AS sitio FROM residents r
+     LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id LEFT JOIN sitios s ON s.id=r.sitio_id
      WHERE ${where} ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET $4`,
     [status, search, sitio, (page - 1) * PER_PAGE]
   );
-  res.render('residents/list', { title: 'Residents', rows, search, status, sitio, sitios: await sitioOptions(), page, pages: Math.max(1, Math.ceil(total / PER_PAGE)), total });
+  res.render('residents/list', { title: 'Residents', rows, search, status, statuses: RESIDENT_STATUSES, sitio, sitios: await sitioOptions(), page, pages: Math.max(1, Math.ceil(total / PER_PAGE)), total });
 });
 
-router.get('/residents/new', async (req, res) => {
-  const hid = u.toInt(req.query.household);
-  const h = hid ? await db.one('SELECT sitio_id FROM households WHERE id=$1', [hid]) : null;
-  res.render('residents/form', {
-    title: 'Add resident',
-    r: { citizenship: 'Filipino', household_id: hid, sitio_id: h ? h.sitio_id : u.toInt(req.query.sitio) },
-    households: await householdOptions(), sitios: await sitioOptions(),
+async function renderForm(req, res, r, title, extra = {}) {
+  const opts = await placementOptions(req.user);
+  res.status(extra.flash ? 400 : 200).render('residents/form', {
+    title, r, sitios: await editableSitios(req.user), ...opts,
+    nextHh: await nextHouseholdNo(), current: r.id ? await placementOf(r) : null, ...extra,
   });
+}
+
+router.get('/residents/new', async (req, res) => {
+  const role = ['new_head', 'family_head', 'member'].includes(req.query.role) ? req.query.role : '';
+  const r = { citizenship: 'Filipino', sitio_id: u.toInt(req.query.sitio), hh_role: role, household_id: u.toInt(req.query.household), family_id: u.toInt(req.query.family) };
+  if (r.family_id) r.hh_role = 'member';
+  await renderForm(req, res, r, 'Add resident');
 });
 
 router.post('/residents', files.upload, async (req, res) => {
-  const data = await placeResident(residentFromBody(req.body));
-  if (!data.first_name || !data.last_name) {
-    return res.status(400).render('residents/form', { title: 'Add resident', r: req.body, households: await householdOptions(), sitios: await sitioOptions(), flash: { type: 'danger', message: 'First name and last name are required.' } });
-  }
+  const data = residentFromBody(req.body);
+  const formBack = (message) => renderForm(req, res, { ...req.body }, 'Add resident', { flash: { type: 'danger', message } });
+  if (!data.first_name || !data.last_name) return formBack('First name and last name are required.');
+  const plan = await planPlacement(req, { ...req.body, hh_role: req.body.hh_role || '' });
+  if (plan.error) return formBack(plan.error);
+  const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
+  if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
   const r = await db.ins('residents', data);
+  await applyPlacement(req, r.id, plan, data.address);
   try { await savePhoto(req, r.id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Resident saved, but the photo was not: ' + e.message); else throw e; }
   await u.audit(req, 'added', 'resident', r.id, u.fullName(r));
   if (!req.session.flash) u.flash(req, 'success', 'Resident added.');
+  if (req.body.after === 'new') {
+    // Continue with the next member of the same family.
+    const placed = await db.one('SELECT family_id, sitio_id FROM residents WHERE id=$1', [r.id]);
+    return res.redirect(placed.family_id ? `/residents/new?family=${placed.family_id}&sitio=${placed.sitio_id || ''}` : '/residents/new');
+  }
   res.redirect('/residents/' + r.id);
 });
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
-  const r = await db.one(`SELECT r.*, h.household_no, s.name AS sitio, fh.first_name AS fh_first, fh.middle_name AS fh_middle, fh.last_name AS fh_last, fh.suffix AS fh_suffix
-    FROM residents r LEFT JOIN households h ON h.id=r.household_id LEFT JOIN sitios s ON s.id=r.sitio_id
-    LEFT JOIN families f ON f.id=r.family_id LEFT JOIN residents fh ON fh.id=f.head_resident_id WHERE r.id=$1`, [id]);
+  const r = await db.one('SELECT r.*, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
   if (!r) return next();
   const [documents, permits, incidents, history, account] = await Promise.all([
     db.q('SELECT id, control_no, template_name, purpose, issued_at FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
@@ -194,26 +305,32 @@ router.get('/residents/:id', async (req, res, next) => {
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
     db.one("SELECT username FROM users WHERE resident_id=$1 AND role='resident'", [id]),
   ]);
-  const familyHead = r.fh_first ? u.fullName({ first_name: r.fh_first, middle_name: r.fh_middle, last_name: r.fh_last, suffix: r.fh_suffix }) : null;
-  res.render('residents/view', { title: u.fullName(r), r, familyHead, documents, permits, incidents, history, account });
+  res.render('residents/view', { title: u.fullName(r), r, placement: await placementOf(r), documents, permits, incidents, history, account, today: u.today() });
 });
 
 router.get('/residents/:id/edit', async (req, res, next) => {
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(req.params.id)]);
   if (!r) return next();
-  res.render('residents/form', { title: 'Edit resident', r, households: await householdOptions(), sitios: await sitioOptions() });
+  if (!u.canEditSitio(req.user, r.sitio_id)) return deny(req, res, '/residents/' + r.id);
+  await renderForm(req, res, { ...r, hh_role: 'keep' }, 'Edit resident');
 });
 
 router.post('/residents/:id', files.upload, async (req, res, next) => {
   const id = u.toInt(req.params.id);
-  if (!(await db.one('SELECT id FROM residents WHERE id=$1', [id]))) return next();
-  const data = await placeResident(residentFromBody(req.body), id);
-  if (!data.first_name || !data.last_name) {
-    u.flash(req, 'danger', 'First name and last name are required.');
-    return res.redirect(`/residents/${id}/edit`);
-  }
+  const before = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!before) return next();
+  if (!u.canEditSitio(req.user, before.sitio_id)) return deny(req, res, '/residents/' + id);
+  const data = residentFromBody(req.body);
+  const formBack = (message) => renderForm(req, res, { ...before, ...req.body, id }, 'Edit resident', { flash: { type: 'danger', message } });
+  if (!data.first_name || !data.last_name) return formBack('First name and last name are required.');
+  const plan = await planPlacement(req, req.body);
+  if (plan.error) return formBack(plan.error);
+  // A resident in a household always takes the household's sitio.
+  if (plan.role === 'keep' && before.household_id) delete data.sitio_id;
+  if (data.sitio_id !== undefined && !u.canEditSitio(req.user, data.sitio_id)) return formBack(u.SITIO_DENIED);
   data.updated_at = new Date();
   const r = await db.upd('residents', id, data);
+  await applyPlacement(req, id, plan, data.address);
   try { await savePhoto(req, id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Record saved, but the photo was not: ' + e.message); else throw e; }
   await db.q("UPDATE users SET full_name=$1 WHERE resident_id=$2 AND role='resident'", [u.fullName(r), id]);
   await u.audit(req, 'updated', 'resident', id, u.fullName(r));
@@ -224,19 +341,44 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
 router.post('/residents/:id/status', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const status = req.body.status;
-  if (!['active', 'archived'].includes(status)) return next();
-  const before = await db.one('SELECT status FROM residents WHERE id=$1', [id]);
+  if (!['active', 'archived', 'deceased', 'transferred'].includes(status)) return next();
+  const before = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
   if (!before) return next();
-  const r = await db.upd('residents', id, { status, updated_at: new Date() });
-  if (status === 'archived') {
-    await db.q('UPDATE households SET head_resident_id=NULL WHERE head_resident_id=$1', [id]);
-    await db.q('UPDATE families SET head_resident_id=NULL WHERE head_resident_id=$1', [id]);
-  }
-  const action = status === 'archived' ? 'archived' : before.status === 'pending' ? 'verified' : 'restored';
-  await u.audit(req, action, 'resident', id, u.fullName(r));
+  if (!u.canEditSitio(req.user, before.sitio_id)) return deny(req, res, '/residents/' + id);
+  const leaving = ['deceased', 'transferred', 'archived'].includes(status);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.status_date || '') ? req.body.status_date : (leaving ? u.today() : null);
+  const r = await db.upd('residents', id, {
+    status, updated_at: new Date(),
+    status_date: leaving ? date : null,
+    status_note: leaving ? u.clean(req.body.status_note) : null,
+  });
+  let headNote = '';
+  if (leaving && await releaseHeadship(id)) headNote = ' They were a household or family head, so please choose a new head on the household page.';
+  const action = { archived: 'archived', deceased: 'marked as deceased', transferred: 'marked as transferred', active: before.status === 'pending' ? 'verified' : 'restored' }[status];
+  await u.audit(req, action, 'resident', id, `${u.fullName(r)}${r.status_note ? ' — ' + r.status_note : ''}`);
   if (action === 'verified') await u.notifyResident(id, 'Your resident record has been verified. You can now request documents and apply for permits.');
-  u.flash(req, 'success', `Resident ${action}.`);
+  u.flash(req, 'success', `Resident ${action}.${headNote}`);
   res.redirect('/residents/' + id);
+});
+
+// Permanent removal, only for records entered by mistake that nothing else refers to.
+router.post('/residents/:id/delete', u.requireAdmin, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  const links = await db.one(`SELECT
+      (SELECT count(*)::int FROM documents WHERE resident_id=$1) + (SELECT count(*)::int FROM requests WHERE resident_id=$1)
+      + (SELECT count(*)::int FROM permits WHERE resident_id=$1) + (SELECT count(*)::int FROM incidents WHERE respondent_resident_id=$1) AS n`, [id]);
+  if (links.n > 0) {
+    u.flash(req, 'danger', 'This resident has documents, requests, permits or incident records, so the record cannot be deleted. Mark them as deceased, transferred or archived instead.');
+    return res.redirect('/residents/' + id);
+  }
+  await releaseHeadship(id);
+  await db.q('DELETE FROM residents WHERE id=$1', [id]);
+  if (r.photo_id) await files.remove(r.photo_id);
+  await u.audit(req, 'deleted', 'resident', id, u.fullName(r));
+  u.flash(req, 'success', `${u.fullName(r)} was deleted.`);
+  res.redirect('/residents');
 });
 
 /* ---------- Households and families ---------- */
@@ -248,36 +390,23 @@ const householdFromBody = (b) => ({
   notes: u.clean(b.notes),
 });
 
-router.get('/households', async (req, res) => {
-  const search = String(req.query.q || '').trim();
-  const sitio = u.toInt(req.query.sitio) || 0;
-  const rows = await db.q(
-    `SELECT h.*, s.name AS sitio,
-       (SELECT count(*)::int FROM residents r WHERE r.household_id=h.id AND r.status<>'archived') AS members,
-       (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families,
-       hd.first_name, hd.middle_name, hd.last_name, hd.suffix
-     FROM households h LEFT JOIN residents hd ON hd.id=h.head_resident_id LEFT JOIN sitios s ON s.id=h.sitio_id
-     WHERE ($2=0 OR h.sitio_id=$2) AND ($1='' OR h.household_no ILIKE '%'||$1||'%' OR coalesce(h.address,'') ILIKE '%'||$1||'%'
-       OR (coalesce(hd.first_name,'')||' '||coalesce(hd.last_name,'')) ILIKE '%'||$1||'%')
-     ORDER BY s.name NULLS LAST, ${HH_ORDER} LIMIT 500`,
-    [search, sitio]
-  );
-  res.render('households/list', { title: 'Households', rows, search, sitio, sitios: await sitioOptions() });
+const loadHousehold = (id) => db.one('SELECT * FROM households WHERE id=$1', [u.toInt(id)]);
+
+router.get('/households', (req, res) => {
+  const sitio = u.toInt(req.query.sitio);
+  res.redirect(`/sitios/${sitio || 'all'}?view=heads${req.query.q ? '&q=' + encodeURIComponent(req.query.q) : ''}`);
 });
 
-router.get('/households/new', async (req, res) => {
-  const n = await count('SELECT coalesce(max(id),0)::int + 1 n FROM households');
-  res.render('households/form', { title: 'Add household', h: { household_no: `HH-${pad(n)}`, sitio_id: u.toInt(req.query.sitio) }, sitios: await sitioOptions() });
-});
+router.get('/households/new', (req, res) => res.redirect('/residents/new?role=new_head' + (req.query.sitio ? '&sitio=' + u.toInt(req.query.sitio) : '')));
 
 // Printable name lists ordered by sitio and household number.
 router.get('/households/print', async (req, res) => {
   const sitio = u.toInt(req.query.sitio) || 0;
-  const scope = ['heads', 'members', 'all'].includes(req.query.scope) ? req.query.scope : 'all';
+  const scope = ['heads', 'families', 'members', 'all'].includes(req.query.scope) ? req.query.scope : 'all';
   const rows = await db.q(
-    `SELECT h.id AS hid, h.household_no, h.address AS h_address, h.head_resident_id, s.name AS sitio,
+    `SELECT h.id AS hid, h.household_no, h.head_resident_id, s.name AS sitio,
        r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex, r.civil_status, r.relation_to_head,
-       r.family_id, f.head_resident_id AS family_head
+       r.family_id, f.head_resident_id AS family_head, CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter
      FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id
      JOIN residents r ON r.household_id=h.id AND r.status='active'
      LEFT JOIN families f ON f.id=r.family_id
@@ -285,171 +414,172 @@ router.get('/households/print', async (req, res) => {
      ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST`,
     [sitio]
   );
-  const list = rows.filter((r) => scope === 'all' || (scope === 'heads' ? r.id === r.head_resident_id : r.id !== r.head_resident_id));
+  for (const r of rows) {
+    r.role = r.id === r.head_resident_id ? 'Household head' : r.id === r.family_head ? `Head of Family ${r.letter}` : (r.relation_to_head || 'Member');
+    if (r.letter && r.id !== r.family_head) r.role += ` (Family ${r.letter})`;
+  }
+  const keep = {
+    heads: (r) => r.id === r.head_resident_id,
+    families: (r) => r.id === r.family_head || r.id === r.head_resident_id,
+    members: (r) => r.id !== r.head_resident_id,
+    all: () => true,
+  }[scope];
   const sitioName = sitio ? (await db.one('SELECT name FROM sitios WHERE id=$1', [sitio]) || {}).name : null;
-  res.render('households/print', { title: 'Household list', rows: list, scope, sitioName });
+  res.render('households/print', { title: 'Household list', rows: rows.filter(keep), scope, sitioName });
 });
-
-async function saveHousehold(req, res, id) {
-  const data = householdFromBody(req.body);
-  const back = id ? `/households/${id}/edit` : '/households/new';
-  if (!data.household_no) {
-    u.flash(req, 'danger', 'Household number is required.');
-    return res.redirect(back);
-  }
-  if (await db.one('SELECT id FROM households WHERE household_no=$1 AND id<>$2', [data.household_no, id || 0])) {
-    u.flash(req, 'danger', 'That household number is already in use.');
-    return res.redirect(back);
-  }
-  const h = id ? await db.upd('households', id, data) : await db.ins('households', data);
-  if (id) await db.q('UPDATE residents SET sitio_id=$1 WHERE household_id=$2', [h.sitio_id, id]);
-  await u.audit(req, id ? 'updated' : 'added', 'household', h.id, h.household_no);
-  u.flash(req, 'success', 'Household saved.');
-  res.redirect('/households/' + h.id);
-}
-
-router.post('/households', (req, res) => saveHousehold(req, res, null));
 
 router.get('/households/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const h = await db.one('SELECT h.*, s.name AS sitio FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id WHERE h.id=$1', [id]);
   if (!h) return next();
-  const members = await db.q("SELECT * FROM residents WHERE household_id=$1 AND status<>'archived' ORDER BY birthdate NULLS LAST", [id]);
+  const members = await db.q(`SELECT * FROM residents WHERE household_id=$1 AND status IN ${LIVING} ORDER BY birthdate NULLS LAST`, [id]);
   const families = await db.q('SELECT * FROM families WHERE household_id=$1 ORDER BY id', [id]);
-  for (const f of families) {
+  families.forEach((f, i) => {
+    f.letter = String.fromCharCode(65 + i);
     f.members = members.filter((m) => m.family_id === f.id).sort((a, b) => (b.id === f.head_resident_id) - (a.id === f.head_resident_id));
     f.head = members.find((m) => m.id === f.head_resident_id) || null;
-  }
+  });
   const others = members.filter((m) => !m.family_id || !families.some((f) => f.id === m.family_id));
   const candidates = await db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' AND household_id IS NULL ORDER BY last_name, first_name LIMIT 3000");
-  res.render('households/view', { title: 'Household ' + h.household_no, h, members, families, others, candidates });
+  res.render('households/view', { title: 'Household ' + h.household_no, h, members, families, others, candidates, editable: u.canEditSitio(req.user, h.sitio_id) });
 });
 
 router.get('/households/:id/edit', async (req, res, next) => {
-  const h = await db.one('SELECT * FROM households WHERE id=$1', [u.toInt(req.params.id)]);
+  const h = await loadHousehold(req.params.id);
   if (!h) return next();
-  res.render('households/form', { title: 'Edit household', h, sitios: await sitioOptions() });
+  if (!u.canEditSitio(req.user, h.sitio_id)) return deny(req, res, '/households/' + h.id);
+  res.render('households/form', { title: 'Edit household', h, sitios: await editableSitios(req.user) });
 });
 
 router.post('/households/:id', async (req, res, next) => {
-  const id = u.toInt(req.params.id);
-  if (!(await db.one('SELECT id FROM households WHERE id=$1', [id]))) return next();
-  return saveHousehold(req, res, id);
+  const h = await loadHousehold(req.params.id);
+  if (!h) return next();
+  const data = householdFromBody(req.body);
+  if (!u.canEditSitio(req.user, h.sitio_id) || !u.canEditSitio(req.user, data.sitio_id)) return deny(req, res, '/households/' + h.id);
+  if (!data.household_no) {
+    u.flash(req, 'danger', 'Household number is required.');
+    return res.redirect(`/households/${h.id}/edit`);
+  }
+  if (await db.one('SELECT id FROM households WHERE household_no=$1 AND id<>$2', [data.household_no, h.id])) {
+    u.flash(req, 'danger', 'That household number is already in use.');
+    return res.redirect(`/households/${h.id}/edit`);
+  }
+  await db.upd('households', h.id, data);
+  await db.q('UPDATE residents SET sitio_id=$1 WHERE household_id=$2', [data.sitio_id, h.id]);
+  await u.audit(req, 'updated', 'household', h.id, data.household_no);
+  u.flash(req, 'success', 'Household saved.');
+  res.redirect('/households/' + h.id);
 });
 
-// Puts a resident into this household (and optionally a family) with a relationship.
+// Every change below needs edit rights for the household's sitio.
+router.use('/households/:id', async (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  const h = await loadHousehold(req.params.id);
+  if (h && !u.canEditSitio(req.user, h.sitio_id)) return deny(req, res, '/households/' + h.id);
+  req.household = h;
+  next();
+});
+
 async function joinHousehold(h, rid, familyId, relation) {
   await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=$3, sitio_id=coalesce($4, sitio_id) WHERE id=$5',
     [h.id, familyId, relation, h.sitio_id, rid]);
 }
 
 router.post('/households/:id/families', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const h = await db.one('SELECT * FROM households WHERE id=$1', [id]);
+  const h = req.household;
   const rid = u.toInt(req.body.head_resident_id);
-  const r = rid ? await db.one("SELECT * FROM residents WHERE id=$1 AND (household_id IS NULL OR household_id=$2)", [rid, id]) : null;
+  const r = h && rid ? await db.one('SELECT * FROM residents WHERE id=$1 AND (household_id IS NULL OR household_id=$2)', [rid, h.id]) : null;
   if (h && r) {
-    if (r.family_id) await db.q('UPDATE families SET head_resident_id=NULL WHERE head_resident_id=$1', [rid]);
-    const f = await db.ins('families', { household_id: id, head_resident_id: rid, notes: u.clean(req.body.notes) });
-    await joinHousehold(h, rid, f.id, 'Head');
-    if (!h.head_resident_id) await db.upd('households', id, { head_resident_id: rid });
-    await u.audit(req, 'added family', 'household', id, `${u.fullName(r)} as family head in ${h.household_no}`);
+    await releaseHeadship(rid);
+    const f = await db.ins('families', { household_id: h.id, head_resident_id: rid, notes: u.clean(req.body.notes) });
+    await joinHousehold(h, rid, f.id, null);
+    if (!h.head_resident_id) await db.upd('households', h.id, { head_resident_id: rid });
+    await u.audit(req, 'added family', 'household', h.id, `${u.fullName(r)} as family head in ${h.household_no}`);
     u.flash(req, 'success', 'Family added.');
   } else u.flash(req, 'danger', 'Please choose the head of the family.');
-  res.redirect('/households/' + id);
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/families/:fid/members', async (req, res) => {
-  const id = u.toInt(req.params.id);
+  const h = req.household;
   const fid = u.toInt(req.params.fid);
-  const h = await db.one('SELECT * FROM households WHERE id=$1', [id]);
-  const f = await db.one('SELECT * FROM families WHERE id=$1 AND household_id=$2', [fid, id]);
+  const f = h && await db.one('SELECT * FROM families WHERE id=$1 AND household_id=$2', [fid, h.id]);
   const rid = u.toInt(req.body.resident_id);
-  const r = rid ? await db.one('SELECT * FROM residents WHERE id=$1 AND (household_id IS NULL OR household_id=$2)', [rid, id]) : null;
-  if (h && f && r) {
-    await joinHousehold(h, rid, fid, u.clean(req.body.relation_to_head));
-    await u.audit(req, 'added member', 'household', id, `${u.fullName(r)} to family #${fid}`);
+  const r = f && rid ? await db.one('SELECT * FROM residents WHERE id=$1 AND (household_id IS NULL OR household_id=$2)', [rid, h.id]) : null;
+  const relation = u.clean(req.body.relation_to_head);
+  if (f && r && relation) {
+    if (r.family_id && r.family_id !== fid) await db.q('UPDATE families SET head_resident_id=NULL WHERE id=$1 AND head_resident_id=$2', [r.family_id, rid]);
+    await joinHousehold(h, rid, fid, relation);
+    await u.audit(req, 'added member', 'household', h.id, `${u.fullName(r)} to family #${fid}`);
     u.flash(req, 'success', 'Member added to the family.');
-  } else u.flash(req, 'danger', 'Please choose a resident to add.');
-  res.redirect('/households/' + id);
+  } else u.flash(req, 'danger', 'Please choose a resident and enter the relationship.');
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/families/:fid/head', async (req, res) => {
-  const id = u.toInt(req.params.id);
+  const h = req.household;
   const fid = u.toInt(req.params.fid);
   const rid = u.toInt(req.body.resident_id);
-  const m = await db.one('SELECT * FROM residents WHERE id=$1 AND family_id=$2 AND household_id=$3', [rid, fid, id]);
+  const m = h && await db.one('SELECT * FROM residents WHERE id=$1 AND family_id=$2 AND household_id=$3', [rid, fid, h.id]);
   const f = await db.one('SELECT * FROM families WHERE id=$1', [fid]);
   if (m && f) {
-    if (f.head_resident_id && f.head_resident_id !== rid) await db.q("UPDATE residents SET relation_to_head=NULL WHERE id=$1 AND relation_to_head='Head'", [f.head_resident_id]);
+    if (f.head_resident_id && f.head_resident_id !== rid) await db.q('UPDATE residents SET relation_to_head=NULL WHERE id=$1', [f.head_resident_id]);
     await db.upd('families', fid, { head_resident_id: rid });
-    await db.upd('residents', rid, { relation_to_head: 'Head' });
-    await db.q('UPDATE households SET head_resident_id=$1 WHERE id=$2 AND head_resident_id=$3', [rid, id, f.head_resident_id || 0]);
-    await u.audit(req, 'set family head', 'household', id, u.fullName(m));
+    await db.upd('residents', rid, { relation_to_head: null });
+    if (!h.head_resident_id || h.head_resident_id === f.head_resident_id) await db.upd('households', h.id, { head_resident_id: rid });
+    await u.audit(req, 'set family head', 'household', h.id, u.fullName(m));
     u.flash(req, 'success', 'Family head updated. Please review the relationships of the other members.');
   }
-  res.redirect('/households/' + id);
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/families/:fid/delete', async (req, res) => {
-  const id = u.toInt(req.params.id);
+  const h = req.household;
   const fid = u.toInt(req.params.fid);
-  const f = await db.one('SELECT * FROM families WHERE id=$1 AND household_id=$2', [fid, id]);
+  const f = h && await db.one('SELECT * FROM families WHERE id=$1 AND household_id=$2', [fid, h.id]);
   if (f) {
     await db.q('UPDATE residents SET family_id=NULL WHERE family_id=$1', [fid]);
     await db.q('DELETE FROM families WHERE id=$1', [fid]);
-    await u.audit(req, 'removed family', 'household', id, 'Family #' + fid);
-    u.flash(req, 'success', 'Family removed. Its members stay in the household under "Other members".');
+    await u.audit(req, 'removed family', 'household', h.id, 'Family #' + fid);
+    u.flash(req, 'success', 'Family removed. Its members stay in the household under "Not in a family".');
   }
-  res.redirect('/households/' + id);
-});
-
-router.post('/households/:id/members', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const h = await db.one('SELECT * FROM households WHERE id=$1', [id]);
-  const rid = u.toInt(req.body.resident_id);
-  const r = rid ? await db.one('SELECT * FROM residents WHERE id=$1 AND household_id IS NULL', [rid]) : null;
-  if (h && r) {
-    await joinHousehold(h, rid, null, u.clean(req.body.relation_to_head));
-    await u.audit(req, 'added member', 'household', id, `${u.fullName(r)} to ${h.household_no}`);
-    u.flash(req, 'success', 'Member added to the household.');
-  }
-  res.redirect('/households/' + id);
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/members/:rid/remove', async (req, res) => {
-  const id = u.toInt(req.params.id);
+  const h = req.household;
   const rid = u.toInt(req.params.rid);
-  await db.q('UPDATE residents SET household_id=NULL, family_id=NULL, relation_to_head=NULL WHERE id=$1 AND household_id=$2', [rid, id]);
-  await db.q('UPDATE households SET head_resident_id=NULL WHERE id=$1 AND head_resident_id=$2', [id, rid]);
-  await db.q('UPDATE families SET head_resident_id=NULL WHERE household_id=$1 AND head_resident_id=$2', [id, rid]);
-  await u.audit(req, 'removed member', 'household', id, 'Resident #' + rid);
-  u.flash(req, 'success', 'Member removed from the household.');
-  res.redirect('/households/' + id);
+  if (h) {
+    await db.q('UPDATE residents SET household_id=NULL, family_id=NULL, relation_to_head=NULL WHERE id=$1 AND household_id=$2', [rid, h.id]);
+    await db.q('UPDATE households SET head_resident_id=NULL WHERE id=$1 AND head_resident_id=$2', [h.id, rid]);
+    await db.q('UPDATE families SET head_resident_id=NULL WHERE household_id=$1 AND head_resident_id=$2', [h.id, rid]);
+    await u.audit(req, 'removed member', 'household', h.id, 'Resident #' + rid);
+    u.flash(req, 'success', 'Member removed from the household.');
+  }
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/head', async (req, res) => {
-  const id = u.toInt(req.params.id);
+  const h = req.household;
   const rid = u.toInt(req.body.resident_id);
-  const member = await db.one('SELECT * FROM residents WHERE id=$1 AND household_id=$2', [rid, id]);
+  const member = h && await db.one('SELECT * FROM residents WHERE id=$1 AND household_id=$2', [rid, h.id]);
   if (member) {
-    await db.upd('households', id, { head_resident_id: rid });
-    await u.audit(req, 'set household head', 'household', id, u.fullName(member));
+    await db.upd('households', h.id, { head_resident_id: rid });
+    await u.audit(req, 'set household head', 'household', h.id, u.fullName(member));
     u.flash(req, 'success', 'Household head updated.');
   }
-  res.redirect('/households/' + id);
+  res.redirect('/households/' + (h ? h.id : ''));
 });
 
 router.post('/households/:id/delete', u.requireAdmin, async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const h = await db.one('SELECT * FROM households WHERE id=$1', [id]);
+  const h = req.household;
   if (h) {
-    await db.q('UPDATE residents SET household_id=NULL, family_id=NULL, relation_to_head=NULL WHERE household_id=$1', [id]);
-    await db.q('DELETE FROM households WHERE id=$1', [id]);
-    await u.audit(req, 'deleted', 'household', id, h.household_no);
+    await db.q('UPDATE residents SET household_id=NULL, family_id=NULL, relation_to_head=NULL WHERE household_id=$1', [h.id]);
+    await db.q('DELETE FROM households WHERE id=$1', [h.id]);
+    await u.audit(req, 'deleted', 'household', h.id, h.household_no);
     u.flash(req, 'success', 'Household deleted. Its members were kept as residents.');
   }
-  res.redirect('/households');
+  res.redirect('/sitios/all?view=heads');
 });
 
 /* ---------- Incidents and blotter ---------- */

@@ -1,0 +1,19 @@
+<% const L = locals.layout || {}; %>
+<div class="row g-3 doc-options">
+  <div class="col-md-4"><label class="form-label">Paper size</label>
+    <select class="form-select" name="paper" data-opt="paper"><% Object.entries(choices.PAPERS).forEach(([v, l]) => { %><option value="<%= v %>" <%= L.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+  <div class="col-md-5"><label class="form-label">Font style</label>
+    <select class="form-select" name="font_family" data-opt="font_family" data-font-preview>
+      <% Object.entries(choices.FONTS).forEach(([v, f]) => { %><option value="<%= v %>" style="font-family: <%= f.css %>" <%= L.font_family === v ? 'selected' : '' %>><%= f.label %></option><% }) %>
+    </select></div>
+  <div class="col-md-3"><label class="form-label">Text size (pt)</label><input class="form-control" type="number" min="10" max="16" name="font_size" data-opt="font_size" value="<%= L.font_size || 13 %>"></div>
+  <div class="col-12"><div class="font-sample" data-font-sample>This is to certify that JUAN DELA CRUZ is a bona fide resident of this barangay.</div></div>
+  <div class="col-md-4">
+    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_photo" value="1" id="o_photo" data-opt="show_photo" <%= L.show_photo ? 'checked' : '' %>><label class="form-check-label" for="o_photo">Requester's photo</label></div>
+    <select class="form-select form-select-sm mt-1" name="photo_size" data-opt="photo_size" aria-label="Photo size">
+      <% Object.entries(choices.PHOTO_SIZES).forEach(([v, p]) => { %><option value="<%= v %>" <%= L.photo_size === v ? 'selected' : '' %>><%= p.label %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_thumbmark" value="1" id="o_thumb" data-opt="show_thumbmark" <%= L.show_thumbmark ? 'checked' : '' %>><label class="form-check-label" for="o_thumb">Thumbmark box</label></div></div>
+  <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_applicant_signature" value="1" id="o_sig" data-opt="show_applicant_signature" <%= L.show_applicant_signature ? 'checked' : '' %>><label class="form-check-label" for="o_sig">Applicant's signature line</label></div></div>
+</div>

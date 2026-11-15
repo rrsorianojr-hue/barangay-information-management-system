@@ -1,5 +1,7 @@
 # Barangay Information Management System
 
+Live site: https://mandaug.onrender.com (Render service "mandaug", database on Neon project "barangay-bims").
+
 An online system for a barangay office, with a portal for residents.
 
 **Public website:** Home, About Us, Officials, Services, News, Transparency (PDF downloads),

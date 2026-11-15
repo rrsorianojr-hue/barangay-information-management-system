@@ -1,0 +1,84 @@
+<%- include('partials/head') %>
+<% const base = `/sitios/${all ? 'all' : sitio.id}`;
+   const link = v => `${base}?view=${v}${search ? '&q=' + encodeURIComponent(search) : ''}`;
+   const printScope = { heads: 'heads', families: 'families', residents: 'all' }[view];
+   const roleOf = r => r.id === r.hh_head ? '<span class="badge text-bg-primary">Household head</span>'
+     : r.id === r.fam_head ? `<span class="badge text-bg-info">Head of Family ${r.letter}</span>`
+     : escapeHtml((r.relation_to_head || (r.household_id ? 'Member' : '—')) + (r.letter ? ' · Family ' + r.letter : '')); %>
+<div class="page-head">
+  <div>
+    <a class="small" href="/sitios">← Sitios</a>
+    <h1><%= all ? 'All sitios' : 'Sitio ' + sitio.name %></h1>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (!all && canEdit(sitio.id)) { %><a class="btn btn-primary" href="/residents/new?role=new_head&sitio=<%= sitio.id %>"><i class="fa-solid fa-plus me-1"></i>Add household head</a><% } %>
+    <a class="btn btn-outline-secondary" target="_blank" href="/households/print?scope=<%= printScope %><%= all ? '' : '&sitio=' + sitio.id %>"><i class="fa-solid fa-print me-1"></i>Print this list</a>
+  </div>
+</div>
+<div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+  <ul class="nav nav-pills">
+    <li class="nav-item"><a class="nav-link <%= view === 'heads' ? 'active' : '' %>" href="<%= link('heads') %>"><i class="fa-solid fa-house-user me-1"></i>Household heads</a></li>
+    <li class="nav-item"><a class="nav-link <%= view === 'families' ? 'active' : '' %>" href="<%= link('families') %>"><i class="fa-solid fa-people-roof me-1"></i>Families</a></li>
+    <li class="nav-item"><a class="nav-link <%= view === 'residents' ? 'active' : '' %>" href="<%= link('residents') %>"><i class="fa-solid fa-users me-1"></i>Residents</a></li>
+  </ul>
+  <form class="d-flex gap-2" method="get">
+    <input type="hidden" name="view" value="<%= view %>">
+    <select class="form-select" onchange="location.href='/sitios/' + (this.value || 'all') + '?view=<%= view %>'" aria-label="Sitio">
+      <option value="">All sitios</option>
+      <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= sitio && sitio.id === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+    </select>
+    <input class="form-control" name="q" value="<%= search %>" placeholder="Search name or HH no.">
+    <button class="btn btn-outline-primary">Search</button>
+  </form>
+</div>
+<p class="text-muted small"><%= rows.length.toLocaleString('en-PH') %> <%= { heads: 'household', families: 'famil', residents: 'resident' }[view] %><%= view === 'families' ? (rows.length === 1 ? 'y' : 'ies') : (rows.length === 1 ? '' : 's') %></p>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <% if (view === 'heads') { %>
+      <thead><tr><th>Household no.</th><% if (all) { %><th>Sitio</th><% } %><th>Household head</th><th>Address</th><th class="text-end">Families</th><th class="text-end">Members</th></tr></thead>
+      <tbody>
+        <% rows.forEach(h => { %>
+          <tr class="row-link" data-href="/households/<%= h.id %>">
+            <td><a href="/households/<%= h.id %>"><b><%= h.household_no %></b></a></td>
+            <% if (all) { %><td><%= h.sitio || '—' %></td><% } %>
+            <td><%= h.first_name ? fullName(h) : '— no head set —' %></td>
+            <td><%= h.address || '' %></td>
+            <td class="text-end"><%= h.families %></td>
+            <td class="text-end"><%= h.members %></td>
+          </tr>
+        <% }) %>
+        <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No households yet.</td></tr><% } %>
+      </tbody>
+    <% } else if (view === 'families') { %>
+      <thead><tr><th>Household no.</th><th>Family</th><% if (all) { %><th>Sitio</th><% } %><th>Family head</th><th class="text-end">Members</th></tr></thead>
+      <tbody>
+        <% rows.forEach(f => { %>
+          <tr class="row-link" data-href="/households/<%= f.hid %>">
+            <td><a href="/households/<%= f.hid %>"><b><%= f.household_no %></b></a></td>
+            <td>Family <%= f.letter %></td>
+            <% if (all) { %><td><%= f.sitio || '—' %></td><% } %>
+            <td><%= f.first_name ? fullName(f) : '— no head set —' %><% if (f.is_hh_head) { %> <span class="badge text-bg-primary">Household head</span><% } %></td>
+            <td class="text-end"><%= f.members %></td>
+          </tr>
+        <% }) %>
+        <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No families yet.</td></tr><% } %>
+      </tbody>
+    <% } else { %>
+      <thead><tr><th>Name</th><th>Household no.</th><th>Role</th><% if (all) { %><th>Sitio</th><% } %><th>Age</th><th>Sex</th></tr></thead>
+      <tbody>
+        <% rows.forEach(r => { %>
+          <tr class="row-link" data-href="/residents/<%= r.id %>">
+            <td><a href="/residents/<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></a></td>
+            <td><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } else { %><span class="text-muted">none</span><% } %></td>
+            <td><%- roleOf(r) %></td>
+            <% if (all) { %><td><%= r.sitio || '—' %></td><% } %>
+            <td><%= age(r.birthdate) %></td>
+            <td><%= r.sex %></td>
+          </tr>
+        <% }) %>
+        <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No residents yet.</td></tr><% } %>
+      </tbody>
+    <% } %>
+  </table>
+</div>
+<%- include('partials/foot') %>

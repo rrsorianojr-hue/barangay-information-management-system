@@ -46,7 +46,7 @@ async function main() {
   app.use(async (req, res, next) => {
     req.user = null;
     if (req.session.uid) {
-      req.user = await db.one('SELECT id, username, full_name, role, resident_id FROM users WHERE id=$1 AND active', [req.session.uid]);
+      req.user = await db.one('SELECT id, username, full_name, role, resident_id, sitio_ids FROM users WHERE id=$1 AND active', [req.session.uid]);
       if (!req.user) req.session = null;
     }
     res.locals.user = req.user;
@@ -54,7 +54,7 @@ async function main() {
     res.locals.path = req.path;
     res.locals.flash = req.session && req.session.flash;
     if (req.session && req.session.flash) delete req.session.flash;
-    Object.assign(res.locals, { fmtDate: u.fmtDate, age: u.age, fullName: u.fullName, badge: u.badge, escapeHtml: u.esc });
+    Object.assign(res.locals, { fmtDate: u.fmtDate, age: u.age, fullName: u.fullName, badge: u.badge, escapeHtml: u.esc, canEdit: (sitioId) => u.canEditSitio(req.user, sitioId) });
     // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();

@@ -7,7 +7,32 @@ const u = require('../lib/util');
 router.use(['/users', '/settings', '/audit'], u.requireAdmin);
 
 router.get('/users', async (req, res) => {
-  res.render('users', { title: 'User accounts', rows: await db.q('SELECT id, username, full_name, role, active, created_at FROM users ORDER BY role, username') });
+  res.render('users', {
+    title: 'User accounts',
+    rows: await db.q("SELECT id, username, full_name, role, active, sitio_ids, created_at FROM users WHERE role <> 'resident' ORDER BY role, username"),
+    residentAccounts: (await db.one("SELECT count(*)::int n FROM users WHERE role='resident'")).n,
+    sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
+  });
+});
+
+// Sitio access from the checkboxes: "all" = every sitio (NULL), otherwise the chosen ids ('' = none).
+async function sitioAccess(body) {
+  if (body.all_sitios) return null;
+  const valid = (await db.q('SELECT id FROM sitios')).map((s) => s.id);
+  return [].concat(body.sitio_ids || []).map(Number).filter((id) => valid.includes(id)).join(',');
+}
+
+router.post('/users/:id/sitios', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const row = await db.one("SELECT * FROM users WHERE id=$1 AND role='staff'", [id]);
+  if (!row) u.flash(req, 'danger', 'Sitio access applies to staff accounts only. Administrators can edit every sitio.');
+  else {
+    const access = await sitioAccess(req.body);
+    await db.upd('users', id, { sitio_ids: access });
+    await u.audit(req, 'set sitio access', 'user', id, `${row.username}: ${access === null ? 'all sitios' : access || 'none'}`);
+    u.flash(req, 'success', `Sitio access updated for ${row.username}.`);
+  }
+  res.redirect('/users');
 });
 
 router.post('/users', async (req, res) => {
@@ -18,7 +43,7 @@ router.post('/users', async (req, res) => {
   else if (password.length < 8) u.flash(req, 'danger', 'Password must be at least 8 characters.');
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) u.flash(req, 'danger', 'That username is already taken.');
   else {
-    const row = await db.ins('users', { username, password_hash: bcrypt.hashSync(password, 10), full_name: u.clean(req.body.full_name), role });
+    const row = await db.ins('users', { username, password_hash: bcrypt.hashSync(password, 10), full_name: u.clean(req.body.full_name), role, sitio_ids: role === 'staff' ? await sitioAccess(req.body) : null });
     await u.audit(req, 'added', 'user', row.id, `${username} (${role})`);
     u.flash(req, 'success', 'Account created.');
   }

@@ -38,8 +38,8 @@
         <a class="small" href="/sitios">Manage sitios</a>
       </div>
       <table class="table table-sm mb-0">
-        <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Residents</th></tr></thead>
-        <% sitios.forEach(s => { %><tr><td><a href="/households?sitio=<%= s.id %>"><%= s.name %></a></td><td class="text-end"><%= s.households %></td><td class="text-end"><%= s.residents %></td></tr><% }) %>
+        <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Families</th><th class="text-end">Residents</th></tr></thead>
+        <% sitios.forEach(s => { %><tr><td><a href="/sitios/<%= s.id %>"><%= s.name %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=heads"><%= s.households %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=families"><%= s.families %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=residents"><%= s.residents %></a></td></tr><% }) %>
         <% if (!sitios.length) { %><tr><td colspan="3" class="text-muted">No sitios yet. <a href="/sitios">Add sitios</a> to group households.</td></tr><% } %>
       </table>
     </div>

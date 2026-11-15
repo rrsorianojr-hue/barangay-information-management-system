@@ -32,9 +32,7 @@
   <div class="card p-4 mb-3">
     <h2 class="h5 mb-3"><i class="fa-solid fa-table-columns me-2 text-primary"></i>Layout</h2>
     <div class="row g-3">
-      <div class="col-md-3"><label class="form-label">Paper size</label>
-        <select class="form-select" name="paper"><% [['letter', 'Letter (8.5 × 11 in)'], ['a4', 'A4'], ['legal', 'Legal (8.5 × 13/14 in)']].forEach(([v, l]) => { %><option value="<%= v %>" <%= layout.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
-      <div class="col-md-2"><label class="form-label">Text size (pt)</label><input class="form-control" type="number" min="10" max="16" name="font_size" value="<%= layout.font_size %>"></div>
+      <div class="col-12"><%- include('../partials/doc-options', { layout, choices }) %><div class="form-text">These are the defaults. Staff can change them for each document when issuing it.</div></div>
       <div class="col-md-7"><label class="form-label">Printed title <span class="text-muted">(leave empty to use the template name)</span></label><input class="form-control" name="layout_title" value="<%= layout.title %>"></div>
       <div class="col-md-6"><label class="form-label">Office line under the barangay name</label><input class="form-control" name="office_line" value="<%= layout.office_line %>"></div>
       <div class="col-md-6"><label class="form-label">Footer note</label><input class="form-control" name="footer_note" value="<%= layout.footer_note %>"></div>
@@ -46,11 +44,11 @@
       <div class="col-md-6">
         <label class="form-label">Show on the printed document</label>
         <div class="row">
-          <% [['show_logos', 'Barangay and municipal logos'], ['watermark', 'Faded logo behind the text'], ['show_photo', "Requester's photo"], ['show_applicant_signature', "Applicant's signature line"], ['show_thumbmark', 'Thumbmark box'], ['show_control', 'Control number'], ['show_or', 'O.R. number'], ['show_ctc', 'CTC (cedula) number'], ['show_amount', 'Amount paid'], ['show_date', 'Date issued']].forEach(([k, l]) => { %>
+          <% [['show_logos', 'Barangay and municipal logos'], ['watermark', 'Faded logo behind the text'], ['show_control', 'Control number'], ['show_or', 'O.R. number'], ['show_ctc', 'CTC (cedula) number'], ['show_amount', 'Amount paid'], ['show_date', 'Date issued']].forEach(([k, l]) => { %>
             <div class="col-sm-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="<%= k %>" name="<%= k %>" value="1" <%= chk(k) %>><label class="form-check-label" for="<%= k %>"><%= l %></label></div></div>
           <% }) %>
         </div>
-        <label class="form-label mt-2 small mb-0">Label in the empty photo box</label>
+        <label class="form-label mt-2 small mb-0">Label in the empty photo box <span class="text-muted">(optional)</span></label>
         <input class="form-control form-control-sm" name="photo_label" value="<%= layout.photo_label %>" style="max-width:220px">
         <div class="form-text">The requester's photo comes from their resident record.</div>
       </div>

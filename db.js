@@ -74,6 +74,10 @@ async function init() {
   if (!(await one('SELECT id FROM templates LIMIT 1'))) {
     for (const t of defaults.templates) await ins('templates', t);
   }
+  // The fixed list of sitios. Other sitios are removed only when nothing uses them.
+  for (const name of defaults.sitios) await q('INSERT INTO sitios (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name]);
+  await q(`DELETE FROM sitios s WHERE NOT (s.name = ANY($1::text[]))
+    AND NOT EXISTS (SELECT 1 FROM households h WHERE h.sitio_id=s.id) AND NOT EXISTS (SELECT 1 FROM residents r WHERE r.sitio_id=s.id)`, [defaults.sitios]);
   // Control numbers continue from the existing documents.
   await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
   // Starting website content, added once.

@@ -5,6 +5,9 @@ const u = require('../lib/util');
 const docs = require('../lib/docs');
 const { placeholders } = require('../lib/defaults');
 
+const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
+router.use((req, res, next) => { res.locals.choices = choices; next(); });
+
 const residentOptions = () =>
   db.q("SELECT id, first_name, middle_name, last_name, suffix, address FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
 
@@ -21,8 +24,8 @@ function metaRows(layout, v) {
   ].filter((m) => m && m[1]);
 }
 
-async function renderPrint(res, { template, title, body, values, photoId, back, editUrl }) {
-  const layout = docs.layoutOf(template);
+async function renderPrint(res, { template, docLayout, title, body, values, photoId, back, editUrl }) {
+  const layout = docs.layoutOf(template, docLayout);
   const settings = await u.getSettings();
   res.render('print', {
     title: layout.title || title,
@@ -115,7 +118,10 @@ router.get('/documents/new', async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
     residents: await residentOptions(),
-    templates: await db.q("SELECT id, name, fee FROM templates WHERE active AND category='certificate' ORDER BY name"),
+    templates: (await db.q("SELECT * FROM templates WHERE active AND category='certificate' ORDER BY name")).map((t) => {
+      const l = docs.layoutOf(t);
+      return { id: t.id, name: t.name, fee: t.fee, options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
+    }),
     selected: u.toInt(req.query.resident),
   });
 });
@@ -133,7 +139,7 @@ router.post('/documents', async (req, res) => {
     u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick "Issue despite unsettled case" to continue.`);
     return res.redirect('/documents/new?resident=' + resident.id);
   }
-  const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no) });
+  const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b) });
   res.redirect(`/documents/${doc.id}/print`);
 });
 
@@ -145,7 +151,7 @@ router.get('/documents/:id/print', async (req, res, next) => {
   const template = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
   const r = await db.one('SELECT photo_id FROM residents WHERE id=$1', [d.resident_id]);
   await renderPrint(res, {
-    template, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
+    template, docLayout: d.layout, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
     photoId: r && r.photo_id,
     values: { control_no: d.control_no, or_no: d.or_no, ctc_no: d.ctc_no, amount: d.amount, date: u.fmtDate(d.issued_at) },
   });
@@ -155,7 +161,8 @@ router.get('/documents/:id/edit', async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
-  res.render('documents/edit', { title: 'Edit document', d, r });
+  const t = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
+  res.render('documents/edit', { title: 'Edit document', d, r, layout: docs.layoutOf(t, d.layout) });
 });
 
 router.post('/documents/:id', async (req, res, next) => {
@@ -174,6 +181,7 @@ router.post('/documents/:id', async (req, res, next) => {
     ctc_no: u.clean(b.ctc_no),
     amount: u.toNum(b.amount),
     body: u.sanitizeHtml(b.body),
+    layout: JSON.stringify(docs.documentOptionsFromForm(b)),
   });
   await u.audit(req, 'edited', 'document', d.id, `${d.template_name} ${control_no}`);
   u.flash(req, 'success', 'Document updated.');

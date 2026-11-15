@@ -1,7 +1,11 @@
 <%- include('../partials/head') %>
+<% const statusLabel = { active: 'Active', pending: 'Awaiting verification', deceased: 'Deceased', transferred: 'Transferred', archived: 'Archived' }; %>
 <div class="page-head">
-  <h1>Residents <small class="text-muted fs-6">(<%= total %>)</small></h1>
-  <a class="btn btn-primary" href="/residents/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
+  <h1>Residents <small class="text-muted fs-6">(<%= total.toLocaleString('en-PH') %>)</small></h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary" href="/sitios/all?view=heads"><i class="fa-solid fa-house-user me-1"></i>Household heads</a>
+    <a class="btn btn-primary" href="/residents/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
+  </div>
 </div>
 <form class="row g-2 mb-3" method="get">
   <div class="col-sm-6 col-lg-4"><input class="form-control" name="q" value="<%= search %>" placeholder="Search name or address"></div>
@@ -13,24 +17,24 @@
   </div>
   <div class="col-auto">
     <select class="form-select" name="status">
-      <% [['active', 'Active'], ['pending', 'Awaiting verification'], ['archived', 'Archived']].forEach(([v, l]) => { %><option value="<%= v %>" <%= status === v ? 'selected' : '' %>><%= l %></option><% }) %>
+      <% statuses.forEach(s => { %><option value="<%= s %>" <%= status === s ? 'selected' : '' %>><%= statusLabel[s] %></option><% }) %>
     </select>
   </div>
   <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
 </form>
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Name</th><th>Age</th><th>Sex</th><th>Civil status</th><th>Sitio</th><th>Household</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Age</th><th>Sex</th><th>Sitio</th><th>Household</th><th>Role</th><th></th></tr></thead>
     <tbody>
       <% rows.forEach(r => { %>
-        <tr>
+        <tr class="row-link" data-href="/residents/<%= r.id %>">
           <td><a href="/residents/<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></a></td>
           <td><%= age(r.birthdate) %></td>
           <td><%= r.sex %></td>
-          <td><%= r.civil_status %></td>
           <td><%= r.sitio || '—' %></td>
           <td><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } else { %>—<% } %></td>
-          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a></td>
+          <td><%= r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || '') %></td>
+          <td class="text-end"><% if (canEdit(r.sitio_id)) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a><% } %></td>
         </tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No residents found.</td></tr><% } %>

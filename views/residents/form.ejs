@@ -1,8 +1,12 @@
 <%- include('../partials/head') %>
 <% const v = k => r[k] == null ? '' : r[k];
-   const opts = (name, list) => list.map(o => `<option${v(name) === o ? ' selected' : ''}>${o}</option>`).join(''); %>
+   const opts = (name, list) => list.map(o => `<option${v(name) === o ? ' selected' : ''}>${o}</option>`).join('');
+   const editing = !!r.id;
+   const role = r.hh_role == null ? (editing ? 'keep' : '') : r.hh_role;
+   const headName = x => x.first_name ? fullName(x) : 'no head yet'; %>
 <div class="page-head"><h1><%= title %></h1></div>
-<form class="card p-4" method="post" action="<%= r.id ? '/residents/' + r.id : '/residents' %>" enctype="multipart/form-data">
+<form class="card p-4" method="post" action="<%= editing ? '/residents/' + r.id : '/residents' %>" enctype="multipart/form-data">
+  <h2 class="h6 text-navy mb-3">Personal information</h2>
   <div class="row g-3">
     <div class="col-md-3"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= v('first_name') %>" required></div>
     <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
@@ -10,26 +14,70 @@
     <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
     <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<%= v('birthdate') %>"></div>
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
-    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated']) %></select></div>
+    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
     <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= v('occupation') %>"></div>
     <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= v('phone') %>"></div>
     <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= v('email') %>"></div>
-    <div class="col-md-4"><label class="form-label">Sitio</label>
-      <select class="form-select" name="sitio_id">
+    <div class="col-md-8"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= v('address') %>"></div>
+    <div class="col-md-4"><label class="form-label">Sitio *</label>
+      <select class="form-select" name="sitio_id" id="sitioSelect">
         <option value="">— Choose —</option>
         <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= Number(r.sitio_id) === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
       </select>
-      <div class="form-text">Set automatically from the household when one is chosen.</div></div>
-    <div class="col-md-8"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= v('address') %>"></div>
-    <div class="col-md-6"><label class="form-label">Household</label>
-      <select class="form-select" name="household_id">
-        <option value="">— None —</option>
-        <% households.forEach(h => { %><option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>><%= h.household_no %><%= h.sitio ? ' · ' + h.sitio : '' %><%= h.address ? ' — ' + h.address : '' %></option><% }) %>
+      <div class="form-text">Only the sitios you are assigned to are listed.</div></div>
+  </div>
+
+  <h2 class="h6 text-navy mt-4 mb-2">Household</h2>
+  <% if (current) { %><div class="alert alert-light border py-2 mb-2"><i class="fa-solid fa-house-user me-1 text-primary"></i>Currently: <b><%= current.text %></b></div><% } %>
+  <div class="role-choices mb-3">
+    <% const choices = [
+      ...(editing ? [['keep', 'Keep as is', current ? 'No change to the household' : 'Stays without a household']] : []),
+      ['new_head', 'Household head', 'Starts a new household (Family A)'],
+      ['family_head', 'Head of another family', 'A second family in an existing household (Family B, C…)'],
+      ['member', 'Family member', 'Spouse, child, parent or other relative of a family head'],
+      ['', editing ? 'Remove from household' : 'Not yet assigned', editing ? 'Takes this resident out of their household' : 'Place in a household later'],
+    ]; %>
+    <% choices.forEach(([val, label, help]) => { %>
+      <label class="role-choice">
+        <input type="radio" name="hh_role" value="<%= val %>" <%= role === val ? 'checked' : '' %>>
+        <span><b><%= label %></b><small><%= help %></small></span>
+      </label>
+    <% }) %>
+  </div>
+
+  <div class="row g-3" data-role-show="new_head" hidden>
+    <div class="col-md-4"><label class="form-label">New household number *</label><input class="form-control" name="new_household_no" value="<%= r.new_household_no || nextHh %>">
+      <div class="form-text">Suggested next number. The household uses the sitio and address above.</div></div>
+  </div>
+  <div class="row g-3" data-role-show="family_head" hidden>
+    <div class="col-md-4"><label class="form-label">Find household</label><input class="form-control" data-filter="#hhSelect" placeholder="HH no. or head's name"></div>
+    <div class="col-md-8"><label class="form-label">Household where this family lives *</label>
+      <select class="form-select" name="household_id" id="hhSelect">
+        <option value="">— Choose household —</option>
+        <% households.forEach(h => { %><option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>><%= h.household_no %> · <%= h.sitio || 'no sitio' %> — <%= headName(h) %> (<%= h.families %> famil<%= h.families === 1 ? 'y' : 'ies' %>)</option><% }) %>
       </select>
-      <div class="form-text">Assign the family and relationship from the household page.</div></div>
-    <div class="col-md-6"><label class="form-label">Relationship to family head</label><input class="form-control" name="relation_to_head" value="<%= v('relation_to_head') %>" placeholder="Head, Spouse, Son..."></div>
-    <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(used on certificates that show the requester's photo)</span></label>
+      <div class="form-text">This resident becomes the head of the next family (B, C…). No relationship is needed.</div></div>
+  </div>
+  <div class="row g-3" data-role-show="member" hidden>
+    <div class="col-md-4"><label class="form-label">Find family</label><input class="form-control" data-filter="#famSelect" placeholder="HH no. or head's name"></div>
+    <div class="col-md-5"><label class="form-label">Family *</label>
+      <select class="form-select" name="family_id" id="famSelect">
+        <option value="">— Choose family —</option>
+        <% families.forEach(f => { %><option value="<%= f.id %>" <%= Number(r.family_id) === f.id && role === 'member' ? 'selected' : '' %>><%= f.household_no %> · Family <%= f.letter %> — <%= headName(f) %> (<%= f.sitio || 'no sitio' %>)</option><% }) %>
+      </select></div>
+    <div class="col-md-3"><label class="form-label">Relationship to family head *</label>
+      <input class="form-control" name="relation_to_head" list="relations" value="<%= role === 'member' ? v('relation_to_head') : '' %>" placeholder="Spouse, Son..."></div>
+  </div>
+  <% if (editing && current && !current.isHead) { %>
+    <div class="row g-3" data-role-show="keep" hidden>
+      <div class="col-md-4"><label class="form-label">Relationship to family head</label><input class="form-control" name="relation_to_head" list="relations" value="<%= v('relation_to_head') %>"></div>
+    </div>
+  <% } %>
+
+  <h2 class="h6 text-navy mt-4 mb-2">Other details</h2>
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(for certificates that show the requester's photo)</span></label>
       <input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-compress>
       <% if (r.photo_id) { %>
         <div class="d-flex align-items-center gap-3 mt-2"><img src="/files/<%= r.photo_id %>" alt="" class="thumb">
@@ -45,6 +93,13 @@
     </div>
     <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= v('remarks') %></textarea></div>
   </div>
-  <div class="mt-4"><button class="btn btn-primary">Save</button> <a class="btn btn-link" href="<%= r.id ? '/residents/' + r.id : '/residents' %>">Cancel</a></div>
+  <div class="mt-4 d-flex flex-wrap gap-2">
+    <button class="btn btn-primary">Save</button>
+    <% if (!editing) { %><button class="btn btn-outline-primary" name="after" value="new">Save and add a family member</button><% } %>
+    <a class="btn btn-link" href="<%= editing ? '/residents/' + r.id : '/residents' %>">Cancel</a>
+  </div>
 </form>
+<datalist id="relations">
+  <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(x => { %><option value="<%= x %>"><% }) %>
+</datalist>
 <%- include('../partials/foot') %>

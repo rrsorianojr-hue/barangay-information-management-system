@@ -1,5 +1,5 @@
 <%- include('../partials/print-head') %>
-<% const scopeLabel = { heads: 'Household heads', members: 'Household members', all: 'All household members' }[scope];
+<% const scopeLabel = { heads: 'Household heads', families: 'Family heads', members: 'Household members', all: 'All household members' }[scope];
    let lastHh = null, lastSitio = undefined, n = 0; %>
 <h2 class="report-title"><%= scopeLabel %><%= sitioName ? ' — Sitio ' + sitioName : '' %></h2>
 <p class="report-sub">As of <%= fmtDate(new Date()) %> · <%= rows.length %> name<%= rows.length === 1 ? '' : 's' %></p>
@@ -7,7 +7,7 @@
   <thead><tr><th>#</th><th>Household no.</th><th>Name</th><th>Role / relationship</th><th>Age</th><th>Sex</th><th>Civil status</th></tr></thead>
   <tbody>
     <% rows.forEach(r => {
-         const role = r.id === r.head_resident_id ? 'Household head' : r.id === r.family_head ? 'Family head' : (r.relation_to_head || 'Member');
+         const role = r.role;
          if (!sitioName && r.sitio !== lastSitio) { lastSitio = r.sitio; %>
       <tr class="group-row"><td colspan="7">Sitio <%= r.sitio || '(none)' %></td></tr>
     <% } %>

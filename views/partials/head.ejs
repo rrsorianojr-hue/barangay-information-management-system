@@ -31,7 +31,7 @@
 </nav>
 <% if (staff && !locals.bare) {
   const sections = [
-    ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/households', 'fa-house-user', 'Households']]],
+    ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
     ['Services', [['/documents', 'fa-file-lines', 'Documents'], ['/requests', 'fa-inbox', 'Online requests'], ['/permits', 'fa-file-signature', 'Permits'], ['/templates', 'fa-pen-nib', 'Templates']]],
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Blotter / incidents'], ['/concerns', 'fa-comments', 'Community concerns']]],
     ['Public website', [['/website', 'fa-globe', 'Website content']]],

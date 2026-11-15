@@ -1,22 +1,29 @@
 <%- include('../partials/head') %>
+<% const editable = canEdit(r.sitio_id);
+   const gone = ['deceased', 'transferred', 'archived'].includes(r.status); %>
 <div class="page-head">
   <div class="d-flex align-items-center gap-3">
     <% if (r.photo_id) { %><img src="/files/<%= r.photo_id %>" alt="" class="avatar-lg"><% } else { %><span class="avatar-lg avatar-empty"><i class="fa-solid fa-user"></i></span><% } %>
-    <h1 class="mb-0"><%= fullName(r) %> <%- badge(r.status) %></h1>
+    <div>
+      <h1 class="mb-1"><%= fullName(r) %> <%- badge(r.status) %></h1>
+      <div class="text-muted"><%= placement ? placement.text : 'Not in a household' %><%= r.sitio ? ' · Sitio ' + r.sitio : '' %></div>
+    </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     <% if (r.status === 'active') { %><a class="btn btn-primary" href="/documents/new?resident=<%= r.id %>"><i class="fa-solid fa-file-lines me-1"></i>Issue document</a><% } %>
-    <a class="btn btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a>
-    <% if (r.status === 'pending') { %>
+    <% if (editable) { %><a class="btn btn-outline-secondary" href="/residents/<%= r.id %>/edit"><i class="fa-solid fa-pen me-1"></i>Edit</a><% } %>
+    <% if (r.household_id) { %><a class="btn btn-outline-secondary" href="/households/<%= r.household_id %>"><i class="fa-solid fa-house-user me-1"></i>Household</a><% } %>
+    <% if (editable && r.status === 'pending') { %>
       <form method="post" action="/residents/<%= r.id %>/status"><input type="hidden" name="status" value="active"><button class="btn btn-success">Verify resident</button></form>
-    <% } %>
-    <% if (r.status === 'archived') { %>
-      <form method="post" action="/residents/<%= r.id %>/status"><input type="hidden" name="status" value="active"><button class="btn btn-outline-success">Restore</button></form>
-    <% } else { %>
-      <form method="post" action="/residents/<%= r.id %>/status" data-confirm="Archive this resident? The record is kept but hidden from active lists."><input type="hidden" name="status" value="archived"><button class="btn btn-outline-danger">Archive</button></form>
     <% } %>
   </div>
 </div>
+<% if (gone) { %>
+  <div class="alert alert-secondary">
+    <b><%= r.status === 'deceased' ? 'Deceased' : r.status === 'transferred' ? 'Transferred to another barangay' : 'Archived' %></b><%= r.status_date ? ' on ' + fmtDate(r.status_date) : '' %><%= r.status_note ? ' — ' + r.status_note : '' %>.
+    This record is kept for history and no longer counted as an active resident.
+  </div>
+<% } %>
 <div class="row g-3">
   <div class="col-lg-6">
     <div class="card p-3 h-100">
@@ -31,8 +38,7 @@
         <dt>Email</dt><dd><%= r.email %></dd>
         <dt>Sitio</dt><dd><%= r.sitio || '—' %></dd>
         <dt>Address</dt><dd><%= r.address %></dd>
-        <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } else { %>—<% } %></dd>
-        <dt>Family head</dt><dd><%= familyHead || '—' %> <%= r.relation_to_head ? '(' + r.relation_to_head + ')' : '' %></dd>
+        <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= placement ? placement.household_no : '' %></a> — <%= placement ? placement.text : '' %><% } else { %>—<% } %></dd>
         <dt>Sectors</dt><dd><%= [r.voter && 'Registered voter', r.is_pwd && 'PWD', r.is_4ps && '4Ps', age(r.birthdate) >= 60 && 'Senior citizen'].filter(Boolean).join(', ') || '—' %></dd>
         <dt>Online account</dt><dd><%= account ? account.username : 'None' %></dd>
         <dt>Remarks</dt><dd><%= r.remarks %></dd>
@@ -40,11 +46,43 @@
     </div>
   </div>
   <div class="col-lg-6">
-    <div class="card p-3 h-100">
+    <% if (editable) { %>
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Record status</h2>
+      <% if (gone) { %>
+        <form method="post" action="/residents/<%= r.id %>/status" data-confirm="Restore this resident to active?">
+          <input type="hidden" name="status" value="active">
+          <button class="btn btn-outline-success"><i class="fa-solid fa-rotate-left me-1"></i>Restore to active</button>
+        </form>
+      <% } else { %>
+        <form method="post" action="/residents/<%= r.id %>/status" class="row g-2 align-items-end">
+          <div class="col-sm-4"><label class="form-label small mb-0">Change to</label>
+            <select class="form-select" name="status" required>
+              <option value="">— Choose —</option>
+              <option value="deceased">Deceased</option>
+              <option value="transferred">Transferred to another barangay</option>
+              <option value="archived">Archived (other reason)</option>
+            </select></div>
+          <div class="col-sm-3"><label class="form-label small mb-0">Date</label><input class="form-control" type="date" name="status_date" value="<%= today %>" max="<%= today %>"></div>
+          <div class="col-sm-5"><label class="form-label small mb-0">Note</label><input class="form-control" name="status_note" placeholder="e.g. moved to Brgy. Banilad"></div>
+          <div class="col-12"><button class="btn btn-outline-danger" data-confirm-btn>Update status</button></div>
+        </form>
+        <p class="small text-muted mt-2 mb-0">The record stays for history and is removed from active lists. If this resident heads a household or family, choose a new head afterwards.</p>
+      <% } %>
+      <% if (user.role === 'admin') { %>
+        <hr>
+        <form method="post" action="/residents/<%= r.id %>/delete" data-confirm="Permanently delete <%= fullName(r) %>? This cannot be undone. Use only for records entered by mistake.">
+          <button class="btn btn-sm btn-danger"><i class="fa-solid fa-trash me-1"></i>Delete permanently</button>
+          <span class="small text-muted ms-2">Only for records entered by mistake.</span>
+        </form>
+      <% } %>
+    </div>
+    <% } %>
+    <div class="card p-3">
       <h2 class="h6">Record history</h2>
       <% if (!history.length) { %><p class="text-muted mb-0">No history yet.</p><% } %>
       <ul class="timeline">
-        <% history.forEach(a => { %><li><b><%= a.username %></b> <%= a.action %> this record<div class="when"><%= fmtDate(a.created_at, true) %></div></li><% }) %>
+        <% history.forEach(a => { %><li><b><%= a.username %></b> <%= a.action %> this record<% if (a.detail && /—/.test(a.detail)) { %>: <%= a.detail.split('—').slice(1).join('—') %><% } %><div class="when"><%= fmtDate(a.created_at, true) %></div></li><% }) %>
       </ul>
     </div>
   </div>

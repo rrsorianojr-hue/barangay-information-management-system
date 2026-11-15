@@ -10,7 +10,8 @@
   <% const pageSize = { a4: 'A4', legal: 'legal', letter: 'letter' }[layout.paper] || 'letter'; %>
   <style>
     @page { size: <%= pageSize %>; margin: .6in .75in; }
-    .paper { font-size: <%= Number(layout.font_size) || 13 %>pt; }
+    .paper { font-size: <%= Number(layout.font_size) || 13 %>pt; font-family: <%- layout.font_css %>; }
+    .photo-box { width: <%= layout.photo_w %>; height: <%= layout.photo_h %>; }
   </style>
 </head>
 <body class="print-page">
@@ -36,7 +37,7 @@
   <div class="paper-title"><%= title %></div>
   <div class="paper-content">
     <% if (layout.show_photo) { %>
-      <div class="photo-box"><% if (photo) { %><img src="<%= photo %>" alt="Photo of the requester"><% } else { %><span><%= layout.photo_label %></span><% } %></div>
+      <div class="photo-box"><% if (photo) { %><img src="<%= photo %>" alt="Photo of the requester"><% } else { %><span><%= layout.photo_text %></span><% } %></div>
     <% } %>
     <div class="paper-body"><%- body %></div>
   </div>

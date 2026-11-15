@@ -16,6 +16,10 @@
         <div class="col-md-4"><label class="form-label">CTC no.</label><input class="form-control" name="ctc_no" value="<%= d.ctc_no || '' %>"></div>
         <div class="col-md-4"><label class="form-label">Amount paid</label><input class="form-control" type="number" step="0.01" min="0" name="amount" value="<%= Number(d.amount || 0).toFixed(2) %>"></div>
       </div>
+      <details class="print-options mb-3">
+        <summary><i class="fa-solid fa-sliders me-1"></i>Print options: <%= choices.FONTS[layout.font_family].label %>, <%= layout.font_size %>pt, <%= layout.show_photo ? choices.PHOTO_SIZES[layout.photo_size].label + ' photo' : 'no photo' %><%= layout.show_thumbmark ? ', thumbmark' : '' %></summary>
+        <div class="mt-2"><%- include('../partials/doc-options', { layout, choices }) %></div>
+      </details>
       <label class="form-label">Text of the document</label>
       <%- include('../partials/rich', { name: 'body', value: d.body, doc: true }) %>
       <div class="form-text">Changing the purpose or numbers above does not change the text; edit the text too, or use "Rebuild text".</div>
