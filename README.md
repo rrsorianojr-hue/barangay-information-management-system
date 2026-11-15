@@ -1,6 +1,6 @@
 # Barangay Information Management System
 
-Live site: https://mandaug.onrender.com (Render service "mandaug", database on Neon project "barangay-bims").
+Live site: https://mandaug.onrender.com (Render service "mandaug", database on Neon project "barangay-bims"). Sitios are managed by administrators on the Sitios page.
 
 An online system for a barangay office, with a portal for residents.
 
@@ -60,6 +60,7 @@ The app needs two things: a Postgres database and a place to run Node.js. Both h
    | `DATABASE_URL` | the connection string from step 1 (required) |
    | `SESSION_SECRET` | optional; when empty the app generates one and keeps it in the database |
    | `ADMIN_PASSWORD` | optional; when empty you create the administrator on the setup page |
+   | `SITIOS` | optional; the barangay's sitios separated by commas, created on the first start |
 
 5. Deploy. Tables and the starting templates are created automatically on first start.
 6. Open the site right away. With no `ADMIN_PASSWORD` set it shows a one-time
@@ -68,6 +69,32 @@ The app needs two things: a Postgres database and a place to run Node.js. Both h
 
 Any other Node.js host (Railway, Fly.io, a VPS) works the same way. Always serve the
 site over HTTPS, which these hosts do by default.
+
+## Set it up for another barangay
+
+Each barangay gets its own copy: the same GitHub repository, but its own database and
+its own web address, so their records never mix.
+
+1. In Neon, create a **new project** for the barangay and copy its connection string.
+2. In Render, create a **new Web Service** from this same repository, named after the
+   barangay (the name becomes the address, e.g. `banilad` → `banilad.onrender.com`).
+   Region Singapore, build `npm install`, start `npm start`.
+3. Add `NODE_ENV=production`, the new `DATABASE_URL`, and optionally `SITIOS`.
+4. Deploy, open the site, and create the barangay's administrator on the setup page.
+5. That administrator fills in **Settings** (name, logos, officials, contact details),
+   the **Sitios**, **Templates** and **Website content**.
+
+Publishing an update to GitHub redeploys every barangay's copy automatically.
+
+## Own domain (e.g. mandaug.gov.ph)
+
+1. Register the domain. Philippine government domains (`.gov.ph`) are requested by the
+   LGU from DICT; other domains can be bought from any registrar.
+2. In Render, open the service → **Settings → Custom Domains → Add** and enter the domain
+   (and `www.` version if wanted).
+3. At the domain's DNS provider, add the records Render shows (usually a `CNAME` to the
+   `onrender.com` address, or an `A` record for the bare domain), then click **Verify**.
+   Render issues the HTTPS certificate automatically.
 
 ## Roles
 

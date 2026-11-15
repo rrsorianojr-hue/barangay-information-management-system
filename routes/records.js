@@ -90,10 +90,46 @@ router.get('/sitios/:id', async (req, res, next) => {
   res.render('sitio', { title: sitio ? 'Sitio ' + sitio.name : 'All sitios', sitio, all, view, rows, search, sitios: await sitioOptions() });
 });
 
+// Only administrators manage the list of sitios; staff choose from it.
+router.post('/sitios', u.requireAdmin, async (req, res) => {
+  const name = u.clean(req.body.name);
+  if (!name) u.flash(req, 'danger', 'Please enter the sitio name.');
+  else if (await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1)', [name])) u.flash(req, 'danger', `Sitio ${name} already exists.`);
+  else {
+    const s = await db.ins('sitios', { name: name.slice(0, 60), notes: u.clean(req.body.notes) });
+    await u.audit(req, 'added', 'sitio', s.id, s.name);
+    u.flash(req, 'success', `Sitio ${s.name} added. Remember to give staff access to it under Users.`);
+  }
+  res.redirect('/sitios');
+});
+
 router.post('/sitios/:id', u.requireAdmin, async (req, res) => {
   const id = u.toInt(req.params.id);
-  await db.q('UPDATE sitios SET notes=$1 WHERE id=$2', [u.clean(req.body.notes), id]);
-  u.flash(req, 'success', 'Sitio notes saved.');
+  const s = await db.one('SELECT * FROM sitios WHERE id=$1', [id]);
+  const name = u.clean(req.body.name) || (s && s.name);
+  if (!s) return res.redirect('/sitios');
+  if (await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1) AND id<>$2', [name, id])) {
+    u.flash(req, 'danger', `Another sitio is already named ${name}.`);
+    return res.redirect('/sitios');
+  }
+  await db.upd('sitios', id, { name: name.slice(0, 60), notes: u.clean(req.body.notes) });
+  await u.audit(req, 'updated', 'sitio', id, s.name === name ? name : `${s.name} → ${name}`);
+  u.flash(req, 'success', 'Sitio saved.');
+  res.redirect('/sitios');
+});
+
+router.post('/sitios/:id/delete', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const s = await db.one(`SELECT s.*, (SELECT count(*)::int FROM households WHERE sitio_id=s.id) + (SELECT count(*)::int FROM residents WHERE sitio_id=s.id) AS used
+    FROM sitios s WHERE s.id=$1`, [id]);
+  if (s && s.used > 0) u.flash(req, 'danger', `Sitio ${s.name} still has households or residents. Move them to another sitio first.`);
+  else if (s) {
+    await db.q('DELETE FROM sitios WHERE id=$1', [id]);
+    const ids = await db.q("SELECT id, sitio_ids FROM users WHERE sitio_ids IS NOT NULL AND sitio_ids <> ''");
+    for (const usr of ids) await db.upd('users', usr.id, { sitio_ids: usr.sitio_ids.split(',').filter((x) => Number(x) !== id).join(',') });
+    await u.audit(req, 'deleted', 'sitio', id, s.name);
+    u.flash(req, 'success', `Sitio ${s.name} deleted.`);
+  }
   res.redirect('/sitios');
 });
 

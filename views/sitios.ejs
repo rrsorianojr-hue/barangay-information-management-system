@@ -7,6 +7,15 @@
     <a class="btn btn-outline-primary" href="/sitios/all?view=residents"><i class="fa-solid fa-users me-1"></i>All residents</a>
   </div>
 </div>
+<% if (user.role === 'admin') { %>
+  <form class="card p-3 mb-3 row g-2 mx-0 align-items-end" method="post" action="/sitios">
+    <div class="col-md-4"><label class="form-label small mb-0">Add a sitio</label><input class="form-control" name="name" placeholder="Sitio name" required></div>
+    <div class="col-md-6"><label class="form-label small mb-0">Notes</label><input class="form-control" name="notes" placeholder="e.g. sitio leader, landmarks"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+    <div class="col-12 form-text mt-0">Only administrators can add, rename or delete sitios. Staff choose from this list.</div>
+  </form>
+<% } %>
+<% if (!rows.length) { %><div class="alert alert-info">No sitios yet.<%= user.role === 'admin' ? ' Add your barangay\'s sitios above.' : ' Ask an administrator to add them.' %></div><% } %>
 <div class="row g-3">
   <% rows.forEach(s => { %>
     <div class="col-md-6 col-xl-4">
@@ -26,11 +35,15 @@
           <a class="btn btn-sm btn-outline-secondary" target="_blank" href="/households/print?scope=all&sitio=<%= s.id %>"><i class="fa-solid fa-print me-1"></i>Print</a>
         </div>
         <% if (user.role === 'admin') { %>
-          <details class="mt-2"><summary class="small text-primary">Notes</summary>
-            <form class="d-flex gap-1 mt-1" method="post" action="/sitios/<%= s.id %>">
-              <input class="form-control form-control-sm" name="notes" value="<%= s.notes || '' %>" placeholder="e.g. sitio leader, landmarks">
-              <button class="btn btn-sm btn-outline-primary">Save</button>
+          <details class="mt-2"><summary class="small text-primary">Rename or add notes</summary>
+            <form class="row g-1 mt-1" method="post" action="/sitios/<%= s.id %>">
+              <div class="col-5"><input class="form-control form-control-sm" name="name" value="<%= s.name %>" required aria-label="Sitio name"></div>
+              <div class="col-5"><input class="form-control form-control-sm" name="notes" value="<%= s.notes || '' %>" placeholder="Notes" aria-label="Notes"></div>
+              <div class="col-2"><button class="btn btn-sm btn-outline-primary w-100">Save</button></div>
             </form>
+            <% if (!s.households && !s.residents) { %>
+              <form class="mt-2" method="post" action="/sitios/<%= s.id %>/delete" data-confirm="Delete Sitio <%= s.name %>?"><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash me-1"></i>Delete empty sitio</button></form>
+            <% } %>
           </details>
         <% } %>
       </div>
