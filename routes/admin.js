@@ -51,7 +51,8 @@ router.post('/users/:id/password', async (req, res) => {
   res.redirect('/users');
 });
 
-const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact'];
+const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
+  'tagline', 'address', 'hotline', 'email', 'office_hours', 'officials'];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
 router.get('/settings', (req, res) => res.render('settings', { title: 'Barangay settings' }));

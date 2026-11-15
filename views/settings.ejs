@@ -9,7 +9,16 @@
     <div class="col-md-4"><label class="form-label">Punong Barangay</label><input class="form-control" name="captain" value="<%= settings.captain %>" required></div>
     <div class="col-md-4"><label class="form-label">Barangay Secretary</label><input class="form-control" name="secretary" value="<%= settings.secretary %>"></div>
     <div class="col-md-4"><label class="form-label">Barangay Treasurer</label><input class="form-control" name="treasurer" value="<%= settings.treasurer %>"></div>
-    <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
+    <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
+    <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website</h2><p class="text-muted small mb-0">Shown on the landing page. Empty fields are hidden.</p></div>
+    <div class="col-12"><label class="form-label">Motto / tagline</label><input class="form-control" name="tagline" value="<%= settings.tagline %>"></div>
+    <div class="col-md-8"><label class="form-label">Barangay hall address</label><input class="form-control" name="address" value="<%= settings.address %>"></div>
+    <div class="col-md-4"><label class="form-label">Office hours</label><input class="form-control" name="office_hours" value="<%= settings.office_hours %>"></div>
+    <div class="col-md-6"><label class="form-label">Hotline</label><input class="form-control" name="hotline" value="<%= settings.hotline %>"></div>
+    <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= settings.email %>"></div>
+    <div class="col-12"><label class="form-label">Other officials <span class="text-muted">(one per line: Position | Name)</span></label>
+      <textarea class="form-control" name="officials" rows="6" placeholder="Kagawad | Maria Santos&#10;Kagawad | Pedro Reyes&#10;SK Chairperson | Ana Cruz"><%= settings.officials %></textarea>
+      <div class="form-text">The Punong Barangay, Secretary and Treasurer above are listed automatically.</div></div>
     <% [['logo_barangay', 'Barangay logo'], ['logo_municipal', 'Municipal logo']].forEach(([key, label]) => { %>
       <div class="col-md-6">
         <label class="form-label"><%= label %> <span class="text-muted">(PNG or JPG, under 400 KB)</span></label>

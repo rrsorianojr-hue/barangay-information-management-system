@@ -17,7 +17,17 @@ const failed = (ip) => {
   else a.count++;
 };
 
-router.get('/', (req, res) => res.render('home', { title: 'Home' }));
+router.get('/', async (req, res) => {
+  const s = res.locals.settings;
+  const officials = [
+    ['Punong Barangay', s.captain],
+    ...String(s.officials || '').split('\n').map((line) => line.split('|').map((x) => x.trim())).filter((p) => p.length >= 2 && p[1]),
+    ['Barangay Secretary', s.secretary],
+    ['Barangay Treasurer', s.treasurer],
+  ].filter(([, name]) => name);
+  const services = await db.q('SELECT name, category, fee FROM templates WHERE active ORDER BY category, name');
+  res.render('home', { title: 'Home', officials, services, landing: true });
+});
 
 // First-run setup: available only while the system has no accounts at all.
 router.get('/setup', (req, res) => {
