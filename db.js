@@ -7,13 +7,33 @@ const bcrypt = require('bcryptjs');
 let impl;
 
 async function connect() {
-  const url = process.env.DATABASE_URL;
-  if (url) {
+  const raw = (process.env.DATABASE_URL || '').trim();
+  if (raw) {
     const { Pool } = require('pg');
-    const local = /localhost|127\.0\.0\.1/.test(url);
-    const pool = new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false } });
+    // Accept a pasted snippet such as  psql 'postgresql://...'  by pulling out just the URL.
+    const found = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
+    if (!found) throw new Error('DATABASE_URL does not contain a postgresql:// connection string. Copy it again from the database dashboard.');
+    const url = found[0];
+    let host = '?';
+    try { host = new URL(url).hostname; } catch (e) { throw new Error('DATABASE_URL is not a valid connection string. Copy it again from the database dashboard.'); }
+    const local = /^(localhost|127\.0\.0\.1)$/.test(host);
+    // Neon adds sslmode/channel_binding options; SSL is configured here instead.
+    const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
+    const pool = new Pool({
+      connectionString: cleanUrl,
+      ssl: local ? false : { rejectUnauthorized: false },
+      connectionTimeoutMillis: 20000,
+      max: 5,
+    });
+    pool.on('error', (e) => console.error('Database connection error: ' + e.message));
     impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
-    console.log('Database: cloud Postgres');
+    console.log('Database: cloud Postgres at ' + host + ', connecting...');
+    try {
+      await pool.query('SELECT 1');
+    } catch (e) {
+      throw new Error(`Could not reach the database at ${host}: ${e.message}`);
+    }
+    console.log('Database: connected');
   } else if (process.env.NODE_ENV === 'production') {
     // Hosting disks are wiped on every restart, so local file storage would lose all records.
     throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
