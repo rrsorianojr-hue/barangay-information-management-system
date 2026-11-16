@@ -121,4 +121,7 @@ async function sessionSecret() {
   return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
 }
 
-module.exports = { init, q, one, ins, upd, state, sessionSecret };
+// Runs several SQL statements as one script; Postgres applies them all or none.
+const execScript = (sql) => impl.exec(sql);
+
+module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript };

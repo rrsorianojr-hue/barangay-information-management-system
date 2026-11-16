@@ -1,0 +1,31 @@
+<%- include('../partials/print-head', { landscape }) %>
+<% const nameOf = r => `${r.last_name}, ${r.first_name} ${r.middle_name || ''} ${r.suffix || ''}`.replace(/\s+/g, ' ').trim();
+   const dataCols = cols.filter(k => k !== 'photo'); %>
+<h2 class="report-title"><%= title %></h2>
+<p class="report-sub"><%= filters.length ? filters.join(' · ') + ' · ' : '' %><%= rows.length %> resident<%= rows.length === 1 ? '' : 's' %> · as of <%= fmtDate(new Date()) %></p>
+<% if (layout === 'sheets') { %>
+  <% rows.forEach((r, i) => { %>
+    <div class="person-sheet <%= i > 0 ? 'page-break' : '' %>">
+      <div class="d-flex gap-3 align-items-start">
+        <% if (cols.includes('photo')) { %><div class="sheet-photo"><% if (r.photo_id) { %><img src="/files/<%= r.photo_id %>" alt=""><% } else { %><span>No photo</span><% } %></div><% } %>
+        <div class="flex-grow-1">
+          <h3 class="sheet-name"><%= nameOf(r) %></h3>
+          <table class="report-table kv">
+            <% dataCols.forEach(k => { %><tr><th><%= labels[k] %></th><td><%= value(k, r) %></td></tr><% }) %>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% }) %>
+<% } else { %>
+  <table class="report-table">
+    <thead><tr><th>#</th><th>Name</th><% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %></tr></thead>
+    <tbody>
+      <% rows.forEach((r, i) => { %>
+        <tr><td><%= i + 1 %></td><td><%= nameOf(r) %></td><% dataCols.forEach(k => { %><td><%= value(k, r) %></td><% }) %></tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% } %>
+<% if (!rows.length) { %><p class="text-center">No residents match these filters.</p><% } %>
+<%- include('../partials/print-foot') %>

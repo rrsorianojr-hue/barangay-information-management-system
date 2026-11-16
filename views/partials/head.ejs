@@ -34,16 +34,16 @@
     ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
     ['Services', [['/documents', 'fa-file-lines', 'Documents'], ['/requests', 'fa-inbox', 'Online requests'], ['/permits', 'fa-file-signature', 'Permits'], ['/templates', 'fa-pen-nib', 'Templates']]],
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Blotter / incidents'], ['/concerns', 'fa-comments', 'Community concerns']]],
-    ['Public website', [['/website', 'fa-globe', 'Website content']]],
+    ['Public website', [['/website', 'fa-globe', 'Website content'], ['/committees', 'fa-people-group', 'Committees']]],
   ];
-  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
+  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
 <div class="app-shell">
   <aside class="sidebar">
     <% sections.forEach(([label, items]) => { %>
       <div class="side-label"><%= label %></div>
-      <% items.forEach(([href, icon, text]) => { %>
-        <a href="<%= href %>" class="<%= path === href || path.startsWith(href + '/') ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span></a>
+      <% items.forEach(([href, icon, text, count]) => { %>
+        <a href="<%= href %>" class="<%= path === href || path.startsWith(href + '/') ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a>
       <% }) %>
     <% }) %>
   </aside>

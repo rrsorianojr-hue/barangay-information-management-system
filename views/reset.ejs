@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<div class="page-head"><div><a class="small" href="/settings">← Settings</a><h1>Wipe data</h1></div></div>
+<div class="alert alert-danger d-flex gap-3 align-items-start" style="max-width:820px">
+  <i class="fa-solid fa-triangle-exclamation fs-3"></i>
+  <div><b>This permanently deletes data and cannot be undone.</b> There is no recycle bin. If you might need the records later, ask your database provider (Neon) for a backup copy first.</div>
+</div>
+<form class="card p-4" method="post" action="/settings/reset" style="max-width:820px" data-confirm="Last check: permanently delete the selected data now?">
+  <h2 class="h6">Always deleted</h2>
+  <ul class="mb-3">
+    <li><%= counts.residents %> residents, <%= counts.households %> households and their families</li>
+    <li><%= counts.documents %> issued documents, <%= counts.requests %> online requests and permits</li>
+    <li><%= counts.incidents %> blotter entries and community concerns, notifications</li>
+    <li><%= counts.residentAccounts %> resident portal accounts, residents' photos, and the audit log</li>
+    <li>The control number count restarts at 1</li>
+  </ul>
+  <h2 class="h6">Also delete</h2>
+  <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="include_staff" value="1" id="incStaff"><label class="form-check-label" for="incStaff"><%= counts.staff %> staff accounts</label></div>
+  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="include_website" value="1" id="incWeb"><label class="form-check-label" for="incWeb"><%= counts.content %> website items (news, officials, services, transparency files, projects, hotlines, gallery) and <%= counts.committees %> committees</label></div>
+  <h2 class="h6">Always kept</h2>
+  <p class="small text-muted">The <%= counts.admins %> administrator account<%= counts.admins === 1 ? '' : 's' %>, Settings (name, logos, officials' names, control number format), sitios, document templates and page content (history, vision, mission, policies).</p>
+  <hr>
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">Type <code><%= phrase %></code> to confirm</label><input class="form-control" name="phrase" autocomplete="off" required></div>
+    <div class="col-md-6"><label class="form-label">Your password</label><input class="form-control" type="password" name="password" autocomplete="current-password" required></div>
+  </div>
+  <div class="mt-4 d-flex gap-2"><button class="btn btn-danger"><i class="fa-solid fa-trash me-1"></i>Wipe data</button><a class="btn btn-link" href="/settings">Cancel</a></div>
+</form>
+<%- include('partials/foot') %>

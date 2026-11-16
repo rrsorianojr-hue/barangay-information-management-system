@@ -1,0 +1,16 @@
+<div class="org-chart">
+  <% if (!chart.levels.length) { %>
+    <p class="text-muted text-center py-4">No one has been added to this chart yet.</p>
+  <% } %>
+  <% chart.levels.forEach((row, i) => { %>
+    <div class="org-row <%= i === 0 ? 'org-top' : '' %>">
+      <% row.forEach(n => { %>
+        <div class="org-card">
+          <span class="org-photo"><% if (n.photo) { %><img src="/files/<%= n.photo %>" alt=""><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
+          <b><%= n.name %></b>
+          <small><%= n.title %></small>
+        </div>
+      <% }) %>
+    </div>
+  <% }) %>
+</div>

@@ -179,6 +179,37 @@ document.querySelectorAll('[data-access]').forEach(function (box) {
   showSample();
 })();
 
+// Committee role pickers: show "specify" only for Other, and suggest the chart row for the role.
+document.querySelectorAll('.role-form').forEach(function (form) {
+  var role = form.querySelector('[data-role-select]');
+  var other = form.querySelector('[data-role-other]');
+  var level = form.querySelector('[data-level]');
+  if (!role) return;
+  var sync = function (fromChange) {
+    if (other) { other.disabled = role.value !== 'Other'; other.required = role.value === 'Other'; }
+    if (fromChange && level && role.hasAttribute('data-level-auto') && window.ROLE_LEVEL && window.ROLE_LEVEL[role.value]) level.value = window.ROLE_LEVEL[role.value];
+  };
+  role.addEventListener('change', function () { sync(true); });
+  sync(false);
+});
+
+// Resident field editor: show the unit box for numbers and the choices box for choice lists.
+document.querySelectorAll('.field-form').forEach(function (form) {
+  var type = form.querySelector('[data-field-type]');
+  if (!type) return;
+  var sync = function () { form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== type.value; }); };
+  type.addEventListener('change', sync);
+  sync();
+});
+
+// Print builder: quick buttons to tick or untick all columns.
+document.querySelectorAll('[data-check-all]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var on = btn.getAttribute('data-check-all') === 'on';
+    document.querySelectorAll(btn.getAttribute('data-target') + ' input[type=checkbox]').forEach(function (c) { c.checked = on; });
+  });
+});
+
 // Table rows that open a page when clicked anywhere on the row.
 document.querySelectorAll('tr[data-href]').forEach(function (row) {
   row.addEventListener('click', function (e) {

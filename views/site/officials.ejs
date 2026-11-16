@@ -1,6 +1,10 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: 'Barangay Officials', sub: 'Elected officials, staff and frontline workers serving Barangay ' + settings.barangay }) %>
 <div class="container py-5">
+  <div class="d-flex flex-wrap gap-2 mb-4">
+    <a class="btn btn-primary" href="/officials/structure"><i class="fa-solid fa-sitemap me-1"></i>Organizational structure</a>
+    <% if (committeeList.length) { %><a class="btn btn-outline-primary" href="#committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a><% } %>
+  </div>
   <% if (!groups.length) { %>
     <div class="official-card lead-official mx-auto"><span class="avatar"><i class="fa-solid fa-user-tie"></i></span><b><%= settings.captain %></b><small>Punong Barangay</small></div>
     <p class="text-center text-muted mt-4">The full list of officials will be posted soon.</p>
@@ -15,13 +19,26 @@
               <span class="avatar"><% if (o.photo) { %><img src="/files/<%= o.photo %>" alt="<%= o.name %>" loading="lazy"><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
               <b><%= o.name %></b>
               <small><%= o.position %></small>
-              <% if (o.committee) { %><span class="committee"><%= o.committee %></span><% } %>
+              <% if (roles[o.id]) { %><ul class="committee-list"><% roles[o.id].forEach(r => { %><li><%= r.label %>, <%= r.committee %></li><% }) %></ul><% } else if (o.committee) { %><span class="committee"><%= o.committee %></span><% } %>
             </div>
           </div>
         <% }) %>
       </div>
     </section>
   <% }) %>
+
+  <% if (committeeList.length) { %>
+  <section class="mb-5" id="committees">
+    <h2 class="gov-title">Committees</h2>
+    <div class="row g-3">
+      <% committeeList.forEach(c => { %>
+        <div class="col-md-6 col-lg-4">
+          <a class="quick-link" href="/officials/structure?committee=<%= c.id %>"><i class="fa-solid fa-people-group"></i><span><b><%= c.name %></b><small><%= c.members %> member<%= c.members === 1 ? '' : 's' %> · view chart</small></span></a>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
 
   <% const directory = officials.filter(o => o.responsibilities || o.phone || o.email); %>
   <% if (directory.length) { %>
@@ -33,7 +50,7 @@
         <tbody>
           <% directory.forEach(o => { %>
             <tr>
-              <td><b><%= o.name %></b><br><small class="text-muted"><%= o.position %><%= o.committee ? ' · ' + o.committee : '' %></small></td>
+              <td><b><%= o.name %></b><br><small class="text-muted"><%= o.position %></small><% if (roles[o.id]) { %><br><small class="text-muted"><%= roles[o.id].map(r => r.label + ', ' + r.committee).join('; ') %></small><% } %></td>
               <td><%= o.responsibilities || '—' %></td>
               <td class="text-nowrap small"><% if (o.phone) { %><a href="tel:<%= o.phone.replace(/[^0-9+]/g, '') %>"><i class="fa-solid fa-phone me-1"></i><%= o.phone %></a><br><% } %><% if (o.email) { %><a href="mailto:<%= o.email %>"><i class="fa-solid fa-envelope me-1"></i><%= o.email %></a><% } %></td>
             </tr>

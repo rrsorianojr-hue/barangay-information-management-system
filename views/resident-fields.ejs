@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<div class="page-head"><h1>Resident fields</h1><a class="btn btn-outline-secondary" href="/residents/new" target="_blank">Preview resident form</a></div>
+<p class="text-muted">Extra information to record for each resident, such as weight, height or blood type. These appear under <b>Additional information</b> when adding or editing a resident, on the resident's page, and as filters and columns when printing.</p>
+<form class="card p-3 mb-3" method="post" action="/resident-fields">
+  <h2 class="h6">Add a field</h2>
+  <div class="row g-2 align-items-end field-form">
+    <div class="col-md-3"><label class="form-label small mb-0">Field name</label><input class="form-control" name="label" placeholder="e.g. Weight" required></div>
+    <div class="col-md-2"><label class="form-label small mb-0">Type</label>
+      <select class="form-select" name="type" data-field-type><% Object.entries(types).forEach(([v, l]) => { %><option value="<%= v %>"><%= l %></option><% }) %></select></div>
+    <div class="col-md-2" data-for="number"><label class="form-label small mb-0">Unit</label><input class="form-control" name="unit" placeholder="e.g. kg"></div>
+    <div class="col-md-3" data-for="select"><label class="form-label small mb-0">Choices (one per line)</label><textarea class="form-control" name="options" rows="2" placeholder="A+&#10;B+&#10;O+"></textarea></div>
+    <div class="col-md-1"><label class="form-label small mb-0">Order</label><input class="form-control" type="number" name="sort" value="<%= rows.length + 1 %>"></div>
+    <div class="col-md-1"><button class="btn btn-primary w-100">Add</button></div>
+  </div>
+</form>
+<div class="card table-responsive">
+  <table class="table align-middle mb-0">
+    <thead><tr><th>Field</th><th>Type</th><th>Details</th><th class="text-end">Residents with a value</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(f => { %>
+        <tr class="<%= f.active ? '' : 'text-muted' %>">
+          <td><b><%= f.label %></b><% if (!f.active) { %> <span class="badge text-bg-secondary">hidden</span><% } %></td>
+          <td><%= types[f.type] %></td>
+          <td class="small"><%= f.type === 'select' ? f.optionList.join(', ') : f.unit || '' %></td>
+          <td class="text-end"><%= used[f.id] || 0 %></td>
+          <td class="text-end text-nowrap">
+            <details class="d-inline-block text-start"><summary class="btn btn-sm btn-outline-secondary">Edit</summary>
+              <form class="card p-2 mt-1 field-form" method="post" action="/resident-fields/<%= f.id %>" style="min-width:300px">
+                <input class="form-control form-control-sm mb-1" name="label" value="<%= f.label %>" required>
+                <select class="form-select form-select-sm mb-1" name="type" data-field-type><% Object.entries(types).forEach(([v, l]) => { %><option value="<%= v %>" <%= f.type === v ? 'selected' : '' %>><%= l %></option><% }) %></select>
+                <input class="form-control form-control-sm mb-1" name="unit" value="<%= f.unit || '' %>" placeholder="Unit" data-for="number">
+                <textarea class="form-control form-control-sm mb-1" name="options" rows="3" placeholder="Choices, one per line" data-for="select"><%= f.options || '' %></textarea>
+                <input class="form-control form-control-sm mb-1" type="number" name="sort" value="<%= f.sort %>" title="Order">
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="active" value="1" id="act<%= f.id %>" <%= f.active ? 'checked' : '' %>><label class="form-check-label small" for="act<%= f.id %>">Shown on the resident form</label></div>
+                <button class="btn btn-sm btn-primary">Save</button>
+              </form>
+            </details>
+            <form class="d-inline" method="post" action="/resident-fields/<%= f.id %>/delete" data-confirm="Delete the field <%= f.label %>? Values saved for <%= used[f.id] || 0 %> resident(s) are also deleted. To keep them, untick the 'Shown on the resident form' box instead."><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No extra fields yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/foot') %>

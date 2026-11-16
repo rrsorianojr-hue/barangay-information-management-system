@@ -50,7 +50,10 @@
           </td>
           <td class="text-end">
             <% if (r.id !== user.id) { %>
-              <form method="post" action="/users/<%= r.id %>/toggle"><button class="btn btn-sm btn-outline-<%= r.active ? 'danger' : 'success' %>"><%= r.active ? 'Disable' : 'Enable' %></button></form>
+              <div class="d-flex gap-1 justify-content-end">
+                <form method="post" action="/users/<%= r.id %>/toggle"><button class="btn btn-sm btn-outline-<%= r.active ? 'secondary' : 'success' %>"><%= r.active ? 'Disable' : 'Enable' %></button></form>
+                <form method="post" action="/users/<%= r.id %>/delete" data-confirm="Permanently delete the account <%= r.username %>? Records they made are kept."><button class="btn btn-sm btn-outline-danger" title="Delete account"><i class="fa-solid fa-trash"></i></button></form>
+              </div>
             <% } %>
           </td>
         </tr>

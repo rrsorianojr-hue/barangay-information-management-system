@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Committees</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary" href="/officials/structure" target="_blank"><i class="fa-solid fa-sitemap me-1"></i>Organizational charts</a>
+    <a class="btn btn-outline-secondary" href="/website/official">Officials</a>
+  </div>
+</div>
+<% if (user.role === 'admin') { %>
+  <form class="card p-3 mb-3 row g-2 mx-0 align-items-end" method="post" action="/committees">
+    <div class="col-md-5"><label class="form-label small mb-0">Add a committee</label><input class="form-control" name="name" placeholder="e.g. Committee on Peace and Order" required></div>
+    <div class="col-md-5"><label class="form-label small mb-0">Description</label><input class="form-control" name="description" placeholder="Optional"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+    <div class="col-12 form-text mt-0">Add the committees first, then assign officials to them, either from a committee below or from an official's "Committees" button.</div>
+  </form>
+<% } %>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Committee</th><th class="text-end">Members</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(c => { %>
+        <tr class="row-link" data-href="/committees/<%= c.id %>">
+          <td><a href="/committees/<%= c.id %>"><b><%= c.name %></b></a><% if (c.description) { %><br><small class="text-muted"><%= c.description %></small><% } %></td>
+          <td class="text-end"><%= c.members %></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary" href="/committees/<%= c.id %>">Members</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/officials/structure?committee=<%= c.id %>" target="_blank" title="Chart"><i class="fa-solid fa-sitemap"></i></a>
+            <% if (user.role === 'admin') { %>
+              <form class="d-inline" method="post" action="/committees/<%= c.id %>/delete" data-confirm="Delete <%= c.name %> and its member list?"><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="3" class="text-center text-muted py-4">No committees yet.<%= user.role === 'admin' ? ' Add the first one above.' : ' Ask an administrator to add them.' %></td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

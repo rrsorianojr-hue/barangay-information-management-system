@@ -4,7 +4,73 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
 
-router.use(['/users', '/settings', '/audit'], u.requireAdmin);
+router.use(['/users', '/settings', '/audit', '/resident-fields'], u.requireAdmin);
+
+/* ---------- Extra resident fields ---------- */
+
+const fields = require('../lib/resident-fields');
+
+function fieldFromBody(b) {
+  const type = Object.keys(fields.TYPES).includes(b.type) ? b.type : 'text';
+  return {
+    label: u.clean(b.label),
+    type,
+    options: type === 'select' ? fields.parseOptions(b.options).join('\n') : null,
+    unit: type === 'number' ? u.clean(b.unit) : null,
+    sort: u.toInt(b.sort) || 0,
+    active: !!b.active,
+  };
+}
+
+router.get('/resident-fields', async (req, res) => {
+  const used = {};
+  for (const r of await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '{}'")) {
+    for (const k of Object.keys(fields.extraOf(r))) used[k] = (used[k] || 0) + 1;
+  }
+  res.render('resident-fields', { title: 'Resident fields', rows: await fields.all(), types: fields.TYPES, used });
+});
+
+router.post('/resident-fields', async (req, res) => {
+  const data = fieldFromBody({ ...req.body, active: '1' });
+  if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
+  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
+  else {
+    const f = await db.ins('resident_fields', data);
+    await u.audit(req, 'added', 'resident field', f.id, f.label);
+    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form and in the print builder.`);
+  }
+  res.redirect('/resident-fields');
+});
+
+router.post('/resident-fields/:id', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const data = fieldFromBody(req.body);
+  if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
+  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
+  else {
+    await db.upd('resident_fields', id, data);
+    await u.audit(req, 'updated', 'resident field', id, data.label);
+    u.flash(req, 'success', 'Field saved.');
+  }
+  res.redirect('/resident-fields');
+});
+
+router.post('/resident-fields/:id/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const f = await db.one('SELECT * FROM resident_fields WHERE id=$1', [id]);
+  if (f) {
+    await db.q('DELETE FROM resident_fields WHERE id=$1', [id]);
+    // Remove the stored values too, so a later field never shows old data.
+    for (const r of await db.q('SELECT id, extra FROM residents WHERE extra LIKE $1', ['%"' + id + '"%'])) {
+      const x = fields.extraOf(r);
+      delete x[id];
+      await db.upd('residents', r.id, { extra: JSON.stringify(x) });
+    }
+    await u.audit(req, 'deleted', 'resident field', id, f.label);
+    u.flash(req, 'success', `Field "${f.label}" and its saved values were deleted.`);
+  }
+  res.redirect('/resident-fields');
+});
 
 router.get('/users', async (req, res) => {
   res.render('users', {
@@ -58,6 +124,27 @@ router.post('/users/:id/toggle', async (req, res) => {
     await db.upd('users', id, { active: !row.active });
     await u.audit(req, row.active ? 'disabled' : 'enabled', 'user', id, row.username);
     u.flash(req, 'success', `Account ${row.active ? 'disabled' : 'enabled'}.`);
+  }
+  res.redirect('/users');
+});
+
+// Deletes a staff or administrator account. Records they made are kept; the audit
+// log still names them, but documents and permits no longer link to the account.
+router.post('/users/:id/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const row = await db.one("SELECT * FROM users WHERE id=$1 AND role <> 'resident'", [id]);
+  if (!row) u.flash(req, 'danger', 'Account not found.');
+  else if (row.id === req.user.id) u.flash(req, 'danger', 'You cannot delete your own account.');
+  else if (row.role === 'admin' && (await db.one("SELECT count(*)::int n FROM users WHERE role='admin'")).n <= 1) u.flash(req, 'danger', 'The last administrator account cannot be deleted.');
+  else {
+    await db.execScript(`
+      UPDATE documents SET issued_by=NULL WHERE issued_by=${row.id};
+      UPDATE requests SET handled_by=NULL WHERE handled_by=${row.id};
+      UPDATE permits SET created_by=NULL WHERE created_by=${row.id};
+      UPDATE incidents SET created_by=NULL WHERE created_by=${row.id};
+      DELETE FROM users WHERE id=${row.id};`);
+    await u.audit(req, 'deleted', 'user', id, `${row.username} (${row.role})`);
+    u.flash(req, 'success', `Account ${row.username} deleted.`);
   }
   res.redirect('/users');
 });
@@ -118,6 +205,67 @@ router.post('/settings/control-number', async (req, res) => {
     u.flash(req, 'success', `The next control number will use ${n}.`);
   }
   res.redirect('/settings#control');
+});
+
+/* ---------- Wipe data ---------- */
+
+const RESET_PHRASE = 'DELETE ALL DATA';
+const RECORD_SEQUENCES = ['residents', 'households', 'families', 'documents', 'requests', 'permits', 'permit_logs', 'incidents',
+  'incident_logs', 'feedback', 'feedback_logs', 'notifications', 'audit_log'];
+
+router.get('/settings/reset', async (req, res) => {
+  const n = async (sql) => (await db.one(sql)).n;
+  const counts = {
+    residents: await n('SELECT count(*)::int n FROM residents'),
+    households: await n('SELECT count(*)::int n FROM households'),
+    documents: await n('SELECT count(*)::int n FROM documents'),
+    requests: await n('SELECT count(*)::int n FROM requests') + await n('SELECT count(*)::int n FROM permits'),
+    incidents: await n('SELECT count(*)::int n FROM incidents') + await n('SELECT count(*)::int n FROM feedback'),
+    residentAccounts: await n("SELECT count(*)::int n FROM users WHERE role='resident'"),
+    staff: await n("SELECT count(*)::int n FROM users WHERE role='staff'"),
+    admins: await n("SELECT count(*)::int n FROM users WHERE role='admin'"),
+    content: await n('SELECT count(*)::int n FROM content'),
+    committees: await n('SELECT count(*)::int n FROM committees'),
+  };
+  res.render('reset', { title: 'Wipe data', counts, phrase: RESET_PHRASE });
+});
+
+router.post('/settings/reset', async (req, res) => {
+  const me = await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+  if (String(req.body.phrase || '').trim() !== RESET_PHRASE) {
+    u.flash(req, 'danger', `Nothing was deleted. Type ${RESET_PHRASE} exactly to confirm.`);
+    return res.redirect('/settings/reset');
+  }
+  if (!bcrypt.compareSync(String(req.body.password || ''), me.password_hash)) {
+    u.flash(req, 'danger', 'Nothing was deleted. Your password was incorrect.');
+    return res.redirect('/settings/reset');
+  }
+  const staff = !!req.body.include_staff;
+  const website = !!req.body.include_website;
+  let sql = `
+    DELETE FROM notifications; DELETE FROM feedback_logs; DELETE FROM feedback;
+    DELETE FROM incident_logs; DELETE FROM incidents; DELETE FROM permit_logs; DELETE FROM permits;
+    DELETE FROM requests; DELETE FROM documents;
+    DELETE FROM users WHERE role = 'resident';
+    DELETE FROM residents; DELETE FROM families; DELETE FROM households;
+    DELETE FROM files WHERE is_public = false;
+    DELETE FROM audit_log;
+    UPDATE settings SET value = '1' WHERE key = 'control_next';
+    ${RECORD_SEQUENCES.map((t) => `ALTER SEQUENCE ${t}_id_seq RESTART WITH 1;`).join('\n')}`;
+  if (staff) sql += "\nDELETE FROM users WHERE role = 'staff';";
+  if (website) {
+    // Keep only files still used by Settings (organizational chart image).
+    const keep = [(await u.getSettings()).org_chart].map(Number).filter(Boolean);
+    sql += `
+      DELETE FROM committee_members; DELETE FROM committees; DELETE FROM content;
+      DELETE FROM files${keep.length ? ` WHERE id NOT IN (${keep.join(',')})` : ''};
+      INSERT INTO settings (key, value) VALUES ('_content_seeded', '1') ON CONFLICT (key) DO UPDATE SET value = '1';`;
+  }
+  await db.execScript(sql);
+  u.clearSettingsCache();
+  await u.audit(req, 'wiped data', 'system', null, `records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}`);
+  u.flash(req, 'success', `Data wiped: all records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}. Administrator accounts were kept.`);
+  res.redirect('/dashboard');
 });
 
 router.get('/audit', async (req, res) => {

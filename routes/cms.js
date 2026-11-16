@@ -110,6 +110,116 @@ router.post('/website/:type/:id/delete', async (req, res, next) => {
   res.redirect('/website/' + req.params.type);
 });
 
+/* ---------- Committees and organizational structure ---------- */
+
+const committees = require('../lib/committees');
+
+router.get('/committees', async (req, res) => {
+  res.render('admin/committees', { title: 'Committees', rows: await committees.list() });
+});
+
+router.post('/committees', u.requireAdmin, async (req, res) => {
+  const name = u.clean(req.body.name);
+  if (!name) u.flash(req, 'danger', 'Please enter the committee name.');
+  else if (await db.one('SELECT id FROM committees WHERE lower(name)=lower($1)', [name])) u.flash(req, 'danger', 'That committee already exists.');
+  else {
+    const c = await db.ins('committees', { name: name.slice(0, 120), description: u.clean(req.body.description), sort: u.toInt(req.body.sort) || 0 });
+    await u.audit(req, 'added', 'committee', c.id, c.name);
+    u.flash(req, 'success', `${c.name} added. You can now assign officials to it.`);
+  }
+  res.redirect('/committees');
+});
+
+router.post('/committees/:id', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const name = u.clean(req.body.name);
+  if (name && !(await db.one('SELECT id FROM committees WHERE lower(name)=lower($1) AND id<>$2', [name, id]))) {
+    await db.upd('committees', id, { name: name.slice(0, 120), description: u.clean(req.body.description), sort: u.toInt(req.body.sort) || 0 });
+    await u.audit(req, 'updated', 'committee', id, name);
+    u.flash(req, 'success', 'Committee saved.');
+  } else u.flash(req, 'danger', 'Please enter a committee name that is not already used.');
+  res.redirect(req.body.back === 'detail' ? '/committees/' + id : '/committees');
+});
+
+router.post('/committees/:id/delete', u.requireAdmin, async (req, res) => {
+  const c = await db.one('SELECT * FROM committees WHERE id=$1', [u.toInt(req.params.id)]);
+  if (c) {
+    await db.q('DELETE FROM committees WHERE id=$1', [c.id]);
+    await u.audit(req, 'deleted', 'committee', c.id, c.name);
+    u.flash(req, 'success', `${c.name} deleted, together with its member list.`);
+  }
+  res.redirect('/committees');
+});
+
+router.get('/committees/:id', async (req, res, next) => {
+  const c = await db.one('SELECT * FROM committees WHERE id=$1', [u.toInt(req.params.id)]);
+  if (!c) return next();
+  const members = await committees.members(c.id);
+  const taken = members.map((m) => m.official_id);
+  const officials = (await content.list('official')).filter((o) => !taken.includes(o.id));
+  res.render('admin/committee', { title: c.name, c, members, officials, roles: committees.ROLES, roleLevel: committees.ROLE_LEVEL, levelNames: committees.LEVEL_NAMES });
+});
+
+router.post('/committees/:id/members', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const official = await content.get('official', req.body.official_id);
+  const m = committees.cleanMembership(req.body);
+  if (!official) u.flash(req, 'danger', 'Choose an official.');
+  else if (m.error) u.flash(req, 'danger', m.error);
+  else {
+    await db.q(`INSERT INTO committee_members (committee_id, official_id, role, role_other, level) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (committee_id, official_id) DO UPDATE SET role=$3, role_other=$4, level=$5`, [id, official.id, m.role, m.role_other, m.level]);
+    await u.audit(req, 'assigned', 'committee', id, `${official.name} as ${m.role_other || m.role}`);
+    u.flash(req, 'success', `${official.name} added.`);
+  }
+  res.redirect('/committees/' + id);
+});
+
+router.post('/committees/:id/members/:mid', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const m = committees.cleanMembership(req.body);
+  if (m.error) u.flash(req, 'danger', m.error);
+  else {
+    await db.q('UPDATE committee_members SET role=$1, role_other=$2, level=$3, sort=$4 WHERE id=$5 AND committee_id=$6',
+      [m.role, m.role_other, m.level, u.toInt(req.body.sort) || 0, u.toInt(req.params.mid), id]);
+    u.flash(req, 'success', 'Member updated.');
+  }
+  res.redirect('/committees/' + id);
+});
+
+router.post('/committees/:id/members/:mid/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  await db.q('DELETE FROM committee_members WHERE id=$1 AND committee_id=$2', [u.toInt(req.params.mid), id]);
+  u.flash(req, 'success', 'Removed from the committee.');
+  res.redirect('/committees/' + id);
+});
+
+// All committee roles of one official on a single page.
+router.get('/website/official/:id/committees', async (req, res, next) => {
+  const o = await content.get('official', req.params.id);
+  if (!o) return next();
+  const rows = await committees.list();
+  const mine = Object.fromEntries((await db.q('SELECT * FROM committee_members WHERE official_id=$1', [o.id])).map((m) => [m.committee_id, m]));
+  res.render('admin/official-committees', { title: 'Committees of ' + o.name, o, rows, mine, roles: committees.ROLES, roleLevel: committees.ROLE_LEVEL });
+});
+
+router.post('/website/official/:id/committees', async (req, res, next) => {
+  const o = await content.get('official', req.params.id);
+  if (!o) return next();
+  const errors = [];
+  for (const c of await committees.list()) {
+    const b = { role: req.body['role_' + c.id], role_other: req.body['other_' + c.id], level: req.body['level_' + c.id] };
+    if (!b.role) { await db.q('DELETE FROM committee_members WHERE committee_id=$1 AND official_id=$2', [c.id, o.id]); continue; }
+    const m = committees.cleanMembership(b);
+    if (m.error) { errors.push(`${c.name}: ${m.error}`); continue; }
+    await db.q(`INSERT INTO committee_members (committee_id, official_id, role, role_other, level) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (committee_id, official_id) DO UPDATE SET role=$3, role_other=$4, level=$5`, [c.id, o.id, m.role, m.role_other, m.level]);
+  }
+  await u.audit(req, 'updated committees', 'website official', o.id, o.name);
+  u.flash(req, errors.length ? 'warning' : 'success', errors.length ? 'Saved, except: ' + errors.join(' ') : `Committees saved for ${o.name}.`);
+  res.redirect(`/website/official/${o.id}/committees`);
+});
+
 /* ---------- Community concerns ---------- */
 
 router.get('/concerns', async (req, res) => {

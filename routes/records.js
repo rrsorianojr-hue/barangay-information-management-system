@@ -4,6 +4,7 @@ const db = require('../db');
 const u = require('../lib/util');
 const files = require('../lib/files');
 const { pad, year } = require('../lib/docs');
+const rf = require('../lib/resident-fields');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 // Sorts household numbers by their digits, so HH-2 comes before HH-10.
@@ -297,7 +298,7 @@ router.get('/residents', async (req, res) => {
 async function renderForm(req, res, r, title, extra = {}) {
   const opts = await placementOptions(req.user);
   res.status(extra.flash ? 400 : 200).render('residents/form', {
-    title, r, sitios: await editableSitios(req.user), ...opts,
+    title, r, sitios: await editableSitios(req.user), ...opts, extraFields: await rf.active(), extraValues: rf.extraOf(r),
     nextHh: await nextHouseholdNo(), current: r.id ? await placementOf(r) : null, ...extra,
   });
 }
@@ -317,6 +318,7 @@ router.post('/residents', files.upload, async (req, res) => {
   if (plan.error) return formBack(plan.error);
   const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
   if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
+  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, {}));
   const r = await db.ins('residents', data);
   await applyPlacement(req, r.id, plan, data.address);
   try { await savePhoto(req, r.id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Resident saved, but the photo was not: ' + e.message); else throw e; }
@@ -341,7 +343,8 @@ router.get('/residents/:id', async (req, res, next) => {
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
     db.one("SELECT username FROM users WHERE resident_id=$1 AND role='resident'", [id]),
   ]);
-  res.render('residents/view', { title: u.fullName(r), r, placement: await placementOf(r), documents, permits, incidents, history, account, today: u.today() });
+  const extras = (await rf.all()).map((f) => [f.label, rf.display(f, rf.extraOf(r)[f.id])]).filter(([, v]) => v);
+  res.render('residents/view', { title: u.fullName(r), r, extras, placement: await placementOf(r), documents, permits, incidents, history, account, today: u.today() });
 });
 
 router.get('/residents/:id/edit', async (req, res, next) => {
@@ -365,6 +368,7 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
   if (plan.role === 'keep' && before.household_id) delete data.sitio_id;
   if (data.sitio_id !== undefined && !u.canEditSitio(req.user, data.sitio_id)) return formBack(u.SITIO_DENIED);
   data.updated_at = new Date();
+  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, rf.extraOf(before)));
   const r = await db.upd('residents', id, data);
   await applyPlacement(req, id, plan, data.address);
   try { await savePhoto(req, id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Record saved, but the photo was not: ' + e.message); else throw e; }

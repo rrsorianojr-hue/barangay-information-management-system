@@ -58,13 +58,8 @@
       <section id="structure">
         <h2 class="gov-title">Organizational structure</h2>
         <% if (settings.org_chart) { %><img class="img-fluid rounded border" src="/files/<%= settings.org_chart %>" alt="Organizational chart of Barangay <%= settings.barangay %>"><% } %>
-        <div class="org-tree mt-3">
-          <% const captain = officials.find(o => o.group === 'Punong Barangay'); const council = officials.filter(o => o.group === 'Sangguniang Barangay'); const staff = officials.filter(o => ['Barangay Secretary and Treasurer', 'Sangguniang Kabataan'].includes(o.group)); %>
-          <div class="org-level"><div class="org-node lead"><b><%= captain ? captain.name : settings.captain %></b><small>Punong Barangay</small></div></div>
-          <% if (council.length) { %><div class="org-level"><% council.forEach(o => { %><div class="org-node"><b><%= o.name %></b><small><%= o.committee || o.position %></small></div><% }) %></div><% } %>
-          <% if (staff.length) { %><div class="org-level"><% staff.forEach(o => { %><div class="org-node"><b><%= o.name %></b><small><%= o.position %></small></div><% }) %></div><% } %>
-        </div>
-        <p class="mt-3"><a href="/officials">See all officials and staff →</a></p>
+        <div class="chart-sheet mt-3"><%- include('_org-chart', { chart }) %></div>
+        <p class="mt-3"><a href="/officials/structure">Charts for each group and committee, and printing →</a></p>
       </section>
     </div>
     <aside class="col-lg-4">

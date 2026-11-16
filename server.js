@@ -64,6 +64,7 @@ async function main() {
   app.use(require('./routes/site'));
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
+  app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/records'));
   app.use(u.requireStaff, require('./routes/services'));
   app.use(u.requireStaff, require('./routes/cms'));

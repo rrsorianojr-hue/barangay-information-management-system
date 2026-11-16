@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div><a class="small" href="/website/official">← Officials and staff</a><h1>Committees of <%= o.name %></h1><div class="text-muted"><%= o.position %> · <%= o.group %></div></div>
+  <a class="btn btn-outline-secondary" href="/website/official/<%= o.id %>/edit"><i class="fa-solid fa-pen me-1"></i>Edit official</a>
+</div>
+<% if (!rows.length) { %>
+  <div class="alert alert-info">No committees exist yet. <% if (user.role === 'admin') { %><a href="/committees">Add committees first</a>.<% } else { %>Ask an administrator to add them.<% } %></div>
+<% } else { %>
+<form class="card table-responsive" method="post" action="/website/official/<%= o.id %>/committees">
+  <table class="table align-middle mb-0">
+    <thead><tr><th>Committee</th><th>Role</th><th>If other, specify</th><th>Chart row</th></tr></thead>
+    <tbody>
+      <% rows.forEach(c => { const m = mine[c.id] || {}; %>
+        <tr class="role-form">
+          <td><b><%= c.name %></b></td>
+          <td><select class="form-select form-select-sm" name="role_<%= c.id %>" data-role-select data-level-auto>
+            <option value="">— Not a member —</option>
+            <% roles.forEach(r => { %><option <%= m.role === r ? 'selected' : '' %>><%= r %></option><% }) %>
+          </select></td>
+          <td><input class="form-control form-control-sm" name="other_<%= c.id %>" value="<%= m.role_other || '' %>" placeholder="e.g. Adviser" data-role-other></td>
+          <td><select class="form-select form-select-sm" name="level_<%= c.id %>" data-level aria-label="Chart row">
+            <% [1, 2, 3, 4, 5, 6].forEach(n => { %><option value="<%= n %>" <%= (m.level || 3) === n ? 'selected' : '' %>><%= n %></option><% }) %>
+          </select></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <div class="p-3 d-flex gap-2"><button class="btn btn-primary">Save committees</button><a class="btn btn-link" href="/website/official">Cancel</a></div>
+</form>
+<p class="form-text">An official can be in several committees with a different role in each. Chart row 1 is the top of that committee's chart.</p>
+<% } %>
+<script>window.ROLE_LEVEL = <%- JSON.stringify(roleLevel) %>;</script>
+<%- include('../partials/foot') %>

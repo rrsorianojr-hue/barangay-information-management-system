@@ -1,0 +1,57 @@
+<%- include('../partials/head') %>
+<% const levelOpts = (sel) => [1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${Number(sel) === n ? ' selected' : ''}>${n} — ${levelNames[n]}</option>`).join('');
+   const roleOpts = (sel) => roles.map(r => `<option${sel === r ? ' selected' : ''}>${r}</option>`).join(''); %>
+<div class="page-head">
+  <div><a class="small" href="/committees">← Committees</a><h1><%= c.name %></h1><% if (c.description) { %><div class="text-muted"><%= c.description %></div><% } %></div>
+  <a class="btn btn-outline-primary" href="/officials/structure?committee=<%= c.id %>" target="_blank"><i class="fa-solid fa-sitemap me-1"></i>View / print chart</a>
+</div>
+<% if (user.role === 'admin') { %>
+  <details class="mb-3"><summary class="small text-primary">Rename or describe this committee</summary>
+    <form class="row g-2 mt-1" method="post" action="/committees/<%= c.id %>">
+      <input type="hidden" name="back" value="detail">
+      <div class="col-md-5"><input class="form-control" name="name" value="<%= c.name %>" required></div>
+      <div class="col-md-5"><input class="form-control" name="description" value="<%= c.description || '' %>" placeholder="Description"></div>
+      <div class="col-md-2"><button class="btn btn-outline-primary w-100">Save</button></div>
+    </form>
+  </details>
+<% } %>
+<div class="card table-responsive mb-3">
+  <table class="table align-middle mb-0">
+    <thead><tr><th>Official</th><th>Role in this committee</th><th>Chart row</th><th></th></tr></thead>
+    <tbody>
+      <% members.forEach(m => { %>
+        <tr>
+          <td><b><%= m.official.name %></b><br><small class="text-muted"><%= m.official.position %></small></td>
+          <td colspan="2">
+            <form class="row g-1 align-items-center role-form" method="post" action="/committees/<%= c.id %>/members/<%= m.id %>">
+              <div class="col-sm-4"><select class="form-select form-select-sm" name="role" data-role-select><%- roleOpts(m.role) %></select></div>
+              <div class="col-sm-3"><input class="form-control form-control-sm" name="role_other" value="<%= m.role_other || '' %>" placeholder="Specify role" data-role-other></div>
+              <div class="col-sm-3"><select class="form-select form-select-sm" name="level" aria-label="Chart row"><%- levelOpts(m.level) %></select></div>
+              <div class="col-sm-2"><button class="btn btn-sm btn-outline-primary w-100">Save</button></div>
+            </form>
+          </td>
+          <td class="text-end"><form method="post" action="/committees/<%= c.id %>/members/<%= m.id %>/delete" data-confirm="Remove <%= m.official.name %> from this committee?"><button class="btn btn-sm btn-outline-danger" title="Remove"><i class="fa-solid fa-user-minus"></i></button></form></td>
+        </tr>
+      <% }) %>
+      <% if (!members.length) { %><tr><td colspan="4" class="text-center text-muted py-4">No members yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<div class="card p-3">
+  <h2 class="h6">Add an official to this committee</h2>
+  <% if (!officials.length) { %>
+    <p class="text-muted mb-0">All officials are already in this committee, or none have been added yet. <a href="/website/official/new">Add an official</a>.</p>
+  <% } else { %>
+    <form class="row g-2 align-items-end role-form" method="post" action="/committees/<%= c.id %>/members">
+      <div class="col-md-4"><label class="form-label small mb-0">Official</label>
+        <select class="form-select" name="official_id" required><option value="">— Choose —</option><% officials.forEach(o => { %><option value="<%= o.id %>"><%= o.name %> — <%= o.position %></option><% }) %></select></div>
+      <div class="col-md-2"><label class="form-label small mb-0">Role</label><select class="form-select" name="role" data-role-select data-level-auto><%- roleOpts('Member') %></select></div>
+      <div class="col-md-2"><label class="form-label small mb-0">If other, specify</label><input class="form-control" name="role_other" placeholder="e.g. Secretary" data-role-other></div>
+      <div class="col-md-2"><label class="form-label small mb-0">Chart row</label><select class="form-select" name="level" data-level><%- levelOpts(3) %></select></div>
+      <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+    </form>
+    <div class="form-text">Chart row: Chairman is placed on the top row, Vice and Co-Chairman on the second, members on the third. Change the row to place someone elsewhere on the chart.</div>
+  <% } %>
+</div>
+<script>window.ROLE_LEVEL = <%- JSON.stringify(roleLevel) %>;</script>
+<%- include('../partials/foot') %>

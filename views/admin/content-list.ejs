@@ -8,7 +8,13 @@
    const imagesField = fields.find(f => f.type === 'images'); %>
 <div class="page-head">
   <div><a class="small" href="/website">← Website</a><h1><%= d.label %></h1></div>
-  <a class="btn btn-primary" href="/website/<%= type %>/new"><i class="fa-solid fa-plus me-1"></i>Add <%= d.singular %></a>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (type === 'official') { %>
+      <a class="btn btn-outline-primary" href="/committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a>
+      <a class="btn btn-outline-primary" href="/officials/structure" target="_blank"><i class="fa-solid fa-sitemap me-1"></i>Organizational chart</a>
+    <% } %>
+    <a class="btn btn-primary" href="/website/<%= type %>/new"><i class="fa-solid fa-plus me-1"></i>Add <%= d.singular %></a>
+  </div>
 </div>
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
@@ -24,6 +30,7 @@
               <% } else { %><%= show(r, c) %><% } %></td>
           <% }) %>
           <td class="text-end text-nowrap">
+            <% if (type === 'official') { %><a class="btn btn-sm btn-outline-primary" href="/website/official/<%= r.id %>/committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a><% } %>
             <a class="btn btn-sm btn-outline-secondary" href="/website/<%= type %>/<%= r.id %>/edit">Edit</a>
             <form class="d-inline" method="post" action="/website/<%= type %>/<%= r.id %>/delete" data-confirm="Delete this <%= d.singular %>? This cannot be undone."><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
           </td>

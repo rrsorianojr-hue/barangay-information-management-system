@@ -1,0 +1,39 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Organizational Structure', parent: ['/officials', 'Officials'], sub: 'The barangay as a whole, each group of officials, and each committee' }) %>
+<div class="container py-5">
+  <div class="row g-4">
+    <aside class="col-lg-3 no-print">
+      <div class="side-card">
+        <h3>Charts</h3>
+        <ul class="list-unstyled chart-menu mb-0">
+          <li><a class="<%= view === 'all' ? 'active' : '' %>" href="/officials/structure"><i class="fa-solid fa-sitemap fa-fw me-1"></i>Whole barangay</a></li>
+          <% if (groups.length) { %><li class="menu-label">Groups</li><% } %>
+          <% groups.forEach(g => { %><li><a class="<%= view === 'group' && key === g ? 'active' : '' %>" href="/officials/structure?group=<%= encodeURIComponent(g) %>"><%= g %></a></li><% }) %>
+          <% if (committeeList.length) { %><li class="menu-label">Committees</li><% } %>
+          <% committeeList.forEach(c => { %><li><a class="<%= view === 'committee' && key === String(c.id) ? 'active' : '' %>" href="/officials/structure?committee=<%= c.id %>"><%= c.name %></a></li><% }) %>
+        </ul>
+      </div>
+    </aside>
+    <div class="col-lg-9">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3 no-print">
+        <div></div>
+        <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print / Save as PDF</button>
+      </div>
+      <div class="chart-sheet">
+        <div class="chart-head">
+          <% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } %>
+          <div>
+            <small>Republic of the Philippines · <%= settings.municipality %>, <%= settings.province %></small>
+            <b>Barangay <%= settings.barangay %></b>
+          </div>
+        </div>
+        <h2 class="chart-title"><%= chart.title %></h2>
+        <% if (chart.subtitle) { %><p class="text-center text-muted"><%= chart.subtitle %></p><% } %>
+        <%- include('_org-chart', { chart }) %>
+        <p class="chart-foot">As of <%= fmtDate(new Date()) %></p>
+      </div>
+      <p class="small text-muted mt-2 no-print">To save as a file, choose "Print / Save as PDF" and pick "Save as PDF" as the printer.</p>
+    </div>
+  </div>
+</div>
+<%- include('_foot') %>

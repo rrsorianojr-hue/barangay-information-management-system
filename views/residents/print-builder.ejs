@@ -1,0 +1,75 @@
+<%- include('../partials/head') %>
+<% const checked = (cond) => cond ? 'checked' : ''; %>
+<div class="page-head">
+  <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
+</div>
+<form method="get" action="/residents/print/report" target="_blank">
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card p-3 h-100">
+        <h2 class="h6 text-navy"><span class="step-num">1</span>Who to include</h2>
+        <% if (one) { %>
+          <input type="hidden" name="id" value="<%= one.id %>">
+          <div class="alert alert-light border py-2">Only <b><%= fullName(one) %></b> · <a href="/residents/print">print a list of residents instead</a></div>
+          <input type="hidden" name="status" value="all">
+        <% } else { %>
+        <div class="row g-2">
+          <div class="col-sm-6"><label class="form-label small mb-0">Sitio</label>
+            <select class="form-select" name="sitio"><option value="">All sitios</option><% sitios.forEach(s => { %><option value="<%= s.id %>" <%= c.sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+          <div class="col-sm-6"><label class="form-label small mb-0">Status</label>
+            <select class="form-select" name="status"><% Object.entries(statuses).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.status === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">Sex</label>
+            <select class="form-select" name="sex"><option value="">Any</option><option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option><option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option></select></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">Civil status</label>
+            <select class="form-select" name="civil_status"><option value="">Any</option><% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">Age</label>
+            <div class="input-group"><input class="form-control" type="number" min="0" name="age_min" value="<%= c.age_min %>" placeholder="from"><input class="form-control" type="number" min="0" name="age_max" value="<%= c.age_max %>" placeholder="to"></div></div>
+          <div class="col-sm-6"><label class="form-label small mb-0">Household role</label>
+            <select class="form-select" name="role"><% Object.entries(roles).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.role === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+          <div class="col-sm-6"><label class="form-label small mb-0">Name contains</label><input class="form-control" name="q" value="<%= c.q %>"></div>
+          <div class="col-12"><label class="form-label small mb-0">Only</label><div>
+            <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps'], ['senior', 'Senior citizens']].forEach(([v, l]) => { %>
+              <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>><label class="form-check-label" for="s_<%= v %>"><%= l %></label></div>
+            <% }) %></div></div>
+          <% extraFields.forEach(f => { const x = c.xf[f.id] || {}; %>
+            <div class="col-sm-6"><label class="form-label small mb-0"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+              <% if (f.type === 'select' || f.type === 'yesno') { %>
+                <select class="form-select" name="xf<%= f.id %>"><option value="">Any</option><% (f.type === 'yesno' ? ['Yes', 'No'] : f.optionList).forEach(o => { %><option <%= x.eq === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
+              <% } else if (f.type === 'number') { %>
+                <div class="input-group"><input class="form-control" type="number" step="any" name="xmin<%= f.id %>" value="<%= x.min %>" placeholder="from"><input class="form-control" type="number" step="any" name="xmax<%= f.id %>" value="<%= x.max %>" placeholder="to"></div>
+              <% } else { %>
+                <input class="form-control" name="xf<%= f.id %>" value="<%= x.eq %>" placeholder="contains">
+              <% } %>
+            </div>
+          <% }) %>
+        </div>
+        <% } %>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card p-3 h-100">
+        <h2 class="h6 text-navy d-flex justify-content-between align-items-center"><span><span class="step-num">2</span>What to print</span>
+          <span><button type="button" class="btn btn-sm btn-link p-0 me-2" data-check-all="on" data-target="#colBoxes">All</button><button type="button" class="btn btn-sm btn-link p-0" data-check-all="off" data-target="#colBoxes">None</button></span></h2>
+        <p class="small text-muted mb-2">The name is always printed. Tick only what you need, for example just Age and Birthdate.</p>
+        <div class="row g-1" id="colBoxes">
+          <% [...columns, ...extraFields.map(f => [f.key, f.label])].forEach(([k, l]) => { %>
+            <div class="col-6 col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>><label class="form-check-label" for="c_<%= k %>"><%= l %></label></div></div>
+          <% }) %>
+          <div class="col-6 col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="cols" value="photo" id="c_photo" <%= checked(c.cols.includes('photo')) %>><label class="form-check-label" for="c_photo">Photo <small class="text-muted">(sheets)</small></label></div></div>
+        </div>
+        <input type="hidden" name="cols" value="">
+        <hr>
+        <h2 class="h6 text-navy"><span class="step-num">3</span>How to print</h2>
+        <div class="row g-2">
+          <div class="col-sm-6"><label class="form-label small mb-0">Layout</label>
+            <select class="form-select" name="layout"><option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Table (one line per person)</option><option value="sheets" <%= c.layout === 'sheets' ? 'selected' : '' %>>One sheet per person</option></select></div>
+          <div class="col-sm-6"><label class="form-label small mb-0">Order</label>
+            <select class="form-select" name="sort"><% Object.entries(sorts).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.sort === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+          <div class="col-12"><label class="form-label small mb-0">Title on the printout <span class="text-muted">(optional)</span></label><input class="form-control" name="title" value="<%= c.title %>" placeholder="<%= one ? 'Resident record' : 'e.g. List of senior citizens in Sitio Centro' %>"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mt-3"><button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview and print</button> <span class="small text-muted ms-2">Opens in a new tab, ready to print or save as PDF.</span></div>
+</form>
+<%- include('../partials/foot') %>

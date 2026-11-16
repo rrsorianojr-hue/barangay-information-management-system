@@ -231,3 +231,36 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS sitio_ids TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS status_date TEXT;
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS status_note TEXT;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS layout TEXT;
+
+CREATE TABLE IF NOT EXISTS committees (
+  id SERIAL PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT,
+  sort INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS committee_members (
+  id SERIAL PRIMARY KEY,
+  committee_id INT NOT NULL REFERENCES committees(id) ON DELETE CASCADE,
+  official_id INT NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  role_other TEXT,
+  level INT DEFAULT 3,
+  sort INT DEFAULT 0,
+  UNIQUE (committee_id, official_id)
+);
+
+DROP TABLE IF EXISTS pending_changes;
+
+CREATE TABLE IF NOT EXISTS resident_fields (
+  id SERIAL PRIMARY KEY,
+  label TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'text',
+  options TEXT,
+  unit TEXT,
+  sort INT DEFAULT 0,
+  active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS extra TEXT;
