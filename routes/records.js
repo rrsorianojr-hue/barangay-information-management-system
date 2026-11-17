@@ -487,7 +487,23 @@ if (tokens.length === 2) return { first_name: tokens[0], middle_name: null, last
   };
 }
 
-async function renderImportMapping(req, res, token, entry, selectedSheet) {
+function extractMappings(body, colCount) {
+  const out = new Array(colCount).fill('');
+  if (Array.isArray(body.map)) {
+    for (let i = 0; i < colCount; i++) out[i] = String(body.map[i] || '');
+    return out;
+  }
+  if (body.map && typeof body.map === 'object') {
+    for (let i = 0; i < colCount; i++) out[i] = String(body.map[i] || '');
+    return out;
+  }
+  for (let i = 0; i < colCount; i++) {
+    out[i] = String(body[`map[${i}]`] || '');
+  }
+  return out;
+}
+
+async function renderImportMapping(req, res, token, entry, selectedSheet, extra = {}) {
   const extraFields = await rf.active();
   const parsed = parseSheetMatrix(entry.workbook, selectedSheet || entry.sheetName);
   entry.sheetName = parsed.sheetName;
@@ -499,15 +515,16 @@ async function renderImportMapping(req, res, token, entry, selectedSheet) {
       .map((r) => formatCellPreview(r[index]))
       .filter(Boolean)
       .slice(0, 3);
+    const chosen = Array.isArray(extra.selectedMappings) ? extra.selectedMappings[index] : undefined;
     return {
       index,
       header,
       samples,
-      guessed: guessMapping(header, extraFields),
+      guessed: chosen !== undefined ? chosen : guessMapping(header, extraFields),
     };
   });
 
-  res.render('residents/import', {
+  res.status(extra.flash ? 400 : 200).render('residents/import', {
     title: 'Import residents from Excel',
     step: 'map',
     token,
@@ -519,6 +536,7 @@ async function renderImportMapping(req, res, token, entry, selectedSheet) {
     coreFields: CORE_IMPORT_FIELDS,
     extraFields,
     sitios: await editableSitios(req.user),
+    ...extra,
   });
 }
 
@@ -577,20 +595,24 @@ router.post('/residents/import/commit', async (req, res) => {
     return renderImportMapping(req, res, token, entry, req.body.sheet_name);
   }
 
-  const mappings = Array.isArray(req.body.map) ? req.body.map : [];
+  const mappings = extractMappings(req.body, entry.headers.length);
   const hasNameMapping =
     (mappings.includes('first_name') && mappings.includes('last_name')) ||
     mappings.includes('full_name');
 
   if (!hasNameMapping) {
-    u.flash(req, 'danger', 'Please map either First Name & Last Name, or Full Name before importing.');
-    return renderImportMapping(req, res, token, entry, entry.sheetName);
+    return renderImportMapping(req, res, token, entry, entry.sheetName, {
+      selectedMappings: mappings,
+      flash: { type: 'danger', message: 'Please map either First Name & Last Name, or Full Name before importing.' },
+    });
   }
 
   const defaultSitioId = u.toInt(req.body.default_sitio_id) || null;
   if (defaultSitioId && !u.canEditSitio(req.user, defaultSitioId)) {
-    u.flash(req, 'danger', u.SITIO_DENIED);
-    return renderImportMapping(req, res, token, entry, entry.sheetName);
+    return renderImportMapping(req, res, token, entry, entry.sheetName, {
+      selectedMappings: mappings,
+      flash: { type: 'danger', message: u.SITIO_DENIED },
+    });
   }
 
   const defaultStatus = ['active', 'pending'].includes(req.body.default_status) ? req.body.default_status : 'active';
