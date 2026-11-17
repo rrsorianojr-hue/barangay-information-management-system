@@ -1,5 +1,6 @@
 // Template editor, document issuance, online requests and permits.
 const router = require('express').Router();
+const QRCode = require('qrcode');
 const db = require('../db');
 const u = require('../lib/util');
 const docs = require('../lib/docs');
@@ -7,6 +8,12 @@ const { placeholders } = require('../lib/defaults');
 
 const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
 router.use((req, res, next) => { res.locals.choices = choices; next(); });
+
+function requireServicesEdit(req, res, next) {
+  if (u.canEditModule(req.user, 'services')) return next();
+  u.flash(req, 'danger', u.MODULE_DENIED);
+  return res.redirect(req.get('referer') || '/documents');
+}
 
 const residentOptions = () =>
   db.q("SELECT id, first_name, middle_name, last_name, suffix, address FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
@@ -24,15 +31,33 @@ function metaRows(layout, v) {
   ].filter((m) => m && m[1]);
 }
 
-async function renderPrint(res, { template, docLayout, title, body, values, photoId, back, editUrl }) {
+async function buildQrDataUrl(req, verifyMeta) {
+  if (!verifyMeta || !verifyMeta.controlNo) return null;
+  try {
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const sig = u.signVerifyCode(verifyMeta.kind, verifyMeta.id, verifyMeta.controlNo);
+    const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(verifyMeta.controlNo)}&sig=${encodeURIComponent(sig)}`;
+    return await QRCode.toDataURL(verifyUrl, { width: 120, margin: 1, errorCorrectionLevel: 'M' });
+  } catch (e) {
+    return null;
+  }
+}
+
+async function renderPrint(req, res, { template, docLayout, title, body, values, photoId, back, editUrl, verifyMeta }) {
   const layout = docs.layoutOf(template, docLayout);
   const settings = await u.getSettings();
+  const qrDataUrl = await buildQrDataUrl(req, verifyMeta);
+  // QR code is optional: hidden if ?qr=0 is passed, otherwise shown by default when available
+  const showQr = Boolean(qrDataUrl) && req.query.qr !== '0';
   res.render('print', {
     title: layout.title || title,
     body, layout, back, editUrl,
     signatories: docs.signatories(layout, settings),
     photo: photoId ? '/files/' + photoId : null,
     meta: metaRows(layout, values),
+    qrDataUrl,
+    showQr,
+    verifyControlNo: verifyMeta ? verifyMeta.controlNo : null,
   });
 }
 
@@ -61,9 +86,10 @@ router.get('/templates/:id/preview', async (req, res, next) => {
   const body = t.category === 'permit'
     ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
     : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000' });
-  await renderPrint(res, {
+  await renderPrint(req, res, {
     template: t, title: t.name, body, back: `/templates/${t.id}/edit`,
     values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000', amount: t.fee, date: u.fmtDate(u.today()) },
+    verifyMeta: { kind: 'sample', id: t.id, controlNo: 'SAMPLE-00000' },
   });
 });
 
@@ -114,7 +140,7 @@ router.get('/documents', async (req, res) => {
   res.render('documents/list', { title: 'Documents', rows, search });
 });
 
-router.get('/documents/new', async (req, res) => {
+router.get('/documents/new', requireServicesEdit, async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
     residents: await residentOptions(),
@@ -126,7 +152,7 @@ router.get('/documents/new', async (req, res) => {
   });
 });
 
-router.post('/documents', async (req, res) => {
+router.post('/documents', requireServicesEdit, async (req, res) => {
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND category='certificate'", [u.toInt(b.template_id)]);
@@ -150,14 +176,15 @@ router.get('/documents/:id/print', async (req, res, next) => {
   if (!d) return next();
   const template = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
   const r = await db.one('SELECT photo_id FROM residents WHERE id=$1', [d.resident_id]);
-  await renderPrint(res, {
+  await renderPrint(req, res, {
     template, docLayout: d.layout, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
     photoId: r && r.photo_id,
     values: { control_no: d.control_no, or_no: d.or_no, ctc_no: d.ctc_no, amount: d.amount, date: u.fmtDate(d.issued_at) },
+    verifyMeta: { kind: 'doc', id: d.id, controlNo: d.control_no },
   });
 });
 
-router.get('/documents/:id/edit', async (req, res, next) => {
+router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
@@ -165,7 +192,7 @@ router.get('/documents/:id/edit', async (req, res, next) => {
   res.render('documents/edit', { title: 'Edit document', d, r, layout: docs.layoutOf(t, d.layout) });
 });
 
-router.post('/documents/:id', async (req, res, next) => {
+router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const b = req.body;
@@ -189,7 +216,7 @@ router.post('/documents/:id', async (req, res, next) => {
 });
 
 // Rebuilds the text from the current template and resident record (e.g. after a correction).
-router.post('/documents/:id/regenerate', async (req, res, next) => {
+router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]);
@@ -205,7 +232,7 @@ router.post('/documents/:id/regenerate', async (req, res, next) => {
   res.redirect(`/documents/${d.id}/edit`);
 });
 
-router.post('/documents/:id/renumber', async (req, res, next) => {
+router.post('/documents/:id/renumber', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const control_no = await docs.nextControlNo();
@@ -216,7 +243,7 @@ router.post('/documents/:id/renumber', async (req, res, next) => {
   res.redirect(`/documents/${d.id}/edit`);
 });
 
-router.post('/documents/:id/delete', async (req, res, next) => {
+router.post('/documents/:id/delete', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   await db.q('UPDATE requests SET document_id=NULL WHERE document_id=$1', [d.id]);
@@ -240,7 +267,7 @@ router.get('/requests', async (req, res) => {
   res.render('requests/list', { title: 'Online requests', rows, status, pendingPermits });
 });
 
-router.post('/requests/:id/:action', async (req, res, next) => {
+router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const action = req.params.action;
   const r = await db.one('SELECT * FROM requests WHERE id=$1', [id]);
@@ -295,7 +322,7 @@ router.get('/permits', async (req, res) => {
   res.render('permits/list', { title: 'Permits', rows, status, search, statuses: PERMIT_STATUSES });
 });
 
-router.get('/permits/new', async (req, res) => {
+router.get('/permits/new', requireServicesEdit, async (req, res) => {
   res.render('permits/form', {
     title: 'New permit application',
     residents: await residentOptions(),
@@ -303,7 +330,7 @@ router.get('/permits/new', async (req, res) => {
   });
 });
 
-router.post('/permits', async (req, res) => {
+router.post('/permits', requireServicesEdit, async (req, res) => {
   const b = req.body;
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND category='permit'", [u.toInt(b.template_id)]);
   const resident = u.toInt(b.resident_id) ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(b.resident_id)]) : null;
@@ -332,7 +359,7 @@ router.get('/permits/:id', async (req, res, next) => {
   res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid: `${docs.year()}-12-31` });
 });
 
-router.post('/permits/:id/action', async (req, res, next) => {
+router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
@@ -377,10 +404,11 @@ router.get('/permits/:id/print', async (req, res, next) => {
     return res.redirect('/permits/' + p.id);
   }
   const r = p.resident_id ? await db.one('SELECT photo_id FROM residents WHERE id=$1', [p.resident_id]) : null;
-  await renderPrint(res, {
+  await renderPrint(req, res, {
     template, title: p.type, body: await docs.permitBody(p, template), back: '/permits/' + p.id,
     photoId: r && r.photo_id,
     values: { control_no: p.permit_no, or_no: p.or_no, amount: p.fee, date: u.fmtDate(p.applied_at), extra: [['Valid until', u.fmtDate(p.valid_until)]] },
+    verifyMeta: { kind: 'permit', id: p.id, controlNo: p.permit_no },
   });
 });
 

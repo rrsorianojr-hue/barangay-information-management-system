@@ -75,23 +75,48 @@
     </div>
   <% } %>
 
-  <h2 class="h6 text-navy mt-4 mb-2">Additional information</h2>
-  <% if (extraFields.length) { %>
-  <div class="row g-3 mb-2">
-    <% extraFields.forEach(f => { const val = r[f.key] !== undefined ? r[f.key] : (extraValues[f.id] || ''); %>
-      <div class="col-md-4"><label class="form-label"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
-        <% if (f.type === 'select') { %>
-          <select class="form-select" name="<%= f.key %>"><option value="">—</option><% f.optionList.forEach(o => { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
-        <% } else if (f.type === 'yesno') { %>
-          <select class="form-select" name="<%= f.key %>"><option value="">—</option><option <%= val === 'Yes' ? 'selected' : '' %>>Yes</option><option <%= val === 'No' ? 'selected' : '' %>>No</option></select>
+  <% const groupsMeta = [
+    ['sectoral', 'Sectoral Classifications'],
+    ['affiliation', 'Affiliations & Organizations'],
+    ['general', 'Additional Information'],
+  ]; %>
+  <% groupsMeta.forEach(([gKey, gTitle]) => {
+       const groupFields = extraFields.filter(f => (f.group_name || 'general') === gKey);
+       if (!groupFields.length && gKey !== 'general') return; %>
+    <h2 class="h6 text-navy mt-4 mb-2"><%= gTitle %></h2>
+    <% if (groupFields.length) { %>
+    <div class="row g-3 mb-2">
+      <% groupFields.forEach(f => { const val = r[f.key] !== undefined ? r[f.key] : (extraValues[f.id] || ''); %>
+        <% if (f.type === 'multiselect') {
+             const selectedArr = Array.isArray(val) ? val : (val ? [val] : []); %>
+          <div class="col-12">
+            <label class="form-label d-block mb-1"><%= f.label %></label>
+            <div class="d-flex flex-wrap gap-3 border rounded p-2 bg-light">
+              <% f.optionList.forEach((o, idx) => { %>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="<%= f.key %>" value="<%= o %>" id="<%= f.key %>_<%= idx %>" <%= selectedArr.includes(o) ? 'checked' : '' %>>
+                  <label class="form-check-label" for="<%= f.key %>_<%= idx %>"><%= o %></label>
+                </div>
+              <% }) %>
+            </div>
+          </div>
         <% } else { %>
-          <input class="form-control" name="<%= f.key %>" value="<%= val %>" type="<%= f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text' %>" <%= f.type === 'number' ? 'step=any' : '' %>>
+          <div class="col-md-4"><label class="form-label"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+            <% if (f.type === 'select') { %>
+              <select class="form-select" name="<%= f.key %>"><option value="">—</option><% f.optionList.forEach(o => { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
+            <% } else if (f.type === 'yesno') { %>
+              <select class="form-select" name="<%= f.key %>"><option value="">—</option><option <%= val === 'Yes' ? 'selected' : '' %>>Yes</option><option <%= val === 'No' ? 'selected' : '' %>>No</option></select>
+            <% } else { %>
+              <input class="form-control" name="<%= f.key %>" value="<%= val %>" type="<%= f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text' %>" <%= f.type === 'number' ? 'step=any' : '' %>>
+            <% } %>
+          </div>
         <% } %>
-      </div>
-    <% }) %>
-  </div>
-  <% } %>
-  <% if (user.role === 'admin') { %><p class="small text-muted"><a href="/resident-fields">Add or change these fields</a> (for example weight, height or blood type).</p><% } %>
+      <% }) %>
+    </div>
+    <% } %>
+  <% }) %>
+  <% if (user.role === 'admin') { %><p class="small text-muted"><a href="/resident-fields">Manage Sectoral Classifications, Affiliations & Custom Fields</a>.</p><% } %>
+
   <h2 class="h6 text-navy mt-4 mb-2">Other details</h2>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(for certificates that show the requester's photo)</span></label>

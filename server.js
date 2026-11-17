@@ -62,6 +62,7 @@ async function main() {
       escapeHtml: u.esc,
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
+      canAccessSensitiveModule: (mod) => u.canAccessSensitiveModule(req.user, mod),
     });
     // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
@@ -75,8 +76,11 @@ async function main() {
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
   app.use(u.requireStaff, require('./routes/printing'));
+  app.use(u.requireStaff, require('./routes/kp'));
   app.use(u.requireStaff, require('./routes/records'));
   app.use(u.requireStaff, require('./routes/services'));
+  app.use(u.requireStaff, require('./routes/health'));
+  app.use(u.requireStaff, require('./routes/inventory'));
   app.use(u.requireStaff, require('./routes/cms'));
   app.use(u.requireStaff, require('./routes/admin'));
 

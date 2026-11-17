@@ -62,6 +62,79 @@ router.get('/about', async (req, res) => {
   res.render('site/about', { title: 'About Us', stats, sitios, chart, pageText });
 });
 
+router.get('/population', async (req, res) => {
+  const sitios = await db.q('SELECT id, name FROM sitios ORDER BY name');
+  const selectedSitioId = u.toInt(req.query.sitio) || 0;
+  const selectedSitio = selectedSitioId ? sitios.find((s) => s.id === selectedSitioId) : null;
+  const activeSitioId = selectedSitio ? selectedSitio.id : 0;
+
+  const today = u.today();
+  const yr = Number(today.slice(0, 4));
+  const md = today.slice(4);
+  const cutoff = (age) => `${yr - age}${md}`;
+
+  const [summary, civilRows, sitioBreakdown, fieldDefs, residentsExtra] = await Promise.all([
+    db.one(`SELECT
+        count(*)::int AS total,
+        count(*) FILTER (WHERE sex='Male')::int AS male,
+        count(*) FILTER (WHERE sex='Female')::int AS female,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate > $2)::int AS children,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $2 AND birthdate > $3)::int AS youth,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $3 AND birthdate > $4)::int AS adults,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $4)::int AS seniors,
+        count(*) FILTER (WHERE voter)::int AS voters,
+        count(*) FILTER (WHERE is_pwd)::int AS pwd,
+        count(*) FILTER (WHERE is_4ps)::int AS four_ps
+      FROM residents
+      WHERE status='active' AND ($1=0 OR sitio_id=$1)`,
+      [activeSitioId, cutoff(15), cutoff(30), cutoff(60)]
+    ),
+    db.q(`SELECT coalesce(nullif(trim(civil_status),''), 'Unspecified') AS label, count(*)::int AS count
+      FROM residents WHERE status='active' AND ($1=0 OR sitio_id=$1)
+      GROUP BY 1 ORDER BY count DESC`, [activeSitioId]),
+    db.q(`SELECT s.id, s.name,
+        (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS population,
+        (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active' AND r.sex='Male') AS male,
+        (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active' AND r.sex='Female') AS female,
+        (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
+        (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families
+      FROM sitios s ORDER BY s.name`),
+    db.q("SELECT * FROM resident_fields WHERE active=true AND group_name IN ('sectoral','affiliation') ORDER BY group_name, sort, id"),
+    db.q("SELECT extra FROM residents WHERE status='active' AND ($1=0 OR sitio_id=$1) AND extra IS NOT NULL AND extra <> ''", [activeSitioId]),
+  ]);
+
+  const hhCount = await count('SELECT count(*)::int n FROM households WHERE ($1=0 OR sitio_id=$1)', [activeSitioId]);
+  const famCount = await count('SELECT count(*)::int n FROM families f JOIN households h ON h.id=f.household_id WHERE ($1=0 OR h.sitio_id=$1)', [activeSitioId]);
+
+  // Aggregate sectoral & affiliation counts without exposing any resident identities
+  const sectoralStats = fieldDefs.map((f) => {
+    const opts = String(f.options || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const counts = Object.fromEntries(opts.map((o) => [o, 0]));
+    for (const row of residentsExtra) {
+      try {
+        const obj = JSON.parse(row.extra || '{}');
+        const val = obj[f.id];
+        if (Array.isArray(val)) {
+          for (const v of val) if (counts[v] !== undefined) counts[v]++;
+        } else if (typeof val === 'string' && counts[val] !== undefined) {
+          counts[val]++;
+        }
+      } catch (e) {}
+    }
+    return { label: f.label, group_name: f.group_name, counts };
+  });
+
+  res.render('site/population', {
+    title: selectedSitio ? `Population Profile — Sitio ${selectedSitio.name}` : 'Barangay Population Profile',
+    sitios,
+    selectedSitio,
+    summary: { ...summary, households: hhCount, families: famCount },
+    civilRows,
+    sitioBreakdown,
+    sectoralStats,
+  });
+});
+
 router.get('/officials', async (req, res) => {
   const officials = await content.list('official');
   const groups = content.OFFICIAL_GROUPS.map((g) => [g, officials.filter((o) => o.group === g)]).filter(([, list]) => list.length);

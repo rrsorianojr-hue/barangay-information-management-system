@@ -16,6 +16,63 @@ const failed = (ip) => {
   else a.count++;
 };
 
+/* ---------- QR-Coded Certificate & Permit Verification ---------- */
+
+router.get('/verify', async (req, res) => {
+  const code = String(req.query.no || req.query.code || '').trim().toUpperCase();
+  const sig = String(req.query.sig || '').trim().toUpperCase();
+  let result = null;
+
+  if (code) {
+    const doc = await db.one(
+      `SELECT d.id, d.control_no, d.template_name, d.purpose, d.issued_at, r.first_name, r.middle_name, r.last_name, r.suffix
+       FROM documents d LEFT JOIN residents r ON r.id = d.resident_id
+       WHERE upper(d.control_no) = $1 LIMIT 1`,
+      [code]
+    );
+    if (doc) {
+      const expectedSig = u.signVerifyCode('doc', doc.id, doc.control_no);
+      const validSig = !sig || sig === expectedSig;
+      result = {
+        valid: validSig,
+        kind: 'Barangay Certificate / Clearance',
+        controlNo: doc.control_no,
+        title: doc.template_name,
+        holderMasked: doc.first_name ? u.maskName(u.fullName(doc)) : 'Registered Resident',
+        purpose: doc.purpose || 'Official Purpose',
+        issuedAt: u.fmtDate(doc.issued_at),
+        status: 'Valid / Issued',
+      };
+    } else {
+      const permit = await db.one(
+        `SELECT id, permit_no, type, applicant_name, business_name, status, valid_until, applied_at
+         FROM permits WHERE upper(permit_no) = $1 LIMIT 1`,
+        [code]
+      );
+      if (permit) {
+        const expectedSig = u.signVerifyCode('permit', permit.id, permit.permit_no);
+        const validSig = !sig || sig === expectedSig;
+        result = {
+          valid: validSig && ['approved', 'released'].includes(permit.status),
+          kind: 'Barangay Permit',
+          controlNo: permit.permit_no,
+          title: permit.type,
+          holderMasked: u.maskName(permit.applicant_name),
+          businessName: permit.business_name || null,
+          validUntil: permit.valid_until ? u.fmtDate(permit.valid_until) : null,
+          issuedAt: u.fmtDate(permit.applied_at),
+          status: permit.status,
+        };
+      } else {
+        result = { valid: false, controlNo: code };
+      }
+    }
+  }
+
+  res.locals.site = true;
+  res.render('site/verify', { title: 'Verify Document / Certificate', code, sig, result });
+});
+
 router.get('/setup', (req, res) => {
   if (!db.state.needsSetup) return res.redirect('/login');
   res.render('setup', { title: 'First-time setup' });
@@ -126,8 +183,8 @@ router.post('/register', async (req, res) => {
   }
 
   const remarks = existingMatch
-    ? `Self-registered online — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
-    : 'Self-registered online';
+    ? `Self-registered online (RA 10173 consent given) — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
+    : 'Self-registered online (RA 10173 consent given)';
 
   const resident = await db.ins('residents', {
     first_name: firstName,

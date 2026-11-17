@@ -144,6 +144,12 @@ router.post('/sitios/:id/delete', u.requireAdmin, async (req, res) => {
 const PER_PAGE = 50;
 const RESIDENT_STATUSES = ['active', 'pending', 'deceased', 'transferred', 'archived'];
 
+function syncLegacyFlagsFromExtra(data, extraObj) {
+  const vals = Object.values(extraObj || {}).flat().map((v) => String(v).toLowerCase());
+  if (vals.some((v) => v.includes('pwd') || v.includes('disability'))) data.is_pwd = true;
+  if (vals.some((v) => v.includes('4ps') || v.includes('pantawid'))) data.is_4ps = true;
+}
+
 function residentFromBody(b) {
   return {
     first_name: u.clean(b.first_name),
@@ -321,7 +327,9 @@ router.post('/residents', files.upload, async (req, res) => {
   if (plan.error) return formBack(plan.error);
   const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
   if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
-  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, {}));
+  const extraObj = rf.fromForm(await rf.active(), req.body, {});
+  syncLegacyFlagsFromExtra(data, extraObj);
+  data.extra = JSON.stringify(extraObj);
   const r = await db.ins('residents', data);
   await applyPlacement(req, r.id, plan, data.address);
   try { await savePhoto(req, r.id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Resident saved, but the photo was not: ' + e.message); else throw e; }
@@ -544,8 +552,10 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
   const allSitios = await sitioOptions();
   const sitioByName = new Map(allSitios.map((s) => [s.name.trim().toLowerCase(), s.id]));
   const extraFields = await rf.active();
+  const fieldByKey = new Map(extraFields.map((f) => [f.key, f]));
 
   const items = [];
+  const seenInFile = new Set();
   let skipped = 0;
   const skipReasons = [];
 
@@ -567,7 +577,15 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       if (cellVal == null || String(cellVal).trim() === '') return;
 
       if (target.startsWith('x')) {
-        rawExtra[target] = cellVal instanceof Date ? normalizeImportDate(cellVal) : String(cellVal).trim();
+        const fDef = fieldByKey.get(target);
+        if (fDef && fDef.type === 'multiselect') {
+          rawExtra[target] = String(cellVal)
+            .split(/[,;|]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        } else {
+          rawExtra[target] = cellVal instanceof Date ? normalizeImportDate(cellVal) : String(cellVal).trim();
+        }
       } else {
         mapped[target] = cellVal;
       }
@@ -584,7 +602,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
     const lastName = u.clean(mapped.last_name);
     if (!firstName || !lastName) {
       skipped++;
-      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: missing first or last name`);
+      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: missing first or last name`);
       continue;
     }
 
@@ -596,54 +614,68 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
 
     if (sitioId && !u.canEditSitio(req.user, sitioId)) {
       skipped++;
-      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
+      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
       continue;
     }
 
     const birthdate = normalizeImportDate(mapped.birthdate);
-    const duplicateMatch = birthdate
-      ? await db.one(
-          'SELECT id, first_name, last_name, birthdate FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate=$3 LIMIT 1',
-          [firstName, lastName, birthdate]
-        )
-      : await db.one(
-          'SELECT id, first_name, last_name, birthdate FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate IS NULL LIMIT 1',
-          [firstName, lastName]
-        );
+
+    // Track in-file duplicates by normalized name + birthdate
+    const fileKey = `${firstName.toLowerCase()}|${lastName.toLowerCase()}|${birthdate || ''}`;
+    if (seenInFile.has(fileKey)) {
+      skipped++;
+      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: duplicate inside spreadsheet (${firstName} ${lastName})`);
+      continue;
+    }
+    seenInFile.add(fileKey);
+
+    // Check database for exact or likely duplicate
+    const duplicateMatch = await db.one(
+      `SELECT r.id, r.first_name, r.middle_name, r.last_name, r.birthdate, r.address, s.name AS sitio
+       FROM residents r LEFT JOIN sitios s ON s.id = r.sitio_id
+       WHERE regexp_replace(lower(trim(r.first_name)), '\\s+', ' ', 'g') = regexp_replace(lower($1), '\\s+', ' ', 'g')
+         AND regexp_replace(lower(trim(r.last_name)), '\\s+', ' ', 'g') = regexp_replace(lower($2), '\\s+', ' ', 'g')
+         AND r.status <> 'archived'
+         AND ($3::text IS NULL OR r.birthdate IS NULL OR r.birthdate = $3)
+       ORDER BY (r.birthdate = $3) DESC, r.id ASC LIMIT 1`,
+      [firstName, lastName, birthdate]
+    );
 
     if (skipDuplicates && duplicateMatch) {
       skipped++;
-      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: duplicate (${firstName} ${lastName})`);
+      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: already exists (${firstName} ${lastName}, ID #${duplicateMatch.id})`);
       continue;
     }
 
     const extraObj = rf.fromForm(extraFields, rawExtra, {});
+    const rowData = {
+      first_name: firstName,
+      middle_name: u.clean(mapped.middle_name),
+      last_name: lastName,
+      suffix: u.clean(mapped.suffix),
+      birthdate,
+      sex: normalizeSex(mapped.sex),
+      civil_status: u.clean(mapped.civil_status),
+      citizenship: u.clean(mapped.citizenship) || 'Filipino',
+      occupation: u.clean(mapped.occupation),
+      phone: u.clean(mapped.phone),
+      email: u.clean(mapped.email),
+      address: u.clean(mapped.address),
+      sitio_id: sitioId,
+      voter: normalizeBool(mapped.voter),
+      is_pwd: normalizeBool(mapped.is_pwd),
+      is_4ps: normalizeBool(mapped.is_4ps),
+      status: defaultStatus,
+      remarks: u.clean(mapped.remarks),
+      extra: JSON.stringify(extraObj),
+    };
+    syncLegacyFlagsFromExtra(rowData, extraObj);
 
     items.push({
       rowNum,
       rawCells,
       duplicateMatch,
-      data: {
-        first_name: firstName,
-        middle_name: u.clean(mapped.middle_name),
-        last_name: lastName,
-        suffix: u.clean(mapped.suffix),
-        birthdate,
-        sex: normalizeSex(mapped.sex),
-        civil_status: u.clean(mapped.civil_status),
-        citizenship: u.clean(mapped.citizenship) || 'Filipino',
-        occupation: u.clean(mapped.occupation),
-        phone: u.clean(mapped.phone),
-        email: u.clean(mapped.email),
-        address: u.clean(mapped.address),
-        sitio_id: sitioId,
-        voter: normalizeBool(mapped.voter),
-        is_pwd: normalizeBool(mapped.is_pwd),
-        is_4ps: normalizeBool(mapped.is_4ps),
-        status: defaultStatus,
-        remarks: u.clean(mapped.remarks),
-        extra: JSON.stringify(extraObj),
-      },
+      data: rowData,
     });
   }
 
@@ -850,7 +882,9 @@ router.post('/residents/import/review/save', async (req, res) => {
   const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
   if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
 
-  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, rf.extraOf(currentItem.data)));
+  const extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(currentItem.data));
+  syncLegacyFlagsFromExtra(data, extraObj);
+  data.extra = JSON.stringify(extraObj);
   const r = await db.ins('residents', data);
   await applyPlacement(req, r.id, plan, data.address);
   await u.audit(req, 'added', 'resident', r.id, `${u.fullName(r)} (Excel Row #${currentItem.rowNum})`);
@@ -1041,7 +1075,9 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
   if (plan.role === 'keep' && before.household_id) delete data.sitio_id;
   if (data.sitio_id !== undefined && !u.canEditSitio(req.user, data.sitio_id)) return formBack(u.SITIO_DENIED);
   data.updated_at = new Date();
-  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, rf.extraOf(before)));
+  const extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(before));
+  syncLegacyFlagsFromExtra(data, extraObj);
+  data.extra = JSON.stringify(extraObj);
   const r = await db.upd('residents', id, data);
   await applyPlacement(req, id, plan, data.address);
   try { await savePhoto(req, id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Record saved, but the photo was not: ' + e.message); else throw e; }

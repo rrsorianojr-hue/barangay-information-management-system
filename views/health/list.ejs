@@ -1,0 +1,183 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1><i class="fa-solid fa-heart-pulse text-danger me-2"></i>Confidential Health & Disease Cases</h1>
+    <p class="text-muted small mb-0">Protected under <b>RA 10173 (Data Privacy Act)</b> &amp; <b>RA 11332</b>. Visible only to authorized Health Focal Persons and Administrators.</p>
+  </div>
+  <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newHealthCase"><i class="fa-solid fa-plus me-1"></i>Log Health Case</button>
+</div>
+
+<div class="collapse mb-4" id="newHealthCase">
+  <div class="card p-3 border-primary">
+    <h2 class="h6 mb-3">Record Confidential Health / Disease Case</h2>
+    <form method="post" action="/health" class="row g-2">
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Registered Resident (optional)</label>
+        <select class="form-select" name="resident_id" id="hcResident" onchange="if(this.value) document.getElementById('hcPatientName').value='';">
+          <option value="">— Select from resident registry —</option>
+          <% residents.forEach(r => { %>
+            <option value="<%= r.id %>"><%= fullName(r) %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Or Patient Name (if not yet registered)</label>
+        <input class="form-control" name="patient_name" id="hcPatientName" placeholder="Full name">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Sitio / Purok</label>
+        <select class="form-select" name="sitio_id">
+          <option value="">Auto / Unspecified</option>
+          <% sitios.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Disease / Condition *</label>
+        <select class="form-select" name="disease_type" required>
+          <% caseTypes.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Date Reported *</label>
+        <input class="form-control" type="date" name="date_reported" value="<%= today %>" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Current Status</label>
+        <select class="form-select" name="status">
+          <% caseStatuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Symptoms / Clinical Notes</label>
+        <input class="form-control" name="symptoms_notes" placeholder="e.g. Fever 3 days, rash, platelet drop">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Barangay / BHW Action Taken</label>
+        <input class="form-control" name="action_taken" placeholder="e.g. Home visit, fogging scheduled, vitamins given">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-0">Referred To (RHU / Hospital)</label>
+        <input class="form-control" name="referred_to" placeholder="e.g. Municipal RHU / Provincial Hospital">
+      </div>
+      <div class="col-12 mt-2">
+        <button class="btn btn-primary">Save Confidential Case</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<% if (summary.length) { %>
+  <div class="row g-2 mb-3">
+    <% summary.forEach(s => { %>
+      <div class="col-6 col-md-3">
+        <div class="card p-2 px-3">
+          <div class="small text-muted text-truncate"><%= s.disease_type %></div>
+          <div class="d-flex align-items-baseline gap-2">
+            <span class="h5 mb-0 text-danger"><%= s.active %></span>
+            <span class="small text-muted">active / <%= s.total %> total</span>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-3"><input class="form-control" name="q" value="<%= search %>" placeholder="Search patient name..."></div>
+  <div class="col-md-3">
+    <select class="form-select" name="disease">
+      <option value="">All diseases / conditions</option>
+      <% caseTypes.forEach(t => { %><option <%= disease === t ? 'selected' : '' %>><%= t %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select class="form-select" name="sitio">
+      <option value="">All sitios</option>
+      <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= sitioId === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select class="form-select" name="status">
+      <option value="">All statuses</option>
+      <% caseStatuses.forEach(st => { %><option <%= status === st ? 'selected' : '' %>><%= st %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-md-2"><button class="btn btn-outline-primary w-100">Filter</button></div>
+</form>
+
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead>
+      <tr>
+        <th>Patient</th>
+        <th>Sitio</th>
+        <th>Disease / Condition</th>
+        <th>Reported</th>
+        <th>Action / Referral</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% rows.forEach(c => {
+        const displayName = c.first_name ? fullName(c) : c.patient_name;
+      %>
+        <tr>
+          <td>
+            <% if (c.resident_id) { %>
+              <a href="/residents/<%= c.resident_id %>" class="fw-semibold"><%= displayName %></a>
+            <% } else { %>
+              <span class="fw-semibold"><%= displayName %></span>
+            <% } %>
+            <% if (c.symptoms_notes) { %><div class="small text-muted"><%= c.symptoms_notes %></div><% } %>
+          </td>
+          <td><%= c.sitio_name || '—' %></td>
+          <td><b><%= c.disease_type %></b></td>
+          <td class="text-nowrap"><%= fmtDate(c.date_reported) %></td>
+          <td class="small">
+            <% if (c.action_taken) { %><div><b>Action:</b> <%= c.action_taken %></div><% } %>
+            <% if (c.referred_to) { %><div><b>Referred:</b> <%= c.referred_to %></div><% } %>
+            <% if (!c.action_taken && !c.referred_to) { %>—<% } %>
+          </td>
+          <td><%- badge(c.status) %></td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#hcEdit<%= c.id %>">Update</button>
+          </td>
+        </tr>
+
+        <div class="modal fade" id="hcEdit<%= c.id %>" tabindex="-1">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form method="post" action="/health/<%= c.id %>/update">
+                <div class="modal-header">
+                  <h5 class="modal-title"><%= displayName %> — <%= c.disease_type %></h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <label class="form-label small mb-0">Status</label>
+                  <select class="form-select mb-2" name="status">
+                    <% caseStatuses.forEach(st => { %><option <%= c.status === st ? 'selected' : '' %>><%= st %></option><% }) %>
+                  </select>
+                  <label class="form-label small mb-0">Symptoms / Clinical Notes</label>
+                  <textarea class="form-control mb-2" name="symptoms_notes" rows="2"><%= c.symptoms_notes || '' %></textarea>
+                  <label class="form-label small mb-0">Action Taken</label>
+                  <textarea class="form-control mb-2" name="action_taken" rows="2"><%= c.action_taken || '' %></textarea>
+                  <label class="form-label small mb-0">Referred To</label>
+                  <input class="form-control" name="referred_to" value="<%= c.referred_to || '' %>">
+                </div>
+                <div class="modal-footer justify-content-between">
+                  <% if (user.role === 'admin') { %>
+                    <button type="submit" formaction="/health/<%= c.id %>/delete" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this health case?')">Delete</button>
+                  <% } else { %><span></span><% } %>
+                  <button class="btn btn-primary">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No health cases found.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

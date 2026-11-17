@@ -263,6 +263,7 @@ CREATE TABLE IF NOT EXISTS resident_fields (
   active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+ALTER TABLE resident_fields ADD COLUMN IF NOT EXISTS group_name TEXT NOT NULL DEFAULT 'general';
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS extra TEXT;
 
 CREATE TABLE IF NOT EXISTS org_charts (

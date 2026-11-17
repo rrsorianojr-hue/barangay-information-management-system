@@ -7,16 +7,18 @@ const letterhead = require('../lib/letterhead');
 
 router.use(['/users', '/settings', '/audit', '/resident-fields'], u.requireAdmin);
 
-/* ---------- Extra resident fields ---------- */
+/* ---------- Extra resident fields, Sectoral Classifications & Affiliations ---------- */
 
 const fields = require('../lib/resident-fields');
 
 function fieldFromBody(b) {
   const type = Object.keys(fields.TYPES).includes(b.type) ? b.type : 'text';
+  const group_name = Object.keys(fields.GROUPS).includes(b.group_name) ? b.group_name : 'general';
   return {
     label: u.clean(b.label),
+    group_name,
     type,
-    options: type === 'select' ? fields.parseOptions(b.options).join('\n') : null,
+    options: (type === 'select' || type === 'multiselect') ? fields.parseOptions(b.options).join('\n') : null,
     unit: type === 'number' ? u.clean(b.unit) : null,
     sort: u.toInt(b.sort) || 0,
     active: !!b.active,
@@ -28,17 +30,23 @@ router.get('/resident-fields', async (req, res) => {
   for (const r of await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '{}'")) {
     for (const k of Object.keys(fields.extraOf(r))) used[k] = (used[k] || 0) + 1;
   }
-  res.render('resident-fields', { title: 'Resident fields', rows: await fields.all(), types: fields.TYPES, used });
+  res.render('resident-fields', {
+    title: 'Resident fields, sectors & affiliations',
+    rows: await fields.all(),
+    types: fields.TYPES,
+    groups: fields.GROUPS,
+    used,
+  });
 });
 
 router.post('/resident-fields', async (req, res) => {
   const data = fieldFromBody({ ...req.body, active: '1' });
   if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
-  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
+  else if ((data.type === 'select' || data.type === 'multiselect') && !data.options) u.flash(req, 'danger', 'Enter the choices, one per line.');
   else {
     const f = await db.ins('resident_fields', data);
-    await u.audit(req, 'added', 'resident field', f.id, f.label);
-    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form and in the print builder.`);
+    await u.audit(req, 'added', 'resident field', f.id, `${f.label} (${data.group_name})`);
+    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form and population reports.`);
   }
   res.redirect('/resident-fields');
 });
@@ -47,7 +55,7 @@ router.post('/resident-fields/:id', async (req, res) => {
   const id = u.toInt(req.params.id);
   const data = fieldFromBody(req.body);
   if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
-  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
+  else if ((data.type === 'select' || data.type === 'multiselect') && !data.options) u.flash(req, 'danger', 'Enter the choices, one per line.');
   else {
     await db.upd('resident_fields', id, data);
     await u.audit(req, 'updated', 'resident field', id, data.label);
@@ -202,7 +210,7 @@ router.post('/users/:id/password', async (req, res) => {
 });
 
 const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
-  'tagline', 'address', 'hotline', 'email', 'office_hours'];
+  'tagline', 'address', 'hotline', 'email', 'office_hours', 'dpo_name', 'dpo_contact'];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
 router.get('/settings', async (req, res) => {

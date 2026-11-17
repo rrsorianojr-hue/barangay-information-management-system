@@ -1,0 +1,248 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1><i class="fa-solid fa-boxes-stacked text-primary me-2"></i>Barangay Supplies, Gadgets & Equipment</h1>
+    <p class="text-muted small mb-0">Track office supplies, laptops/gadgets, appliances, tools, furniture, and DRRM gear.</p>
+  </div>
+  <% if (canEditModule('inventory')) { %>
+    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newInventoryItem"><i class="fa-solid fa-plus me-1"></i>Add Item / Equipment</button>
+  <% } %>
+</div>
+
+<div class="row g-2 mb-3">
+  <div class="col-4">
+    <div class="card p-2 px-3">
+      <div class="small text-muted">Total Item Types</div>
+      <div class="h5 mb-0"><%= stats.total_items %></div>
+    </div>
+  </div>
+  <div class="col-4">
+    <div class="card p-2 px-3">
+      <div class="small text-muted">Total Units in Stock</div>
+      <div class="h5 mb-0"><%= stats.total_units %></div>
+    </div>
+  </div>
+  <div class="col-4">
+    <div class="card p-2 px-3 <%= stats.low_stock > 0 ? 'border-warning' : '' %>">
+      <div class="small text-muted">Low-Stock Alerts</div>
+      <div class="h5 mb-0 <%= stats.low_stock > 0 ? 'text-danger' : '' %>"><%= stats.low_stock %></div>
+    </div>
+  </div>
+</div>
+
+<% if (canEditModule('inventory')) { %>
+  <div class="collapse mb-4" id="newInventoryItem">
+    <div class="card p-3 border-primary">
+      <h2 class="h6 mb-3">Add New Supply, Gadget, Appliance, or Equipment</h2>
+      <form method="post" action="/inventory" class="row g-2">
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Property / Item Code</label>
+          <input class="form-control" name="item_code" placeholder="e.g. BRGY-IT-01">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Item Name *</label>
+          <input class="form-control" name="item_name" required placeholder="e.g. Epson L3210 Printer / A4 Bond Paper">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Category</label>
+          <select class="form-select" name="category">
+            <% categories.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Condition</label>
+          <select class="form-select" name="condition">
+            <% conditions.forEach(cond => { %><option value="<%= cond %>"><%= cond %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Initial Quantity</label>
+          <input class="form-control" type="number" name="quantity" value="1" min="0">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Unit</label>
+          <input class="form-control" name="unit" value="pcs" placeholder="pcs, reams, boxes, sets">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Low-Stock Alert At</label>
+          <input class="form-control" type="number" name="reorder_level" value="2" min="0">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Serial / Model No. (for gadgets/appliances)</label>
+          <input class="form-control" name="serial_no" placeholder="Optional">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Location / Assigned To</label>
+          <input class="form-control" name="assigned_to" placeholder="e.g. Secretary Desk / BHW / Tanod">
+        </div>
+        <div class="col-12 mt-2">
+          <button class="btn btn-primary">Save to Inventory</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-4"><input class="form-control" name="q" value="<%= search %>" placeholder="Search item name, property code, serial no., assignee..."></div>
+  <div class="col-md-4">
+    <select class="form-select" name="category">
+      <option value="">All categories</option>
+      <% categories.forEach(c => { %><option <%= category === c ? 'selected' : '' %>><%= c %></option><% }) %>
+    </select>
+  </div>
+  <div class="col-md-2 d-flex align-items-center">
+    <label class="form-check-label">
+      <input type="checkbox" class="form-check-input me-1" name="low" value="1" <%= lowOnly ? 'checked' : '' %>> Low stock only
+    </label>
+  </div>
+  <div class="col-md-2"><button class="btn btn-outline-primary w-100">Filter</button></div>
+</form>
+
+<div class="card table-responsive mb-4">
+  <table class="table table-hover align-middle mb-0">
+    <thead>
+      <tr>
+        <th>Code</th>
+        <th>Item / Equipment</th>
+        <th>Category</th>
+        <th>In Stock</th>
+        <th>Condition</th>
+        <th>Location / Assigned</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% items.forEach(it => {
+        const isLow = it.quantity <= it.reorder_level;
+      %>
+        <tr class="<%= isLow ? 'table-warning' : '' %>">
+          <td><code><%= it.item_code || '—' %></code></td>
+          <td>
+            <b><%= it.item_name %></b>
+            <% if (it.serial_no) { %><div class="small text-muted">S/N: <%= it.serial_no %></div><% } %>
+          </td>
+          <td class="small"><%= it.category %></td>
+          <td class="text-nowrap">
+            <b><%= it.quantity %></b> <%= it.unit %>
+            <% if (isLow) { %><span class="badge text-bg-danger ms-1">Low</span><% } %>
+          </td>
+          <td><span class="badge text-bg-<%= it.condition === 'Serviceable' ? 'success' : it.condition.includes('Repair') ? 'warning' : 'secondary' %>"><%= it.condition %></span></td>
+          <td class="small"><%= it.assigned_to || it.location || 'Barangay Hall' %></td>
+          <td class="text-end text-nowrap">
+            <% if (canEditModule('inventory')) { %>
+              <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#adjModal<%= it.id %>">+ / - Stock</button>
+              <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editModal<%= it.id %>">Edit</button>
+            <% } %>
+          </td>
+        </tr>
+
+        <% if (canEditModule('inventory')) { %>
+          <!-- Stock In / Stock Out Modal -->
+          <div class="modal fade" id="adjModal<%= it.id %>" tabindex="-1">
+            <div class="modal-dialog">
+              <div class="modal-content">
+                <form method="post" action="/inventory/<%= it.id %>/adjust">
+                  <div class="modal-header">
+                    <h5 class="modal-title">Stock Movement — <%= it.item_name %></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <div class="modal-body">
+                    <p class="small text-muted">Current balance: <b><%= it.quantity %> <%= it.unit %></b></p>
+                    <label class="form-label small mb-0">Action</label>
+                    <select class="form-select mb-2" name="action">
+                      <option value="stock-in">Stock-In (Add / Restock / Returned)</option>
+                      <option value="stock-out">Stock-Out (Release / Issue / Consume)</option>
+                    </select>
+                    <label class="form-label small mb-0">Quantity (<%= it.unit %>)</label>
+                    <input class="form-control mb-2" type="number" name="qty" value="1" min="1" required>
+                    <label class="form-label small mb-0">Recipient / Supplier / Purpose</label>
+                    <input class="form-control mb-2" name="recipient_or_source" placeholder="e.g. Issued to Barangay Secretary / Purchased">
+                    <label class="form-label small mb-0">Remarks</label>
+                    <input class="form-control" name="note">
+                  </div>
+                  <div class="modal-footer">
+                    <button class="btn btn-primary">Record Movement</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Edit Item Modal -->
+          <div class="modal fade" id="editModal<%= it.id %>" tabindex="-1">
+            <div class="modal-dialog">
+              <div class="modal-content">
+                <form method="post" action="/inventory/<%= it.id %>/edit">
+                  <div class="modal-header">
+                    <h5 class="modal-title">Edit — <%= it.item_name %></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <div class="modal-body">
+                    <label class="form-label small mb-0">Property / Item Code</label>
+                    <input class="form-control mb-2" name="item_code" value="<%= it.item_code || '' %>">
+                    <label class="form-label small mb-0">Item Name *</label>
+                    <input class="form-control mb-2" name="item_name" value="<%= it.item_name %>" required>
+                    <label class="form-label small mb-0">Category</label>
+                    <select class="form-select mb-2" name="category">
+                      <% categories.forEach(c => { %><option <%= it.category === c ? 'selected' : '' %>><%= c %></option><% }) %>
+                    </select>
+                    <div class="row g-2 mb-2">
+                      <div class="col-6">
+                        <label class="form-label small mb-0">Unit</label>
+                        <input class="form-control" name="unit" value="<%= it.unit %>">
+                      </div>
+                      <div class="col-6">
+                        <label class="form-label small mb-0">Low-Stock Alert At</label>
+                        <input class="form-control" type="number" name="reorder_level" value="<%= it.reorder_level %>" min="0">
+                      </div>
+                    </div>
+                    <label class="form-label small mb-0">Condition</label>
+                    <select class="form-select mb-2" name="condition">
+                      <% conditions.forEach(cond => { %><option <%= it.condition === cond ? 'selected' : '' %>><%= cond %></option><% }) %>
+                    </select>
+                    <label class="form-label small mb-0">Serial / Model No.</label>
+                    <input class="form-control mb-2" name="serial_no" value="<%= it.serial_no || '' %>">
+                    <label class="form-label small mb-0">Assigned To / Location</label>
+                    <input class="form-control" name="assigned_to" value="<%= it.assigned_to || it.location || '' %>">
+                  </div>
+                  <div class="modal-footer justify-content-between">
+                    <% if (user.role === 'admin') { %>
+                      <button type="submit" formaction="/inventory/<%= it.id %>/delete" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this item?')">Delete</button>
+                    <% } else { %><span></span><% } %>
+                    <button class="btn btn-primary">Save</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        <% } %>
+      <% }) %>
+      <% if (!items.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No inventory items yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+
+<% if (logs.length) { %>
+  <div class="card p-3">
+    <h2 class="h6 mb-2">Recent Stock Movements</h2>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Date</th><th>Item</th><th>Action</th><th>Qty</th><th>Recipient / Source</th><th>By</th></tr></thead>
+        <tbody>
+          <% logs.forEach(l => { %>
+            <tr>
+              <td class="small text-nowrap"><%= fmtDate(l.created_at, true) %></td>
+              <td><%= l.item_name %></td>
+              <td><span class="badge text-bg-<%= l.action === 'stock-in' ? 'success' : 'warning' %>"><%= l.action %></span></td>
+              <td><b><%= l.qty_change > 0 ? '+' + l.qty_change : l.qty_change %></b> <%= l.unit %></td>
+              <td class="small"><%= l.recipient_or_source || '—' %><%= l.note ? ' — ' + l.note : '' %></td>
+              <td class="small text-muted"><%= l.username %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+<%- include('../partials/foot') %>

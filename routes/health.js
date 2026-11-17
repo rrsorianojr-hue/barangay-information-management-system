@@ -1,0 +1,137 @@
+// Confidential Health & Disease Case Registry (RA 10173 & RA 11332 Compliant)
+const router = require('express').Router();
+const db = require('../db');
+const u = require('../lib/util');
+
+const CASE_TYPES = [
+  'Dengue',
+  'Tuberculosis (TB)',
+  'Leptospirosis',
+  'Measles / Rubella',
+  'Acute Gastroenteritis / Cholera',
+  'Animal Bite / Rabies Exposure',
+  'Influenza-like Illness / COVID-19',
+  'High-Risk Pregnancy / Maternal',
+  'Severe Malnutrition (Child)',
+  'Other Notifiable Disease',
+];
+
+const CASE_STATUSES = ['monitoring', 'under treatment', 'recovered', 'referred', 'deceased'];
+
+// Strict access guard: only Admin or BHW/Health Focal Person explicitly granted 'health'
+router.use((req, res, next) => {
+  if (u.canAccessSensitiveModule(req.user, 'health')) return next();
+  return res.status(403).render('error', {
+    title: 'Restricted Health Records',
+    message: 'Access to confidential health and disease cases is restricted to authorized Barangay Health Workers (BHW) and Administrators under RA 10173 (Data Privacy Act).',
+  });
+});
+
+router.get('/health', async (req, res) => {
+  const status = CASE_STATUSES.includes(req.query.status) ? req.query.status : '';
+  const disease = String(req.query.disease || '').trim();
+  const sitioId = u.toInt(req.query.sitio) || 0;
+  const search = String(req.query.q || '').trim();
+
+  const [rows, sitios, summary, residents] = await Promise.all([
+    db.q(
+      `SELECT hc.*, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex,
+              coalesce(s.name, s2.name) AS sitio_name, u1.username AS recorded_by_name
+       FROM health_cases hc
+       LEFT JOIN residents r ON r.id = hc.resident_id
+       LEFT JOIN sitios s ON s.id = hc.sitio_id
+       LEFT JOIN sitios s2 ON s2.id = r.sitio_id
+       LEFT JOIN users u1 ON u1.id = hc.recorded_by
+       WHERE ($1 = '' OR hc.status = $1)
+         AND ($2 = '' OR hc.disease_type = $2)
+         AND ($3 = 0 OR coalesce(hc.sitio_id, r.sitio_id) = $3)
+         AND ($4 = '' OR coalesce(hc.patient_name, '') ILIKE '%'||$4||'%'
+              OR (coalesce(r.first_name,'')||' '||coalesce(r.last_name,'')) ILIKE '%'||$4||'%')
+       ORDER BY (hc.status IN ('monitoring', 'under treatment')) DESC, hc.date_reported DESC, hc.id DESC
+       LIMIT 300`,
+      [status, disease, sitioId, search]
+    ),
+    db.q('SELECT id, name FROM sitios ORDER BY name'),
+    db.q(`SELECT disease_type, count(*)::int AS total,
+                 count(*) FILTER (WHERE status IN ('monitoring', 'under treatment'))::int AS active
+          FROM health_cases GROUP BY disease_type ORDER BY active DESC, total DESC`),
+    db.q("SELECT id, first_name, middle_name, last_name, suffix, sitio_id FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000"),
+  ]);
+
+  await u.audit(req, 'viewed', 'health registry', null, `Filtered health cases (${rows.length} shown)`);
+
+  res.render('health/list', {
+    title: 'Confidential Health & Disease Cases',
+    rows,
+    sitios,
+    summary,
+    residents,
+    caseTypes: CASE_TYPES,
+    caseStatuses: CASE_STATUSES,
+    status,
+    disease,
+    sitioId,
+    search,
+    today: u.today(),
+  });
+});
+
+router.post('/health', async (req, res) => {
+  const b = req.body;
+  const residentId = u.toInt(b.resident_id) || null;
+  const resident = residentId ? await db.one('SELECT * FROM residents WHERE id=$1', [residentId]) : null;
+  const patientName = resident ? u.fullName(resident) : u.clean(b.patient_name);
+  const diseaseType = CASE_TYPES.includes(b.disease_type) ? b.disease_type : u.clean(b.disease_type);
+
+  if (!patientName || !diseaseType) {
+    u.flash(req, 'danger', 'Please select a resident (or enter a patient name) and choose the disease/health condition.');
+    return res.redirect('/health');
+  }
+
+  const row = await db.ins('health_cases', {
+    resident_id: resident ? resident.id : null,
+    patient_name: patientName,
+    sitio_id: u.toInt(b.sitio_id) || (resident && resident.sitio_id) || null,
+    disease_type: diseaseType,
+    date_reported: /^\d{4}-\d{2}-\d{2}$/.test(b.date_reported || '') ? b.date_reported : u.today(),
+    status: CASE_STATUSES.includes(b.status) ? b.status : 'monitoring',
+    symptoms_notes: u.clean(b.symptoms_notes),
+    action_taken: u.clean(b.action_taken),
+    referred_to: u.clean(b.referred_to),
+    recorded_by: req.user.id,
+  });
+
+  await u.audit(req, 'logged', 'health case', row.id, `${diseaseType} case #${row.id} (confidential)`);
+  u.flash(req, 'success', 'Confidential health case recorded.');
+  res.redirect('/health');
+});
+
+router.post('/health/:id/update', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const existing = await db.one('SELECT * FROM health_cases WHERE id=$1', [id]);
+  if (!existing) {
+    u.flash(req, 'danger', 'Health case not found.');
+    return res.redirect('/health');
+  }
+  const status = CASE_STATUSES.includes(req.body.status) ? req.body.status : existing.status;
+  await db.upd('health_cases', id, {
+    status,
+    action_taken: u.clean(req.body.action_taken),
+    referred_to: u.clean(req.body.referred_to),
+    symptoms_notes: u.clean(req.body.symptoms_notes),
+    updated_at: new Date(),
+  });
+  await u.audit(req, 'updated', 'health case', id, `Status: ${existing.status} → ${status}`);
+  u.flash(req, 'success', 'Health case updated.');
+  res.redirect('/health');
+});
+
+router.post('/health/:id/delete', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  await db.q('DELETE FROM health_cases WHERE id=$1', [id]);
+  await u.audit(req, 'deleted', 'health case', id, 'Deleted confidential health case');
+  u.flash(req, 'success', 'Health case deleted.');
+  res.redirect('/health');
+});
+
+module.exports = router;

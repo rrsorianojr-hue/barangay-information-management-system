@@ -1,0 +1,44 @@
+<%- include('_head') %>
+<section class="py-5">
+  <div class="container" style="max-width: 640px;">
+    <div class="card shadow-sm p-4">
+      <h1 class="h4 mb-2"><i class="fa-solid fa-qrcode me-2 text-primary"></i>Verify Barangay Document</h1>
+      <p class="text-muted small mb-3">Scan a certificate/permit QR code or enter its Control Number below to verify authenticity.</p>
+
+      <form method="get" action="/verify" class="row g-2 mb-4">
+        <div class="col-8">
+          <input class="form-control" name="no" value="<%= code %>" placeholder="Control No. (e.g. BRGY-2026-00001)" required>
+          <% if (sig) { %><input type="hidden" name="sig" value="<%= sig %>"><% } %>
+        </div>
+        <div class="col-4">
+          <button class="btn btn-primary w-100">Verify</button>
+        </div>
+      </form>
+
+      <% if (result) { %>
+        <% if (result.valid) { %>
+          <div class="alert alert-success mb-3">
+            <div class="fw-bold"><i class="fa-solid fa-circle-check me-1"></i>Authentic Barangay Record</div>
+            <div class="small">This document is verified in the official registry of <%= settings.barangay || 'the Barangay' %>.</div>
+          </div>
+          <table class="table table-sm table-bordered mb-0">
+            <tr><th style="width: 38%">Document Type</th><td><%= result.kind %> — <b><%= result.title %></b></td></tr>
+            <tr><th>Control / Permit No.</th><td><code><%= result.controlNo %></code></td></tr>
+            <tr><th>Issued To (Masked)</th><td><%= result.holderMasked %> <span class="text-muted small">(RA 10173 Privacy)</span></td></tr>
+            <% if (result.businessName) { %><tr><th>Business Name</th><td><%= result.businessName %></td></tr><% } %>
+            <% if (result.purpose) { %><tr><th>Purpose</th><td><%= result.purpose %></td></tr><% } %>
+            <tr><th>Date Issued</th><td><%= result.issuedAt %></td></tr>
+            <% if (result.validUntil) { %><tr><th>Valid Until</th><td><%= result.validUntil %></td></tr><% } %>
+            <tr><th>Status</th><td><%- badge(result.status) %></td></tr>
+          </table>
+        <% } else { %>
+          <div class="alert alert-danger mb-0">
+            <div class="fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i>Record Not Verified</div>
+            <div class="small">No valid active record matched control number <b><%= result.controlNo %></b>, or the verification signature is invalid. Please contact the Barangay Hall to confirm.</div>
+          </div>
+        <% } %>
+      <% } %>
+    </div>
+  </div>
+</section>
+<%- include('_foot') %>
