@@ -2,8 +2,8 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
+const rf = require('../lib/resident-fields');
 
-// Helper to calculate sitio access checkboxes
 async function sitioAccess(b) {
   if (b.all_sitios) return null;
   const ids = Array.isArray(b.sitio_ids) ? b.sitio_ids : [b.sitio_ids];
@@ -11,6 +11,7 @@ async function sitioAccess(b) {
   return cleaned.length ? cleaned.join(',') : '';
 }
 
+// User Accounts Management
 router.get('/users', u.requireAdmin, async (req, res) => {
   const [rows, sitios, residentCount] = await Promise.all([
     db.q('SELECT * FROM users ORDER BY role DESC, username'),
@@ -139,8 +140,12 @@ router.post('/users/:id/delete', u.requireAdmin, async (req, res) => {
   res.redirect('/users');
 });
 
+// Barangay Settings
 router.get('/settings', u.requireAdmin, async (req, res) => {
-  res.render('settings', { title: 'Barangay settings' });
+  const controlNext = (await db.one("SELECT value FROM settings WHERE key='control_next'"))?.value || '1';
+  const sampleFormat = (await db.one("SELECT value FROM settings WHERE key='control_format'"))?.value || '{YYYY}-{NNNNN}';
+  const controlSample = sampleFormat.replace('{YYYY}', new Date().getFullYear()).replace('{MM}', '01').replace(/\{N+\}/, '00001');
+  res.render('settings', { title: 'Barangay settings', controlNext, controlSample });
 });
 
 router.post('/settings', u.requireAdmin, async (req, res) => {
@@ -160,6 +165,19 @@ router.post('/settings', u.requireAdmin, async (req, res) => {
   res.redirect('/settings');
 });
 
+// Custom Resident Fields Customizer
+router.get('/resident-fields', u.requireAdmin, async (req, res) => {
+  res.render('settings/resident-fields', { title: 'Resident Fields', fields: await rf.all() });
+});
+
+router.post('/resident-fields', u.requireAdmin, async (req, res) => {
+  await rf.saveFromPost(req.body);
+  await u.audit(req, 'updated', 'resident_fields', null, 'Custom resident profile fields configuration');
+  u.flash(req, 'success', 'Resident fields updated.');
+  res.redirect('/resident-fields');
+});
+
+// Audit Log
 router.get('/audit', u.requireAdmin, async (req, res) => {
   const logs = await db.q('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500');
   res.render('audit', { title: 'Audit log', logs });
