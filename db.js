@@ -10,12 +10,14 @@ async function connect() {
   const raw = (process.env.DATABASE_URL || '').trim();
   if (raw) {
     const { Pool } = require('pg');
+    // Accept a pasted snippet such as  psql 'postgresql://...'  by pulling out just the URL.
     const found = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
     if (!found) throw new Error('DATABASE_URL does not contain a postgresql:// connection string. Copy it again from the database dashboard.');
     const url = found[0];
     let host = '?';
     try { host = new URL(url).hostname; } catch (e) { throw new Error('DATABASE_URL is not a valid connection string. Copy it again from the database dashboard.'); }
     const local = /^(localhost|127\.0\.0\.1)$/.test(host);
+    // Neon adds sslmode/channel_binding options; SSL is configured here instead.
     const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
     const pool = new Pool({
       connectionString: cleanUrl,
@@ -33,6 +35,7 @@ async function connect() {
     }
     console.log('Database: connected');
   } else if (process.env.NODE_ENV === 'production') {
+    // Hosting disks are wiped on every restart, so local file storage would lose all records.
     throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
@@ -47,6 +50,7 @@ async function connect() {
 const q = async (text, params = []) => (await impl.query(text, params)).rows;
 const one = async (text, params = []) => (await q(text, params))[0] || null;
 
+// Table and column names passed to ins/upd always come from code, never from user input.
 async function ins(table, obj) {
   const keys = Object.keys(obj);
   const sql = `INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING *`;
@@ -59,15 +63,26 @@ async function upd(table, id, obj) {
   return one(sql, [...keys.map((k) => obj[k]), id]);
 }
 
+async function ensureMigrations() {
+  // Run each ALTER TABLE individually so one failure never blocks the next
+  const statements = [
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT',
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS suffix TEXT',
+  ];
+  for (const sql of statements) {
+    try {
+      await q(sql);
+    } catch (e) {
+      console.error('Migration notice (' + sql + '): ' + e.message);
+    }
+  }
+}
+
 async function init() {
   await connect();
   await impl.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-
-  // Safe schema migrations for custom roles & granular edit permissions
-  await impl.exec(`
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT;
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT;
-  `);
+  await ensureMigrations();
 
   const defaults = require('./lib/defaults');
   for (const [key, value] of Object.entries(defaults.settings)) {
@@ -76,11 +91,15 @@ async function init() {
   if (!(await one('SELECT id FROM templates LIMIT 1'))) {
     for (const t of defaults.templates) await ins('templates', t);
   }
+  // A brand-new database can start with the sitios listed in SITIOS (comma-separated).
+  // After that, administrators manage the list on the Sitios page.
   if (!(await one('SELECT id FROM sitios LIMIT 1'))) {
     const names = String(process.env.SITIOS || '').split(',').map((s) => s.trim()).filter(Boolean);
     for (const name of names) await q('INSERT INTO sitios (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name.slice(0, 60)]);
   }
+  // Control numbers continue from the existing documents.
   await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
+  // Starting website content, added once.
   if (!(await one("SELECT value FROM settings WHERE key='_content_seeded'"))) {
     const tpl = {};
     for (const t of await q('SELECT id, name FROM templates')) tpl[t.name] = String(t.id);
@@ -91,6 +110,8 @@ async function init() {
     await q("INSERT INTO settings (key, value) VALUES ('_content_seeded','1') ON CONFLICT (key) DO NOTHING");
   }
   if (!(await one('SELECT id FROM users LIMIT 1'))) {
+    // Online with no ADMIN_PASSWORD: the first visitor creates the admin account at /setup.
+    // (Set FIRST_RUN_SETUP=1 to get the same setup page on your own PC.)
     const useSetupPage = process.env.NODE_ENV === 'production' || process.env.FIRST_RUN_SETUP === '1';
     const password = process.env.ADMIN_PASSWORD || (useSetupPage ? null : 'admin123');
     if (password) {
@@ -108,6 +129,8 @@ async function init() {
 
 const state = { needsSetup: false };
 
+// Secret used to sign login cookies. Taken from SESSION_SECRET when set; otherwise
+// generated once and kept in the database so logins survive restarts.
 async function sessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
   const fresh = require('crypto').randomBytes(48).toString('hex');
@@ -115,6 +138,7 @@ async function sessionSecret() {
   return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
 }
 
+// Runs several SQL statements as one script; Postgres applies them all or none.
 const execScript = (sql) => impl.exec(sql);
 
 module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript };
