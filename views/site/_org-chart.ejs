@@ -76,6 +76,77 @@
     width: 0;
     height: 22px;
   }
+
+  /* Direct Staff / Side-Wing Tier (Secretary / Treasurer / Executive Assistants) */
+  .bims-staff-tier {
+    display: grid;
+    grid-template-columns: 1fr 2px 1fr;
+    align-items: start;
+    width: 100%;
+  }
+  .bims-staff-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .bims-staff-left {
+    align-items: flex-end;
+  }
+  .bims-staff-right {
+    align-items: flex-start;
+  }
+  .bims-staff-trunk {
+    width: 2px;
+    background: #334155;
+    justify-self: center;
+  }
+  .bims-staff-tier.has-line-below .bims-staff-trunk {
+    height: 100%;
+  }
+  .bims-staff-tier.no-line-below .bims-staff-trunk {
+    height: calc(100% - 22px);
+    min-height: 34px;
+  }
+  .bims-staff-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+  }
+  .bims-staff-left .bims-staff-item {
+    padding-right: 24px;
+  }
+  .bims-staff-left .bims-staff-item::after {
+    content: '';
+    position: absolute;
+    top: 22px;
+    right: 0;
+    width: 24px;
+    height: 2px;
+    background: #334155;
+  }
+  .bims-staff-right .bims-staff-item {
+    padding-left: 24px;
+  }
+  .bims-staff-right .bims-staff-item::before {
+    content: '';
+    position: absolute;
+    top: 22px;
+    left: 0;
+    width: 24px;
+    height: 2px;
+    background: #334155;
+  }
+  .bims-tree ul.bims-mini-tree {
+    padding-top: 0 !important;
+  }
+  .bims-tree ul.bims-mini-tree::before {
+    display: none !important;
+  }
+  .bims-tree ul.bims-mini-tree > li {
+    padding: 0 !important;
+  }
+
   /* Vertical stack mode for top chains or narrow sub-units */
   .bims-tree ul.layout-vertical {
     flex-direction: column;
@@ -164,43 +235,51 @@
   <% if (!chart.tree || !chart.tree.length) { %>
     <p class="text-muted text-center py-4">No units or officials have been added to this chart yet.</p>
   <% } else { %>
-    <% function renderBranch(nodes, layoutClass) { %>
-      <ul class="<%= layoutClass || '' %>">
-        <% nodes.forEach(n => { %>
-          <li>
-            <div class="bims-node-card <%= n.badge ? 'has-badge' : '' %>">
-              <% if (n.badge) { %><span class="bims-node-badge"><%= n.badge %></span><% } %>
-              <% if (n.photo) { %>
-                <span class="org-photo mb-1"><img src="/files/<%= n.photo %>" alt=""></span>
-              <% } %>
-              <b><%= n.name %></b>
-              <% if (n.title) { %><small><%= n.title %></small><% } %>
+    <% function renderNode(n) { %>
+      <li>
+        <div class="bims-node-card <%= n.badge ? 'has-badge' : '' %>">
+          <% if (n.badge) { %><span class="bims-node-badge"><%= n.badge %></span><% } %>
+          <% if (n.photo) { %>
+            <span class="org-photo mb-1"><img src="/files/<%= n.photo %>" alt=""></span>
+          <% } %>
+          <b><%= n.name %></b>
+          <% if (n.title) { %><small><%= n.title %></small><% } %>
+        </div>
+
+        <% const hasStaff = (n.staffLeft && n.staffLeft.length) || (n.staffRight && n.staffRight.length); %>
+        <% const hasLine = n.children && n.children.length; %>
+
+        <% if (hasStaff) { %>
+          <div class="bims-staff-tier <%= hasLine ? 'has-line-below' : 'no-line-below' %>">
+            <div class="bims-staff-col bims-staff-left">
+              <% (n.staffLeft || []).forEach(s => { %>
+                <div class="bims-staff-item">
+                  <ul class="bims-mini-tree"><% renderNode(s); %></ul>
+                </div>
+              <% }) %>
             </div>
-            <% if (n.children && n.children.length) { %>
-              <% renderBranch(n.children, 'layout-' + (n.child_layout || 'horizontal')); %>
-            <% } %>
-          </li>
-        <% }) %>
-      </ul>
+            <div class="bims-staff-trunk"></div>
+            <div class="bims-staff-col bims-staff-right">
+              <% (n.staffRight || []).forEach(s => { %>
+                <div class="bims-staff-item">
+                  <ul class="bims-mini-tree"><% renderNode(s); %></ul>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        <% } %>
+
+        <% if (hasLine) { %>
+          <ul class="layout-<%= n.child_layout || 'horizontal' %>">
+            <% n.children.forEach(c => { renderNode(c); }) %>
+          </ul>
+        <% } %>
+      </li>
     <% } %>
 
     <div class="bims-tree-wrap">
       <ul class="bims-tree">
-        <% chart.tree.forEach(root => { %>
-          <li>
-            <div class="bims-node-card <%= root.badge ? 'has-badge' : '' %>">
-              <% if (root.badge) { %><span class="bims-node-badge"><%= root.badge %></span><% } %>
-              <% if (root.photo) { %>
-                <span class="org-photo mb-1"><img src="/files/<%= root.photo %>" alt=""></span>
-              <% } %>
-              <b><%= root.name %></b>
-              <% if (root.title) { %><small><%= root.title %></small><% } %>
-            </div>
-            <% if (root.children && root.children.length) { %>
-              <% renderBranch(root.children, 'layout-' + (root.child_layout || 'horizontal')); %>
-            <% } %>
-          </li>
-        <% }) %>
+        <% chart.tree.forEach(root => { renderNode(root); }) %>
       </ul>
     </div>
   <% } %>

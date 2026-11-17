@@ -3,7 +3,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h1 class="h3 mb-0">Organizational Chart Builder</h1>
-    <p class="text-muted small mb-0">Combine existing barangay officials with custom units, committees, or NGO partners in any hierarchy.</p>
+    <p class="text-muted small mb-0">Combine existing barangay officials, direct staff wings (Secretary/Treasurer), custom units, or NGO partners.</p>
   </div>
   <div class="d-flex gap-2">
     <a href="/officials/structure?chart=<%= chart.id %>" target="_blank" class="btn btn-outline-primary btn-sm">
@@ -60,7 +60,7 @@
             <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Auto-Generate from Existing Officials
           </button>
         </form>
-        <small class="text-muted d-block mt-1">Builds a starting hierarchy from your Officials list so you only have to tweak or add NGOs.</small>
+        <small class="text-muted d-block mt-1">Automatically places the Punong Barangay at top, Secretary &amp; Treasurer as side-wings, and Kagawads below.</small>
       </div>
     </div>
 
@@ -95,12 +95,12 @@
 
           <div class="mb-2">
             <label class="form-label small fw-semibold mb-1" id="customTitleLabel">Role / Unit Title Override (Optional)</label>
-            <input type="text" name="custom_title" class="form-control form-control-sm" placeholder="e.g., Red Cross Representative / Land Dev't">
+            <input type="text" name="custom_title" class="form-control form-control-sm" placeholder="e.g., Barangay Secretary / Red Cross Rep">
           </div>
 
           <div class="mb-2">
             <label class="form-label small fw-semibold mb-1">Tag / Badge (Optional)</label>
-            <input type="text" name="org_badge" class="form-control form-control-sm" placeholder="e.g., NGO, CSO, BDRRMC, Advisory">
+            <input type="text" name="org_badge" class="form-control form-control-sm" placeholder="e.g., NGO, Secretariat, BDRRMC">
           </div>
 
           <div class="mb-2">
@@ -111,6 +111,16 @@
                 <option value="<%= n.id %>"><%= n.name %><%= n.title ? ' — ' + n.title : '' %></option>
               <% }) %>
             </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Connection Type (Branch Position)</label>
+            <select name="branch_role" class="form-select form-select-sm">
+              <% Object.entries(branchRoles).forEach(([val, label]) => { %>
+                <option value="<%= val %>"><%= label %></option>
+              <% }) %>
+            </select>
+            <small class="text-muted" style="font-size: 11px;">Use <strong>Direct Staff (Left/Right Side)</strong> for Secretary, Treasurer, or assistants working directly for the head above main subordinates.</small>
           </div>
 
           <div class="row g-2 mb-3">
@@ -181,7 +191,7 @@
 
     <!-- Manage / Re-parent Existing Boxes -->
     <div class="card shadow-sm">
-      <div class="card-header fw-semibold">Edit Boxes & Hierarchy Connections</div>
+      <div class="card-header fw-semibold">Edit Boxes &amp; Hierarchy Connections</div>
       <div class="card-body p-0">
         <% if (!chart.flatNodes.length) { %>
           <p class="text-muted text-center py-4 mb-0">No boxes yet. Use <strong>Auto-Generate from Existing Officials</strong> or add your first box on the left.</p>
@@ -191,9 +201,9 @@
               <thead class="table-light">
                 <tr>
                   <th>Box / Unit</th>
-                  <th>Reports Under</th>
+                  <th>Reports Under &amp; Position</th>
                   <th>Children Layout</th>
-                  <th style="width: 70px;">Order</th>
+                  <th style="width: 65px;">Order</th>
                   <th class="text-end">Actions</th>
                 </tr>
               </thead>
@@ -206,15 +216,20 @@
                       <input type="text" form="edit-node-<%= n.id %>" name="custom_name" class="form-control form-control-sm mb-1" value="<%= n.name %>" placeholder="Name">
                       <div class="d-flex gap-1">
                         <input type="text" form="edit-node-<%= n.id %>" name="custom_title" class="form-control form-control-sm" value="<%= n.title %>" placeholder="Title / Role">
-                        <input type="text" form="edit-node-<%= n.id %>" name="org_badge" class="form-control form-control-sm" style="max-width: 90px;" value="<%= n.badge %>" placeholder="Badge">
+                        <input type="text" form="edit-node-<%= n.id %>" name="org_badge" class="form-control form-control-sm" style="max-width: 85px;" value="<%= n.badge %>" placeholder="Badge">
                       </div>
                     </td>
                     <td>
-                      <select form="edit-node-<%= n.id %>" name="parent_id" class="form-select form-select-sm">
+                      <select form="edit-node-<%= n.id %>" name="parent_id" class="form-select form-select-sm mb-1">
                         <option value="">-- Top Level --</option>
                         <% chart.flatNodes.forEach(p => { if (p.id !== n.id) { %>
                           <option value="<%= p.id %>" <%= n.parent_id === p.id ? 'selected' : '' %>><%= p.name %></option>
                         <% } }) %>
+                      </select>
+                      <select form="edit-node-<%= n.id %>" name="branch_role" class="form-select form-select-sm">
+                        <% Object.entries(branchRoles).forEach(([val, label]) => { %>
+                          <option value="<%= val %>" <%= n.branch_role === val ? 'selected' : '' %>><%= label %></option>
+                        <% }) %>
                       </select>
                     </td>
                     <td>

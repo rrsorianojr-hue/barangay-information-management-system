@@ -82,7 +82,6 @@ async function saveItem(req, res, id) {
   const d = COLLECTIONS[type];
   const { item, errors } = await content.save(type, id, req.body, req.files);
   if (errors.length) {
-    // Show the form again with what was typed, so nothing is lost.
     return res.status(400).render('admin/content-form', {
       title: (id ? 'Edit ' : 'New ') + d.singular, type, d, fields: await content.resolveFields(type),
       item: { ...(id ? await content.get(type, id) : {}), ...req.body, id }, flash: { type: 'danger', message: errors.join(' ') },
@@ -264,7 +263,6 @@ async function renderOrgBuilder(req, res, chartId) {
   const charts = await orgCharts.listCharts();
   let activeId = chartId || (charts[0] && charts[0].id);
 
-  // Create a starter chart if none exists yet
   if (!activeId) {
     const created = await db.ins('org_charts', {
       title: 'Barangay Organizational Chart',
@@ -284,6 +282,7 @@ async function renderOrgBuilder(req, res, chartId) {
     chart,
     officials,
     layouts: orgCharts.LAYOUTS,
+    branchRoles: orgCharts.BRANCH_ROLES,
   });
 }
 
@@ -341,7 +340,7 @@ router.post('/org-charts/:id/seed', async (req, res) => {
   if (!count) {
     u.flash(req, 'warning', 'No officials found in Website → Officials yet. Add officials first or create custom boxes.');
   } else {
-    u.flash(req, 'success', `Imported ${count} officials into the chart. You can now rearrange branches or add NGOs.`);
+    u.flash(req, 'success', `Imported ${count} officials into the chart (with Secretary & Treasurer placed as Direct Staff wings).`);
   }
   res.redirect('/org-charts/' + id);
 });
@@ -370,6 +369,7 @@ router.post('/org-charts/:id/nodes', async (req, res) => {
     custom_name: customName || null,
     custom_title: customTitle || null,
     org_badge: u.clean(req.body.org_badge) || (nodeType === 'ngo' ? 'NGO' : null),
+    branch_role: orgCharts.BRANCH_ROLES[req.body.branch_role] ? req.body.branch_role : 'line',
     child_layout: orgCharts.LAYOUTS[req.body.child_layout] ? req.body.child_layout : 'horizontal',
     sort: u.toInt(req.body.sort) || 0,
   });
@@ -393,8 +393,8 @@ router.post('/org-charts/:id/nodes/:nid', async (req, res) => {
 
   await db.q(
     `UPDATE org_chart_nodes
-     SET parent_id=$1, node_type=$2, official_id=$3, custom_name=$4, custom_title=$5, org_badge=$6, child_layout=$7, sort=$8
-     WHERE id=$9 AND chart_id=$10`,
+     SET parent_id=$1, node_type=$2, official_id=$3, custom_name=$4, custom_title=$5, org_badge=$6, branch_role=$7, child_layout=$8, sort=$9
+     WHERE id=$10 AND chart_id=$11`,
     [
       parentId,
       nodeType,
@@ -402,6 +402,7 @@ router.post('/org-charts/:id/nodes/:nid', async (req, res) => {
       u.clean(req.body.custom_name) || null,
       u.clean(req.body.custom_title) || null,
       u.clean(req.body.org_badge) || null,
+      orgCharts.BRANCH_ROLES[req.body.branch_role] ? req.body.branch_role : 'line',
       orgCharts.LAYOUTS[req.body.child_layout] ? req.body.child_layout : 'horizontal',
       u.toInt(req.body.sort) || 0,
       nodeId,

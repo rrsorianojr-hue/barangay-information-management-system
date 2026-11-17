@@ -283,8 +283,10 @@ CREATE TABLE IF NOT EXISTS org_chart_nodes (
   custom_name TEXT,
   custom_title TEXT,
   org_badge TEXT,
+  branch_role TEXT NOT NULL DEFAULT 'line',
   child_layout TEXT NOT NULL DEFAULT 'horizontal',
   sort INT DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+ALTER TABLE org_chart_nodes ADD COLUMN IF NOT EXISTS branch_role TEXT NOT NULL DEFAULT 'line';
 CREATE INDEX IF NOT EXISTS org_chart_nodes_chart_idx ON org_chart_nodes(chart_id);
