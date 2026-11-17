@@ -5,6 +5,9 @@ const u = require('../lib/util');
 const files = require('../lib/files');
 const { pad, year } = require('../lib/docs');
 const rf = require('../lib/resident-fields');
+const crypto = require('crypto');
+const multer = require('multer');
+const XLSX = require('xlsx');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 // Sorts household numbers by their digits, so HH-2 comes before HH-10.
@@ -331,6 +334,151 @@ router.post('/residents', files.upload, async (req, res) => {
   }
   res.redirect('/residents/' + r.id);
 });
+/* ---------- Resident Excel Import ---------- */
+
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+}).single('excel_file');
+
+const importStaging = new Map();
+const IMPORT_TTL_MS = 30 * 60 * 1000;
+
+function cleanupStaging() {
+  const now = Date.now();
+  for (const [token, entry] of importStaging.entries()) {
+    if (now - entry.createdAt > IMPORT_TTL_MS) importStaging.delete(token);
+  }
+}
+
+const CORE_IMPORT_FIELDS = [
+  { key: 'first_name', label: 'First Name (Required if no Full Name)' },
+  { key: 'middle_name', label: 'Middle Name' },
+  { key: 'last_name', label: 'Last Name (Required if no Full Name)' },
+  { key: 'suffix', label: 'Suffix (Jr., Sr., III)' },
+  { key: 'full_name', label: 'Full Name (Auto-splits First, Middle, Last)' },
+  { key: 'birthdate', label: 'Birthdate (YYYY-MM-DD or MM/DD/YYYY)' },
+  { key: 'sex', label: 'Sex (Male / Female)' },
+  { key: 'civil_status', label: 'Civil Status' },
+  { key: 'citizenship', label: 'Citizenship' },
+  { key: 'occupation', label: 'Occupation' },
+  { key: 'phone', label: 'Phone / Mobile Number' },
+  { key: 'email', label: 'Email Address' },
+  { key: 'address', label: 'Address / Street / Purok' },
+  { key: 'sitio', label: 'Sitio (Matches by Sitio name)' },
+  { key: 'voter', label: 'Registered Voter (Yes / No)' },
+  { key: 'is_pwd', label: 'PWD (Yes / No)' },
+  { key: 'is_4ps', label: '4Ps Beneficiary (Yes / No)' },
+  { key: 'remarks', label: 'Remarks / Notes' },
+];
+
+const HEADER_ALIASES = {
+  firstname: 'first_name', fname: 'first_name', givenname: 'first_name',
+  middlename: 'middle_name', mname: 'middle_name', mi: 'middle_name', middleinitial: 'middle_name',
+  lastname: 'last_name', lname: 'last_name', surname: 'last_name', familyname: 'last_name',
+  suffix: 'suffix', ext: 'suffix', nameextension: 'suffix',
+  fullname: 'full_name', name: 'full_name', residentname: 'full_name',
+  birthdate: 'birthdate', birthday: 'birthdate', dob: 'birthdate', dateofbirth: 'birthdate',
+  sex: 'sex', gender: 'sex',
+  civilstatus: 'civil_status', maritalstatus: 'civil_status', status: 'civil_status',
+  citizenship: 'citizenship', nationality: 'citizenship',
+  occupation: 'occupation', work: 'occupation', job: 'occupation', profession: 'occupation',
+  phone: 'phone', mobile: 'phone', contact: 'phone', contactno: 'phone', contactnumber: 'phone', cellphone: 'phone',
+  email: 'email', emailaddress: 'email',
+  address: 'address', street: 'address', purok: 'address',
+  sitio: 'sitio', zone: 'sitio',
+  voter: 'voter', registeredvoter: 'voter', isvoter: 'voter',
+  pwd: 'is_pwd', ispwd: 'is_pwd',
+  '4ps': 'is_4ps', is4ps: 'is_4ps', pantawid: 'is_4ps',
+  remarks: 'remarks', notes: 'remarks',
+};
+
+function guessMapping(header, extraFields) {
+  const norm = String(header || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!norm) return '';
+  if (HEADER_ALIASES[norm]) return HEADER_ALIASES[norm];
+  const customMatch = extraFields.find(
+    (f) => f.label.toLowerCase().replace(/[^a-z0-9]/g, '') === norm
+  );
+  return customMatch ? customMatch.key : '';
+}
+
+function parseSheetMatrix(wb, sheetName) {
+  const targetSheet = wb.SheetNames.includes(sheetName) ? sheetName : wb.SheetNames[0];
+  const ws = wb.Sheets[targetSheet];
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+  const headerRowIdx = matrix.findIndex((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim() !== ''));
+  if (headerRowIdx === -1) return { sheetName: targetSheet, headers: [], rows: [] };
+
+  const rawHeaders = matrix[headerRowIdx];
+  const headers = rawHeaders.map((h, idx) => String(h ?? '').trim() || `Column ${idx + 1}`);
+  const rows = matrix
+    .slice(headerRowIdx + 1)
+    .filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim() !== ''));
+
+  return { sheetName: targetSheet, headers, rows };
+}
+
+function formatCellPreview(val) {
+  if (val == null || val === '') return '';
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return val.toISOString().slice(0, 10);
+  }
+  return String(val).trim();
+}
+
+function normalizeImportDate(val) {
+  if (val == null || val === '') return null;
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    const y = val.getUTCFullYear();
+    const m = String(val.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(val.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof val === 'number' && val > 1000 && val < 100000) {
+    const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+  }
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const slash = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (slash) {
+    const [, a, b, y] = slash;
+    const month = Number(a) > 12 ? b : a;
+    const day = Number(a) > 12 ? a : b;
+    return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return null;
+}
+
+function normalizeBool(val) {
+  const s = String(val ?? '').trim().toLowerCase();
+  return ['1', 'true', 'yes', 'y', 'checked', 'oo'].includes(s);
+}
+
+function normalizeSex(val) {
+  const s = String(val ?? '').trim().toLowerCase();
+  if (s === 'm' || s === 'male' || s === 'lalaki') return 'Male';
+  if (s === 'f' || s === 'female' || s === 'babae') return 'Female';
+  return u.clean(val);
+}
+
+function splitFullName(raw) {
+  const s = u.clean(raw);
+  if (!s) return { first_name: null, middle_name: null, last_name: null };
+  if (s.includes(',')) {
+    const [lastPart, restPart] = s.split(',').map((p) => p.trim());
+    const tokens = (restPart || '').split(/\s+/).filter(Boolean);
+    return {
+      first_name: tokens[0] || null,
+      middle_name: tokens.length > 1 ? tokens.slice(1).join(' ') : null,
+      last_name: lastPart || null,
+    };
+  }
+  const tokens = s.split(/\s+/).filter(Boolean);
+  if (tokens.length === 1) return { first_name: tokens[0], middle_name: null, last_name: null
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
