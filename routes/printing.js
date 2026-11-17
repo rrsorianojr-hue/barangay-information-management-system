@@ -31,8 +31,12 @@ const COLUMNS = [
   ['role', 'Role / Relationship'],
   ['voter', 'Registered voter'],
   ['is_pwd', 'PWD'],
+  ['pwd_id_no', 'PWD ID no.'],
   ['is_4ps', '4Ps'],
+  ['four_ps_hh_no', '4Ps Household no.'],
   ['senior', 'Senior citizen'],
+  ['senior_id_no', 'Senior Citizen ID no.'],
+  ['organizations', 'Organizations'],
   ['remarks', 'Remarks'],
   ['signature_line', 'Signature'],
   ['row_no', 'Auto numbering (#)'],
@@ -128,8 +132,27 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
 const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
 
+async function availableOrganizations() {
+  const rows = await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '' AND extra <> '{}'");
+  const orgSet = new Set();
+  for (const row of rows) {
+    const ex = rf.extraOf(row);
+    if (Array.isArray(ex._orgs)) {
+      for (const o of ex._orgs) {
+        const clean = String(o || '').trim();
+        if (clean) orgSet.add(clean);
+      }
+    }
+  }
+  return Array.from(orgSet).sort((a, b) => {
+    if (a === 'Other') return 1;
+    if (b === 'Other') return -1;
+    return a.localeCompare(b);
+  });
+}
+
 async function options(s = {}) {
-  const [sitios, households, families, extraFields, globalRaw] = await Promise.all([
+  const [sitios, households, families, extraFields, organizations, globalRaw] = await Promise.all([
     db.q('SELECT id, name FROM sitios ORDER BY name'),
     db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix
           FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
@@ -139,11 +162,12 @@ async function options(s = {}) {
           FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
           ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`),
     rf.all(),
+    availableOrganizations(),
     letterhead.getGlobal(),
   ]);
   const globalLh = letterhead.resolveConfig(globalRaw, s, 'auto');
   return {
-    sitios, households, families, extraFields, globalLh,
+    sitios, households, families, extraFields, organizations, globalLh,
     lhFonts: letterhead.FONT_OPTIONS,
     lhSizes: letterhead.SIZE_OPTIONS,
     columns: COLUMNS, statuses: STATUSES, roles: ROLES, sorts: SORTS, scopes: SCOPES,
@@ -220,6 +244,8 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
     age_min: q.age_min === '' || q.age_min == null ? '' : u.toInt(q.age_min),
     age_max: q.age_max === '' || q.age_max == null ? '' : u.toInt(q.age_max),
     sectors: arr(q.sectors),
+    org: String(q.org || '').trim(),
+    org_match: q.org_match === 'any_org' ? 'any_org' : 'specific',
     role: ROLES[q.role] ? q.role : 'any',
     sort: SORTS[q.sort] ? q.sort : (id && scope === 'person' ? 'name' : 'household'),
     layout,
@@ -305,13 +331,42 @@ function orderSql(sort, keepHierarchy) {
 
 function applyExtraFieldFilters(rows, c, extraFields) {
   let out = rows;
+
+  // Dynamic Organization filter (matches residents.extra._orgs)
+  if (c.org === '__any__') {
+    out = out.filter((r) => {
+      const orgs = rf.extraOf(r)._orgs;
+      return Array.isArray(orgs) && orgs.length > 0;
+    });
+  } else if (c.org === '__none__') {
+    out = out.filter((r) => {
+      const orgs = rf.extraOf(r)._orgs;
+      return !Array.isArray(orgs) || orgs.length === 0;
+    });
+  } else if (c.org) {
+    const target = c.org.toLowerCase();
+    out = out.filter((r) => {
+      const ex = rf.extraOf(r);
+      const orgs = Array.isArray(ex._orgs) ? ex._orgs : [];
+      return orgs.some((o) => String(o).toLowerCase() === target)
+        || (ex._org_other && String(ex._org_other).toLowerCase().includes(target));
+    });
+  }
+
+  // Dynamic Admin Custom Resident Fields filter (auto-adjusts as new fields are added)
   for (const f of extraFields) {
     const x = c.xf[f.id];
     if (!x) continue;
-    if (x.eq) out = out.filter((r) => {
-      const v = String(rf.extraOf(r)[f.id] || '');
-      return f.type === 'text' ? v.toLowerCase().includes(x.eq.toLowerCase()) : v === x.eq;
-    });
+    if (x.eq) {
+      out = out.filter((r) => {
+        const raw = rf.extraOf(r)[f.id];
+        if (Array.isArray(raw)) {
+          return raw.some((item) => String(item).toLowerCase() === x.eq.toLowerCase());
+        }
+        const v = String(raw || '');
+        return f.type === 'text' ? v.toLowerCase().includes(x.eq.toLowerCase()) : v === x.eq;
+      });
+    }
     const min = parseFloat(x.min), max = parseFloat(x.max);
     if (Number.isFinite(min)) out = out.filter((r) => parseFloat(rf.extraOf(r)[f.id]) >= min);
     if (Number.isFinite(max)) out = out.filter((r) => parseFloat(rf.extraOf(r)[f.id]) <= max);
@@ -488,6 +543,7 @@ function buildGroups(rows, c) {
 function cellValue(key, r, extraFields, c, ctx = {}) {
   const yes = (b) => (b ? 'Yes' : 'No');
   if (key.startsWith('cc_')) return '';
+  const extraObj = rf.extraOf(r);
   switch (key) {
     case 'row_no':
       return ctx.rowNum != null ? ctx.rowNum : '';
@@ -510,16 +566,30 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
       return yes(r.voter);
     case 'is_pwd':
       return yes(r.is_pwd);
+    case 'pwd_id_no':
+      return r.is_pwd && extraObj._pwd_id_no ? extraObj._pwd_id_no : '';
     case 'is_4ps':
       return yes(r.is_4ps);
+    case 'four_ps_hh_no':
+      return r.is_4ps && extraObj._four_ps_hh_no ? extraObj._four_ps_hh_no : '';
     case 'senior':
       return yes(u.age(r.birthdate) >= 60);
+    case 'senior_id_no':
+      return u.age(r.birthdate) >= 60 && extraObj._senior_id_no ? extraObj._senior_id_no : '';
+    case 'organizations': {
+      if (!Array.isArray(extraObj._orgs) || !extraObj._orgs.length) return '';
+      return extraObj._orgs
+        .map((o) => (o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o))
+        .join(', ');
+    }
     case 'signature_line':
       return '';
     default:
       if (/^x\d+$/.test(key)) {
         const f = extraFields.find((e) => e.key === key);
-        return f ? rf.display(f, rf.extraOf(r)[f.id]) : '';
+        const val = extraObj[f && f.id];
+        if (Array.isArray(val)) return val.join(', ');
+        return f ? rf.display(f, val) : '';
       }
       return r[key] == null ? '' : r[key];
   }

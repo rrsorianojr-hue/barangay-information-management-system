@@ -132,10 +132,10 @@
             </div>
           </div>
 
-          <!-- 1B. Sectoral & Voter Groups -->
+          <!-- 1B. Sectoral, Voter & Organization Groups -->
           <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral & Voter Classifications</div>
-            <div class="d-flex flex-wrap gap-3">
+            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral, Voter & Organization Classifications</div>
+            <div class="d-flex flex-wrap gap-3 mb-2">
               <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps Beneficiaries'], ['senior', 'Senior Citizens (60+)']].forEach(([v, l]) => { %>
                 <div class="form-check mb-0">
                   <input class="form-check-input sector-cb" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>>
@@ -143,10 +143,23 @@
                 </div>
               <% }) %>
             </div>
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="form-label small mb-0">Organization Membership</label>
+                <select class="form-select form-select-sm" name="org" id="orgFilter">
+                  <option value="">Any / All residents</option>
+                  <option value="__any__" <%= c.org === '__any__' ? 'selected' : '' %>>Member of any organization</option>
+                  <option value="__none__" <%= c.org === '__none__' ? 'selected' : '' %>>Not a member of any organization</option>
+                  <% (organizations || []).forEach(orgName => { %>
+                    <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
+                  <% }) %>
+                </select>
+              </div>
+            </div>
           </div>
 
           <!-- 1C. Age, Sex, Civil Status & Name Search -->
-          <div class="filter-group-box mb-0">
+          <div class="filter-group-box <%= extraFields.length ? '' : 'mb-0' %>">
             <div class="filter-group-title"><i class="fa-solid fa-filter me-1"></i>Demographics & Name Filter</div>
             <div class="row g-2">
               <div class="col-sm-4">
@@ -176,31 +189,38 @@
                 <input class="form-control form-control-sm" name="q" id="nameFilter" value="<%= c.q %>" placeholder="Search specific surname or first name...">
               </div>
             </div>
-
-            <% if (extraFields.length) { %>
-              <div class="mt-2 pt-2 border-top">
-                <a class="small text-decoration-none" data-bs-toggle="collapse" href="#extraFieldFilters" role="button">
-                  <i class="fa-solid fa-sliders me-1"></i>More Custom Resident Fields (<%= extraFields.length %>) ▾
-                </a>
-                <div class="collapse mt-2" id="extraFieldFilters">
-                  <div class="row g-2">
-                    <% extraFields.forEach(f => { const x = c.xf[f.id] || {}; %>
-                      <div class="col-sm-6">
-                        <label class="form-label small mb-0"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
-                        <% if (f.type === 'select' || f.type === 'yesno') { %>
-                          <select class="form-select form-select-sm" name="xf<%= f.id %>"><option value="">Any</option><% (f.type === 'yesno' ? ['Yes', 'No'] : f.optionList).forEach(o => { %><option <%= x.eq === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
-                        <% } else if (f.type === 'number') { %>
-                          <div class="input-group input-group-sm"><input class="form-control" type="number" step="any" name="xmin<%= f.id %>" value="<%= x.min %>" placeholder="from"><input class="form-control" type="number" step="any" name="xmax<%= f.id %>" value="<%= x.max %>" placeholder="to"></div>
-                        <% } else { %>
-                          <input class="form-control form-control-sm" name="xf<%= f.id %>" value="<%= x.eq %>" placeholder="contains">
-                        <% } %>
-                      </div>
-                    <% }) %>
-                  </div>
-                </div>
-              </div>
-            <% } %>
           </div>
+
+          <!-- 1D. Dynamic Custom Resident Fields (auto-updates whenever Admin adds new fields) -->
+          <% if (extraFields.length) { %>
+            <div class="filter-group-box mb-0">
+              <div class="filter-group-title"><i class="fa-solid fa-sliders me-1"></i>Additional / Custom Resident Fields</div>
+              <div class="row g-2">
+                <% extraFields.forEach(f => { const x = c.xf[f.id] || {}; %>
+                  <div class="col-sm-6">
+                    <label class="form-label small mb-0"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+                    <% if (f.type === 'select' || f.type === 'multiselect' || f.type === 'yesno') { %>
+                      <select class="form-select form-select-sm extra-field-filter" name="xf<%= f.id %>">
+                        <option value="">Any</option>
+                        <% (f.type === 'yesno' ? ['Yes', 'No'] : f.optionList).forEach(o => { %>
+                          <option value="<%= o %>" <%= x.eq === o ? 'selected' : '' %>><%= o %></option>
+                        <% }) %>
+                      </select>
+                    <% } else if (f.type === 'number') { %>
+                      <div class="input-group input-group-sm">
+                        <input class="form-control extra-field-filter" type="number" step="any" name="xmin<%= f.id %>" value="<%= x.min %>" placeholder="From">
+                        <input class="form-control extra-field-filter" type="number" step="any" name="xmax<%= f.id %>" value="<%= x.max %>" placeholder="To">
+                      </div>
+                    <% } else if (f.type === 'date') { %>
+                      <input class="form-control form-control-sm extra-field-filter" type="date" name="xf<%= f.id %>" value="<%= x.eq %>">
+                    <% } else { %>
+                      <input class="form-control form-control-sm extra-field-filter" name="xf<%= f.id %>" value="<%= x.eq %>" placeholder="Contains...">
+                    <% } %>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
         <% } %>
       </div>
 
@@ -791,7 +811,7 @@
 
   <div class="mt-3">
     <button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
-    <span class="small text-muted ms-2">Opens in a new tab ready to print or save as PDF.</span>
+    <span class="small text-muted ms-2">Opens in a new tab ready to print, save as PDF, or export to Excel (.xlsx).</span>
   </div>
 </form>
 
@@ -799,14 +819,15 @@
   (function () {
     // Quick Presets & Reset in Step 1 ("Who to include")
     function resetWhoFilters() {
-      ['sitioFilter', 'hhFilter', 'famFilter', 'sexFilter', 'civilFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
+      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'sexFilter', 'civilFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      document.querySelectorAll('.extra-field-filter').forEach((el) => { el.value = ''; });
       const statusEl = document.getElementById('statusFilter');
       if (statusEl) statusEl.value = 'active';
       const roleEl = document.getElementById('roleFilter');
-      if (roleEl) roleEl.value = '';
+      if (roleEl) roleEl.value = 'any';
       document.querySelectorAll('.sector-cb').forEach((cb) => { cb.checked = false; });
       syncDropdowns();
     }
