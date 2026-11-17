@@ -17,6 +17,47 @@ const CATEGORIES = [
 
 const CONDITIONS = ['Serviceable', 'Fair / Needs Maintenance', 'For Repair', 'Unserviceable / Condemned'];
 
+let inventoryTablesReady = false;
+async function ensureInventoryTables() {
+  if (inventoryTablesReady) return;
+  await db.q(`
+    CREATE TABLE IF NOT EXISTS inventory_items (
+      id SERIAL PRIMARY KEY,
+      item_code TEXT,
+      item_name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Office Supplies',
+      quantity INTEGER NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      reorder_level INTEGER NOT NULL DEFAULT 0,
+      condition TEXT NOT NULL DEFAULT 'Serviceable',
+      serial_no TEXT,
+      location TEXT DEFAULT 'Barangay Hall',
+      assigned_to TEXT,
+      remarks TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await db.q(`
+    CREATE TABLE IF NOT EXISTS inventory_logs (
+      id SERIAL PRIMARY KEY,
+      item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+      action TEXT NOT NULL,
+      qty_change INTEGER NOT NULL,
+      recipient_or_source TEXT,
+      note TEXT,
+      username TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  inventoryTablesReady = true;
+}
+
+router.use(async (req, res, next) => {
+  await ensureInventoryTables();
+  next();
+});
+
 function requireInventoryEdit(req, res, next) {
   if (u.canEditModule(req.user, 'inventory')) return next();
   u.flash(req, 'danger', u.MODULE_DENIED);

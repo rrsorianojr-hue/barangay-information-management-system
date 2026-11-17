@@ -18,13 +18,39 @@ const CASE_TYPES = [
 
 const CASE_STATUSES = ['monitoring', 'under treatment', 'recovered', 'referred', 'deceased'];
 
+let healthTableReady = false;
+async function ensureHealthTable() {
+  if (healthTableReady) return;
+  await db.q(`
+    CREATE TABLE IF NOT EXISTS health_cases (
+      id SERIAL PRIMARY KEY,
+      resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
+      patient_name TEXT NOT NULL,
+      sitio_id INTEGER REFERENCES sitios(id) ON DELETE SET NULL,
+      disease_type TEXT NOT NULL,
+      date_reported TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'monitoring',
+      symptoms_notes TEXT,
+      action_taken TEXT,
+      referred_to TEXT,
+      recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  healthTableReady = true;
+}
+
 // Strict access guard: only Admin or BHW/Health Focal Person explicitly granted 'health'
-router.use((req, res, next) => {
-  if (u.canAccessSensitiveModule(req.user, 'health')) return next();
-  return res.status(403).render('error', {
-    title: 'Restricted Health Records',
-    message: 'Access to confidential health and disease cases is restricted to authorized Barangay Health Workers (BHW) and Administrators under RA 10173 (Data Privacy Act).',
-  });
+router.use(async (req, res, next) => {
+  if (!u.canAccessSensitiveModule(req.user, 'health')) {
+    return res.status(403).render('error', {
+      title: 'Restricted Health Records',
+      message: 'Access to confidential health and disease cases is restricted to authorized Barangay Health Workers (BHW) and Administrators under RA 10173 (Data Privacy Act).',
+    });
+  }
+  await ensureHealthTable();
+  next();
 });
 
 router.get('/health', async (req, res) => {
