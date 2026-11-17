@@ -470,7 +470,20 @@
   <% } %>
 </div>
 
+<form id="bimsServerExcelForm" method="post" action="/residents/print/excel" style="display:none;">
+  <input type="hidden" name="payload" value="<%= locals.rawPayload || '{}' %>">
+</form>
+
 <script>
+  window.bimsServerExcelSubmit = function () {
+    const f = document.getElementById('bimsServerExcelForm');
+    if (f) {
+      f.submit();
+      return true;
+    }
+    return false;
+  };
+
   document.addEventListener('DOMContentLoaded', function () {
     // Populate Link watermark URLs if enabled
     document.querySelectorAll('.wm-url-text').forEach(function (el) {

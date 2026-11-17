@@ -1,0 +1,176 @@
+<%- include('../partials/head') %>
+<%
+  const allFields = [
+    ...columns,
+    ...extraFields.map(f => [f.key, f.label + (f.unit ? ' (' + f.unit + ')' : '')]),
+  ];
+%>
+<div class="page-head">
+  <div>
+    <a class="small" href="/residents/print">← Back to Print &amp; Export</a>
+    <h1>Upload Form &amp; Auto-Supply Data</h1>
+  </div>
+</div>
+
+<% if (step === 'upload') { %>
+  <div class="card p-4" style="max-width: 720px;">
+    <h2 class="h6 text-navy mb-2">1. Upload External Reporting Form (.xlsx, .xls, or .csv)</h2>
+    <p class="small text-muted mb-3">
+      Upload any government or agency template (such as DSWD 4Ps, DILG, SK / Out of School Youth, Senior Citizen, or PWD profiling forms).
+      The system will automatically scan the form headers and supply matching resident records while keeping the original spreadsheet structure intact.
+    </p>
+    <form method="post" action="/residents/form-fill/analyze" enctype="multipart/form-data">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Select Form Template File *</label>
+        <input class="form-control" type="file" name="form_template" accept=".xlsx,.xls,.csv" required>
+      </div>
+      <button class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>Scan Form &amp; Match Fields</button>
+    </form>
+  </div>
+<% } else { %>
+  <form method="post" action="/residents/form-fill/generate">
+    <input type="hidden" name="token" value="<%= token %>">
+
+    <div class="card p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+          <span class="badge bg-primary me-1">Uploaded Form</span>
+          <b><%= session.fileName %></b>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <% if (session.sheetNames.length > 1) { %>
+            <label class="small mb-0">Sheet:</label>
+            <select class="form-select form-select-sm" name="sheet_name" style="width:auto;">
+              <% session.sheetNames.forEach(sn => { %>
+                <option value="<%= sn %>" <%= session.sheetName === sn ? 'selected' : '' %>><%= sn %></option>
+              <% }) %>
+            </select>
+            <button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="switch_sheet">Switch Sheet</button>
+          <% } %>
+          <label class="small mb-0 ms-2">Header Row #:</label>
+          <input class="form-control form-control-sm" type="number" min="1" name="header_row" value="<%= session.headerRowNumber %>" style="width: 70px;">
+          <a class="btn btn-sm btn-link" href="/residents/form-fill">Upload different file</a>
+        </div>
+      </div>
+
+      <h2 class="h6 text-navy mt-2 mb-2">2. Verify Detected Form Columns</h2>
+      <p class="small text-muted mb-2">Confirm or adjust which resident database field supplies each column in your uploaded form:</p>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th style="width: 70px;">Col</th>
+              <th>Form Column Header Detected</th>
+              <th>Database Field to Supply</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% session.detectedCols.forEach(col => { %>
+              <tr>
+                <td class="text-center fw-bold"><%= col.colLetter %></td>
+                <td><%= col.header %></td>
+                <td>
+                  <select class="form-select form-select-sm" name="col_map_<%= col.colIndex %>">
+                    <option value="">— Leave blank / Do not overwrite —</option>
+                    <% allFields.forEach(([k, lbl]) => { %>
+                      <option value="<%= k %>" <%= col.mappedKey === k ? 'selected' : '' %>><%= lbl %></option>
+                    <% }) %>
+                  </select>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Step 3: Filter Which Residents to Supply -->
+    <div class="card p-3 mb-3">
+      <h2 class="h6 text-navy mb-2">3. Choose Which Residents to Supply into the Form</h2>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Sitio / Purok (leave blank for all)</label>
+          <div class="border rounded p-2" style="max-height: 130px; overflow-y: auto;">
+            <% sitios.forEach(s => { %>
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="sitios" value="<%= s.id %>" id="ff_s_<%= s.id %>">
+                <label class="form-check-label small" for="ff_s_<%= s.id %>"><%= s.name %></label>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Sectoral Groups</label>
+          <div class="border rounded p-2">
+            <% [
+              ['is_4ps', '4Ps Beneficiaries'],
+              ['is_osy', 'Out of School Youth (OSY)'],
+              ['is_pwd', 'PWD'],
+              ['senior', 'Senior Citizens (60+)'],
+              ['voter', 'Registered Voters'],
+            ].forEach(([v, l]) => { %>
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="sectors" value="<%= v %>" id="ff_sec_<%= v %>">
+                <label class="form-check-label small" for="ff_sec_<%= v %>"><%= l %></label>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Sex, Age &amp; Organization</label>
+          <div class="d-flex gap-3 mb-2">
+            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sexes" value="Male" id="ff_m"><label class="form-check-label small" for="ff_m">Male</label></div>
+            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sexes" value="Female" id="ff_f"><label class="form-check-label small" for="ff_f">Female</label></div>
+          </div>
+          <div class="input-group input-group-sm mb-2">
+            <input class="form-control" type="number" min="0" name="age_min" placeholder="Age from">
+            <input class="form-control" type="number" min="0" name="age_max" placeholder="Age to">
+            <select class="form-select" name="age_unit" style="max-width: 90px;">
+              <option value="years">Years</option>
+              <option value="months">Months</option>
+            </select>
+          </div>
+          <select class="form-select form-select-sm" name="org">
+            <option value="">Any organization</option>
+            <% (organizations || []).forEach(orgName => { %>
+              <option value="<%= orgName %>"><%= orgName %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Full Name Format</label>
+          <select class="form-select form-select-sm" name="name_format">
+            <% Object.entries(nameFormats).forEach(([v, f]) => { %>
+              <option value="<%= v %>"><%= f.label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Age Display Format (for "Age" column)</label>
+          <select class="form-select form-select-sm" name="age_format">
+            <% Object.entries(ageFormats).forEach(([v, f]) => { %>
+              <option value="<%= v %>"><%= f.label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Birthdate Format</label>
+          <select class="form-select form-select-sm" name="bday_format">
+            <% Object.entries(bdayFormats).forEach(([v, f]) => { %>
+              <option value="<%= v %>"><%= f.label %></option>
+            <% }) %>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-success btn-lg" type="submit" name="action" value="generate">
+      <i class="fa-solid fa-file-excel me-1"></i>Generate &amp; Download Filled Form (.xlsx)
+    </button>
+  </form>
+<% } %>
+<%- include('../partials/foot') %>

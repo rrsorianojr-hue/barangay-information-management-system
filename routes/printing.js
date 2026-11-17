@@ -1,7 +1,12 @@
-// Customizable resident, family, and household print builder & report generator.
+// Customizable resident, family, and household print builder, ExcelJS report generator & Form Auto-Fill.
 const express = require('express');
 const router = express.Router();
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const multer = require('multer');
 const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const db = require('../db');
 const u = require('../lib/util');
 const rf = require('../lib/resident-fields');
@@ -21,7 +26,7 @@ const COLUMNS = [
   ['suffix', 'Suffix'],
   ['sex', 'Sex'],
   ['age', 'Age'],
-  ['age_months', 'Age (in Months)'],
+  ['age_months', 'Age (Months)'],
   ['age_ym', 'Age (Years & Months)'],
   ['birthdate', 'Birthdate'],
   ['civil_status', 'Civil status'],
@@ -34,11 +39,11 @@ const COLUMNS = [
   ['family', 'Family'],
   ['role', 'Role / Relationship'],
   ['voter', 'Registered voter'],
+  ['is_osy', 'Out of School Youth (OSY)'],
   ['is_pwd', 'PWD'],
   ['pwd_id_no', 'PWD ID no.'],
   ['is_4ps', '4Ps'],
   ['four_ps_hh_no', '4Ps Household no.'],
-  ['is_osy', 'Out of School Youth'],
   ['senior', 'Senior citizen'],
   ['senior_id_no', 'Senior Citizen ID no.'],
   ['organizations', 'Organizations'],
@@ -49,29 +54,28 @@ const COLUMNS = [
 
 const DEFAULT_COLUMNS = ['household_no', 'full_name', 'sex', 'age', 'birthdate', 'role'];
 
-const AGE_FORMATS = {
-  years:  { label: 'Years only (e.g. 25)', header: 'Age' },
-  months: { label: 'Months only (e.g. 14 mos)', header: 'Age (Months)' },
-  ym:     { label: 'Years & Months (e.g. 2 yrs, 4 mos)', header: 'Age (Yrs & Mos)' },
-  auto:   { label: 'Auto (Months if under 1 yr, else Years)', header: 'Age' },
-};
-
 const PAPER_SIZES = {
-  letter: { label: 'Short / Letter (8.5" × 11")', w: '8.5in', h: '11in' },
-  folio:  { label: 'Long / Folio (8.5" × 13")', w: '8.5in', h: '13in' },
-  legal:  { label: 'Legal (8.5" × 14")', w: '8.5in', h: '14in' },
-  a4:     { label: 'A4 (210mm × 297mm)', w: '210mm', h: '297mm' },
-  a3:     { label: 'A3 (297mm × 420mm)', w: '297mm', h: '420mm' },
+  letter: { label: 'Short / Letter (8.5" × 11")', w: '8.5in', h: '11in', excelCode: 1 },
+  folio:  { label: 'Long / Folio (8.5" × 13")', w: '8.5in', h: '13in', excelCode: 14 },
+  legal:  { label: 'Legal (8.5" × 14")', w: '8.5in', h: '14in', excelCode: 5 },
+  a4:     { label: 'A4 (210mm × 297mm)', w: '210mm', h: '297mm', excelCode: 9 },
+  a3:     { label: 'A3 (297mm × 420mm)', w: '297mm', h: '420mm', excelCode: 8 },
 };
 
 const FONT_STYLES = {
-  sans:    { label: 'Arial / Helvetica (Clean Sans)', css: 'Arial, Helvetica, sans-serif' },
-  serif:   { label: 'Times New Roman / Georgia (Formal Serif)', css: '"Times New Roman", Times, Georgia, serif' },
-  calibri: { label: 'Calibri / Segoe UI (Modern Sans)', css: 'Calibri, "Segoe UI", Tahoma, sans-serif' },
-  mono:    { label: 'Courier New (Monospace)', css: '"Courier New", Courier, monospace' },
+  sans:    { label: 'Arial / Helvetica (Clean Sans)', css: 'Arial, Helvetica, sans-serif', excel: 'Arial' },
+  serif:   { label: 'Times New Roman / Georgia (Formal Serif)', css: '"Times New Roman", Times, Georgia, serif', excel: 'Times New Roman' },
+  calibri: { label: 'Calibri / Segoe UI (Modern Sans)', css: 'Calibri, "Segoe UI", Tahoma, sans-serif', excel: 'Calibri' },
+  mono:    { label: 'Courier New (Monospace)', css: '"Courier New", Courier, monospace', excel: 'Courier New' },
 };
 
 const FONT_SIZES = ['8', '9', '10', '11', '12', '13', '14'];
+
+const AGE_FORMATS = {
+  years:  { label: 'Years only (e.g. 24)', header: 'Age' },
+  months: { label: 'Months only (e.g. 18 mos)', header: 'Age (Months)' },
+  ym:     { label: 'Years & Months (e.g. 2 yrs, 4 mos)', header: 'Age (Yrs & Mos)' },
+};
 
 const NAME_FORMATS = {
   last_first:    { label: 'Last, First Middle Suffix (Dela Cruz, Juan Pedro Jr.)', header: 'Full Name (Last, First Middle Suffix)' },
@@ -81,11 +85,11 @@ const NAME_FORMATS = {
 };
 
 const BDAY_FORMATS = {
-  full:  { label: 'Full date (November 18, 2026)', header: 'Birthdate' },
-  short: { label: 'Short month (Nov 18, 2026)', header: 'Birthdate' },
-  mdy:   { label: 'MM/DD/YYYY (11/18/2026)', header: 'Birthdate (MM/DD/YYYY)' },
-  dmy:   { label: 'DD/MM/YYYY (18/11/2026)', header: 'Birthdate (DD/MM/YYYY)' },
-  iso:   { label: 'YYYY-MM-DD (2026-11-18)', header: 'Birthdate (YYYY-MM-DD)' },
+  full:  { label: 'Full date (November 17, 2026)', header: 'Birthdate' },
+  short: { label: 'Short month (Nov 17, 2026)', header: 'Birthdate' },
+  mdy:   { label: 'MM/DD/YYYY (11/17/2026)', header: 'Birthdate (MM/DD/YYYY)' },
+  dmy:   { label: 'DD/MM/YYYY (17/11/2026)', header: 'Birthdate (DD/MM/YYYY)' },
+  iso:   { label: 'YYYY-MM-DD (2026-11-17)', header: 'Birthdate (YYYY-MM-DD)' },
   my:    { label: 'Month & Year (November 2026)', header: 'Birthdate (Month & Year)' },
   year:  { label: 'Year only (2026)', header: 'Birth Year' },
 };
@@ -142,17 +146,21 @@ const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
-
-function subtractMonths(totalMonths) {
+const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
+const monthsAgo = (m) => {
   const [ty, tm, td] = u.today().split('-').map(Number);
-  const dt = new Date(Date.UTC(ty, tm - 1 - totalMonths, td));
+  const dt = new Date(Date.UTC(ty, tm - 1 - m, td));
   const y = dt.getUTCFullYear();
-  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+  return `${y}-${mo}-${d}`;
+};
 
-const yearsAgo = (n) => subtractMonths(n * 12);
+function isResidentOsy(r) {
+  const ex = rf.extraOf(r);
+  if (ex._is_osy === true || ex._is_osy === '1' || ex._is_osy === 'Yes') return true;
+  return Object.entries(ex).some(([k, v]) => !k.startsWith('_') && String(v).toLowerCase().includes('out of school'));
+}
 
 async function availableOrganizations(s = {}) {
   const orgSet = new Set();
@@ -189,8 +197,13 @@ async function availableOrganizations(s = {}) {
   });
 }
 
+async function availableOccupations() {
+  const rows = await db.q("SELECT DISTINCT trim(occupation) AS occ FROM residents WHERE occupation IS NOT NULL AND trim(occupation) <> '' ORDER BY occ");
+  return rows.map((r) => r.occ);
+}
+
 async function options(s = {}) {
-  const [sitios, households, families, extraFields, organizations, occupationsRows, globalRaw] = await Promise.all([
+  const [sitios, households, families, extraFields, organizations, occupations, globalRaw] = await Promise.all([
     db.q('SELECT id, name FROM sitios ORDER BY name'),
     db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix
           FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
@@ -201,19 +214,17 @@ async function options(s = {}) {
           ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`),
     rf.all(),
     availableOrganizations(s),
-    db.q("SELECT DISTINCT trim(occupation) AS occ FROM residents WHERE occupation IS NOT NULL AND trim(occupation) <> '' ORDER BY 1"),
+    availableOccupations(),
     letterhead.getGlobal(),
   ]);
   const globalLh = letterhead.resolveConfig(globalRaw, s, 'auto');
   return {
-    sitios, households, families, extraFields, organizations,
-    occupations: occupationsRows.map((x) => x.occ),
-    globalLh,
+    sitios, households, families, extraFields, organizations, occupations, globalLh,
     lhFonts: letterhead.FONT_OPTIONS,
     lhSizes: letterhead.SIZE_OPTIONS,
     columns: COLUMNS, statuses: STATUSES, roles: ROLES, sorts: SORTS, scopes: SCOPES,
     paperSizes: PAPER_SIZES, fontStyles: FONT_STYLES, fontSizes: FONT_SIZES,
-    nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, ageFormats: AGE_FORMATS, fieldFormats: FIELD_FORMATS,
+    ageFormats: AGE_FORMATS, nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, fieldFormats: FIELD_FORMATS,
     wmPositions: WM_POSITIONS,
   };
 }
@@ -272,22 +283,33 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
       ? letterhead.resolveConfig(letterhead.parseFromBody(q, globalRaw), s, 'change')
       : letterhead.resolveConfig(globalRaw, s, 'auto');
 
+  const sitioList = arr(q.sitios || q.sitio).map((x) => u.toInt(x)).filter(Boolean);
+  const sexList = arr(q.sexes || q.sex).filter((x) => ['Male', 'Female'].includes(x));
+  const civilList = arr(q.civil_statuses || q.civil_status).map((x) => String(x || '').trim()).filter(Boolean);
+  const occupationList = arr(q.occupations || q.occupation).map((x) => String(x || '').trim()).filter(Boolean);
+
   const c = {
     id,
     scope,
     q: String(q.q || '').trim(),
-    sitio: u.toInt(q.sitio) || 0,
+    sitios: sitioList,
+    sitio: sitioList.length === 1 ? sitioList[0] : 0,
     household: u.toInt(q.household) || 0,
     family: u.toInt(q.family) || 0,
     status: STATUSES[q.status] ? q.status : defaultStatus,
-    sex: ['Male', 'Female'].includes(q.sex) ? q.sex : '',
-    civil_status: String(q.civil_status || '').trim(),
-    occupation: String(q.occupation || '').trim(),
+    sexes: sexList,
+    sex: sexList.length === 1 ? sexList[0] : '',
+    civil_statuses: civilList,
+    civil_status: civilList.length === 1 ? civilList[0] : '',
+    occupations: occupationList,
+    occupation_q: String(q.occupation_q || '').trim(),
     age_unit: ['years', 'months'].includes(q.age_unit) ? q.age_unit : 'years',
     age_min: q.age_min === '' || q.age_min == null ? '' : u.toInt(q.age_min),
     age_max: q.age_max === '' || q.age_max == null ? '' : u.toInt(q.age_max),
     age_format: AGE_FORMATS[q.age_format] ? q.age_format : 'years',
     sectors: arr(q.sectors),
+    four_ps_filter: ['yes', 'no'].includes(q.four_ps_filter) ? q.four_ps_filter : '',
+    osy_filter: ['yes', 'no'].includes(q.osy_filter) ? q.osy_filter : '',
     org: String(q.org || '').trim(),
     org_role: String(q.org_role || '').trim(),
     role: ROLES[q.role] ? q.role : 'any',
@@ -376,6 +398,13 @@ function orderSql(sort, keepHierarchy) {
 function applyExtraFieldFilters(rows, c, extraFields) {
   let out = rows;
 
+  // Out of School Youth (OSY) filter
+  if (c.sectors.includes('is_osy') || c.osy_filter === 'yes') {
+    out = out.filter((r) => isResidentOsy(r));
+  } else if (c.osy_filter === 'no') {
+    out = out.filter((r) => !isResidentOsy(r));
+  }
+
   // Organization Membership filter
   if (c.org === '__any__') {
     out = out.filter((r) => {
@@ -397,7 +426,7 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // Organizational Involvement / Position / Role filter
+  // Specific Organizational Involvement / Position / Role filter
   if (c.org_role) {
     const roleTarget = c.org_role.toLowerCase();
     out = out.filter((r) => {
@@ -413,7 +442,7 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // Custom Resident Fields filter
+  // Dynamic Admin Custom Resident Fields filter
   for (const f of extraFields) {
     const x = c.xf[f.id];
     if (!x) continue;
@@ -441,33 +470,29 @@ async function findResidents(c, extraFields) {
 
   if (c.id) where.push(`r.id=${p(c.id)}`);
   if (c.status !== 'all' && !(c.id && c.scope !== 'person')) where.push(`r.status=${p(c.status)}`);
-  if (c.sitio) where.push(`r.sitio_id=${p(c.sitio)}`);
+  if (c.sitios && c.sitios.length) where.push(`r.sitio_id = ANY(${p(c.sitios)}::int[])`);
   if (c.household) where.push(`r.household_id=${p(c.household)}`);
   if (c.family) where.push(`r.family_id=${p(c.family)}`);
-  if (c.sex) where.push(`r.sex=${p(c.sex)}`);
-  if (c.civil_status) where.push(`r.civil_status=${p(c.civil_status)}`);
-  if (c.occupation) {
-    if (c.occupation === '__none__') where.push(`(r.occupation IS NULL OR trim(r.occupation) = '')`);
-    else where.push(`r.occupation ILIKE '%'||${p(c.occupation)}||'%'`);
-  }
+  if (c.sexes && c.sexes.length) where.push(`r.sex = ANY(${p(c.sexes)}::text[])`);
+  if (c.civil_statuses && c.civil_statuses.length) where.push(`r.civil_status = ANY(${p(c.civil_statuses)}::text[])`);
+  if (c.occupations && c.occupations.length) where.push(`trim(coalesce(r.occupation,'')) = ANY(${p(c.occupations)}::text[])`);
+  if (c.occupation_q) where.push(`coalesce(r.occupation,'') ILIKE '%'||${p(c.occupation_q)}||'%'`);
   if (c.q) where.push(`(r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||${p(c.q)}||'%'`);
 
-  // Age range in Years OR Months
   if (c.age_min !== '' && c.age_min != null) {
-    const cutoffMin = c.age_unit === 'months' ? subtractMonths(c.age_min) : yearsAgo(c.age_min);
+    const cutoffMin = c.age_unit === 'months' ? monthsAgo(c.age_min) : yearsAgo(c.age_min);
     where.push(`r.birthdate IS NOT NULL AND r.birthdate <= ${p(cutoffMin)}`);
   }
   if (c.age_max !== '' && c.age_max != null) {
-    const cutoffMax = c.age_unit === 'months' ? subtractMonths(c.age_max + 1) : yearsAgo(c.age_max + 1);
+    const cutoffMax = c.age_unit === 'months' ? monthsAgo(c.age_max + 1) : yearsAgo(c.age_max + 1);
     where.push(`r.birthdate IS NOT NULL AND r.birthdate > ${p(cutoffMax)}`);
   }
 
   if (c.sectors.includes('voter')) where.push('r.voter');
   if (c.sectors.includes('is_pwd')) where.push('r.is_pwd');
-  if (c.sectors.includes('is_4ps')) where.push('r.is_4ps');
-  if (c.sectors.includes('is_osy')) where.push('r.is_osy');
+  if (c.sectors.includes('is_4ps') || c.four_ps_filter === 'yes') where.push('r.is_4ps');
+  if (c.four_ps_filter === 'no') where.push('NOT coalesce(r.is_4ps, false)');
   if (c.sectors.includes('senior')) where.push(`r.birthdate IS NOT NULL AND r.birthdate <= ${p(yearsAgo(60))}`);
-
   if (c.role === 'hh_head') where.push('r.id = h.head_resident_id');
   if (c.role === 'fam_head') where.push('r.id = f.head_resident_id');
   if (c.role === 'member') where.push('r.household_id IS NOT NULL AND (f.head_resident_id IS NULL OR r.id <> f.head_resident_id)');
@@ -630,7 +655,7 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
     case 'middle_initial':
       return r.middle_name ? r.middle_name.trim()[0].toUpperCase() + '.' : '';
     case 'age':
-      return u.ageDetailed(r.birthdate, c.age_format || 'years');
+      return u.ageDetailed(r.birthdate, c.age_format);
     case 'age_months':
       return u.ageDetailed(r.birthdate, 'months');
     case 'age_ym':
@@ -643,6 +668,8 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
       return r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || (r.household_id ? 'Member' : ''));
     case 'voter':
       return yes(r.voter);
+    case 'is_osy':
+      return yes(isResidentOsy(r));
     case 'is_pwd':
       return yes(r.is_pwd);
     case 'pwd_id_no':
@@ -651,8 +678,6 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
       return yes(r.is_4ps);
     case 'four_ps_hh_no':
       return r.is_4ps && extraObj._four_ps_hh_no ? extraObj._four_ps_hh_no : '';
-    case 'is_osy':
-      return yes(r.is_osy);
     case 'senior':
       return yes(u.age(r.birthdate) >= 60);
     case 'senior_id_no':
@@ -688,9 +713,7 @@ router.get('/residents/print', async (req, res) => {
   res.render('residents/print-builder', { title: 'Print residents', ...o, c, one });
 });
 
-async function renderPrintReport(req, res) {
-  const q = req.method === 'POST' ? req.body : req.query;
-  const s = res.locals.settings || {};
+async function prepareReportContext(q, s) {
   const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
   const c = choicesFrom(q, extraFields, globalRaw, s);
   const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
@@ -710,6 +733,13 @@ async function renderPrintReport(req, res) {
   const cols = c.cols.filter((k) => labels[k] !== undefined);
   const rows = await findResidents(c, extraFields);
   const groups = buildGroups(rows, c);
+  return { c, extraFields, labels, cols, rows, groups };
+}
+
+async function renderPrintReport(req, res) {
+  const q = req.method === 'POST' ? req.body : req.query;
+  const s = res.locals.settings || {};
+  const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s);
 
   const paper = PAPER_SIZES[c.paper] || PAPER_SIZES.folio;
   const font = FONT_STYLES[c.font_style] || FONT_STYLES.sans;
@@ -736,6 +766,7 @@ async function renderPrintReport(req, res) {
     cols,
     labels,
     c,
+    rawPayload: JSON.stringify(q),
     layout: c.layout,
     fieldFormat: c.field_format,
     rowsCols: c.rows_cols,
@@ -746,172 +777,334 @@ async function renderPrintReport(req, res) {
     value: (k, r, ctx) => cellValue(k, r, extraFields, c, ctx),
     formatName: (r) => formatName(r, c.name_format),
     landscape: isLandscape,
-    rawQuery: q,
   });
-}
-
-// Formatted Excel (.xlsx) Export with Letterhead, Logos, Borders & Auto Column Widths
-async function exportResidentsExcel(req, res) {
-  const q = req.method === 'POST' ? req.body : req.query;
-  const s = res.locals.settings || {};
-  const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
-  const c = choicesFrom(q, extraFields, globalRaw, s);
-  const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
-  const bdayHeader = (BDAY_FORMATS[c.bday_format] || BDAY_FORMATS.full).header;
-  const ageHeader = (AGE_FORMATS[c.age_format] || AGE_FORMATS.years).header;
-
-  const labels = Object.fromEntries([
-    ...COLUMNS,
-    ['full_name', nameHeader],
-    ['birthdate', bdayHeader],
-    ['age', ageHeader],
-    ['row_no', '#'],
-    ...extraFields.map((f) => [f.key, f.label + (f.unit ? ` (${f.unit})` : '')]),
-    ...Object.entries(c.customColLabels),
-  ]);
-  const cols = c.cols.filter((k) => labels[k] !== undefined && k !== 'photo');
-  const rows = await findResidents(c, extraFields);
-
-  const aoa = [];
-  const merges = [];
-  const colCount = Math.max(cols.length, 1);
-
-  // 1. Letterhead lines
-  if (c.lh && c.lh.mode !== 'delete' && Array.isArray(c.lh.lines)) {
-    for (const line of c.lh.lines) {
-      if (!line.text) continue;
-      const rIdx = aoa.length;
-      const rowArr = new Array(colCount).fill('');
-      rowArr[0] = line.upper ? line.text.toUpperCase() : line.text;
-      aoa.push(rowArr);
-      if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
-    }
-    if (aoa.length) aoa.push([]);
-  }
-
-  // 2. Document Title & Subtitle
-  if (c.title) {
-    const rIdx = aoa.length;
-    const rowArr = new Array(colCount).fill('');
-    rowArr[0] = c.title_case === 'uppercase' ? c.title.toUpperCase() : c.title;
-    aoa.push(rowArr);
-    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
-  }
-  if (c.subtitle) {
-    const rIdx = aoa.length;
-    const rowArr = new Array(colCount).fill('');
-    rowArr[0] = c.subtitle;
-    aoa.push(rowArr);
-    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
-  }
-  if (c.print_date) {
-    const rIdx = aoa.length;
-    const rowArr = new Array(colCount).fill('');
-    rowArr[0] = `Date: ${c.print_date}`;
-    aoa.push(rowArr);
-    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
-  }
-  if (aoa.length) aoa.push([]);
-
-  // 3. Table Header Row
-  const headerRowIdx = aoa.length;
-  aoa.push(cols.map((k) => labels[k]));
-
-  // 4. Data Rows
-  rows.forEach((r, idx) => {
-    aoa.push(cols.map((k) => cellValue(k, r, extraFields, c, { rowNum: idx + 1 })));
-  });
-
-  // 5. Disclosure & Signatories
-  if (c.disclosure || (c.signatories && c.signatories.length)) {
-    aoa.push([]);
-    if (c.disclosure) {
-      const rIdx = aoa.length;
-      const rowArr = new Array(colCount).fill('');
-      rowArr[0] = c.disclosure;
-      aoa.push(rowArr);
-      if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
-      aoa.push([]);
-    }
-    if (c.signatories && c.signatories.length) {
-      aoa.push(c.signatories.map((sig) => sig.label || ''));
-      aoa.push([]);
-      aoa.push(c.signatories.map((sig) => sig.name || ''));
-      aoa.push(c.signatories.map((sig) => sig.title || ''));
-    }
-  }
-
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!merges'] = merges;
-
-  // Auto-fit column widths
-  ws['!cols'] = cols.map((k, colIdx) => {
-    let maxLen = String(labels[k] || '').length;
-    for (let r = headerRowIdx + 1; r < headerRowIdx + 1 + rows.length; r++) {
-      const val = aoa[r] && aoa[r][colIdx] != null ? String(aoa[r][colIdx]) : '';
-      if (val.length > maxLen) maxLen = val.length;
-    }
-    return { wch: Math.min(Math.max(maxLen + 4, 12), 45) };
-  });
-
-  // Embed Barangay / Municipal Logos if available in DB `files` table or data URLs
-  const images = [];
-  const collectLogos = async (list, startCol) => {
-    if (!Array.isArray(list)) return;
-    let colOffset = startCol;
-    for (const logo of list) {
-      let dataUrl = '';
-      if (logo.type === 'custom' && logo.url && logo.url.startsWith('data:image/')) {
-        dataUrl = logo.url;
-      } else {
-        const settingKey = logo.type === 'municipal' ? 'municipal_logo_id' : 'barangay_logo_id';
-        const fileId = u.toInt(s[settingKey]);
-        if (fileId) {
-          const fRow = await db.one('SELECT mime, data FROM files WHERE id=$1', [fileId]);
-          if (fRow && fRow.data) {
-            dataUrl = `data:${fRow.mime};base64,${Buffer.from(fRow.data).toString('base64')}`;
-          }
-        }
-      }
-      if (dataUrl) {
-        images.push({
-          name: `logo_${colOffset}.png`,
-          data: dataUrl.split(',')[1],
-          opts: { base64: true },
-          position: {
-            type: 'twoCellAnchor',
-            from: { col: Math.max(0, colOffset), row: 0 },
-            to: { col: Math.max(1, colOffset + 1), row: 3 },
-          },
-        });
-      }
-      colOffset++;
-    }
-  };
-  if (c.lh && c.lh.mode !== 'delete') {
-    await collectLogos(c.lh.left_logos, 0);
-    await collectLogos(c.lh.right_logos, Math.max(0, colCount - 1));
-  }
-  if (images.length) ws['!images'] = images;
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Residents Report');
-  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-
-  const safeName = (c.title || 'barangay-residents-report')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  await u.audit(req, 'exported excel', 'residents', null, `${rows.length} record(s)`);
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="${safeName || 'residents-report'}.xlsx"`);
-  res.send(buf);
 }
 
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
-router.get('/residents/print/excel', exportResidentsExcel);
-router.post('/residents/print/excel', express.urlencoded({ extended: true, limit: '4mb' }), exportResidentsExcel);
+
+/* ---------- Styled ExcelJS Export with Embedded Letterhead Logos ---------- */
+
+async function loadLogoBuffer(src) {
+  if (!src) return null;
+  const dataMatch = String(src).match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+  if (dataMatch) {
+    const ext = dataMatch[1].toLowerCase() === 'jpg' ? 'jpeg' : dataMatch[1].toLowerCase();
+    return { buffer: Buffer.from(dataMatch[2], 'base64'), extension: ext === 'webp' ? 'png' : ext };
+  }
+  const fileMatch = String(src).match(/^\/files\/(\d+)/);
+  if (fileMatch) {
+    const fileRow = await db.one('SELECT path, mime FROM files WHERE id=$1', [Number(fileMatch[1])]);
+    if (fileRow && fileRow.path) {
+      const absPath = path.isAbsolute(fileRow.path) ? fileRow.path : path.join(process.cwd(), fileRow.path);
+      if (fs.existsSync(absPath)) {
+        const ext = String(fileRow.mime || '').includes('png') ? 'png' : 'jpeg';
+        return { buffer: fs.readFileSync(absPath), extension: ext };
+      }
+    }
+  }
+  const publicPath = path.join(process.cwd(), 'public', String(src).replace(/^\/+/, ''));
+  if (fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
+    const ext = path.extname(publicPath).toLowerCase() === '.png' ? 'png' : 'jpeg';
+    return { buffer: fs.readFileSync(publicPath), extension: ext };
+  }
+  return null;
+}
+
+router.post('/residents/print/excel', express.urlencoded({ extended: true, limit: '4mb' }), async (req, res) => {
+  try {
+    let q = req.body;
+    if (req.body && req.body.payload) {
+      try { q = JSON.parse(req.body.payload); } catch (e) { q = req.body; }
+    }
+    const s = res.locals.settings || {};
+    const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s);
+    const dataCols = cols.filter((k) => k !== 'photo');
+    const colCount = Math.max(dataCols.length, 4);
+
+    const paper = PAPER_SIZES[c.paper] || PAPER_SIZES.folio;
+    const fontMeta = FONT_STYLES[c.font_style] || FONT_STYLES.sans;
+    const baseFontName = fontMeta.excel;
+    const baseFontSize = Number(c.font_size) || 10;
+    const isLandscape = c.orientation === 'landscape'
+      ? true
+      : c.orientation === 'portrait'
+        ? false
+        : (c.layout !== 'sheets' && c.field_format === 'columns' && dataCols.length > 6);
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = `Barangay ${s.barangay || ''} IMS`;
+    wb.created = new Date();
+
+    const ws = wb.addWorksheet('Report', {
+      pageSetup: {
+        paperSize: paper.excelCode,
+        orientation: isLandscape ? 'landscape' : 'portrait',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+      },
+    });
+
+    let curRow = 1;
+
+    // 1. Letterhead with Embedded Logos & Styled Text Lines
+    if (c.lh && c.lh.mode !== 'delete' && c.lh.mode !== 'hide') {
+      const lhLines = (c.lh.lines || []).filter((l) => l && l.text);
+      const headerStartRow = curRow;
+      const minHeaderRows = Math.max(lhLines.length, 3);
+
+      for (let i = 0; i < minHeaderRows; i++) {
+        ws.mergeCells(curRow, 1, curRow, colCount);
+        const cell = ws.getCell(curRow, 1);
+        const line = lhLines[i];
+        if (line) {
+          cell.value = line.upper ? line.text.toUpperCase() : line.text;
+          const lFont = (FONT_STYLES[line.font] || FONT_STYLES.serif).excel;
+          cell.font = {
+            name: lFont,
+            size: Number(line.size) || 11,
+            bold: Boolean(line.bold),
+            italic: Boolean(line.italic),
+          };
+        }
+        cell.alignment = { horizontal: c.lh.align || 'center', vertical: 'middle' };
+        ws.getRow(curRow).height = line ? Math.max(18, (Number(line.size) || 11) + 6) : 18;
+        curRow++;
+      }
+
+      // Divider border under letterhead
+      if (c.lh.border !== 'none') {
+        const bStyle = c.lh.border === 'double' ? 'double' : (c.lh.border === 'thin' ? 'thin' : 'medium');
+        for (let colIdx = 1; colIdx <= colCount; colIdx++) {
+          ws.getCell(curRow - 1, colIdx).border = { bottom: { style: bStyle, color: { argb: 'FF000000' } } };
+        }
+      }
+
+      // Embed Left, Right, and Center Logos
+      const placeLogos = async (logos, position) => {
+        if (!Array.isArray(logos) || !logos.length) return;
+        for (let idx = 0; idx < logos.length; idx++) {
+          const item = logos[idx];
+          const imgData = await loadLogoBuffer(item.src);
+          if (!imgData) continue;
+          const imgId = wb.addImage(imgData);
+          const px = Math.min(95, Math.max(44, Number(item.size) || 64));
+          let colAnchor = 0.2 + idx * 1.1;
+          if (position === 'right') colAnchor = Math.max(0, colCount - 1.1 - idx * 1.1);
+          if (position === 'center') colAnchor = Math.max(0, (colCount / 2) - 0.5 + idx * 1.1);
+          ws.addImage(imgId, {
+            tl: { col: colAnchor, row: headerStartRow - 1 + 0.1 },
+            ext: { width: px, height: px },
+          });
+        }
+      };
+
+      if (c.lh.logo_layout === 'center') {
+        await placeLogos(c.lh.centerLogos, 'center');
+      } else {
+        await placeLogos(c.lh.leftLogos, 'left');
+        await placeLogos(c.lh.rightLogos, 'right');
+      }
+
+      curRow++; // Blank spacing row
+    }
+
+    // 2. Document Title, Subtitle, Date & Custom Header Metadata
+    if (c.title) {
+      ws.mergeCells(curRow, 1, curRow, colCount);
+      const tCell = ws.getCell(curRow, 1);
+      tCell.value = c.title_case === 'uppercase' ? c.title.toUpperCase() : c.title;
+      tCell.font = { name: baseFontName, size: baseFontSize + (Number(c.title_size) || 4), bold: true };
+      tCell.alignment = { horizontal: c.header_align || 'center', vertical: 'middle' };
+      ws.getRow(curRow).height = baseFontSize + (Number(c.title_size) || 4) + 8;
+      curRow++;
+    }
+    if (c.subtitle) {
+      ws.mergeCells(curRow, 1, curRow, colCount);
+      const sCell = ws.getCell(curRow, 1);
+      sCell.value = c.subtitle;
+      sCell.font = { name: baseFontName, size: baseFontSize + 1, italic: true };
+      sCell.alignment = { horizontal: c.header_align || 'center', vertical: 'middle' };
+      curRow++;
+    }
+    if (c.print_date) {
+      ws.mergeCells(curRow, 1, curRow, colCount);
+      const dCell = ws.getCell(curRow, 1);
+      dCell.value = c.print_date;
+      dCell.font = { name: baseFontName, size: baseFontSize };
+      dCell.alignment = { horizontal: c.header_align || 'center', vertical: 'middle' };
+      curRow++;
+    }
+    if (c.customFields && c.customFields.length) {
+      ws.mergeCells(curRow, 1, curRow, colCount);
+      const mCell = ws.getCell(curRow, 1);
+      mCell.value = c.customFields.map((cf) => (cf.label ? `${cf.label}: ${cf.value}` : cf.value)).join('   |   ');
+      mCell.font = { name: baseFontName, size: baseFontSize, bold: true };
+      mCell.alignment = { horizontal: c.header_align || 'center', vertical: 'middle' };
+      curRow++;
+    }
+    curRow++;
+
+    // 3. Styled Data Table
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF475569' } },
+      left: { style: 'thin', color: { argb: 'FF475569' } },
+      bottom: { style: 'thin', color: { argb: 'FF475569' } },
+      right: { style: 'thin', color: { argb: 'FF475569' } },
+    };
+    const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+    const bannerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+
+    const writeTableHeaders = () => {
+      const hRow = ws.getRow(curRow);
+      hRow.height = 24;
+      dataCols.forEach((k, idx) => {
+        const cell = hRow.getCell(idx + 1);
+        cell.value = labels[k];
+        cell.font = { name: baseFontName, size: baseFontSize, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = headerFill;
+        cell.border = thinBorder;
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      });
+      curRow++;
+    };
+
+    const writeMemberRow = (r, ctx, isHead) => {
+      const row = ws.getRow(curRow);
+      dataCols.forEach((k, idx) => {
+        const cell = row.getCell(idx + 1);
+        const val = cellValue(k, r, extraFields, c, ctx);
+        cell.value = val === '' || val == null ? '' : val;
+        cell.font = {
+          name: baseFontName,
+          size: baseFontSize,
+          bold: Boolean(isHead && (k === 'full_name' || k === 'last_name')),
+        };
+        cell.border = thinBorder;
+        cell.alignment = {
+          horizontal: ['row_no', 'age', 'sex', 'voter', 'is_pwd', 'is_4ps', 'is_osy', 'senior'].includes(k) ? 'center' : 'left',
+          vertical: 'middle',
+          wrapText: true,
+        };
+      });
+      curRow++;
+    };
+
+    if (c.field_format === 'transposed') {
+      const hRow = ws.getRow(curRow);
+      hRow.getCell(1).value = 'Field';
+      hRow.getCell(1).font = { name: baseFontName, size: baseFontSize, bold: true, color: { argb: 'FFFFFFFF' } };
+      hRow.getCell(1).fill = headerFill;
+      hRow.getCell(1).border = thinBorder;
+      rows.forEach((r, i) => {
+        const cell = hRow.getCell(i + 2);
+        cell.value = `Member ${i + 1}`;
+        cell.font = { name: baseFontName, size: baseFontSize, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = headerFill;
+        cell.border = thinBorder;
+      });
+      curRow++;
+      dataCols.forEach((k) => {
+        const row = ws.getRow(curRow);
+        const lblCell = row.getCell(1);
+        lblCell.value = labels[k];
+        lblCell.font = { name: baseFontName, size: baseFontSize, bold: true };
+        lblCell.border = thinBorder;
+        rows.forEach((r, i) => {
+          const cell = row.getCell(i + 2);
+          cell.value = cellValue(k, r, extraFields, c, { rowNum: i + 1, isFirstInUnit: true });
+          cell.font = { name: baseFontName, size: baseFontSize };
+          cell.border = thinBorder;
+        });
+        curRow++;
+      });
+    } else {
+      writeTableHeaders();
+      let rowNum = 0;
+      groups.forEach((hh, gIdx) => {
+        if (gIdx > 0 && c.space_household !== '0') curRow++;
+        if (c.show_group_banners && hh.household_no && dataCols.length) {
+          ws.mergeCells(curRow, 1, curRow, dataCols.length);
+          const bCell = ws.getCell(curRow, 1);
+          bCell.value = `${hh.household_no}${hh.sitio ? ' · Sitio ' + hh.sitio : ''} (${hh.totalMembers})`;
+          bCell.font = { name: baseFontName, size: baseFontSize, bold: true };
+          bCell.fill = bannerFill;
+          bCell.border = thinBorder;
+          curRow++;
+        }
+        hh.families.forEach((fam, fIdx) => {
+          if (fIdx > 0 && c.space_family !== '0') curRow++;
+          fam.members.forEach((r, mIdx) => {
+            rowNum++;
+            const isHead = r.id === r.hh_head || r.id === r.fam_head;
+            writeMemberRow(r, { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }, isHead);
+          });
+        });
+      });
+    }
+
+    // 4. Disclosure & Signatories Block
+    if (c.sig_placement !== 'none' && (c.disclosure || (c.signatories && c.signatories.length))) {
+      curRow += 2;
+      if (c.disclosure) {
+        ws.mergeCells(curRow, 1, curRow, colCount);
+        const discCell = ws.getCell(curRow, 1);
+        discCell.value = c.disclosure;
+        discCell.font = { name: baseFontName, size: baseFontSize, italic: true };
+        curRow += 2;
+      }
+      if (c.signatories && c.signatories.length) {
+        const span = Math.max(1, Math.floor(colCount / c.signatories.length));
+        c.signatories.forEach((sig, idx) => {
+          const startCol = idx * span + 1;
+          const endCol = idx === c.signatories.length - 1 ? colCount : Math.min(colCount, startCol + span - 1);
+          if (endCol > startCol) {
+            ws.mergeCells(curRow, startCol, curRow, endCol);
+            ws.mergeCells(curRow + 2, startCol, curRow + 2, endCol);
+            ws.mergeCells(curRow + 3, startCol, curRow + 3, endCol);
+          }
+          const lbl = ws.getCell(curRow, startCol);
+          lbl.value = sig.label || '';
+          lbl.font = { name: baseFontName, size: baseFontSize };
+
+          const nm = ws.getCell(curRow + 2, startCol);
+          nm.value = (sig.name || '').toUpperCase();
+          nm.font = { name: baseFontName, size: baseFontSize, bold: true };
+          for (let ci = startCol; ci <= endCol; ci++) {
+            ws.getCell(curRow + 2, ci).border = { top: { style: 'thin', color: { argb: 'FF000000' } } };
+          }
+
+          const ttl = ws.getCell(curRow + 3, startCol);
+          ttl.value = sig.title || '';
+          ttl.font = { name: baseFontName, size: baseFontSize };
+        });
+      }
+    }
+
+    // Auto-fit column widths
+    dataCols.forEach((k, idx) => {
+      let maxLen = String(labels[k] || '').length + 4;
+      ws.eachRow((row, rNumber) => {
+        if (rNumber <= 6) return;
+        const val = row.getCell(idx + 1).value;
+        if (val != null && typeof val !== 'object') {
+          maxLen = Math.max(maxLen, String(val).length + 3);
+        }
+      });
+      ws.getColumn(idx + 1).width = Math.min(44, Math.max(12, maxLen));
+    });
+
+    const safeFilename = (c.title || 'Barangay_Report').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').slice(0, 80) + '.xlsx';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error('ExcelJS export failed:', err);
+    res.status(500).send('Could not generate formatted Excel workbook: ' + err.message);
+  }
+});
 
 router.post('/residents/print/ai-title', express.json(), async (req, res) => {
   try {
@@ -920,6 +1113,227 @@ router.post('/residents/print/ai-title', express.json(), async (req, res) => {
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message || 'Could not generate title.' });
   }
+});
+
+/* ---------- Smart Form Upload & Automatic Data Supply (/residents/form-fill) ---------- */
+
+const templateUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024 },
+}).single('form_template');
+
+const formFillSessions = new Map();
+
+const FORM_HEADER_MAP = [
+  { patterns: ['householdno', 'hhno', 'householdid', 'hhid', 'householdnumber'], key: 'household_no' },
+  { patterns: ['fullname', 'name', 'residentname', 'beneficiaryname', 'membername', 'pangalan'], key: 'full_name' },
+  { patterns: ['lastname', 'surname', 'familyname', 'apelyido'], key: 'last_name' },
+  { patterns: ['firstname', 'givenname', 'fname'], key: 'first_name' },
+  { patterns: ['middlename', 'mname'], key: 'middle_name' },
+  { patterns: ['mi', 'middleinitial'], key: 'middle_initial' },
+  { patterns: ['suffix', 'ext', 'nameextension'], key: 'suffix' },
+  { patterns: ['sex', 'gender', 'kasarian'], key: 'sex' },
+  { patterns: ['agemonths', 'ageinmonths', 'months'], key: 'age_months' },
+  { patterns: ['ageym', 'ageyearsandmonths', 'yearsandmonths'], key: 'age_ym' },
+  { patterns: ['age', 'edad'], key: 'age' },
+  { patterns: ['birthdate', 'birthday', 'dateofbirth', 'dob', 'kapanganakan'], key: 'birthdate' },
+  { patterns: ['civilstatus', 'maritalstatus'], key: 'civil_status' },
+  { patterns: ['citizenship', 'nationality'], key: 'citizenship' },
+  { patterns: ['occupation', 'work', 'job', 'profession', 'trabaho'], key: 'occupation' },
+  { patterns: ['phone', 'mobile', 'contact', 'contactno', 'contactnumber', 'cellphone'], key: 'phone' },
+  { patterns: ['email', 'emailaddress'], key: 'email' },
+  { patterns: ['address', 'street', 'purok', 'completeaddress'], key: 'address' },
+  { patterns: ['sitio', 'zone', 'sitiozone'], key: 'sitio' },
+  { patterns: ['family', 'familyno'], key: 'family' },
+  { patterns: ['role', 'relationship', 'relationtohead', 'relationshiptohead'], key: 'role' },
+  { patterns: ['voter', 'registeredvoter'], key: 'voter' },
+  { patterns: ['osy', 'outofschool', 'outofschoolyouth'], key: 'is_osy' },
+  { patterns: ['pwd', 'personwithdisability'], key: 'is_pwd' },
+  { patterns: ['pwdid', 'pwdidno', 'pwdnumber'], key: 'pwd_id_no' },
+  { patterns: ['4ps', 'pantawid', '4psmember'], key: 'is_4ps' },
+  { patterns: ['4psid', '4pshhno', '4pshouseholdno'], key: 'four_ps_hh_no' },
+  { patterns: ['senior', 'seniorcitizen'], key: 'senior' },
+  { patterns: ['seniorid', 'oscaid', 'seniorcitizenid'], key: 'senior_id_no' },
+  { patterns: ['organization', 'organizations', 'org', 'samahan'], key: 'organizations' },
+  { patterns: ['remarks', 'notes'], key: 'remarks' },
+  { patterns: ['signature', 'thumbmark'], key: 'signature_line' },
+  { patterns: ['no', 'seq', 'item', 'num', 'number'], key: 'row_no' },
+];
+
+function detectFormField(headerText, extraFields) {
+  const norm = String(headerText || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!norm) return '';
+  for (const entry of FORM_HEADER_MAP) {
+    if (entry.patterns.includes(norm)) return entry.key;
+  }
+  for (const entry of FORM_HEADER_MAP) {
+    if (entry.patterns.some((p) => p.length >= 4 && norm.includes(p))) return entry.key;
+  }
+  const cf = extraFields.find((f) => f.label.toLowerCase().replace(/[^a-z0-9]/g, '') === norm);
+  return cf ? cf.key : '';
+}
+
+function inspectUploadedSheet(buffer, sheetName, extraFields) {
+  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
+  const targetSheet = wb.SheetNames.includes(sheetName) ? sheetName : wb.SheetNames[0];
+  const ws = wb.Sheets[targetSheet];
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+
+  // Find the row with the highest number of recognized resident field headers
+  let bestRowIdx = 0;
+  let bestScore = -1;
+  const maxScan = Math.min(matrix.length, 25);
+  for (let r = 0; r < maxScan; r++) {
+    const row = matrix[r] || [];
+    const nonEmpty = row.filter((c) => String(c || '').trim() !== '');
+    if (nonEmpty.length < 2) continue;
+    let score = 0;
+    for (const cell of row) {
+      if (detectFormField(cell, extraFields)) score += 3;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestRowIdx = r;
+    }
+  }
+
+  const headerRow = matrix[bestRowIdx] || [];
+  const detectedCols = headerRow.map((h, idx) => {
+    const label = String(h || '').trim();
+    return {
+      colIndex: idx,
+      colLetter: XLSX.utils.encode_col(idx),
+      header: label || `(Empty Column ${XLSX.utils.encode_col(idx)})`,
+      mappedKey: detectFormField(label, extraFields),
+    };
+  });
+
+  return {
+    sheetNames: wb.SheetNames,
+    sheetName: targetSheet,
+    headerRowNumber: bestRowIdx + 1,
+    detectedCols,
+  };
+}
+
+router.get('/residents/form-fill', async (req, res) => {
+  const s = res.locals.settings || {};
+  const o = await options(s);
+  res.render('residents/form-fill', {
+    title: 'Upload Form & Auto-Supply Data',
+    step: 'upload',
+    ...o,
+    session: null,
+  });
+});
+
+router.post('/residents/form-fill/analyze', (req, res) => {
+  templateUpload(req, res, async (err) => {
+    if (err) {
+      u.flash(req, 'danger', err.message);
+      return res.redirect('/residents/form-fill');
+    }
+    if (!req.file) {
+      u.flash(req, 'danger', 'Please select an Excel (.xlsx, .xls) or CSV form template to upload.');
+      return res.redirect('/residents/form-fill');
+    }
+    try {
+      const s = res.locals.settings || {};
+      const o = await options(s);
+      const inspected = inspectUploadedSheet(req.file.buffer, '', o.extraFields);
+      const token = crypto.randomUUID();
+      const session = {
+        userId: req.user.id,
+        fileName: req.file.originalname,
+        buffer: req.file.buffer,
+        ...inspected,
+      };
+      formFillSessions.set(token, session);
+      res.render('residents/form-fill', {
+        title: 'Upload Form & Auto-Supply Data',
+        step: 'configure',
+        token,
+        session,
+        ...o,
+      });
+    } catch (e) {
+      u.flash(req, 'danger', 'Could not read uploaded form: ' + e.message);
+      res.redirect('/residents/form-fill');
+    }
+  });
+});
+
+router.post('/residents/form-fill/generate', express.urlencoded({ extended: true, limit: '4mb' }), async (req, res) => {
+  const token = String(req.body.token || '');
+  const session = formFillSessions.get(token);
+  if (!session || session.userId !== req.user.id) {
+    u.flash(req, 'danger', 'Your uploaded form session expired. Please upload the form again.');
+    return res.redirect('/residents/form-fill');
+  }
+
+  const s = res.locals.settings || {};
+  const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
+
+  if (req.body.action === 'switch_sheet') {
+    const o = await options(s);
+    const inspected = inspectUploadedSheet(session.buffer, req.body.sheet_name, extraFields);
+    Object.assign(session, inspected);
+    return res.render('residents/form-fill', {
+      title: 'Upload Form & Auto-Supply Data',
+      step: 'configure',
+      token,
+      session,
+      ...o,
+    });
+  }
+
+  const c = choicesFrom(req.body, extraFields, globalRaw, s);
+  const rows = await findResidents(c, extraFields);
+  const headerRowNum = Math.max(1, u.toInt(req.body.header_row) || session.headerRowNumber);
+  const startDataRow = headerRowNum + 1;
+
+  // Read column mappings submitted by user
+  const colMappings = [];
+  for (const col of session.detectedCols) {
+    const mapped = String(req.body[`col_map_${col.colIndex}`] || '').trim();
+    if (mapped) colMappings.push({ colIndex: col.colIndex, key: mapped });
+  }
+
+  // Load original workbook in ExcelJS so existing headers, merged cells, logos, and formatting are preserved
+  const wb = new ExcelJS.Workbook();
+  const ext = path.extname(session.fileName).toLowerCase();
+  if (ext === '.xlsx') {
+    await wb.xlsx.load(session.buffer);
+  } else {
+    const rawWb = XLSX.read(session.buffer, { type: 'buffer' });
+    const rawWs = rawWb.Sheets[session.sheetName] || rawWb.Sheets[rawWb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(rawWs, { header: 1, defval: '' });
+    const newWs = wb.addWorksheet(session.sheetName || 'Filled Form');
+    aoa.forEach((r) => newWs.addRow(r));
+  }
+
+  const ws = wb.getWorksheet(session.sheetName) || wb.worksheets[0];
+  const templateStyleRow = ws.getRow(startDataRow);
+
+  rows.forEach((r, idx) => {
+    const targetRow = ws.getRow(startDataRow + idx);
+    const ctx = { rowNum: idx + 1, isFirstInUnit: true, unitCode: r.household_no || '' };
+    for (const m of colMappings) {
+      const cell = targetRow.getCell(m.colIndex + 1);
+      const val = cellValue(m.key, r, extraFields, c, ctx);
+      cell.value = val === '' || val == null ? '' : val;
+      const tplCell = templateStyleRow.getCell(m.colIndex + 1);
+      if (tplCell && tplCell.border) cell.border = tplCell.border;
+      if (tplCell && tplCell.font) cell.font = tplCell.font;
+    }
+  });
+
+  await u.audit(req, 'auto-filled form', 'residents', null, `${rows.length} resident(s) into ${session.fileName}`);
+  const outName = 'FILLED_' + session.fileName.replace(/\.[^.]+$/, '') + '.xlsx';
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${outName}"`);
+  await wb.xlsx.write(res);
+  res.end();
 });
 
 module.exports = router;

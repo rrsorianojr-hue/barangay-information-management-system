@@ -22,23 +22,27 @@
   .col-order-badge { font-size: 0.72rem; min-width: 22px; text-align: center; }
   .filter-group-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
   .filter-group-title { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; margin-bottom: 6px; }
+  .multi-check-scroll { max-height: 120px; overflow-y: auto; background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: 6px 8px; }
 </style>
 
-<div class="page-head">
-  <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print &amp; Export Residents</h1></div>
+<div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-2">
   <div>
-    <a href="/forms/autofill" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data</a>
+    <a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a>
+    <h1>Print &amp; Export Residents</h1>
   </div>
+  <a class="btn btn-outline-primary" href="/residents/form-fill">
+    <i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data
+  </a>
 </div>
 
 <form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: REVISED "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
+    <!-- LEFT COLUMN: DYNAMIC "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h2 class="h6 text-navy mb-0"><span class="step-num">1</span>Who to include (Report Filters)</h2>
+          <h2 class="h6 text-navy mb-0"><span class="step-num">1</span>Who to include</h2>
           <% if (!one) { %>
             <button type="button" class="btn btn-sm btn-link p-0" id="resetWhoFiltersBtn">Reset all filters</button>
           <% } %>
@@ -72,115 +76,46 @@
           <div class="mb-2 d-flex flex-wrap gap-1">
             <span class="small text-muted me-1 align-self-center">Quick report:</span>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="all">All Active</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="4ps">4Ps Only</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="4ps">4Ps Members</button>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="osy">Out of School Youth</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="pwd">PWD</button>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="seniors">Senior Citizens</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="voters">Registered Voters</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="pwd">PWD</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="voters">Voters</button>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="heads">Household Heads</button>
           </div>
 
-          <!-- 1A. Sectoral & Program Classifications -->
+          <!-- 1A. Sitio / Purok (Multi-select), Household & Record Status -->
           <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-layer-group me-1"></i>Sectoral &amp; Program Classifications (Combine or Pick One)</div>
-            <div class="row g-2 mb-2">
-              <% [
-                ['is_4ps', '4Ps Beneficiaries'],
-                ['is_osy', 'Out of School Youth (OSY)'],
-                ['is_pwd', 'Person with Disability (PWD)'],
-                ['senior', 'Senior Citizens (60+)'],
-                ['voter', 'Registered Voters']
-              ].forEach(([v, l]) => { %>
-                <div class="col-sm-6">
-                  <div class="form-check mb-0">
-                    <input class="form-check-input sector-cb" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>>
-                    <label class="form-check-label small fw-medium" for="s_<%= v %>"><%= l %></label>
+            <div class="filter-group-title d-flex justify-content-between">
+              <span><i class="fa-solid fa-location-dot me-1"></i>Sitio / Purok, Household &amp; Status</span>
+              <span>
+                <button type="button" class="btn btn-sm btn-link p-0 me-2" id="selectAllSitiosBtn" style="font-size:0.72rem;">All Sitios</button>
+                <button type="button" class="btn btn-sm btn-link p-0" id="clearSitiosBtn" style="font-size:0.72rem;">Clear</button>
+              </span>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small mb-1">Sitio / Purok <span class="text-muted">(leave unchecked for all, or tick one or more)</span></label>
+              <div class="multi-check-scroll d-flex flex-wrap gap-2">
+                <% sitios.forEach(s => { %>
+                  <div class="form-check mb-0 me-2">
+                    <input class="form-check-input sitio-cb" type="checkbox" name="sitios" value="<%= s.id %>" id="sitio_cb_<%= s.id %>" <%= checked(c.sitios.includes(s.id)) %>>
+                    <label class="form-check-label small" for="sitio_cb_<%= s.id %>"><%= s.name %></label>
                   </div>
-                </div>
-              <% }) %>
-            </div>
-            <div class="row g-2 pt-1 border-top">
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Organization Membership</label>
-                <select class="form-select form-select-sm" name="org" id="orgFilter">
-                  <option value="">Any / All residents</option>
-                  <option value="__any__" <%= c.org === '__any__' ? 'selected' : '' %>>Member of any organization</option>
-                  <option value="__none__" <%= c.org === '__none__' ? 'selected' : '' %>>Not a member of any organization</option>
-                  <% (organizations || []).forEach(orgName => { %>
-                    <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
-                  <% }) %>
-                </select>
-              </div>
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Organization Position / Role</label>
-                <input class="form-control form-control-sm" name="org_role" id="orgRoleFilter" value="<%= c.org_role %>" placeholder="e.g. President, Officer, Member...">
+                <% }) %>
               </div>
             </div>
-          </div>
 
-          <!-- 1B. Demographics, Age (Years or Months) & Occupation -->
-          <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-user-check me-1"></i>Demographics, Age (Years/Months) &amp; Occupation</div>
             <div class="row g-2">
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Sex</label>
-                <select class="form-select form-select-sm" name="sex" id="sexFilter">
-                  <option value="">Any</option>
-                  <option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option>
-                  <option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option>
-                </select>
-              </div>
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Civil Status</label>
-                <select class="form-select form-select-sm" name="civil_status" id="civilFilter">
-                  <option value="">Any</option>
-                  <% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %>
-                </select>
-              </div>
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Occupation</label>
-                <select class="form-select form-select-sm" name="occupation" id="occupationFilter">
-                  <option value="">Any occupation</option>
-                  <option value="__none__" <%= c.occupation === '__none__' ? 'selected' : '' %>>None / Unemployed</option>
-                  <% (occupations || []).forEach(occ => { %>
-                    <option value="<%= occ %>" <%= c.occupation === occ ? 'selected' : '' %>><%= occ %></option>
-                  <% }) %>
-                </select>
-              </div>
-
-              <div class="col-sm-7">
-                <label class="form-label small mb-0">Age Range</label>
-                <div class="input-group input-group-sm">
-                  <input class="form-control" type="number" min="0" name="age_min" id="ageMinFilter" value="<%= c.age_min %>" placeholder="From">
-                  <input class="form-control" type="number" min="0" name="age_max" id="ageMaxFilter" value="<%= c.age_max %>" placeholder="To">
-                  <select class="form-select" name="age_unit" id="ageUnitFilter" style="max-width: 95px;">
-                    <option value="years" <%= c.age_unit === 'years' ? 'selected' : '' %>>Years</option>
-                    <option value="months" <%= c.age_unit === 'months' ? 'selected' : '' %>>Months</option>
-                  </select>
-                </div>
-              </div>
-              <div class="col-sm-5">
-                <label class="form-label small mb-0">Name Contains</label>
-                <input class="form-control form-control-sm" name="q" id="nameFilter" value="<%= c.q %>" placeholder="Surname or first name...">
-              </div>
-            </div>
-          </div>
-
-          <!-- 1C. Sitio, Household & Record Status -->
-          <div class="filter-group-box <%= extraFields.length ? '' : 'mb-0' %>">
-            <div class="filter-group-title"><i class="fa-solid fa-location-dot me-1"></i>Sitio, Household &amp; Status</div>
-            <div class="row g-2">
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Sitio / Purok</label>
-                <select class="form-select form-select-sm" name="sitio" id="sitioFilter">
-                  <option value="">All sitios</option>
-                  <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= c.sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
-                </select>
-              </div>
               <div class="col-sm-6">
                 <label class="form-label small mb-0">Record Status</label>
                 <select class="form-select form-select-sm" name="status" id="statusFilter">
                   <% Object.entries(statuses).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.status === v ? 'selected' : '' %>><%= l %></option><% }) %>
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Household Role</label>
+                <select class="form-select form-select-sm" name="role" id="roleFilter">
+                  <% Object.entries(roles).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.role === v ? 'selected' : '' %>><%= l %></option><% }) %>
                 </select>
               </div>
               <div class="col-sm-6">
@@ -205,13 +140,7 @@
                   <% }) %>
                 </select>
               </div>
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Household Role</label>
-                <select class="form-select form-select-sm" name="role" id="roleFilter">
-                  <% Object.entries(roles).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.role === v ? 'selected' : '' %>><%= l %></option><% }) %>
-                </select>
-              </div>
-              <div class="col-sm-6">
+              <div class="col-12">
                 <label class="form-label small mb-0">Include Family Members</label>
                 <select class="form-select form-select-sm" name="scope" id="scopeSelect">
                   <% Object.entries(scopes).forEach(([v, l]) => { %>
@@ -222,7 +151,111 @@
             </div>
           </div>
 
-          <!-- 1D. Dynamic Custom Resident Fields -->
+          <!-- 1B. Sectoral Groups (incl. 4Ps & Out of School Youth) & Organizations -->
+          <div class="filter-group-box">
+            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral Groups &amp; Organizations</div>
+            <div class="d-flex flex-wrap gap-3 mb-2">
+              <% [
+                ['is_4ps', '4Ps Beneficiaries'],
+                ['is_osy', 'Out of School Youth (OSY)'],
+                ['is_pwd', 'PWD'],
+                ['senior', 'Senior Citizens (60+)'],
+                ['voter', 'Registered Voters'],
+              ].forEach(([v, l]) => { %>
+                <div class="form-check mb-0">
+                  <input class="form-check-input sector-cb" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>>
+                  <label class="form-check-label small fw-semibold" for="s_<%= v %>"><%= l %></label>
+                </div>
+              <% }) %>
+            </div>
+            <div class="row g-2">
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Organization Membership</label>
+                <select class="form-select form-select-sm" name="org" id="orgFilter">
+                  <option value="">Any / All residents</option>
+                  <option value="__any__" <%= c.org === '__any__' ? 'selected' : '' %>>Member of any organization</option>
+                  <option value="__none__" <%= c.org === '__none__' ? 'selected' : '' %>>Not a member of any organization</option>
+                  <% (organizations || []).forEach(orgName => { %>
+                    <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Specific Position / Involvement</label>
+                <input class="form-control form-control-sm" name="org_role" id="orgRoleFilter" value="<%= c.org_role %>" placeholder="e.g. President, Officer, Member...">
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                  <% ['Member', 'Officer', 'President', 'Secretary', 'Treasurer'].forEach(rTag => { %>
+                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none org-role-chip" style="font-size:0.72rem;" data-role="<%= rTag %>"><%= rTag %></button>
+                  <% }) %>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 1C. Sex, Civil Status, Occupation & Age Range (Years or Months) -->
+          <div class="filter-group-box <%= extraFields.length ? '' : 'mb-0' %>">
+            <div class="filter-group-title"><i class="fa-solid fa-filter me-1"></i>Sex, Civil Status, Occupation &amp; Age</div>
+            <div class="row g-2">
+              <div class="col-sm-5">
+                <label class="form-label small mb-1">Sex</label>
+                <div class="d-flex gap-3 border rounded bg-white px-2 py-1">
+                  <% ['Male', 'Female'].forEach(sx => { %>
+                    <div class="form-check mb-0">
+                      <input class="form-check-input sex-cb" type="checkbox" name="sexes" value="<%= sx %>" id="sex_<%= sx %>" <%= checked(c.sexes.includes(sx)) %>>
+                      <label class="form-check-label small" for="sex_<%= sx %>"><%= sx %></label>
+                    </div>
+                  <% }) %>
+                </div>
+              </div>
+              <div class="col-sm-7">
+                <label class="form-label small mb-1">Age Range <span class="text-muted">(Years or Months)</span></label>
+                <div class="input-group input-group-sm">
+                  <input class="form-control" type="number" min="0" name="age_min" id="ageMinFilter" value="<%= c.age_min %>" placeholder="From">
+                  <input class="form-control" type="number" min="0" name="age_max" id="ageMaxFilter" value="<%= c.age_max %>" placeholder="To">
+                  <select class="form-select" name="age_unit" id="ageUnitFilter" style="max-width: 95px;">
+                    <option value="years" <%= c.age_unit === 'years' ? 'selected' : '' %>>Years</option>
+                    <option value="months" <%= c.age_unit === 'months' ? 'selected' : '' %>>Months</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label small mb-1">Civil Status <span class="text-muted">(tick one or more, or leave blank for all)</span></label>
+                <div class="d-flex flex-wrap gap-3 border rounded bg-white px-2 py-1">
+                  <% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(cs => { %>
+                    <div class="form-check mb-0">
+                      <input class="form-check-input civil-cb" type="checkbox" name="civil_statuses" value="<%= cs %>" id="cs_<%= cs %>" <%= checked(c.civil_statuses.includes(cs)) %>>
+                      <label class="form-check-label small" for="cs_<%= cs %>"><%= cs %></label>
+                    </div>
+                  <% }) %>
+                </div>
+              </div>
+
+              <div class="col-sm-6">
+                <label class="form-label small mb-1">Occupation (Select from database)</label>
+                <div class="multi-check-scroll">
+                  <% if (occupations && occupations.length) { %>
+                    <% occupations.forEach((occ, idx) => { %>
+                      <div class="form-check mb-0">
+                        <input class="form-check-input occ-cb" type="checkbox" name="occupations" value="<%= occ %>" id="occ_<%= idx %>" <%= checked(c.occupations.includes(occ)) %>>
+                        <label class="form-check-label small" for="occ_<%= idx %>"><%= occ %></label>
+                      </div>
+                    <% }) %>
+                  <% } else { %>
+                    <span class="small text-muted">No occupations recorded yet.</span>
+                  <% } %>
+                </div>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small mb-1">Occupation Contains</label>
+                <input class="form-control form-control-sm mb-2" name="occupation_q" id="occTextFilter" value="<%= c.occupation_q %>" placeholder="e.g. Farmer, Teacher, Student...">
+                <label class="form-label small mb-1">Resident Name Contains</label>
+                <input class="form-control form-control-sm" name="q" id="nameFilter" value="<%= c.q %>" placeholder="Surname or first name...">
+              </div>
+            </div>
+          </div>
+
+          <!-- 1D. Dynamic Custom Resident Fields (auto-updates whenever Admin adds new fields) -->
           <% if (extraFields.length) { %>
             <div class="filter-group-box mb-0">
               <div class="filter-group-title"><i class="fa-solid fa-sliders me-1"></i>Additional / Custom Resident Fields</div>
@@ -274,7 +307,7 @@
         </div>
 
         <div id="lhAutoSummary" class="small text-muted border rounded p-2 bg-light" style="<%= c.lh.mode === 'auto' ? '' : 'display:none;' %>">
-          Using your saved <b>Auto Document Header</b> from Barangay Settings.
+          Using your saved <b>Auto Document Header</b> from Barangay Settings (logos &amp; header lines are automatically embedded in both Print/PDF and Excel exports).
         </div>
 
         <div id="lhDeletedSummary" class="small text-danger border rounded p-2 bg-light" style="<%= c.lh.mode === 'delete' ? '' : 'display:none;' %>">
@@ -648,7 +681,7 @@
       </div>
     </div>
 
-    <!-- RIGHT COLUMN: DRAG-AND-DROP COLUMNS, CUSTOM LEFT/RIGHT COLUMNS, PAPER & SPACING -->
+    <!-- RIGHT COLUMN: DRAG-AND-DROP COLUMNS, AGE DISPLAY FORMAT, PAPER & SPACING -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
@@ -854,36 +887,48 @@
   </div>
 
   <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
-    <button type="submit" formaction="/residents/print/report" class="btn btn-primary btn-lg">
-      <i class="fa-solid fa-print me-1"></i>Preview and print
-    </button>
-    <button type="submit" formaction="/residents/print/excel" class="btn btn-success btn-lg">
-      <i class="fa-solid fa-file-excel me-1"></i>Download Formatted Excel (.xlsx with Logos)
-    </button>
+    <button class="btn btn-primary btn-lg" type="submit" formaction="/residents/print/report"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
+    <button class="btn btn-success btn-lg" type="submit" formaction="/residents/print/excel"><i class="fa-solid fa-file-excel me-1"></i>Export Styled Excel (.xlsx)</button>
+    <span class="small text-muted ms-1">Excel export preserves your letterhead logos, fonts, borders, and signatory blocks.</span>
   </div>
 </form>
 
 <script>
   (function () {
-    // Quick Presets & Reset in Step 1 ("Who to include")
     function resetWhoFilters() {
-      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'sexFilter', 'civilFilter', 'occupationFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
+      ['hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'ageMinFilter', 'ageMaxFilter', 'occTextFilter', 'nameFilter'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
-      const ageUnitEl = document.getElementById('ageUnitFilter');
-      if (ageUnitEl) ageUnitEl.value = 'years';
+      document.querySelectorAll('.sitio-cb, .sector-cb, .sex-cb, .civil-cb, .occ-cb').forEach((cb) => { cb.checked = false; });
       document.querySelectorAll('.extra-field-filter').forEach((el) => { el.value = ''; });
       const statusEl = document.getElementById('statusFilter');
       if (statusEl) statusEl.value = 'active';
       const roleEl = document.getElementById('roleFilter');
       if (roleEl) roleEl.value = 'any';
-      document.querySelectorAll('.sector-cb').forEach((cb) => { cb.checked = false; });
+      const ageUnitEl = document.getElementById('ageUnitFilter');
+      if (ageUnitEl) ageUnitEl.value = 'years';
       syncDropdowns();
     }
 
     const resetBtn = document.getElementById('resetWhoFiltersBtn');
     if (resetBtn) resetBtn.addEventListener('click', resetWhoFilters);
+
+    document.getElementById('selectAllSitiosBtn')?.addEventListener('click', () => {
+      document.querySelectorAll('.sitio-cb').forEach((cb) => { cb.checked = true; });
+      syncDropdowns();
+    });
+    document.getElementById('clearSitiosBtn')?.addEventListener('click', () => {
+      document.querySelectorAll('.sitio-cb').forEach((cb) => { cb.checked = false; });
+      syncDropdowns();
+    });
+
+    document.querySelectorAll('.org-role-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const inp = document.getElementById('orgRoleFilter');
+        if (inp) inp.value = chip.dataset.role || '';
+      });
+    });
 
     document.querySelectorAll('.quick-preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -893,57 +938,52 @@
         if (p === 'heads') {
           const roleEl = document.getElementById('roleFilter');
           if (roleEl) roleEl.value = 'hh_head';
-          if (titleEl) titleEl.value = 'BARANGAY HOUSEHOLD HEADS MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = 'BARANGAY HOUSEHOLD HEADS MASTERLIST';
         } else if (p === 'voters') {
           const cb = document.getElementById('s_voter');
           if (cb) cb.checked = true;
-          if (titleEl) titleEl.value = 'REGISTERED VOTERS MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = 'REGISTERED VOTERS MASTERLIST';
         } else if (p === 'seniors') {
           const cb = document.getElementById('s_senior');
           if (cb) cb.checked = true;
-          if (titleEl) titleEl.value = 'SENIOR CITIZENS MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = 'SENIOR CITIZENS MASTERLIST';
         } else if (p === 'pwd') {
           const cb = document.getElementById('s_is_pwd');
           if (cb) cb.checked = true;
-          if (titleEl) titleEl.value = 'PERSONS WITH DISABILITY (PWD) MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = 'PERSONS WITH DISABILITY (PWD) MASTERLIST';
         } else if (p === '4ps') {
           const cb = document.getElementById('s_is_4ps');
           if (cb) cb.checked = true;
-          if (titleEl) titleEl.value = '4PS BENEFICIARIES MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = '4PS BENEFICIARIES MASTERLIST';
         } else if (p === 'osy') {
           const cb = document.getElementById('s_is_osy');
           if (cb) cb.checked = true;
-          if (titleEl) titleEl.value = 'OUT OF SCHOOL YOUTH (OSY) MASTERLIST';
+          if (titleEl && !titleEl.value) titleEl.value = 'OUT OF SCHOOL YOUTH (OSY) MASTERLIST';
         }
       });
     });
 
-    // AI Suggest Title & Subtitle in Step 3
     const aiTitleBtn = document.getElementById('aiSuggestTitleBtn');
     if (aiTitleBtn) {
       aiTitleBtn.addEventListener('click', async () => {
-        const sitioSel = document.getElementById('sitioFilter');
-        const sitioText = sitioSel && sitioSel.value ? sitioSel.selectedOptions[0]?.textContent?.trim() : '';
+        const checkedSitios = Array.from(document.querySelectorAll('.sitio-cb:checked')).map((cb) => cb.nextElementSibling?.textContent?.trim()).filter(Boolean);
+        const sitioText = checkedSitios.join(', ');
 
         const sectors = [];
         if (document.getElementById('s_voter')?.checked) sectors.push('Registered Voters');
         if (document.getElementById('s_is_pwd')?.checked) sectors.push('PWD');
         if (document.getElementById('s_is_4ps')?.checked) sectors.push('4Ps Beneficiaries');
-        if (document.getElementById('s_is_osy')?.checked) sectors.push('Out of School Youth');
+        if (document.getElementById('s_is_osy')?.checked) sectors.push('Out of School Youth (OSY)');
         if (document.getElementById('s_senior')?.checked) sectors.push('Senior Citizens');
 
         const orgSel = document.getElementById('orgFilter');
         const orgVal = orgSel ? orgSel.value : '';
-        const orgText = orgVal === '__any__'
-          ? 'All Organization Members'
-          : orgVal === '__none__'
-            ? 'Non-Organization Residents'
-            : (orgVal || '');
+        const orgText = orgVal === '__any__' ? 'All Organization Members' : orgVal === '__none__' ? 'Non-Organization Residents' : (orgVal || '');
 
         const orgRole = (document.getElementById('orgRoleFilter')?.value || '').trim();
         const roleSel = document.getElementById('roleFilter');
         const roleText = roleSel && roleSel.value !== 'any' ? roleSel.selectedOptions[0]?.textContent?.trim() : '';
-        const sex = document.getElementById('sexFilter')?.value || '';
+        const sex = Array.from(document.querySelectorAll('.sex-cb:checked')).map((cb) => cb.value).join(', ');
         const ageMin = document.getElementById('ageMinFilter')?.value || '';
         const ageMax = document.getElementById('ageMaxFilter')?.value || '';
 
@@ -980,7 +1020,6 @@
       });
     }
 
-    // Toggle Auto Header / Change Header / Delete Header in Print Builder
     function syncLhModeUI() {
       const mode = document.querySelector('input[name="lh_mode"]:checked')?.value || 'auto';
       document.getElementById('lhAutoSummary').style.display = mode === 'auto' ? '' : 'none';
@@ -1103,29 +1142,26 @@
       }
     });
 
-    // Sync Sitio -> Household -> Family dropdowns
-    const sitioEl = document.getElementById('sitioFilter');
     const hhEl = document.getElementById('hhFilter');
     const famEl = document.getElementById('famFilter');
     function syncDropdowns() {
       if (!hhEl || !famEl) return;
-      const sitioId = sitioEl ? sitioEl.value : '';
+      const selectedSitios = Array.from(document.querySelectorAll('.sitio-cb:checked')).map((cb) => cb.value);
       Array.from(hhEl.options).forEach((opt) => {
         if (!opt.value) return;
-        opt.hidden = !!(sitioId && opt.dataset.sitio !== sitioId);
+        opt.hidden = !!(selectedSitios.length && !selectedSitios.includes(opt.dataset.sitio));
       });
       if (hhEl.selectedOptions[0] && hhEl.selectedOptions[0].hidden) hhEl.value = '';
       Array.from(famEl.options).forEach((opt) => {
         if (!opt.value) return;
-        opt.hidden = !!(sitioId && opt.dataset.sitio !== sitioId) || !!(hhEl.value && opt.dataset.hh !== hhEl.value);
+        opt.hidden = !!(selectedSitios.length && !selectedSitios.includes(opt.dataset.sitio)) || !!(hhEl.value && opt.dataset.hh !== hhEl.value);
       });
       if (famEl.selectedOptions[0] && famEl.selectedOptions[0].hidden) famEl.value = '';
     }
-    if (sitioEl) sitioEl.addEventListener('change', syncDropdowns);
+    document.querySelectorAll('.sitio-cb').forEach((cb) => cb.addEventListener('change', syncDropdowns));
     if (hhEl) hhEl.addEventListener('change', syncDropdowns);
     syncDropdowns();
 
-    // Toggle "Fields per line" when Rows format is chosen
     const fieldFormatEl = document.getElementById('fieldFormatSelect');
     const rowsColsWrap = document.getElementById('rowsColsWrap');
     const fieldFormatWrap = document.getElementById('fieldFormatWrap');
@@ -1137,7 +1173,6 @@
     fieldFormatEl.addEventListener('change', syncFieldFormatUI);
     syncFieldFormatUI();
 
-    // Drag-and-drop column reordering + custom Left/Right columns
     const colList = document.getElementById('colOrderList');
     const photoRow = document.getElementById('photoColRow');
     let draggedItem = null;
@@ -1209,11 +1244,8 @@
       if (!target || target === draggedItem) return;
       const rect = target.getBoundingClientRect();
       const after = (e.clientY - rect.top) > (rect.height / 2);
-      if (after) {
-        target.after(draggedItem);
-      } else {
-        target.before(draggedItem);
-      }
+      if (after) target.after(draggedItem);
+      else target.before(draggedItem);
       refreshOrderNumbers();
     });
 

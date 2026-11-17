@@ -44,7 +44,6 @@ router.get('/dashboard', async (req, res) => {
     seniors: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND birthdate IS NOT NULL AND birthdate <= $1", [seniorCutoff]),
     pwd: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_pwd"),
     fourPs: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_4ps"),
-    osy: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_osy"),
   };
   const sitios = await db.q(`SELECT s.id, s.name,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
@@ -158,14 +157,16 @@ function syncLegacyFlagsFromExtra(data, extraObj) {
     .map((v) => String(v).toLowerCase());
   if (vals.some((v) => v.includes('pwd') || v.includes('disability'))) data.is_pwd = true;
   if (vals.some((v) => v.includes('4ps') || v.includes('pantawid'))) data.is_4ps = true;
-  if (vals.some((v) => v.includes('out of school') || v === 'osy')) {
-    data.is_osy = true;
-    extraObj._is_osy = true;
-  }
+  if (vals.some((v) => v.includes('out of school') || v === 'osy')) extraObj._is_osy = true;
 }
 
 function applyStructuredExtra(b, data, extraObj) {
   const out = { ...(extraObj || {}) };
+
+  // Out of School Youth (OSY)
+  if (parseBoolInput(b.is_osy)) out._is_osy = true;
+  else delete out._is_osy;
+
   // PWD ID Number (saved only if PWD = Yes)
   const pwdId = u.clean(b.pwd_id_no);
   if (data.is_pwd && pwdId) out._pwd_id_no = pwdId;
@@ -175,15 +176,6 @@ function applyStructuredExtra(b, data, extraObj) {
   const fourPsHh = u.clean(b.four_ps_hh_no);
   if (data.is_4ps && fourPsHh) out._four_ps_hh_no = fourPsHh;
   else delete out._four_ps_hh_no;
-
-  // Out of School Youth (OSY)
-  if (data.is_osy || parseBoolInput(b.is_osy)) {
-    data.is_osy = true;
-    out._is_osy = true;
-  } else {
-    data.is_osy = false;
-    delete out._is_osy;
-  }
 
   // Senior Citizen ID Number (saved only if age >= 60)
   const isSenior = data.birthdate && u.age(data.birthdate) >= 60;
@@ -201,7 +193,7 @@ function applyStructuredExtra(b, data, extraObj) {
 
   const orgRoles = {};
   for (const orgName of orgList) {
-    const roleVal = u.clean(b[`org_role_${orgName}`]) || (b.org_roles && b.org_roles[orgName] ? u.clean(b.org_roles[orgName]) : null);
+    const roleVal = u.clean(b[`org_role_${orgName}`] || (b.org_roles && b.org_roles[orgName]));
     if (roleVal) orgRoles[orgName] = roleVal.slice(0, 120);
   }
   if (Object.keys(orgRoles).length) out._org_roles = orgRoles;
@@ -232,7 +224,6 @@ function residentFromBody(b) {
     voter: parseBoolInput(b.voter),
     is_pwd: parseBoolInput(b.is_pwd),
     is_4ps: parseBoolInput(b.is_4ps),
-    is_osy: parseBoolInput(b.is_osy),
     remarks: u.clean(b.remarks),
   };
 }
@@ -441,9 +432,9 @@ const CORE_IMPORT_FIELDS = [
   { key: 'address', label: 'Address / Street / Purok' },
   { key: 'sitio', label: 'Sitio (Matches by Sitio name)' },
   { key: 'voter', label: 'Registered Voter (Yes / No)' },
+  { key: 'is_osy', label: 'Out of School Youth / OSY (Yes / No)' },
   { key: 'is_pwd', label: 'PWD (Yes / No)' },
   { key: 'is_4ps', label: '4Ps Beneficiary (Yes / No)' },
-  { key: 'is_osy', label: 'Out of School Youth (Yes / No)' },
   { key: 'remarks', label: 'Remarks / Notes' },
 ];
 
@@ -463,9 +454,9 @@ const HEADER_ALIASES = {
   address: 'address', street: 'address', purok: 'address', housenostreetaddress: 'address',
   sitio: 'sitio', zone: 'sitio',
   voter: 'voter', registeredvoter: 'voter', isvoter: 'voter',
+  osy: 'is_osy', isosy: 'is_osy', outofschool: 'is_osy', outofschoolyouth: 'is_osy',
   pwd: 'is_pwd', ispwd: 'is_pwd',
   '4ps': 'is_4ps', is4ps: 'is_4ps', pantawid: 'is_4ps',
-  osy: 'is_osy', isosy: 'is_osy', outofschoolyouth: 'is_osy',
   remarks: 'remarks', notes: 'remarks',
 };
 
@@ -714,8 +705,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
     }
 
     const extraObj = rf.fromForm(extraFields, rawExtra, {});
-    const isOsy = normalizeBool(mapped.is_osy);
-    if (isOsy) extraObj._is_osy = true;
+    if (normalizeBool(mapped.is_osy)) extraObj._is_osy = true;
 
     const rowData = {
       first_name: firstName,
@@ -734,10 +724,9 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       voter: normalizeBool(mapped.voter),
       is_pwd: normalizeBool(mapped.is_pwd),
       is_4ps: normalizeBool(mapped.is_4ps),
-      is_osy: isOsy,
       status: defaultStatus,
       remarks: u.clean(mapped.remarks),
-      extra: JSON.stringify(extraObj),
+      extra: '',
     };
     syncLegacyFlagsFromExtra(rowData, extraObj);
     rowData.extra = JSON.stringify(extraObj);
@@ -1026,7 +1015,7 @@ router.get('/residents/:id', async (req, res, next) => {
 
   const extraObj = rf.extraOf(r);
   const structuredExtras = [];
-  if (r.is_osy || extraObj._is_osy) structuredExtras.push(['Out of School Youth (OSY)', 'Yes']);
+  if (extraObj._is_osy) structuredExtras.push(['Out of School Youth (OSY)', 'Yes']);
   if (r.is_4ps && extraObj._four_ps_hh_no) structuredExtras.push(['4Ps Household No.', extraObj._four_ps_hh_no]);
   if (r.is_pwd && extraObj._pwd_id_no) structuredExtras.push(['PWD ID No.', extraObj._pwd_id_no]);
   if (r.birthdate && u.age(r.birthdate) >= 60 && extraObj._senior_id_no) {
@@ -1086,9 +1075,10 @@ router.post('/residents/:id/merge', async (req, res, next) => {
     return res.redirect('/residents/' + targetId);
   }
 
-  const mergedExtra = { ...rf.extraOf(source), ...rf.extraOf(target) };
-  const isOsy = Boolean(target.is_osy || source.is_osy || rf.extraOf(source)._is_osy || rf.extraOf(target)._is_osy);
-  if (isOsy) mergedExtra._is_osy = true;
+  const targetExtra = rf.extraOf(target);
+  const sourceExtra = rf.extraOf(source);
+  const mergedExtra = { ...sourceExtra, ...targetExtra };
+  if (targetExtra._is_osy || sourceExtra._is_osy) mergedExtra._is_osy = true;
 
   const patch = {
     middle_name: target.middle_name || source.middle_name,
@@ -1107,9 +1097,8 @@ router.post('/residents/:id/merge', async (req, res, next) => {
     voter: target.voter || source.voter,
     is_pwd: target.is_pwd || source.is_pwd,
     is_4ps: target.is_4ps || source.is_4ps,
-    is_osy: isOsy,
-    extra: JSON.stringify(mergedExtra),
     photo_id: target.photo_id || source.photo_id,
+    extra: JSON.stringify(mergedExtra),
     status: target.status === 'pending' && source.status === 'active' ? 'active' : target.status,
     remarks: [target.remarks, source.remarks].filter(Boolean).join(' | ').replace(/Self-registered online — POSSIBLE MATCH.*?\./g, '').trim() || null,
     updated_at: new Date(),
