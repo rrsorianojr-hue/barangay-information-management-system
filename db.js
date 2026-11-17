@@ -1,127 +1,89 @@
-// Database layer. Uses a cloud Postgres database when DATABASE_URL is set,
-// otherwise an embedded Postgres (PGlite) stored in ./data for local use.
-const fs = require('fs');
-const path = require('path');
-const bcrypt = require('bcryptjs');
+const { Pool } = require('pg');
 
-let impl;
-
-async function connect() {
-  const raw = (process.env.DATABASE_URL || '').trim();
-  if (raw) {
-    const { Pool } = require('pg');
-    // Accept a pasted snippet such as  psql 'postgresql://...'  by pulling out just the URL.
-    const found = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
-    if (!found) throw new Error('DATABASE_URL does not contain a postgresql:// connection string. Copy it again from the database dashboard.');
-    const url = found[0];
-    let host = '?';
-    try { host = new URL(url).hostname; } catch (e) { throw new Error('DATABASE_URL is not a valid connection string. Copy it again from the database dashboard.'); }
-    const local = /^(localhost|127\.0\.0\.1)$/.test(host);
-    // Neon adds sslmode/channel_binding options; SSL is configured here instead.
-    const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
-    const pool = new Pool({
-      connectionString: cleanUrl,
-      ssl: local ? false : { rejectUnauthorized: false },
-      connectionTimeoutMillis: 20000,
-      max: 5,
-    });
-    pool.on('error', (e) => console.error('Database connection error: ' + e.message));
-    impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
-    console.log('Database: cloud Postgres at ' + host + ', connecting...');
-    try {
-      await pool.query('SELECT 1');
-    } catch (e) {
-      throw new Error(`Could not reach the database at ${host}: ${e.message}`);
-    }
-    console.log('Database: connected');
-  } else if (process.env.NODE_ENV === 'production') {
-    // Hosting disks are wiped on every restart, so local file storage would lose all records.
-    throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
-  } else {
-    const { PGlite } = await import('@electric-sql/pglite');
-    const dir = path.join(__dirname, 'data', 'pglite');
-    fs.mkdirSync(dir, { recursive: true });
-    const pg = new PGlite(dir);
-    impl = { query: (t, p) => pg.query(t, p), exec: (t) => pg.exec(t) };
-    console.log('Database: local file storage (' + dir + ')');
-  }
-}
-
-const q = async (text, params = []) => (await impl.query(text, params)).rows;
-const one = async (text, params = []) => (await q(text, params))[0] || null;
-
-// Table and column names passed to ins/upd always come from code, never from user input.
-async function ins(table, obj) {
-  const keys = Object.keys(obj);
-  const sql = `INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING *`;
-  return one(sql, keys.map((k) => obj[k]));
-}
-
-async function upd(table, id, obj) {
-  const keys = Object.keys(obj);
-  const sql = `UPDATE ${table} SET ${keys.map((k, i) => `${k}=$${i + 1}`).join(',')} WHERE id=$${keys.length + 1} RETURNING *`;
-  return one(sql, [...keys.map((k) => obj[k]), id]);
-}
-
-async function init() {
-  await connect();
-  await impl.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-
-  const defaults = require('./lib/defaults');
-  for (const [key, value] of Object.entries(defaults.settings)) {
-    await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [key, value]);
-  }
-  if (!(await one('SELECT id FROM templates LIMIT 1'))) {
-    for (const t of defaults.templates) await ins('templates', t);
-  }
-  // A brand-new database can start with the sitios listed in SITIOS (comma-separated).
-  // After that, administrators manage the list on the Sitios page.
-  if (!(await one('SELECT id FROM sitios LIMIT 1'))) {
-    const names = String(process.env.SITIOS || '').split(',').map((s) => s.trim()).filter(Boolean);
-    for (const name of names) await q('INSERT INTO sitios (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name.slice(0, 60)]);
-  }
-  // Control numbers continue from the existing documents.
-  await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
-  // Starting website content, added once.
-  if (!(await one("SELECT value FROM settings WHERE key='_content_seeded'"))) {
-    const tpl = {};
-    for (const t of await q('SELECT id, name FROM templates')) tpl[t.name] = String(t.id);
-    const addContent = (type, data) => q('INSERT INTO content (type, data) VALUES ($1,$2)', [type, JSON.stringify(data)]);
-    let n = 0;
-    for (const s of defaults.services) await addContent('service', { ...s, template: tpl[s.template] || null, active: true, sort: ++n });
-    for (const h of defaults.hotlines) await addContent('hotline', h);
-    await q("INSERT INTO settings (key, value) VALUES ('_content_seeded','1') ON CONFLICT (key) DO NOTHING");
-  }
-  if (!(await one('SELECT id FROM users LIMIT 1'))) {
-    // Online with no ADMIN_PASSWORD: the first visitor creates the admin account at /setup.
-    // (Set FIRST_RUN_SETUP=1 to get the same setup page on your own PC.)
-    const useSetupPage = process.env.NODE_ENV === 'production' || process.env.FIRST_RUN_SETUP === '1';
-    const password = process.env.ADMIN_PASSWORD || (useSetupPage ? null : 'admin123');
-    if (password) {
-      await ins('users', {
-        username: 'admin',
-        password_hash: bcrypt.hashSync(password, 10),
-        full_name: 'System Administrator',
-        role: 'admin',
-      });
-    } else {
-      state.needsSetup = true;
-    }
-  }
-}
-
+let pool = null;
 const state = { needsSetup: false };
 
-// Secret used to sign login cookies. Taken from SESSION_SECRET when set; otherwise
-// generated once and kept in the database so logins survive restarts.
-async function sessionSecret() {
-  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
-  const fresh = require('crypto').randomBytes(48).toString('hex');
-  await q("INSERT INTO settings (key, value) VALUES ('_session_secret', $1) ON CONFLICT (key) DO NOTHING", [fresh]);
-  return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
+async function init() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('DATABASE_URL environment variable is missing.');
+  }
+
+  pool = new Pool({
+    connectionString,
+    ssl: connectionString.includes('localhost') ? false : { rejectUnauthorized: false },
+  });
+
+  console.log('Database: cloud Postgres connecting...');
+  await pool.query('SELECT 1');
+  console.log('Database: connected');
+
+  // Ensure core tables exist
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      full_name TEXT,
+      role TEXT DEFAULT 'staff',
+      resident_id INT,
+      sitio_ids TEXT,
+      permissions JSONB DEFAULT '{}'::jsonb,
+      active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+
+  // Auto-migrate: add permissions column if it was missing on an existing database
+  await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '{}'::jsonb;
+  `).catch(() => {});
+
+  const adminCount = await pool.query('SELECT count(*)::int n FROM users');
+  state.needsSetup = adminCount.rows[0].n === 0;
 }
 
-// Runs several SQL statements as one script; Postgres applies them all or none.
-const execScript = (sql) => impl.exec(sql);
+async function q(text, params) {
+  const client = await pool.connect();
+  try {
+    const res = await client.query(text, params);
+    return res.rows;
+  } finally {
+    client.release();
+  }
+}
 
-module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript };
+async function one(text, params) {
+  const rows = await q(text, params);
+  return rows[0] || null;
+}
+
+async function ins(table, data) {
+  const keys = Object.keys(data);
+  const vals = Object.values(data);
+  const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
+  const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders}) RETURNING *`;
+  return one(sql, vals);
+}
+
+async function upd(table, id, data) {
+  const keys = Object.keys(data);
+  const vals = Object.values(data);
+  const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
+  const sql = `UPDATE ${table} SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`;
+  return one(sql, [...vals, id]);
+}
+
+async function sessionSecret() {
+  const row = await one("SELECT value FROM settings WHERE key='session_secret'");
+  if (row) return row.value;
+  const secret = require('crypto').randomBytes(32).toString('hex');
+  await q("INSERT INTO settings (key, value) VALUES ('session_secret', $1) ON CONFLICT (key) DO NOTHING", [secret]);
+  return secret;
+}
+
+module.exports = { init, q, one, ins, upd, sessionSecret, state };
