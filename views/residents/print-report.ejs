@@ -1,70 +1,89 @@
 <%- include('../partials/print-head', { landscape }) %>
 <% const dataCols = cols.filter(k => k !== 'photo');
    const hasSignatories = c.sig_placement !== 'none' && (disclosure || signatories.length);
-   const showGroupDividers = c.scope !== 'person' || c.table_family_headers; %>
+   const docWmLabel = c.wm_doc_text || title || 'Resident Record';
+   const dateWmLabel = printDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+   const hasTopWm = (c.wm_date && c.wm_date_pos.startsWith('top-')) || (c.wm_doc && c.wm_doc_pos.startsWith('top-')) || (c.wm_link && c.wm_link_pos.startsWith('top-'));
+   const hasBottomWm = (c.wm_date && c.wm_date_pos.startsWith('bottom-')) || (c.wm_doc && c.wm_doc_pos.startsWith('bottom-')) || (c.wm_link && c.wm_link_pos.startsWith('bottom-')); %>
 
 <style>
   @page {
     size: <%= pageWidth %> <%= pageHeight %>;
+    margin: 0.45in;
   }
   body, .custom-print-body, .report-table, .report-table th, .report-table td, .person-row-card {
     font-family: <%- fontCss %> !important;
     font-size: <%= fontSize %>pt !important;
   }
+  .wm-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    font-size: calc(<%= fontSize %>pt - 1.5pt);
+    color: #555;
+  }
+  .wm-bar-top {
+    margin-bottom: 8px;
+  }
+  .wm-bar-bottom {
+    margin-top: 12px;
+  }
+  .wm-left {
+    text-align: left;
+  }
+  .wm-right {
+    text-align: right;
+    margin-left: auto;
+  }
+  .doc-header-block {
+    text-align: <%= c.header_align %>;
+    margin-bottom: 10px;
+    padding-bottom: <%= c.header_border !== 'none' ? '8px' : '0' %>;
+    border-bottom: <%= c.header_border === 'double' ? '3px double #000' : (c.header_border === 'single' ? '1px solid #000' : 'none') %>;
+  }
   .custom-print-title {
-    font-size: calc(<%= fontSize %>pt + 4pt);
+    font-size: calc(<%= fontSize %>pt + <%= c.title_size %>pt);
     font-weight: 700;
-    text-align: center;
-    margin: 4px 0 2px;
-    text-transform: uppercase;
+    margin: 2px 0;
+    text-transform: <%= c.title_case %>;
   }
   .custom-print-subtitle {
     font-size: calc(<%= fontSize %>pt + 1pt);
-    text-align: center;
-    margin: 0 0 4px;
+    margin: 2px 0;
   }
   .custom-print-date {
-    text-align: center;
-    margin: 0 0 8px;
+    margin: 2px 0;
   }
   .custom-header-meta {
     display: flex;
+    flex-direction: <%= c.meta_layout === 'stacked' ? 'column' : 'row' %>;
     flex-wrap: wrap;
-    gap: 6px 24px;
+    justify-content: <%= c.header_align === 'center' ? 'center' : (c.header_align === 'right' ? 'flex-end' : 'flex-start') %>;
+    gap: 4px 22px;
     margin: 6px 0 10px;
   }
   .hh-banner {
-    background: #e9eef5;
+    background: #eef2f6;
     border: 1px solid #999;
-    padding: 5px 8px;
+    padding: 4px 8px;
     font-weight: 700;
     display: flex;
     justify-content: space-between;
+    margin-bottom: 4px;
   }
   .fam-banner {
-    background: #f6f8fa;
+    background: #f7f9fb;
     border-left: 3px solid #333;
-    padding: 3px 8px;
+    padding: 2px 8px;
     font-weight: 600;
     margin: 4px 0;
-  }
-  .table-hh-row td {
-    background: #e9eef5 !important;
-    font-weight: 700;
-    padding: 5px 6px !important;
-  }
-  .table-fam-row td {
-    background: #f6f8fa !important;
-    font-weight: 600;
-    padding: 3px 6px !important;
-    border-left: 3px solid #333 !important;
   }
   .spacer-row td {
     border: none !important;
     background: transparent !important;
     padding: 0 !important;
   }
-  /* Rows Format (Vertical fields per resident) */
   .person-row-card {
     border: 1px solid #999;
     padding: 6px 10px;
@@ -88,25 +107,29 @@
     flex-shrink: 0;
   }
   .sig-section {
-    margin-top: 16px;
+    display: block !important;
+    width: 100%;
+    margin-top: 22px;
     break-inside: avoid;
+    color: #000 !important;
   }
   .sig-disclosure {
-    margin-bottom: 14px;
+    margin-bottom: 18px;
     font-style: italic;
   }
   .sig-grid {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 20px;
+    gap: 24px;
+    width: 100%;
   }
   .sig-box {
     flex: 1 1 180px;
     max-width: 260px;
   }
   .sig-label {
-    margin-bottom: 26px;
+    margin-bottom: 28px;
   }
   .sig-line {
     border-top: 1px solid #000;
@@ -120,11 +143,13 @@
   }
   .print-repeat-wrapper > tbody > tr > td,
   .print-repeat-wrapper > tfoot > tr > td {
-    border: none;
-    padding: 0;
+    border: none !important;
+    padding: 0 !important;
   }
-  .print-foot, .report-foot, footer {
-    display: none !important;
+  @media print {
+    .print-repeat-wrapper tfoot {
+      display: table-footer-group;
+    }
   }
 </style>
 
@@ -136,18 +161,35 @@
           <td>
   <% } %>
 
-  <!-- OPTIONAL HEADER FIELDS -->
-  <% if (title) { %><div class="custom-print-title"><%= title %></div><% } %>
-  <% if (subtitle) { %><div class="custom-print-subtitle"><%= subtitle %></div><% } %>
-  <% if (printDate) { %><div class="custom-print-date"><%= printDate %></div><% } %>
+  <!-- OPTIONAL TOP WATERMARKS (ABOVE LEFT / ABOVE RIGHT) -->
+  <% if (hasTopWm) { %>
+    <div class="wm-bar wm-bar-top">
+      <div class="wm-left">
+        <% if (c.wm_doc && c.wm_doc_pos === 'top-left') { %><div><%= docWmLabel %></div><% } %>
+        <% if (c.wm_date && c.wm_date_pos === 'top-left') { %><div><%= dateWmLabel %></div><% } %>
+        <% if (c.wm_link && c.wm_link_pos === 'top-left') { %><div class="wm-url-text"></div><% } %>
+      </div>
+      <div class="wm-right">
+        <% if (c.wm_doc && c.wm_doc_pos === 'top-right') { %><div><%= docWmLabel %></div><% } %>
+        <% if (c.wm_date && c.wm_date_pos === 'top-right') { %><div><%= dateWmLabel %></div><% } %>
+        <% if (c.wm_link && c.wm_link_pos === 'top-right') { %><div class="wm-url-text"></div><% } %>
+      </div>
+    </div>
+  <% } %>
 
-  <% if (customFields.length) { %>
-    <div class="custom-header-meta">
-      <% customFields.forEach(cf => { %>
-        <div>
-          <% if (cf.label) { %><strong><%= cf.label %>:</strong> <% } %><%= cf.value %>
+  <!-- OPTIONAL FORMATTED DOCUMENT HEADER -->
+  <% if (title || subtitle || printDate || customFields.length) { %>
+    <div class="doc-header-block">
+      <% if (title) { %><div class="custom-print-title"><%= title %></div><% } %>
+      <% if (subtitle) { %><div class="custom-print-subtitle"><%= subtitle %></div><% } %>
+      <% if (printDate) { %><div class="custom-print-date"><%= printDate %></div><% } %>
+      <% if (customFields.length) { %>
+        <div class="custom-header-meta">
+          <% customFields.forEach(cf => { %>
+            <div><% if (cf.label) { %><strong><%= cf.label %>:</strong> <% } %><%= cf.value %></div>
+          <% }) %>
         </div>
-      <% }) %>
+      <% } %>
     </div>
   <% } %>
 
@@ -165,7 +207,7 @@
             <h3 class="sheet-name"><%= formatName(r) %></h3>
             <table class="report-table kv">
               <% dataCols.forEach(k => { %>
-                <tr><th><%= labels[k] %></th><td><%= value(k, r) %></td></tr>
+                <tr><th><%= labels[k] %></th><td><%= value(k, r, { rowNum: i + 1, isFirstInUnit: true }) %></td></tr>
               <% }) %>
             </table>
           </div>
@@ -173,32 +215,35 @@
       </div>
     <% }) %>
 
-  <!-- 2. GROUPED BY HOUSEHOLD & FAMILY -->
+  <!-- 2. SEPARATE BLOCKS PER HOUSEHOLD -->
   <% } else if (layout === 'grouped') { %>
-    <% groups.forEach((hh, gIdx) => { %>
+    <% let rowNum = 0;
+       groups.forEach((hh, gIdx) => { %>
       <div style="<%= gIdx > 0 && c.space_household === 'page' ? 'page-break-before: always;' : '' %><%= c.space_household !== 'page' && Number(c.space_household) > 0 ? 'margin-bottom: ' + c.space_household + 'px;' : 'margin-bottom: 10px;' %>">
-        <div class="hh-banner">
-          <span><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %><%= hh.address ? ' (' + hh.address + ')' : '' %></span>
-          <span><%= hh.totalMembers %> member<%= hh.totalMembers === 1 ? '' : 's' %></span>
-        </div>
+        <% if (c.show_group_banners && hh.household_no) { %>
+          <div class="hh-banner">
+            <span><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %></span>
+            <span><%= hh.totalMembers %> member<%= hh.totalMembers === 1 ? '' : 's' %></span>
+          </div>
+        <% } %>
 
         <% hh.families.forEach(fam => { %>
-          <div style="<%= Number(c.space_family) > 0 ? 'margin-bottom: ' + c.space_family + 'px;' : 'margin-bottom: 4px;' %>">
-            <% if (hh.families.length > 1 || fam.family_id) { %>
-              <div class="fam-banner">
-                <%= fam.label %><%= fam.headName ? ' — Head: ' + fam.headName : '' %> (<%= fam.members.length %>)
-              </div>
+          <div style="<%= Number(c.space_family) > 0 ? 'margin-bottom: ' + c.space_family + 'px;' : 'margin-bottom: 2px;' %>">
+            <% if (c.show_group_banners && (hh.families.length > 1 || fam.family_id)) { %>
+              <div class="fam-banner"><%= fam.label %><%= fam.headName ? ' — Head: ' + fam.headName : '' %> (<%= fam.members.length %>)</div>
             <% } %>
 
             <% if (fieldFormat === 'rows') { %>
               <% fam.members.forEach((r, mIdx) => {
-                   const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+                   rowNum++;
+                   const isHead = (r.id === r.hh_head || r.id === r.fam_head);
+                   const ctx = { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
                 <div class="person-row-card" style="<%= isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1 ? 'margin-bottom: ' + (Number(c.space_after_head) + 6) + 'px;' : '' %>">
                   <div class="person-row-grid">
                     <% dataCols.forEach(k => { %>
                       <div class="person-row-item">
                         <span class="person-row-label"><%= labels[k] %>:</span>
-                        <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) || '—' %></span>
+                        <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) || '—' %></span>
                       </div>
                     <% }) %>
                   </div>
@@ -219,9 +264,10 @@
                   <% dataCols.forEach(k => { %>
                     <tr>
                       <th><%= labels[k] %></th>
-                      <% fam.members.forEach(r => {
-                           const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
-                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
+                      <% fam.members.forEach((r, mIdx) => {
+                           const isHead = (r.id === r.hh_head || r.id === r.fam_head);
+                           const ctx = { rowNum: mIdx + 1, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
+                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) %></td>
                       <% }) %>
                     </tr>
                   <% }) %>
@@ -232,21 +278,21 @@
               <table class="report-table mb-1">
                 <thead>
                   <tr>
-                    <th style="width: 34px;">#</th>
                     <% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %>
                   </tr>
                 </thead>
                 <tbody>
                   <% fam.members.forEach((r, mIdx) => {
-                       const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+                       rowNum++;
+                       const isHead = (r.id === r.hh_head || r.id === r.fam_head);
+                       const ctx = { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
                     <tr>
-                      <td><%= mIdx + 1 %></td>
                       <% dataCols.forEach(k => { %>
-                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
+                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) %></td>
                       <% }) %>
                     </tr>
                     <% if (isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1) { %>
-                      <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_after_head %>px;"></td></tr>
+                      <tr class="spacer-row"><td colspan="<%= dataCols.length %>" style="height: <%= c.space_after_head %>px;"></td></tr>
                     <% } %>
                   <% }) %>
                 </tbody>
@@ -257,7 +303,7 @@
       </div>
     <% }) %>
 
-  <!-- 3. CONTINUOUS LIST LAYOUT -->
+  <!-- 3. SINGLE TABLE (CLEAN SPACE BETWEEN HOUSEHOLDS/FAMILIES, NO LABELED BANNERS BY DEFAULT) -->
   <% } else { %>
     <% if (fieldFormat === 'rows') { %>
       <% let rowNum = 0;
@@ -265,31 +311,26 @@
         <% if (gIdx > 0 && Number(c.space_household) > 0) { %>
           <div style="<%= c.space_household === 'page' ? 'page-break-before: always;' : 'height: ' + c.space_household + 'px;' %>"></div>
         <% } %>
-        <% if (showGroupDividers && hh.household_id) { %>
-          <div class="hh-banner mb-1">
-            <span><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %><%= hh.address ? ' — ' + hh.address : '' %></span>
-          </div>
+        <% if (c.show_group_banners && hh.household_no) { %>
+          <div class="hh-banner"><span><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %></span></div>
         <% } %>
         <% hh.families.forEach((fam, fIdx) => { %>
           <% if (fIdx > 0 && Number(c.space_family) > 0) { %>
             <div style="height: <%= c.space_family %>px;"></div>
           <% } %>
-          <% if (showGroupDividers && fam.family_id) { %>
-            <div class="fam-banner"><%= fam.label %><%= fam.headName ? ' (' + fam.headName + ')' : '' %></div>
+          <% if (c.show_group_banners && (hh.families.length > 1 || fam.family_id)) { %>
+            <div class="fam-banner"><%= fam.label %><%= fam.headName ? ' — Head: ' + fam.headName : '' %></div>
           <% } %>
           <% fam.members.forEach((r, mIdx) => {
                rowNum++;
-               const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+               const isHead = (r.id === r.hh_head || r.id === r.fam_head);
+               const ctx = { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
             <div class="person-row-card" style="<%= isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1 ? 'margin-bottom: ' + (Number(c.space_after_head) + 6) + 'px;' : '' %>">
               <div class="person-row-grid">
-                <div class="person-row-item">
-                  <span class="person-row-label">No.:</span>
-                  <span><%= rowNum %></span>
-                </div>
                 <% dataCols.forEach(k => { %>
                   <div class="person-row-item">
                     <span class="person-row-label"><%= labels[k] %>:</span>
-                    <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) || '—' %></span>
+                    <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) || '—' %></span>
                   </div>
                 <% }) %>
               </div>
@@ -304,7 +345,7 @@
           <tr>
             <th style="width: 170px;">Field</th>
             <% rows.forEach((r, i) => { %>
-              <th>#<%= i + 1 %></th>
+              <th>Member <%= i + 1 %></th>
             <% }) %>
           </tr>
         </thead>
@@ -312,60 +353,10 @@
           <% dataCols.forEach(k => { %>
             <tr>
               <th><%= labels[k] %></th>
-              <% rows.forEach(r => { %>
-                <td><%= value(k, r) %></td>
+              <% rows.forEach((r, i) => { %>
+                <td><%= value(k, r, { rowNum: i + 1, isFirstInUnit: true }) %></td>
               <% }) %>
             </tr>
-          <% }) %>
-        </tbody>
-      </table>
-
-    <% } else if (showGroupDividers && groups.length) { %>
-      <table class="report-table">
-        <thead>
-          <tr>
-            <th style="width: 34px;">#</th>
-            <% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %>
-          </tr>
-        </thead>
-        <tbody>
-          <% let rowNum = 0;
-             groups.forEach((hh, gIdx) => { %>
-            <% if (gIdx > 0 && Number(c.space_household) > 0) { %>
-              <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_household === 'page' ? 32 : c.space_household %>px;"></td></tr>
-            <% } %>
-            <% if (hh.household_id) { %>
-              <tr class="table-hh-row">
-                <td colspan="<%= dataCols.length + 1 %>">
-                  <%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %><%= hh.address ? ' — ' + hh.address : '' %>
-                </td>
-              </tr>
-            <% } %>
-            <% hh.families.forEach((fam, fIdx) => { %>
-              <% if (fIdx > 0 && Number(c.space_family) > 0) { %>
-                <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_family %>px;"></td></tr>
-              <% } %>
-              <% if (fam.family_id) { %>
-                <tr class="table-fam-row">
-                  <td colspan="<%= dataCols.length + 1 %>">
-                    <%= fam.label %><%= fam.headName ? ' (' + fam.headName + ')' : '' %>
-                  </td>
-                </tr>
-              <% } %>
-              <% fam.members.forEach((r, mIdx) => {
-                   rowNum++;
-                   const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
-                <tr>
-                  <td><%= rowNum %></td>
-                  <% dataCols.forEach(k => { %>
-                    <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
-                  <% }) %>
-                </tr>
-                <% if (isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1) { %>
-                  <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_after_head %>px;"></td></tr>
-                <% } %>
-              <% }) %>
-            <% }) %>
           <% }) %>
         </tbody>
       </table>
@@ -374,16 +365,41 @@
       <table class="report-table">
         <thead>
           <tr>
-            <th style="width: 34px;">#</th>
             <% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %>
           </tr>
         </thead>
         <tbody>
-          <% rows.forEach((r, i) => { %>
-            <tr>
-              <td><%= i + 1 %></td>
-              <% dataCols.forEach(k => { %><td><%= value(k, r) %></td><% }) %>
-            </tr>
+          <% let rowNum = 0;
+             groups.forEach((hh, gIdx) => { %>
+            <% if (gIdx > 0 && Number(c.space_household) > 0) { %>
+              <tr class="spacer-row" style="<%= c.space_household === 'page' ? 'page-break-before: always;' : '' %>">
+                <td colspan="<%= dataCols.length %>" style="height: <%= c.space_household === 'page' ? 24 : c.space_household %>px;"></td>
+              </tr>
+            <% } %>
+            <% if (c.show_group_banners && hh.household_no) { %>
+              <tr><td colspan="<%= dataCols.length %>" class="fw-bold bg-light"><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %></td></tr>
+            <% } %>
+            <% hh.families.forEach((fam, fIdx) => { %>
+              <% if (fIdx > 0 && Number(c.space_family) > 0) { %>
+                <tr class="spacer-row"><td colspan="<%= dataCols.length %>" style="height: <%= c.space_family %>px;"></td></tr>
+              <% } %>
+              <% if (c.show_group_banners && (hh.families.length > 1 || fam.family_id)) { %>
+                <tr><td colspan="<%= dataCols.length %>" class="fw-semibold"><%= fam.label %><%= fam.headName ? ' — Head: ' + fam.headName : '' %></td></tr>
+              <% } %>
+              <% fam.members.forEach((r, mIdx) => {
+                   rowNum++;
+                   const isHead = (r.id === r.hh_head || r.id === r.fam_head);
+                   const ctx = { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
+                <tr>
+                  <% dataCols.forEach(k => { %>
+                    <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) %></td>
+                  <% }) %>
+                </tr>
+                <% if (isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1) { %>
+                  <tr class="spacer-row"><td colspan="<%= dataCols.length %>" style="height: <%= c.space_after_head %>px;"></td></tr>
+                <% } %>
+              <% }) %>
+            <% }) %>
           <% }) %>
         </tbody>
       </table>
@@ -392,7 +408,7 @@
 
   <% if (!rows.length) { %><p class="text-center">No residents match these filters.</p><% } %>
 
-  <!-- DISCLOSURE & SIGNATORIES -->
+  <!-- DISCLOSURE & SIGNATORIES (END OF DOCUMENT) -->
   <% if (hasSignatories && c.sig_placement === 'end') { %>
     <div class="sig-section">
       <% if (disclosure) { %><div class="sig-disclosure"><%= disclosure %></div><% } %>
@@ -407,6 +423,22 @@
           <% }) %>
         </div>
       <% } %>
+    </div>
+  <% } %>
+
+  <!-- OPTIONAL BOTTOM WATERMARKS (BELOW LEFT / BELOW RIGHT) -->
+  <% if (hasBottomWm) { %>
+    <div class="wm-bar wm-bar-bottom">
+      <div class="wm-left">
+        <% if (c.wm_doc && c.wm_doc_pos === 'bottom-left') { %><div><%= docWmLabel %></div><% } %>
+        <% if (c.wm_date && c.wm_date_pos === 'bottom-left') { %><div><%= dateWmLabel %></div><% } %>
+        <% if (c.wm_link && c.wm_link_pos === 'bottom-left') { %><div class="wm-url-text"></div><% } %>
+      </div>
+      <div class="wm-right">
+        <% if (c.wm_doc && c.wm_doc_pos === 'bottom-right') { %><div><%= docWmLabel %></div><% } %>
+        <% if (c.wm_date && c.wm_date_pos === 'bottom-right') { %><div><%= dateWmLabel %></div><% } %>
+        <% if (c.wm_link && c.wm_link_pos === 'bottom-right') { %><div class="wm-url-text"></div><% } %>
+      </div>
     </div>
   <% } %>
 
@@ -440,6 +472,11 @@
 
 <script>
   document.addEventListener('DOMContentLoaded', function () {
+    // Populate Link watermark URLs if enabled
+    document.querySelectorAll('.wm-url-text').forEach(function (el) {
+      el.textContent = window.location.origin + window.location.pathname;
+    });
+    // Remove default system footer line without touching outer layout containers
     document.querySelectorAll('div, p, footer, small, span').forEach(function (el) {
       if (el.querySelector('.custom-print-body') || el.classList.contains('custom-print-body')) return;
       if (el.children.length === 0 && el.textContent && el.textContent.indexOf('Printed ') !== -1 && el.textContent.indexOf('Information Management System') !== -1) {

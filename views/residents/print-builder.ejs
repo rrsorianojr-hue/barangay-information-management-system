@@ -1,6 +1,10 @@
 <%- include('../partials/head') %>
 <% const checked = (cond) => cond ? 'checked' : '';
-   const allColMap = Object.fromEntries([...columns, ...extraFields.map(f => [f.key, f.label])]);
+   const allColMap = Object.fromEntries([
+     ...columns,
+     ...extraFields.map(f => [f.key, f.label]),
+     ...Object.entries(c.customColLabels),
+   ]);
    const orderedCols = [
      ...c.cols.filter(k => allColMap[k]),
      ...Object.keys(allColMap).filter(k => !c.cols.includes(k)),
@@ -40,7 +44,7 @@
 <form method="get" action="/residents/print/report" target="_blank">
   <div class="row g-3">
 
-    <!-- COLUMN 1: WHO TO INCLUDE & HOUSEHOLD/FAMILY EXPANSION -->
+    <!-- LEFT COLUMN: FILTERS, HEADER FORMATTING, WATERMARKS & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy"><span class="step-num">1</span>Who to include</h2>
@@ -135,40 +139,134 @@
         <% } %>
       </div>
 
-      <!-- STEP 2: HEADER DETAILS (OPTIONAL TITLE, SUBTITLE, DATE, CUSTOM FIELDS) -->
+      <!-- STEP 2: HEADER DETAILS, HEADER FORMATTING & OPTIONAL WATERMARKS -->
       <div class="card p-3 mb-3">
-        <h2 class="h6 text-navy"><span class="step-num">2</span>Header details <small class="text-muted fw-normal">(all optional — leave blank to omit)</small></h2>
+        <h2 class="h6 text-navy"><span class="step-num">2</span>Header details, formatting & watermarks <small class="text-muted fw-normal">(all optional)</small></h2>
         <div class="row g-2">
           <div class="col-12">
-            <label class="form-label small mb-0">Title</label>
-            <input class="form-control" name="title" value="<%= c.title %>" placeholder="e.g. BARANGAY MANDAUG HOUSEHOLD MASTERLIST">
+            <label class="form-label small mb-0">Document Title</label>
+            <input class="form-control" name="title" id="docTitleInput" value="<%= c.title %>" placeholder="e.g. BARANGAY MANDAUG HOUSEHOLD MASTERLIST">
           </div>
           <div class="col-sm-7">
             <label class="form-label small mb-0">Subtitle</label>
             <input class="form-control" name="subtitle" value="<%= c.subtitle %>" placeholder="e.g. Sitio Centro — 4th Quarter">
           </div>
           <div class="col-sm-5">
-            <label class="form-label small mb-0">Date</label>
+            <label class="form-label small mb-0">Header Date</label>
             <div class="input-group">
               <input class="form-control" name="print_date" id="printDateInput" value="<%= c.print_date %>" placeholder="e.g. November 17, 2026">
               <button class="btn btn-outline-secondary btn-sm" type="button" id="fillTodayBtn" title="Insert today's date">Today</button>
             </div>
           </div>
+
+          <!-- Header Formatting Options -->
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Header alignment</label>
+            <select class="form-select form-select-sm" name="header_align">
+              <option value="center" <%= c.header_align === 'center' ? 'selected' : '' %>>Center</option>
+              <option value="left" <%= c.header_align === 'left' ? 'selected' : '' %>>Left</option>
+              <option value="right" <%= c.header_align === 'right' ? 'selected' : '' %>>Right</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Title size</label>
+            <select class="form-select form-select-sm" name="title_size">
+              <option value="2" <%= c.title_size === '2' ? 'selected' : '' %>>Medium (+2pt)</option>
+              <option value="4" <%= c.title_size === '4' ? 'selected' : '' %>>Large (+4pt)</option>
+              <option value="6" <%= c.title_size === '6' ? 'selected' : '' %>>Extra Large (+6pt)</option>
+              <option value="8" <%= c.title_size === '8' ? 'selected' : '' %>>Banner (+8pt)</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Title text case</label>
+            <select class="form-select form-select-sm" name="title_case">
+              <option value="uppercase" <%= c.title_case === 'uppercase' ? 'selected' : '' %>>ALL CAPS</option>
+              <option value="none" <%= c.title_case === 'none' ? 'selected' : '' %>>As typed</option>
+              <option value="capitalize" <%= c.title_case === 'capitalize' ? 'selected' : '' %>>Capitalize Words</option>
+            </select>
+          </div>
+
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Divider line below header</label>
+            <select class="form-select form-select-sm" name="header_border">
+              <option value="none" <%= c.header_border === 'none' ? 'selected' : '' %>>None</option>
+              <option value="single" <%= c.header_border === 'single' ? 'selected' : '' %>>Single solid line</option>
+              <option value="double" <%= c.header_border === 'double' ? 'selected' : '' %>>Double formal line</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Extra fields arrangement</label>
+            <select class="form-select form-select-sm" name="meta_layout">
+              <option value="inline" <%= c.meta_layout === 'inline' ? 'selected' : '' %>>Side by side (Inline)</option>
+              <option value="stacked" <%= c.meta_layout === 'stacked' ? 'selected' : '' %>>One per line (Stacked)</option>
+            </select>
+          </div>
         </div>
 
         <div class="mt-2">
           <div class="d-flex justify-content-between align-items-center mb-1">
-            <label class="form-label small mb-0">Additional optional fields <span class="text-muted">(e.g. Purok, Prepared for, Control No.)</span></label>
+            <label class="form-label small mb-0">Additional header fields <span class="text-muted">(e.g. Purok, Control No.)</span></label>
             <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="addCustomFieldBtn">+ Add field</button>
           </div>
           <div id="customFieldsList">
             <% c.customFields.forEach(cf => { %>
               <div class="input-group input-group-sm mb-1 custom-field-row">
-                <input class="form-control" name="custom_label" value="<%= cf.label %>" placeholder="Field label (e.g. Sitio)">
+                <input class="form-control" name="custom_label" value="<%= cf.label %>" placeholder="Label (e.g. Sitio)">
                 <input class="form-control" name="custom_value" value="<%= cf.value %>" placeholder="Value (e.g. Centro)">
                 <button class="btn btn-outline-danger remove-row-btn" type="button">×</button>
               </div>
             <% }) %>
+          </div>
+        </div>
+
+        <hr class="my-2">
+        <div class="small fw-semibold text-navy mb-1">Optional Watermarks / Corner Stamps</div>
+        <div class="row g-2 align-items-center mb-1">
+          <div class="col-sm-6">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="wm_date" value="1" id="wmDateCheck" <%= checked(c.wm_date) %>>
+              <label class="form-check-label small" for="wmDateCheck">Date watermark</label>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <select class="form-select form-select-sm" name="wm_date_pos">
+              <% Object.entries(wmPositions).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.wm_date_pos === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-2 align-items-center mb-1">
+          <div class="col-sm-6">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="wm_doc" value="1" id="wmDocCheck" <%= checked(c.wm_doc) %>>
+              <label class="form-check-label small" for="wmDocCheck">Document name watermark</label>
+            </div>
+            <input class="form-control form-control-sm mt-1" name="wm_doc_text" value="<%= c.wm_doc_text %>" placeholder="Custom label (uses Title if blank)">
+          </div>
+          <div class="col-sm-6">
+            <select class="form-select form-select-sm" name="wm_doc_pos">
+              <% Object.entries(wmPositions).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.wm_doc_pos === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-2 align-items-center">
+          <div class="col-sm-6">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="wm_link" value="1" id="wmLinkCheck" <%= checked(c.wm_link) %>>
+              <label class="form-check-label small" for="wmLinkCheck">Page link / URL watermark</label>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <select class="form-select form-select-sm" name="wm_link_pos">
+              <% Object.entries(wmPositions).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.wm_link_pos === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
           </div>
         </div>
       </div>
@@ -187,7 +285,7 @@
         <div class="row g-2 align-items-end mb-2">
           <div class="col-sm-7">
             <label class="form-label small mb-0">Signatories placement</label>
-            <select class="form-select form-select-sm" name="sig_placement">
+            <select class="form-select form-select-sm" name="sig_placement" id="sigPlacementSelect">
               <option value="none" <%= c.sig_placement === 'none' ? 'selected' : '' %>>No signatories</option>
               <option value="end" <%= c.sig_placement === 'end' ? 'selected' : '' %>>At the end of the printout</option>
               <option value="every" <%= c.sig_placement === 'every' ? 'selected' : '' %>>On every printed page</option>
@@ -202,9 +300,9 @@
           <% const initialSigs = c.signatories.length ? c.signatories : [{ label: '', name: '', title: '' }, { label: '', name: '', title: '' }];
              initialSigs.forEach(s => { %>
             <div class="row g-1 mb-1 align-items-center signatory-row">
-              <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="<%= s.label %>" placeholder="Label (e.g. Prepared by:)"></div>
-              <div class="col-4"><input class="form-control form-control-sm" name="sig_name" value="<%= s.name %>" placeholder="Name (e.g. JUAN DELA CRUZ)"></div>
-              <div class="col-3"><input class="form-control form-control-sm" name="sig_title" value="<%= s.title %>" placeholder="Position"></div>
+              <div class="col-4"><input class="form-control form-control-sm sig-field-input" name="sig_label" value="<%= s.label %>" placeholder="Label (e.g. Prepared by:)"></div>
+              <div class="col-4"><input class="form-control form-control-sm sig-field-input" name="sig_name" value="<%= s.name %>" placeholder="Name (e.g. JUAN DELA CRUZ)"></div>
+              <div class="col-3"><input class="form-control form-control-sm sig-field-input" name="sig_title" value="<%= s.title %>" placeholder="Position"></div>
               <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2 remove-row-btn" type="button">×</button></div>
             </div>
           <% }) %>
@@ -212,7 +310,7 @@
       </div>
     </div>
 
-    <!-- COLUMN 2: DRAG-AND-DROP COLUMNS & ROWS/COLUMNS FORMAT, PAPER SIZE & TYPOGRAPHY -->
+    <!-- RIGHT COLUMN: DRAG-AND-DROP COLUMNS, CUSTOM LEFT/RIGHT COLUMNS, PAPER & SPACING -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
@@ -223,22 +321,36 @@
             <button type="button" class="btn btn-sm btn-link p-0" id="uncheckAllCols">None</button>
           </span>
         </h2>
-        <p class="small text-muted mb-2">Tick the fields to include and <b>drag any item up or down</b> to set its print order.</p>
+        <p class="small text-muted mb-2">Tick fields to include and <b>drag any row up or down</b>. Add custom columns to the left or right side below.</p>
 
-        <div class="border rounded mb-2" style="max-height: 280px; overflow-y: auto;" id="colOrderList">
+        <div class="d-flex gap-2 mb-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="addColLeftBtn">+ Add column on Left</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="addColRightBtn">+ Add column on Right</button>
+        </div>
+
+        <div class="border rounded mb-2" style="max-height: 290px; overflow-y: auto;" id="colOrderList">
           <% orderedCols.forEach((k, idx) => { %>
             <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item" draggable="true">
-              <div class="d-flex align-items-center">
+              <div class="d-flex align-items-center flex-grow-1 me-2">
                 <span class="drag-grip" title="Drag to reorder">⠿</span>
-                <div class="form-check mb-0">
+                <div class="form-check mb-0 flex-grow-1">
                   <input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>>
-                  <label class="form-check-label small" for="c_<%= k %>"><%= allColMap[k] %></label>
+                  <% if (k.startsWith('cc_')) { %>
+                    <input class="form-control form-control-sm d-inline-block py-0 px-1" style="width: 75%;" name="cc_label_<%= k %>" value="<%= allColMap[k] %>" placeholder="Column header">
+                  <% } else { %>
+                    <label class="form-check-label small" for="c_<%= k %>"><%= allColMap[k] %></label>
+                  <% } %>
                 </div>
               </div>
-              <span class="badge bg-light text-secondary border col-order-badge"><%= idx + 1 %></span>
+              <div class="d-flex align-items-center gap-1">
+                <% if (k.startsWith('cc_')) { %>
+                  <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-col-btn" title="Remove custom column">×</button>
+                <% } %>
+                <span class="badge bg-light text-secondary border col-order-badge"><%= idx + 1 %></span>
+              </div>
             </div>
           <% }) %>
-          <div class="d-flex align-items-center justify-content-between py-1 px-2 bg-light">
+          <div class="d-flex align-items-center justify-content-between py-1 px-2 bg-light" id="photoColRow">
             <div class="form-check mb-0 ms-3">
               <input class="form-check-input" type="checkbox" name="cols" value="photo" id="c_photo" <%= checked(c.cols.includes('photo')) %>>
               <label class="form-check-label small" for="c_photo">Photo <small class="text-muted">(one sheet per person)</small></label>
@@ -270,25 +382,25 @@
           <div class="col-sm-6">
             <label class="form-label small mb-0">Full name format</label>
             <select class="form-select form-select-sm" name="name_format">
-              <% Object.entries(nameFormats).forEach(([v, l]) => { %>
-                <option value="<%= v %>" <%= c.name_format === v ? 'selected' : '' %>><%= l %></option>
+              <% Object.entries(nameFormats).forEach(([v, f]) => { %>
+                <option value="<%= v %>" <%= c.name_format === v ? 'selected' : '' %>><%= f.label %></option>
               <% }) %>
             </select>
           </div>
           <div class="col-sm-6">
             <label class="form-label small mb-0">Birthdate format</label>
             <select class="form-select form-select-sm" name="bday_format">
-              <% Object.entries(bdayFormats).forEach(([v, l]) => { %>
-                <option value="<%= v %>" <%= c.bday_format === v ? 'selected' : '' %>><%= l %></option>
+              <% Object.entries(bdayFormats).forEach(([v, f]) => { %>
+                <option value="<%= v %>" <%= c.bday_format === v ? 'selected' : '' %>><%= f.label %></option>
               <% }) %>
             </select>
           </div>
         </div>
       </div>
 
-      <!-- STEP 5: PAPER SIZE, FONT, LAYOUT & FAMILY SPACING -->
+      <!-- STEP 5: PAPER SIZE, FONT, GROUPING & SPACING -->
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">5</span>Bond paper size, font, layout & spacing</h2>
+        <h2 class="h6 text-navy"><span class="step-num">5</span>Bond paper size, font, grouping & spacing</h2>
         <div class="row g-2">
           <div class="col-sm-7">
             <label class="form-label small mb-0">Bond paper size</label>
@@ -327,8 +439,8 @@
           <div class="col-sm-6">
             <label class="form-label small mb-0">Grouping style</label>
             <select class="form-select form-select-sm" name="layout" id="layoutSelect">
-              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Continuous list (with family dividers)</option>
-              <option value="grouped" <%= c.layout === 'grouped' ? 'selected' : '' %>>Grouped by household & family blocks</option>
+              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Single table (clean space between groups)</option>
+              <option value="grouped" <%= c.layout === 'grouped' ? 'selected' : '' %>>Separate blocks per household</option>
               <option value="sheets" <%= c.layout === 'sheets' ? 'selected' : '' %>>One sheet per person</option>
             </select>
           </div>
@@ -354,7 +466,7 @@
           <div class="col-sm-4">
             <label class="form-label small mb-0">Space after family</label>
             <select class="form-select form-select-sm" name="space_family">
-              <option value="0" <%= c.space_family === '0' ? 'selected' : '' %>>None</option>
+              <option value="0" <%= c.space_family === '0' ? 'selected' : '' %>>None (only HH-0001 A/B/C)</option>
               <option value="10" <%= c.space_family === '10' ? 'selected' : '' %>>Small (10px)</option>
               <option value="14" <%= c.space_family === '14' ? 'selected' : '' %>>Medium (14px)</option>
               <option value="32" <%= c.space_family === '32' ? 'selected' : '' %>>Large (32px)</option>
@@ -372,10 +484,21 @@
 
           <div class="col-12 mt-2">
             <div class="form-check">
-              <input type="hidden" name="table_family_headers" value="0">
-              <input class="form-check-input" type="checkbox" name="table_family_headers" value="1" id="tableFamilyHeaders" <%= checked(c.table_family_headers) %>>
-              <label class="form-check-label small" for="tableFamilyHeaders">
-                Show distinct Household & Family divider banners inside Continuous list
+              <input class="form-check-input" type="checkbox" name="repeat_hh" value="1" id="repeatHhCheck" <%= checked(c.repeat_hh) %>>
+              <label class="form-check-label small" for="repeatHhCheck">
+                Repeat Household No. on every member row (leave unchecked to show once per family/household)
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="always_fam_letter" value="1" id="alwaysFamLetterCheck" <%= checked(c.always_fam_letter) %>>
+              <label class="form-check-label small" for="alwaysFamLetterCheck">
+                Include family letter (e.g. HH-0002 A) even on single-family households
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="show_group_banners" value="1" id="showGroupBannersCheck" <%= checked(c.show_group_banners) %>>
+              <label class="form-check-label small" for="showGroupBannersCheck">
+                Show labeled Household / Family banner headers
               </label>
             </div>
           </div>
@@ -426,9 +549,11 @@
     fieldFormatEl.addEventListener('change', syncFieldFormatUI);
     syncFieldFormatUI();
 
-    // Drag-and-drop column reordering
+    // Drag-and-drop column reordering + custom Left/Right columns
     const colList = document.getElementById('colOrderList');
+    const photoRow = document.getElementById('photoColRow');
     let draggedItem = null;
+    let customColCounter = 1;
 
     function refreshOrderNumbers() {
       colList.querySelectorAll('.col-order-item').forEach((el, idx) => {
@@ -436,6 +561,47 @@
         if (badge) badge.textContent = idx + 1;
       });
     }
+
+    function addCustomColumn(side) {
+      const key = 'cc_' + Date.now() + '_' + (customColCounter++);
+      const item = document.createElement('div');
+      item.className = 'd-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item';
+      item.setAttribute('draggable', 'true');
+      item.innerHTML =
+        '<div class="d-flex align-items-center flex-grow-1 me-2">' +
+          '<span class="drag-grip" title="Drag to reorder">⠿</span>' +
+          '<div class="form-check mb-0 flex-grow-1">' +
+            '<input class="form-check-input" type="checkbox" name="cols" value="' + key + '" checked>' +
+            '<input class="form-control form-control-sm d-inline-block py-0 px-1" style="width: 75%;" name="cc_label_' + key + '" placeholder="Column header (e.g. Signature)">' +
+          '</div>' +
+        '</div>' +
+        '<div class="d-flex align-items-center gap-1">' +
+          '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-col-btn" title="Remove column">×</button>' +
+          '<span class="badge bg-light text-secondary border col-order-badge"></span>' +
+        '</div>';
+
+      if (side === 'left') {
+        colList.insertBefore(item, colList.firstElementChild);
+      } else {
+        colList.insertBefore(item, photoRow);
+      }
+      refreshOrderNumbers();
+      const input = item.querySelector('input[type="text"], input:not([type="checkbox"])');
+      if (input) input.focus();
+    }
+
+    document.getElementById('addColLeftBtn').addEventListener('click', () => addCustomColumn('left'));
+    document.getElementById('addColRightBtn').addEventListener('click', () => addCustomColumn('right'));
+
+    colList.addEventListener('click', (e) => {
+      if (e.target.classList.contains('remove-col-btn')) {
+        const item = e.target.closest('.col-order-item');
+        if (item) {
+          item.remove();
+          refreshOrderNumbers();
+        }
+      }
+    });
 
     colList.addEventListener('dragstart', (e) => {
       const item = e.target.closest('.col-order-item');
@@ -475,7 +641,6 @@
       const items = Array.from(colList.querySelectorAll('.col-order-item'));
       const checkedItems = items.filter((el) => el.querySelector('input[type="checkbox"]').checked);
       const uncheckedItems = items.filter((el) => !el.querySelector('input[type="checkbox"]').checked);
-      const photoRow = colList.lastElementChild;
       [...checkedItems, ...uncheckedItems].forEach((el) => colList.insertBefore(el, photoRow));
       refreshOrderNumbers();
     });
@@ -497,24 +662,34 @@
     document.getElementById('addCustomFieldBtn').addEventListener('click', () => {
       const row = document.createElement('div');
       row.className = 'input-group input-group-sm mb-1 custom-field-row';
-      row.innerHTML = '<input class="form-control" name="custom_label" placeholder="Field label (e.g. Sitio)"><input class="form-control" name="custom_value" placeholder="Value"><button class="btn btn-outline-danger remove-row-btn" type="button">×</button>';
+      row.innerHTML = '<input class="form-control" name="custom_label" placeholder="Label (e.g. Sitio)"><input class="form-control" name="custom_value" placeholder="Value"><button class="btn btn-outline-danger remove-row-btn" type="button">×</button>';
       document.getElementById('customFieldsList').appendChild(row);
     });
 
-    // Sample disclosure text
+    // Auto-enable signatory placement when user enters signatory or disclosure details
+    const sigPlacementEl = document.getElementById('sigPlacementSelect');
+    function autoEnableSignatories() {
+      if (sigPlacementEl && sigPlacementEl.value === 'none') {
+        sigPlacementEl.value = 'end';
+      }
+    }
+
     document.getElementById('presetDisclosureBtn').addEventListener('click', () => {
       document.getElementById('disclosureInput').value = 'I hereby certify that the above resident information is true, accurate, and verified based on the official records of Barangay Mandaug.';
+      autoEnableSignatories();
     });
 
-    // Dynamic signatories
+    document.getElementById('disclosureInput').addEventListener('input', autoEnableSignatories);
+    document.getElementById('signatoriesList').addEventListener('input', autoEnableSignatories);
+
     document.getElementById('addSignatoryBtn').addEventListener('click', () => {
+      autoEnableSignatories();
       const row = document.createElement('div');
       row.className = 'row g-1 mb-1 align-items-center signatory-row';
-      row.innerHTML = '<div class="col-4"><input class="form-control form-control-sm" name="sig_label" placeholder="Label"></div><div class="col-4"><input class="form-control form-control-sm" name="sig_name" placeholder="Name"></div><div class="col-3"><input class="form-control form-control-sm" name="sig_title" placeholder="Position"></div><div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2 remove-row-btn" type="button">×</button></div>';
+      row.innerHTML = '<div class="col-4"><input class="form-control form-control-sm sig-field-input" name="sig_label" placeholder="Label"></div><div class="col-4"><input class="form-control form-control-sm sig-field-input" name="sig_name" placeholder="Name"></div><div class="col-3"><input class="form-control form-control-sm sig-field-input" name="sig_title" placeholder="Position"></div><div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2 remove-row-btn" type="button">×</button></div>';
       document.getElementById('signatoriesList').appendChild(row);
     });
 
-    // Remove button handler
     document.addEventListener('click', (e) => {
       if (e.target.classList.contains('remove-row-btn')) {
         const row = e.target.closest('.custom-field-row, .signatory-row');

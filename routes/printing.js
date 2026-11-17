@@ -8,7 +8,8 @@ const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.house
 const HH_ORDER = "coalesce(nullif(regexp_replace(coalesce(h.household_no,''), '\\D', '', 'g'), ''), '999999999')::numeric, h.household_no";
 
 const COLUMNS = [
-  ['full_name', 'Full name (combined)'],
+  ['household_no', 'Household no.'],
+  ['full_name', 'Full name'],
   ['last_name', 'Last name'],
   ['first_name', 'First name'],
   ['middle_name', 'Middle name'],
@@ -24,7 +25,6 @@ const COLUMNS = [
   ['email', 'Email'],
   ['address', 'Address'],
   ['sitio', 'Sitio'],
-  ['household_no', 'Household no.'],
   ['family', 'Family'],
   ['role', 'Role / Relationship'],
   ['voter', 'Registered voter'],
@@ -32,10 +32,11 @@ const COLUMNS = [
   ['is_4ps', '4Ps'],
   ['senior', 'Senior citizen'],
   ['remarks', 'Remarks'],
-  ['signature_line', 'Signature column (blank)'],
+  ['signature_line', 'Signature'],
+  ['row_no', 'Auto numbering (#)'],
 ];
 
-const DEFAULT_COLUMNS = ['full_name', 'sex', 'age', 'birthdate', 'sitio', 'household_no', 'family', 'role'];
+const DEFAULT_COLUMNS = ['household_no', 'full_name', 'sex', 'age', 'birthdate', 'role'];
 
 const PAPER_SIZES = {
   letter: { label: 'Short / Letter (8.5" × 11")', w: '8.5in', h: '11in' },
@@ -55,20 +56,20 @@ const FONT_STYLES = {
 const FONT_SIZES = ['8', '9', '10', '11', '12', '13', '14'];
 
 const NAME_FORMATS = {
-  last_first:    'Last, First Middle Suffix (Dela Cruz, Juan Pedro Jr.)',
-  first_last:    'First Middle Last Suffix (Juan Pedro Dela Cruz Jr.)',
-  last_first_mi: 'Last, First M. Suffix (Dela Cruz, Juan P. Jr.)',
-  first_mi_last: 'First M. Last Suffix (Juan P. Dela Cruz Jr.)',
+  last_first:    { label: 'Last, First Middle Suffix (Dela Cruz, Juan Pedro Jr.)', header: 'Full Name (Last, First Middle Suffix)' },
+  first_last:    { label: 'First Middle Last Suffix (Juan Pedro Dela Cruz Jr.)', header: 'Full Name (First Middle Last Suffix)' },
+  last_first_mi: { label: 'Last, First M. Suffix (Dela Cruz, Juan P. Jr.)', header: 'Full Name (Last, First M. Suffix)' },
+  first_mi_last: { label: 'First M. Last Suffix (Juan P. Dela Cruz Jr.)', header: 'Full Name (First M. Last Suffix)' },
 };
 
 const BDAY_FORMATS = {
-  full:  'Full date (November 17, 2026)',
-  short: 'Short month (Nov 17, 2026)',
-  mdy:   'MM/DD/YYYY (11/17/2026)',
-  dmy:   'DD/MM/YYYY (17/11/2026)',
-  iso:   'YYYY-MM-DD (2026-11-17)',
-  my:    'Month & Year (November 2026)',
-  year:  'Year only (2026)',
+  full:  { label: 'Full date (November 17, 2026)', header: 'Birthdate' },
+  short: { label: 'Short month (Nov 17, 2026)', header: 'Birthdate' },
+  mdy:   { label: 'MM/DD/YYYY (11/17/2026)', header: 'Birthdate (MM/DD/YYYY)' },
+  dmy:   { label: 'DD/MM/YYYY (17/11/2026)', header: 'Birthdate (DD/MM/YYYY)' },
+  iso:   { label: 'YYYY-MM-DD (2026-11-17)', header: 'Birthdate (YYYY-MM-DD)' },
+  my:    { label: 'Month & Year (November 2026)', header: 'Birthdate (Month & Year)' },
+  year:  { label: 'Year only (2026)', header: 'Birth Year' },
 };
 
 const FIELD_FORMATS = {
@@ -95,7 +96,7 @@ const ROLES = {
 };
 
 const SORTS = {
-  household: 'Household & Family hierarchy (Heads first)',
+  household: 'Household & Family (Heads → Spouse → Age)',
   name: 'Last Name (A–Z)',
   name_desc: 'Last Name (Z–A)',
   first_name: 'First Name (A–Z)',
@@ -112,12 +113,18 @@ const SCOPES = {
   household: 'Include their household & all families below them',
 };
 
+const WM_POSITIONS = {
+  'top-left': 'Above — Left',
+  'top-right': 'Above — Right',
+  'bottom-left': 'Below — Left',
+  'bottom-right': 'Below — Right',
+};
+
 const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
 const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
-const plainFullName = (r) => [r.first_name, r.middle_name, r.last_name, r.suffix].filter(Boolean).join(' ');
 
 async function options() {
   const [sitios, households, families, extraFields] = await Promise.all([
@@ -136,6 +143,7 @@ async function options() {
     columns: COLUMNS, statuses: STATUSES, roles: ROLES, sorts: SORTS, scopes: SCOPES,
     paperSizes: PAPER_SIZES, fontStyles: FONT_STYLES, fontSizes: FONT_SIZES,
     nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, fieldFormats: FIELD_FORMATS,
+    wmPositions: WM_POSITIONS,
   };
 }
 
@@ -145,10 +153,20 @@ function choicesFrom(q, extraFields) {
   const id = u.toInt(q.id) || 0;
   const scope = SCOPES[q.scope] ? q.scope : 'person';
   const defaultStatus = id && scope === 'person' ? 'all' : 'active';
-  const defaultLayout = id && scope === 'person' ? 'sheets' : (scope !== 'person' ? 'grouped' : 'table');
+  const defaultLayout = id && scope === 'person' ? 'sheets' : 'table';
   const layout = ['table', 'sheets', 'grouped'].includes(q.layout) ? q.layout : defaultLayout;
   const field_format = FIELD_FORMATS[q.field_format] ? q.field_format : 'columns';
 
+  // Custom columns added on left/right or dragged in order
+  const customColLabels = {};
+  for (const [k, v] of Object.entries(q)) {
+    if (k.startsWith('cc_label_')) {
+      const colKey = k.slice('cc_label_'.length);
+      customColLabels[colKey] = String(v || '').trim().slice(0, 80) || 'Custom Column';
+    }
+  }
+
+  // Optional header fields
   const customLabels = arr(q.custom_label);
   const customValues = arr(q.custom_value);
   const customFields = [];
@@ -159,6 +177,7 @@ function choicesFrom(q, extraFields) {
     if (label || value) customFields.push({ label, value });
   }
 
+  // Signatories
   const sigLabels = arr(q.sig_label);
   const sigNames = arr(q.sig_name);
   const sigTitles = arr(q.sig_title);
@@ -169,6 +188,13 @@ function choicesFrom(q, extraFields) {
     const name = String(sigNames[i] || '').trim().slice(0, 120);
     const title = String(sigTitles[i] || '').trim().slice(0, 120);
     if (label || name || title) signatories.push({ label, name, title });
+  }
+
+  const disclosure = String(q.disclosure || '').trim().slice(0, 1000);
+  const hasSigContent = signatories.length > 0 || Boolean(disclosure);
+  let sig_placement = ['none', 'end', 'every'].includes(q.sig_placement) ? q.sig_placement : 'none';
+  if (sig_placement === 'none' && hasSigContent && q.sig_explicit_none !== '1') {
+    sig_placement = 'end';
   }
 
   const c = {
@@ -194,23 +220,39 @@ function choicesFrom(q, extraFields) {
     orientation: ['auto', 'portrait', 'landscape'].includes(q.orientation) ? q.orientation : 'auto',
     font_style: FONT_STYLES[q.font_style] ? q.font_style : 'sans',
     font_size: FONT_SIZES.includes(String(q.font_size)) ? String(q.font_size) : '10',
-    // Custom header fields
+    // Header details & formatting
     title: String(q.title || '').trim().slice(0, 150),
     subtitle: String(q.subtitle || '').trim().slice(0, 200),
     print_date: String(q.print_date || '').trim().slice(0, 80),
+    header_align: ['left', 'center', 'right'].includes(q.header_align) ? q.header_align : 'center',
+    title_size: ['2', '4', '6', '8'].includes(String(q.title_size)) ? String(q.title_size) : '4',
+    title_case: ['uppercase', 'none', 'capitalize'].includes(q.title_case) ? q.title_case : 'uppercase',
+    header_border: ['none', 'single', 'double'].includes(q.header_border) ? q.header_border : 'none',
+    meta_layout: ['inline', 'stacked'].includes(q.meta_layout) ? q.meta_layout : 'inline',
     customFields,
-    // Formatting & spacing
+    // Optional watermarks (date, document name, link)
+    wm_date: arr(q.wm_date).includes('1'),
+    wm_date_pos: WM_POSITIONS[q.wm_date_pos] ? q.wm_date_pos : 'top-right',
+    wm_doc: arr(q.wm_doc).includes('1'),
+    wm_doc_text: String(q.wm_doc_text || '').trim().slice(0, 150),
+    wm_doc_pos: WM_POSITIONS[q.wm_doc_pos] ? q.wm_doc_pos : 'top-left',
+    wm_link: arr(q.wm_link).includes('1'),
+    wm_link_pos: WM_POSITIONS[q.wm_link_pos] ? q.wm_link_pos : 'bottom-left',
+    // Formatting & grouping spacing
     name_format: NAME_FORMATS[q.name_format] ? q.name_format : 'last_first',
     bday_format: BDAY_FORMATS[q.bday_format] ? q.bday_format : 'full',
+    repeat_hh: arr(q.repeat_hh).includes('1'),
+    always_fam_letter: arr(q.always_fam_letter).includes('1'),
+    show_group_banners: arr(q.show_group_banners).includes('1'),
     space_household: ['0', '16', '24', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '24',
-    space_family: ['0', '10', '14', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '14',
+    space_family: ['0', '10', '14', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '0',
     space_after_head: ['0', '8', '16', '24'].includes(String(q.space_after_head)) ? String(q.space_after_head) : '0',
-    table_family_headers: q.table_family_headers === undefined ? true : arr(q.table_family_headers).includes('1'),
     // Disclosure & signatories
-    disclosure: String(q.disclosure || '').trim().slice(0, 1000),
-    sig_placement: ['none', 'end', 'every'].includes(q.sig_placement) ? q.sig_placement : 'none',
+    disclosure,
+    sig_placement,
     signatories,
     cols,
+    customColLabels,
     xf: {},
   };
 
@@ -230,18 +272,29 @@ const RESIDENT_SELECT = `
   LEFT JOIN families f ON f.id=r.family_id
 `;
 
-function orderSql(sort) {
-  return {
-    household: `s.name NULLS LAST, ${HH_ORDER}, (r.household_id IS NOT NULL AND f.id IS NULL) ASC, f.id NULLS LAST, (r.id = h.head_resident_id) DESC, (r.id = f.head_resident_id) DESC, r.birthdate NULLS LAST, r.last_name`,
-    name: 'r.last_name, r.first_name',
-    name_desc: 'r.last_name DESC, r.first_name DESC',
-    first_name: 'r.first_name, r.last_name',
-    age: 'r.birthdate NULLS LAST, r.last_name',
-    age_young: 'r.birthdate DESC NULLS LAST, r.last_name',
-    birthdate: 'r.birthdate NULLS LAST, r.last_name',
-    sex: 'r.sex NULLS LAST, r.last_name, r.first_name',
-    civil_status: 'r.civil_status NULLS LAST, r.last_name, r.first_name',
-  }[sort];
+const SPOUSE_RANK = `CASE WHEN lower(coalesce(r.relation_to_head, '')) ~ '(wife|husband|spouse|partner|live-in|asawa)' THEN 0 ELSE 1 END ASC`;
+
+function memberSortSql(sort) {
+  switch (sort) {
+    case 'name':         return 'r.last_name ASC, r.first_name ASC';
+    case 'name_desc':    return 'r.last_name DESC, r.first_name DESC';
+    case 'first_name':   return 'r.first_name ASC, r.last_name ASC';
+    case 'age':          return 'r.birthdate ASC NULLS LAST, r.last_name ASC';
+    case 'age_young':    return 'r.birthdate DESC NULLS LAST, r.last_name ASC';
+    case 'birthdate':    return 'r.birthdate ASC NULLS LAST, r.last_name ASC';
+    case 'sex':          return 'r.sex NULLS LAST, r.last_name ASC, r.first_name ASC';
+    case 'civil_status': return 'r.civil_status NULLS LAST, r.last_name ASC, r.first_name ASC';
+    default:
+      return `(r.id = h.head_resident_id) DESC, (r.id = f.head_resident_id) DESC, ${SPOUSE_RANK}, r.birthdate ASC NULLS LAST, r.last_name ASC, r.first_name ASC`;
+  }
+}
+
+function orderSql(sort, keepHierarchy) {
+  const memberOrder = memberSortSql(sort);
+  if (keepHierarchy || sort === 'household') {
+    return `s.name NULLS LAST, ${HH_ORDER}, (r.household_id IS NOT NULL AND f.id IS NULL) ASC, f.id NULLS LAST, ${memberOrder}`;
+  }
+  return memberOrder;
 }
 
 function applyExtraFieldFilters(rows, c, extraFields) {
@@ -284,8 +337,10 @@ async function findResidents(c, extraFields) {
   if (c.role === 'member') where.push('r.household_id IS NOT NULL AND (f.head_resident_id IS NULL OR r.id <> f.head_resident_id)');
   if (c.role === 'none') where.push('r.household_id IS NULL');
 
+  const keepHierarchy = c.scope !== 'person' || c.layout === 'grouped' || c.sort === 'household';
+
   let seedRows = await db.q(
-    `${RESIDENT_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${orderSql(c.sort)} LIMIT 10000`,
+    `${RESIDENT_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${orderSql(c.sort, keepHierarchy)} LIMIT 10000`,
     params
   );
   seedRows = applyExtraFieldFilters(seedRows, c, extraFields);
@@ -316,9 +371,8 @@ async function findResidents(c, extraFields) {
     statusClause = `AND (r.status = $${expParams.length} OR r.id = ANY($1::int[]))`;
   }
 
-  const effectiveSort = c.sort === 'name' && c.scope !== 'person' ? 'household' : c.sort;
   return db.q(
-    `${RESIDENT_SELECT} WHERE (${conditions.join(' OR ')}) ${statusClause} ORDER BY ${orderSql(effectiveSort)} LIMIT 10000`,
+    `${RESIDENT_SELECT} WHERE (${conditions.join(' OR ')}) ${statusClause} ORDER BY ${orderSql(c.sort, true)} LIMIT 10000`,
     expParams
   );
 }
@@ -376,39 +430,15 @@ function formatBirthdate(raw, fmt) {
   }
 }
 
-function cellValue(key, r, extraFields, c) {
-  const yes = (b) => (b ? 'Yes' : 'No');
-  switch (key) {
-    case 'full_name': return formatName(r, c.name_format);
-    case 'middle_initial': return r.middle_name ? r.middle_name.trim()[0].toUpperCase() + '.' : '';
-    case 'age': return u.age(r.birthdate);
-    case 'birthdate': return formatBirthdate(r.birthdate, c.bday_format);
-    case 'family': return r.family_letter ? `Family ${r.family_letter}` : '';
-    case 'role': return r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || (r.household_id ? 'Member' : ''));
-    case 'voter': return yes(r.voter);
-    case 'is_pwd': return yes(r.is_pwd);
-    case 'is_4ps': return yes(r.is_4ps);
-    case 'senior': return yes(u.age(r.birthdate) >= 60);
-    case 'signature_line': return '';
-    default:
-      if (/^x\d+$/.test(key)) {
-        const f = extraFields.find((e) => e.key === key);
-        return f ? rf.display(f, rf.extraOf(r)[f.id]) : '';
-      }
-      return r[key] == null ? '' : r[key];
-  }
-}
-
 function buildGroups(rows, c) {
   const hhMap = new Map();
   for (const r of rows) {
-    const hhKey = r.household_id ? `hh_${r.household_id}` : 'hh_none';
+    const hhKey = r.household_id ? `hh_${r.household_id}` : `solo_${r.id}`;
     if (!hhMap.has(hhKey)) {
       hhMap.set(hhKey, {
         household_id: r.household_id || null,
-        household_no: r.household_no || 'Individual / Unassigned Residents',
+        household_no: r.household_no || '',
         sitio: r.sitio || '',
-        address: '',
         totalMembers: 0,
         familyMap: new Map(),
       });
@@ -420,9 +450,10 @@ function buildGroups(rows, c) {
     if (!hh.familyMap.has(famKey)) {
       hh.familyMap.set(famKey, {
         family_id: r.family_id || null,
+        letter: r.family_letter || '',
         label: r.family_letter
           ? `Family ${r.family_letter}`
-          : (r.household_id ? 'Other Household Members' : 'Individual Residents'),
+          : (r.household_id ? 'Other Household Members' : 'Individual Resident'),
         headName: '',
         members: [],
       });
@@ -434,14 +465,62 @@ function buildGroups(rows, c) {
     fam.members.push(r);
   }
 
-  return Array.from(hhMap.values()).map((hh) => ({
-    household_id: hh.household_id,
-    household_no: hh.household_no,
-    sitio: hh.sitio,
-    address: hh.address,
-    totalMembers: hh.totalMembers,
-    families: Array.from(hh.familyMap.values()),
-  }));
+  return Array.from(hhMap.values()).map((hh) => {
+    const families = Array.from(hh.familyMap.values()).map((fam) => {
+      const showLetter = fam.letter && (hh.familyMap.size > 1 || c.always_fam_letter);
+      const displayCode = hh.household_no
+        ? (showLetter ? `${hh.household_no} ${fam.letter}` : hh.household_no)
+        : '';
+      return { ...fam, displayCode };
+    });
+    return {
+      household_id: hh.household_id,
+      household_no: hh.household_no,
+      sitio: hh.sitio,
+      totalMembers: hh.totalMembers,
+      families,
+    };
+  });
+}
+
+function cellValue(key, r, extraFields, c, ctx = {}) {
+  const yes = (b) => (b ? 'Yes' : 'No');
+  if (key.startsWith('cc_')) return '';
+  switch (key) {
+    case 'row_no':
+      return ctx.rowNum != null ? ctx.rowNum : '';
+    case 'household_no':
+      if (ctx.isFirstInUnit === false && !c.repeat_hh) return '';
+      return ctx.unitCode !== undefined ? ctx.unitCode : (r.household_no || '');
+    case 'full_name':
+      return formatName(r, c.name_format);
+    case 'middle_initial':
+      return r.middle_name ? r.middle_name.trim()[0].toUpperCase() + '.' : '';
+    case 'age':
+      return u.age(r.birthdate);
+    case 'birthdate':
+      return formatBirthdate(r.birthdate, c.bday_format);
+    case 'family':
+      return r.family_letter ? `Family ${r.family_letter}` : '';
+    case 'role':
+      return r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || (r.household_id ? 'Member' : ''));
+    case 'voter':
+      return yes(r.voter);
+    case 'is_pwd':
+      return yes(r.is_pwd);
+    case 'is_4ps':
+      return yes(r.is_4ps);
+    case 'senior':
+      return yes(u.age(r.birthdate) >= 60);
+    case 'signature_line':
+      return '';
+    default:
+      if (/^x\d+$/.test(key)) {
+        const f = extraFields.find((e) => e.key === key);
+        return f ? rf.display(f, rf.extraOf(r)[f.id]) : '';
+      }
+      return r[key] == null ? '' : r[key];
+  }
 }
 
 router.get('/residents/print', async (req, res) => {
@@ -454,12 +533,19 @@ router.get('/residents/print', async (req, res) => {
 router.get('/residents/print/report', async (req, res) => {
   const extraFields = await rf.all();
   const c = choicesFrom(req.query, extraFields);
+  const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
+  const bdayHeader = (BDAY_FORMATS[c.bday_format] || BDAY_FORMATS.full).header;
+
   const labels = Object.fromEntries([
     ...COLUMNS,
+    ['full_name', nameHeader],
+    ['birthdate', bdayHeader],
+    ['row_no', '#'],
     ...extraFields.map((f) => [f.key, f.label + (f.unit ? ` (${f.unit})` : '')]),
+    ...Object.entries(c.customColLabels),
     ['photo', 'Photo'],
   ]);
-  const cols = c.cols.filter((k) => labels[k]);
+  const cols = c.cols.filter((k) => labels[k] !== undefined);
   const rows = await findResidents(c, extraFields);
   const groups = buildGroups(rows, c);
 
@@ -494,9 +580,8 @@ router.get('/residents/print/report', async (req, res) => {
     pageHeight,
     fontCss: font.css,
     fontSize: c.font_size,
-    value: (k, r) => cellValue(k, r, extraFields, c),
+    value: (k, r, ctx) => cellValue(k, r, extraFields, c, ctx),
     formatName: (r) => formatName(r, c.name_format),
-    plainFullName,
     landscape: isLandscape,
   });
 });
