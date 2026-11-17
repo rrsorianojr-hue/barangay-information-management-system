@@ -1,12 +1,20 @@
 <%- include('../partials/head') %>
-<% const checked = (cond) => cond ? 'checked' : ''; %>
+<% const checked = (cond) => cond ? 'checked' : '';
+   const allColMap = Object.fromEntries([...columns, ...extraFields.map(f => [f.key, f.label])]);
+   const orderedCols = [
+     ...c.cols.filter(k => allColMap[k]),
+     ...Object.keys(allColMap).filter(k => !c.cols.includes(k)),
+   ]; %>
 <div class="page-head">
   <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
 </div>
+
 <form method="get" action="/residents/print/report" target="_blank">
   <div class="row g-3">
+
+    <!-- COLUMN 1: WHO TO INCLUDE & HOUSEHOLD/FAMILY EXPANSION -->
     <div class="col-lg-6">
-      <div class="card p-3 h-100">
+      <div class="card p-3 mb-3">
         <h2 class="h6 text-navy"><span class="step-num">1</span>Who to include</h2>
         <% if (one) { %>
           <input type="hidden" name="id" value="<%= one.id %>">
@@ -15,11 +23,11 @@
           </div>
           <div class="row g-2">
             <div class="col-sm-7">
-              <label class="form-label small mb-0">Include members</label>
+              <label class="form-label small mb-0">Include household / family members</label>
               <select class="form-select" name="scope" id="scopeSelect">
-                <option value="person" <%= c.scope === 'person' ? 'selected' : '' %>>Only this resident</option>
-                <option value="family" <%= c.scope === 'family' ? 'selected' : '' %>>Entire family of this resident</option>
-                <option value="household" <%= c.scope === 'household' ? 'selected' : '' %>>Entire household of this resident</option>
+                <% Object.entries(scopes).forEach(([v, l]) => { %>
+                  <option value="<%= v %>" <%= c.scope === v ? 'selected' : '' %>><%= l %></option>
+                <% }) %>
               </select>
             </div>
             <div class="col-sm-5">
@@ -32,136 +40,384 @@
             </div>
           </div>
         <% } else { %>
+          <div class="row g-2">
+            <div class="col-sm-6"><label class="form-label small mb-0">Sitio</label>
+              <select class="form-select" name="sitio" id="sitioFilter"><option value="">All sitios</option><% sitios.forEach(s => { %><option value="<%= s.id %>" <%= c.sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+            <div class="col-sm-6"><label class="form-label small mb-0">Status</label>
+              <select class="form-select" name="status"><% Object.entries(statuses).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.status === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+
+            <div class="col-sm-6"><label class="form-label small mb-0">Household</label>
+              <select class="form-select" name="household" id="hhFilter">
+                <option value="">All households</option>
+                <% households.forEach(h => { %>
+                  <option value="<%= h.id %>" data-sitio="<%= h.sitio_id || '' %>" <%= c.household === h.id ? 'selected' : '' %>>
+                    <%= h.household_no %><%= h.last_name ? ' — ' + fullName(h) : '' %><%= h.sitio ? ' (' + h.sitio + ')' : '' %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="col-sm-6"><label class="form-label small mb-0">Family</label>
+              <select class="form-select" name="family" id="famFilter">
+                <option value="">All families</option>
+                <% families.forEach(f => { %>
+                  <option value="<%= f.id %>" data-hh="<%= f.household_id %>" data-sitio="<%= f.sitio_id || '' %>" <%= c.family === f.id ? 'selected' : '' %>>
+                    <%= f.household_no %> · Family <%= f.letter %><%= f.last_name ? ' — ' + fullName(f) : '' %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-sm-4"><label class="form-label small mb-0">Sex</label>
+              <select class="form-select" name="sex"><option value="">Any</option><option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option><option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option></select></div>
+            <div class="col-sm-4"><label class="form-label small mb-0">Civil status</label>
+              <select class="form-select" name="civil_status"><option value="">Any</option><% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
+            <div class="col-sm-4"><label class="form-label small mb-0">Age</label>
+              <div class="input-group"><input class="form-control" type="number" min="0" name="age_min" value="<%= c.age_min %>" placeholder="from"><input class="form-control" type="number" min="0" name="age_max" value="<%= c.age_max %>" placeholder="to"></div></div>
+
+            <div class="col-sm-6"><label class="form-label small mb-0">Household role</label>
+              <select class="form-select" name="role"><% Object.entries(roles).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.role === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+            <div class="col-sm-6"><label class="form-label small mb-0">Name contains</label><input class="form-control" name="q" value="<%= c.q %>"></div>
+
+            <div class="col-12">
+              <label class="form-label small mb-0">Household & family members inclusion</label>
+              <select class="form-select" name="scope" id="scopeSelect">
+                <% Object.entries(scopes).forEach(([v, l]) => { %>
+                  <option value="<%= v %>" <%= c.scope === v ? 'selected' : '' %>><%= l %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12"><label class="form-label small mb-0">Only</label><div>
+              <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps'], ['senior', 'Senior citizens']].forEach(([v, l]) => { %>
+                <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>><label class="form-check-label" for="s_<%= v %>"><%= l %></label></div>
+              <% }) %></div></div>
+
+            <% extraFields.forEach(f => { const x = c.xf[f.id] || {}; %>
+              <div class="col-sm-6"><label class="form-label small mb-0"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+                <% if (f.type === 'select' || f.type === 'yesno') { %>
+                  <select class="form-select" name="xf<%= f.id %>"><option value="">Any</option><% (f.type === 'yesno' ? ['Yes', 'No'] : f.optionList).forEach(o => { %><option <%= x.eq === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
+                <% } else if (f.type === 'number') { %>
+                  <div class="input-group"><input class="form-control" type="number" step="any" name="xmin<%= f.id %>" value="<%= x.min %>" placeholder="from"><input class="form-control" type="number" step="any" name="xmax<%= f.id %>" value="<%= x.max %>" placeholder="to"></div>
+                <% } else { %>
+                  <input class="form-control" name="xf<%= f.id %>" value="<%= x.eq %>" placeholder="contains">
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+      </div>
+
+      <!-- STEP 2: HEADER DETAILS (OPTIONAL TITLE, SUBTITLE, DATE, CUSTOM FIELDS) -->
+      <div class="card p-3 mb-3">
+        <h2 class="h6 text-navy"><span class="step-num">2</span>Header details <small class="text-muted fw-normal">(all optional — leave blank to omit)</small></h2>
         <div class="row g-2">
-          <div class="col-sm-6"><label class="form-label small mb-0">Sitio</label>
-            <select class="form-select" name="sitio" id="sitioFilter"><option value="">All sitios</option><% sitios.forEach(s => { %><option value="<%= s.id %>" <%= c.sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Status</label>
-            <select class="form-select" name="status"><% Object.entries(statuses).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.status === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Household</label>
-            <select class="form-select" name="household" id="hhFilter">
-              <option value="">All households</option>
-              <% households.forEach(h => { %>
-                <option value="<%= h.id %>" data-sitio="<%= h.sitio_id || '' %>" <%= c.household === h.id ? 'selected' : '' %>>
-                  <%= h.household_no %><%= h.last_name ? ' — ' + fullName(h) : '' %><%= h.sitio ? ' (' + h.sitio + ')' : '' %>
-                </option>
-              <% }) %>
+          <div class="col-12">
+            <label class="form-label small mb-0">Title</label>
+            <input class="form-control" name="title" value="<%= c.title %>" placeholder="e.g. BARANGAY MANDAUG HOUSEHOLD MASTERLIST">
+          </div>
+          <div class="col-sm-7">
+            <label class="form-label small mb-0">Subtitle</label>
+            <input class="form-control" name="subtitle" value="<%= c.subtitle %>" placeholder="e.g. Sitio Centro — 4th Quarter">
+          </div>
+          <div class="col-sm-5">
+            <label class="form-label small mb-0">Date</label>
+            <div class="input-group">
+              <input class="form-control" name="print_date" id="printDateInput" value="<%= c.print_date %>" placeholder="e.g. November 17, 2026">
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="fillTodayBtn" title="Insert today's date">Today</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label small mb-0">Additional optional fields <span class="text-muted">(e.g. Purok, Prepared for, Control No.)</span></label>
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="addCustomFieldBtn">+ Add field</button>
+          </div>
+          <div id="customFieldsList">
+            <% c.customFields.forEach(cf => { %>
+              <div class="input-group input-group-sm mb-1 custom-field-row">
+                <input class="form-control" name="custom_label" value="<%= cf.label %>" placeholder="Field label (e.g. Sitio)">
+                <input class="form-control" name="custom_value" value="<%= cf.value %>" placeholder="Value (e.g. Centro)">
+                <button class="btn btn-outline-danger remove-row-btn" type="button">×</button>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: DISCLOSURE & SIGNATORIES -->
+      <div class="card p-3">
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Verification, disclosure & signatories <small class="text-muted fw-normal">(optional)</small></h2>
+        <div class="mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label small mb-0">Disclosure / certification line before signatories</label>
+            <button type="button" class="btn btn-sm btn-link p-0" id="presetDisclosureBtn">Insert sample certification</button>
+          </div>
+          <textarea class="form-control form-control-sm" name="disclosure" id="disclosureInput" rows="2" placeholder="Optional statement printed directly above the signatories..."><%= c.disclosure %></textarea>
+        </div>
+
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-sm-7">
+            <label class="form-label small mb-0">Signatories placement</label>
+            <select class="form-select form-select-sm" name="sig_placement">
+              <option value="none" <%= c.sig_placement === 'none' ? 'selected' : '' %>>No signatories</option>
+              <option value="end" <%= c.sig_placement === 'end' ? 'selected' : '' %>>At the end of the printout</option>
+              <option value="every" <%= c.sig_placement === 'every' ? 'selected' : '' %>>On every printed page</option>
             </select>
           </div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Family</label>
-            <select class="form-select" name="family" id="famFilter">
-              <option value="">All families</option>
-              <% families.forEach(f => { %>
-                <option value="<%= f.id %>" data-hh="<%= f.household_id %>" data-sitio="<%= f.sitio_id || '' %>" <%= c.family === f.id ? 'selected' : '' %>>
-                  <%= f.household_no %> · Family <%= f.letter %><%= f.last_name ? ' — ' + fullName(f) : '' %>
-                </option>
-              <% }) %>
-            </select>
+          <div class="col-sm-5 text-sm-end">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="addSignatoryBtn">+ Add signatory</button>
           </div>
-          <div class="col-sm-4"><label class="form-label small mb-0">Sex</label>
-            <select class="form-select" name="sex"><option value="">Any</option><option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option><option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option></select></div>
-          <div class="col-sm-4"><label class="form-label small mb-0">Civil status</label>
-            <select class="form-select" name="civil_status"><option value="">Any</option><% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
-          <div class="col-sm-4"><label class="form-label small mb-0">Age</label>
-            <div class="input-group"><input class="form-control" type="number" min="0" name="age_min" value="<%= c.age_min %>" placeholder="from"><input class="form-control" type="number" min="0" name="age_max" value="<%= c.age_max %>" placeholder="to"></div></div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Household role</label>
-            <select class="form-select" name="role"><% Object.entries(roles).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.role === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Name contains</label><input class="form-control" name="q" value="<%= c.q %>"></div>
-          <div class="col-12"><label class="form-label small mb-0">Expand match to family / household</label>
-            <select class="form-select" name="scope" id="scopeSelect">
-              <% Object.entries(scopes).forEach(([v, l]) => { %>
-                <option value="<%= v %>" <%= c.scope === v ? 'selected' : '' %>><%= l %></option>
-              <% }) %>
-            </select>
-          </div>
-          <div class="col-12"><label class="form-label small mb-0">Only</label><div>
-            <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps'], ['senior', 'Senior citizens']].forEach(([v, l]) => { %>
-              <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>><label class="form-check-label" for="s_<%= v %>"><%= l %></label></div>
-            <% }) %></div></div>
-          <% extraFields.forEach(f => { const x = c.xf[f.id] || {}; %>
-            <div class="col-sm-6"><label class="form-label small mb-0"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
-              <% if (f.type === 'select' || f.type === 'yesno') { %>
-                <select class="form-select" name="xf<%= f.id %>"><option value="">Any</option><% (f.type === 'yesno' ? ['Yes', 'No'] : f.optionList).forEach(o => { %><option <%= x.eq === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
-              <% } else if (f.type === 'number') { %>
-                <div class="input-group"><input class="form-control" type="number" step="any" name="xmin<%= f.id %>" value="<%= x.min %>" placeholder="from"><input class="form-control" type="number" step="any" name="xmax<%= f.id %>" value="<%= x.max %>" placeholder="to"></div>
-              <% } else { %>
-                <input class="form-control" name="xf<%= f.id %>" value="<%= x.eq %>" placeholder="contains">
-              <% } %>
+        </div>
+
+        <div id="signatoriesList">
+          <% const initialSigs = c.signatories.length ? c.signatories : [{ label: '', name: '', title: '' }, { label: '', name: '', title: '' }];
+             initialSigs.forEach(s => { %>
+            <div class="row g-1 mb-1 align-items-center signatory-row">
+              <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="<%= s.label %>" placeholder="Label (e.g. Prepared by:)"></div>
+              <div class="col-4"><input class="form-control form-control-sm" name="sig_name" value="<%= s.name %>" placeholder="Name (e.g. JUAN DELA CRUZ)"></div>
+              <div class="col-3"><input class="form-control form-control-sm" name="sig_title" value="<%= s.title %>" placeholder="Position"></div>
+              <div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2 remove-row-btn" type="button">×</button></div>
             </div>
           <% }) %>
         </div>
-        <% } %>
       </div>
     </div>
+
+    <!-- COLUMN 2: COLUMNS & ORDER, FORMATS, PAPER SIZE & TYPOGRAPHY -->
     <div class="col-lg-6">
-      <div class="card p-3 h-100">
-        <h2 class="h6 text-navy d-flex justify-content-between align-items-center"><span><span class="step-num">2</span>What to print</span>
-          <span><button type="button" class="btn btn-sm btn-link p-0 me-2" data-check-all="on" data-target="#colBoxes">All</button><button type="button" class="btn btn-sm btn-link p-0" data-check-all="off" data-target="#colBoxes">None</button></span></h2>
-        <p class="small text-muted mb-2">The name is always printed. Tick only what you need, for example just Age and Birthdate.</p>
-        <div class="row g-1" id="colBoxes">
-          <% [...columns, ...extraFields.map(f => [f.key, f.label])].forEach(([k, l]) => { %>
-            <div class="col-6 col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>><label class="form-check-label" for="c_<%= k %>"><%= l %></label></div></div>
+      <div class="card p-3 mb-3">
+        <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
+          <span><span class="step-num">4</span>Columns & column order</span>
+          <span>
+            <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkAllCols">All</button>
+            <button type="button" class="btn btn-sm btn-link p-0" id="uncheckAllCols">None</button>
+          </span>
+        </h2>
+        <p class="small text-muted mb-2">Tick the fields to include and use <b>▲ / ▼</b> to arrange their left-to-right order on the printout.</p>
+
+        <div class="border rounded p-2 mb-2" style="max-height: 290px; overflow-y: auto;" id="colOrderList">
+          <% orderedCols.forEach(k => { %>
+            <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item">
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>>
+                <label class="form-check-label small" for="c_<%= k %>"><%= allColMap[k] %></label>
+              </div>
+              <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary py-0 px-1 move-up-btn" title="Move up">▲</button>
+                <button type="button" class="btn btn-outline-secondary py-0 px-1 move-down-btn" title="Move down">▼</button>
+              </div>
+            </div>
           <% }) %>
-          <div class="col-6 col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" name="cols" value="photo" id="c_photo" <%= checked(c.cols.includes('photo')) %>><label class="form-check-label" for="c_photo">Photo <small class="text-muted">(sheets)</small></label></div></div>
+          <div class="d-flex align-items-center justify-content-between py-1 px-2 col-order-item">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="cols" value="photo" id="c_photo" <%= checked(c.cols.includes('photo')) %>>
+              <label class="form-check-label small" for="c_photo">Photo <small class="text-muted">(one sheet per person)</small></label>
+            </div>
+          </div>
         </div>
         <input type="hidden" name="cols" value="">
-        <hr>
-        <h2 class="h6 text-navy"><span class="step-num">3</span>How to print</h2>
+
         <div class="row g-2">
-          <div class="col-sm-6"><label class="form-label small mb-0">Layout</label>
-            <select class="form-select" name="layout" id="layoutSelect">
-              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Table (one line per person)</option>
-              <option value="grouped" <%= c.layout === 'grouped' ? 'selected' : '' %>>Grouped by household & family</option>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Full name format</label>
+            <select class="form-select form-select-sm" name="name_format">
+              <% Object.entries(nameFormats).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.name_format === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Birthdate format</label>
+            <select class="form-select form-select-sm" name="bday_format">
+              <% Object.entries(bdayFormats).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.bday_format === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 5: PAPER SIZE, FONT, LAYOUT & FAMILY SPACING -->
+      <div class="card p-3">
+        <h2 class="h6 text-navy"><span class="step-num">5</span>Bond paper size, font, layout & spacing</h2>
+        <div class="row g-2">
+          <div class="col-sm-7">
+            <label class="form-label small mb-0">Bond paper size</label>
+            <select class="form-select form-select-sm" name="paper">
+              <% Object.entries(paperSizes).forEach(([v, p]) => { %>
+                <option value="<%= v %>" <%= c.paper === v ? 'selected' : '' %>><%= p.label %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-5">
+            <label class="form-label small mb-0">Orientation</label>
+            <select class="form-select form-select-sm" name="orientation">
+              <option value="auto" <%= c.orientation === 'auto' ? 'selected' : '' %>>Auto (by columns)</option>
+              <option value="portrait" <%= c.orientation === 'portrait' ? 'selected' : '' %>>Portrait</option>
+              <option value="landscape" <%= c.orientation === 'landscape' ? 'selected' : '' %>>Landscape</option>
+            </select>
+          </div>
+
+          <div class="col-sm-8">
+            <label class="form-label small mb-0">Font style</label>
+            <select class="form-select form-select-sm" name="font_style">
+              <% Object.entries(fontStyles).forEach(([v, f]) => { %>
+                <option value="<%= v %>" <%= c.font_style === v ? 'selected' : '' %>><%= f.label %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Font size</label>
+            <select class="form-select form-select-sm" name="font_size">
+              <% fontSizes.forEach(sz => { %>
+                <option value="<%= sz %>" <%= c.font_size === sz ? 'selected' : '' %>><%= sz %> pt</option>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Layout style</label>
+            <select class="form-select form-select-sm" name="layout" id="layoutSelect">
+              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Table (with family/household dividers)</option>
+              <option value="grouped" <%= c.layout === 'grouped' ? 'selected' : '' %>>Grouped by household & family blocks</option>
               <option value="sheets" <%= c.layout === 'sheets' ? 'selected' : '' %>>One sheet per person</option>
             </select>
           </div>
-          <div class="col-sm-6"><label class="form-label small mb-0">Order</label>
-            <select class="form-select" name="sort"><% Object.entries(sorts).forEach(([v, l]) => { %><option value="<%= v %>" <%= c.sort === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
-          <div class="col-12"><label class="form-label small mb-0">Title on the printout <span class="text-muted">(optional)</span></label><input class="form-control" name="title" value="<%= c.title %>" placeholder="<%= one ? 'Resident record' : 'e.g. List of households in Sitio Centro' %>"></div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Data sort order</label>
+            <select class="form-select form-select-sm" name="sort">
+              <% Object.entries(sorts).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.sort === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Space after household</label>
+            <select class="form-select form-select-sm" name="space_household">
+              <option value="0" <%= c.space_household === '0' ? 'selected' : '' %>>None</option>
+              <option value="16" <%= c.space_household === '16' ? 'selected' : '' %>>Small (16px)</option>
+              <option value="24" <%= c.space_household === '24' ? 'selected' : '' %>>Medium (24px)</option>
+              <option value="48" <%= c.space_household === '48' ? 'selected' : '' %>>Large (48px)</option>
+              <option value="page" <%= c.space_household === 'page' ? 'selected' : '' %>>New page per household</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Space after family</label>
+            <select class="form-select form-select-sm" name="space_family">
+              <option value="0" <%= c.space_family === '0' ? 'selected' : '' %>>None</option>
+              <option value="10" <%= c.space_family === '10' ? 'selected' : '' %>>Small (10px)</option>
+              <option value="14" <%= c.space_family === '14' ? 'selected' : '' %>>Medium (14px)</option>
+              <option value="32" <%= c.space_family === '32' ? 'selected' : '' %>>Large (32px)</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Space after head</label>
+            <select class="form-select form-select-sm" name="space_after_head">
+              <option value="0" <%= c.space_after_head === '0' ? 'selected' : '' %>>None</option>
+              <option value="8" <%= c.space_after_head === '8' ? 'selected' : '' %>>Small (8px)</option>
+              <option value="16" <%= c.space_after_head === '16' ? 'selected' : '' %>>Medium (16px)</option>
+              <option value="24" <%= c.space_after_head === '24' ? 'selected' : '' %>>Large (24px)</option>
+            </select>
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="form-check">
+              <input type="hidden" name="table_family_headers" value="0">
+              <input class="form-check-input" type="checkbox" name="table_family_headers" value="1" id="tableFamilyHeaders" <%= checked(c.table_family_headers) %>>
+              <label class="form-check-label small" for="tableFamilyHeaders">
+                Show distinct Household & Family divider banners inside Table layout
+              </label>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <div class="mt-3"><button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview and print</button> <span class="small text-muted ms-2">Opens in a new tab, ready to print or save as PDF.</span></div>
+
+  <div class="mt-3">
+    <button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
+    <span class="small text-muted ms-2">Opens in a new tab ready to print or save as PDF.</span>
+  </div>
 </form>
+
 <script>
   (function () {
-    const scopeEl = document.getElementById('scopeSelect');
-    const layoutEl = document.getElementById('layoutSelect');
+    // Sync Sitio -> Household -> Family dropdowns
     const sitioEl = document.getElementById('sitioFilter');
     const hhEl = document.getElementById('hhFilter');
     const famEl = document.getElementById('famFilter');
-
-    if (scopeEl && layoutEl) {
-      scopeEl.addEventListener('change', () => {
-        if (scopeEl.value === 'family' || scopeEl.value === 'household') {
-          layoutEl.value = 'grouped';
-        }
-      });
-    }
-
     function syncDropdowns() {
       if (!hhEl || !famEl) return;
       const sitioId = sitioEl ? sitioEl.value : '';
-      const hhId = hhEl.value;
-
       Array.from(hhEl.options).forEach((opt) => {
         if (!opt.value) return;
         opt.hidden = !!(sitioId && opt.dataset.sitio !== sitioId);
       });
       if (hhEl.selectedOptions[0] && hhEl.selectedOptions[0].hidden) hhEl.value = '';
-
       Array.from(famEl.options).forEach((opt) => {
         if (!opt.value) return;
-        const hideBySitio = !!(sitioId && opt.dataset.sitio !== sitioId);
-        const hideByHh = !!(hhEl.value && opt.dataset.hh !== hhEl.value);
-        opt.hidden = hideBySitio || hideByHh;
+        opt.hidden = !!(sitioId && opt.dataset.sitio !== sitioId) || !!(hhEl.value && opt.dataset.hh !== hhEl.value);
       });
       if (famEl.selectedOptions[0] && famEl.selectedOptions[0].hidden) famEl.value = '';
     }
-
     if (sitioEl) sitioEl.addEventListener('change', syncDropdowns);
     if (hhEl) hhEl.addEventListener('change', syncDropdowns);
     syncDropdowns();
+
+    // Column reordering and check all/none
+    const colList = document.getElementById('colOrderList');
+    colList.addEventListener('click', (e) => {
+      const item = e.target.closest('.col-order-item');
+      if (!item) return;
+      if (e.target.classList.contains('move-up-btn') && item.previousElementSibling) {
+        colList.insertBefore(item, item.previousElementSibling);
+      } else if (e.target.classList.contains('move-down-btn') && item.nextElementSibling) {
+        colList.insertBefore(item.nextElementSibling, item);
+      }
+    });
+    document.getElementById('checkAllCols').addEventListener('click', () => {
+      colList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { if (cb.value !== 'photo') cb.checked = true; });
+    });
+    document.getElementById('uncheckAllCols').addEventListener('click', () => {
+      colList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+    });
+
+    // Today date helper
+    document.getElementById('fillTodayBtn').addEventListener('click', () => {
+      const now = new Date();
+      document.getElementById('printDateInput').value = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    });
+
+    // Dynamic custom header fields
+    document.getElementById('addCustomFieldBtn').addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.className = 'input-group input-group-sm mb-1 custom-field-row';
+      row.innerHTML = '<input class="form-control" name="custom_label" placeholder="Field label (e.g. Sitio)"><input class="form-control" name="custom_value" placeholder="Value"><button class="btn btn-outline-danger remove-row-btn" type="button">×</button>';
+      document.getElementById('customFieldsList').appendChild(row);
+    });
+
+    // Sample disclosure text
+    document.getElementById('presetDisclosureBtn').addEventListener('click', () => {
+      document.getElementById('disclosureInput').value = 'I hereby certify that the above resident information is true, accurate, and verified based on the official records of Barangay Mandaug.';
+    });
+
+    // Dynamic signatories
+    document.getElementById('addSignatoryBtn').addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.className = 'row g-1 mb-1 align-items-center signatory-row';
+      row.innerHTML = '<div class="col-4"><input class="form-control form-control-sm" name="sig_label" placeholder="Label"></div><div class="col-4"><input class="form-control form-control-sm" name="sig_name" placeholder="Name"></div><div class="col-3"><input class="form-control form-control-sm" name="sig_title" placeholder="Position"></div><div class="col-1 text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2 remove-row-btn" type="button">×</button></div>';
+      document.getElementById('signatoriesList').appendChild(row);
+    });
+
+    // Remove button handler for custom fields and signatories
+    document.addEventListener('click', (e) => {
+      if (e.target.classList.contains('remove-row-btn')) {
+        const row = e.target.closest('.custom-field-row, .signatory-row');
+        if (row) row.remove();
+      }
+    });
   })();
 </script>
 <%- include('../partials/foot') %>
