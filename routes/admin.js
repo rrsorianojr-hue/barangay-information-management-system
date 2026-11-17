@@ -1,296 +1,168 @@
-// Administrator pages: user accounts, barangay settings and the audit log.
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
-const letterhead = require('../lib/letterhead');
 
-router.use(['/users', '/settings', '/audit', '/resident-fields'], u.requireAdmin);
-
-/* ---------- Extra resident fields ---------- */
-
-const fields = require('../lib/resident-fields');
-
-function fieldFromBody(b) {
-  const type = Object.keys(fields.TYPES).includes(b.type) ? b.type : 'text';
-  return {
-    label: u.clean(b.label),
-    type,
-    options: type === 'select' ? fields.parseOptions(b.options).join('\n') : null,
-    unit: type === 'number' ? u.clean(b.unit) : null,
-    sort: u.toInt(b.sort) || 0,
-    active: !!b.active,
-  };
+// Helper to calculate sitio access checkboxes
+async function sitioAccess(b) {
+  if (b.all_sitios) return null;
+  const ids = Array.isArray(b.sitio_ids) ? b.sitio_ids : [b.sitio_ids];
+  const cleaned = ids.map(Number).filter(Boolean);
+  return cleaned.length ? cleaned.join(',') : '';
 }
 
-router.get('/resident-fields', async (req, res) => {
-  const used = {};
-  for (const r of await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '{}'")) {
-    for (const k of Object.keys(fields.extraOf(r))) used[k] = (used[k] || 0) + 1;
-  }
-  res.render('resident-fields', { title: 'Resident fields', rows: await fields.all(), types: fields.TYPES, used });
+router.get('/users', u.requireAdmin, async (req, res) => {
+  const [rows, sitios, residentCount] = await Promise.all([
+    db.q('SELECT * FROM users ORDER BY role DESC, username'),
+    db.q('SELECT id, name FROM sitios ORDER BY name'),
+    db.one("SELECT count(*)::int n FROM users WHERE role='resident'"),
+  ]);
+  res.render('users', { title: 'User accounts', rows, sitios, residentAccounts: residentCount.n });
 });
 
-router.post('/resident-fields', async (req, res) => {
-  const data = fieldFromBody({ ...req.body, active: '1' });
-  if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
-  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
-  else {
-    const f = await db.ins('resident_fields', data);
-    await u.audit(req, 'added', 'resident field', f.id, f.label);
-    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form and in the print builder.`);
-  }
-  res.redirect('/resident-fields');
-});
-
-router.post('/resident-fields/:id', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const data = fieldFromBody(req.body);
-  if (!data.label) u.flash(req, 'danger', 'Please enter the field name.');
-  else if (data.type === 'select' && !data.options) u.flash(req, 'danger', 'Enter the choices for a choice list, one per line.');
-  else {
-    await db.upd('resident_fields', id, data);
-    await u.audit(req, 'updated', 'resident field', id, data.label);
-    u.flash(req, 'success', 'Field saved.');
-  }
-  res.redirect('/resident-fields');
-});
-
-router.post('/resident-fields/:id/delete', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const f = await db.one('SELECT * FROM resident_fields WHERE id=$1', [id]);
-  if (f) {
-    await db.q('DELETE FROM resident_fields WHERE id=$1', [id]);
-    // Remove the stored values too, so a later field never shows old data.
-    for (const r of await db.q('SELECT id, extra FROM residents WHERE extra LIKE $1', ['%"' + id + '"%'])) {
-      const x = fields.extraOf(r);
-      delete x[id];
-      await db.upd('residents', r.id, { extra: JSON.stringify(x) });
-    }
-    await u.audit(req, 'deleted', 'resident field', id, f.label);
-    u.flash(req, 'success', `Field "${f.label}" and its saved values were deleted.`);
-  }
-  res.redirect('/resident-fields');
-});
-
-router.get('/users', async (req, res) => {
-  res.render('users', {
-    title: 'User accounts',
-    rows: await db.q("SELECT id, username, full_name, role, active, sitio_ids, created_at FROM users WHERE role <> 'resident' ORDER BY role, username"),
-    residentAccounts: (await db.one("SELECT count(*)::int n FROM users WHERE role='resident'")).n,
-    sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
-  });
-});
-
-// Sitio access from the checkboxes: "all" = every sitio (NULL), otherwise the chosen ids ('' = none).
-async function sitioAccess(body) {
-  if (body.all_sitios) return null;
-  const valid = (await db.q('SELECT id FROM sitios')).map((s) => s.id);
-  return [].concat(body.sitio_ids || []).map(Number).filter((id) => valid.includes(id)).join(',');
-}
-
-router.post('/users/:id/sitios', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const row = await db.one("SELECT * FROM users WHERE id=$1 AND role='staff'", [id]);
-  if (!row) u.flash(req, 'danger', 'Sitio access applies to staff accounts only. Administrators can edit every sitio.');
-  else {
-    const access = await sitioAccess(req.body);
-    await db.upd('users', id, { sitio_ids: access });
-    await u.audit(req, 'set sitio access', 'user', id, `${row.username}: ${access === null ? 'all sitios' : access || 'none'}`);
-    u.flash(req, 'success', `Sitio access updated for ${row.username}.`);
-  }
-  res.redirect('/users');
-});
-
-router.post('/users', async (req, res) => {
+router.post('/users', u.requireAdmin, async (req, res) => {
   const username = String(req.body.username || '').trim().toLowerCase();
   const password = String(req.body.password || '');
-  const role = req.body.role === 'admin' ? 'admin' : 'staff';
-  if (!/^[a-z0-9._]{4,30}$/.test(username)) u.flash(req, 'danger', 'Username must be 4-30 characters: letters, numbers, dot or underscore.');
-  else if (password.length < 8) u.flash(req, 'danger', 'Password must be at least 8 characters.');
-  else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) u.flash(req, 'danger', 'That username is already taken.');
-  else {
-    const row = await db.ins('users', { username, password_hash: bcrypt.hashSync(password, 10), full_name: u.clean(req.body.full_name), role, sitio_ids: role === 'staff' ? await sitioAccess(req.body) : null });
-    await u.audit(req, 'added', 'user', row.id, `${username} (${role})`);
-    u.flash(req, 'success', 'Account created.');
+  const role = String(req.body.role || 'staff').trim().toLowerCase();
+
+  const permissions = {
+    residents: !!req.body.perm_residents,
+    households: !!req.body.perm_households,
+    documents: !!req.body.perm_documents,
+    permits: !!req.body.perm_permits,
+    incidents: !!req.body.perm_incidents,
+    cms: !!req.body.perm_cms,
+    printing: !!req.body.perm_printing,
+  };
+
+  let error = null;
+  if (!/^[a-z0-9._]{4,30}$/.test(username)) error = 'Username must be 4-30 characters: letters, numbers, dot or underscore.';
+  else if (password.length < 8) error = 'Password must be at least 8 characters.';
+  else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) error = 'That username is already taken.';
+
+  if (error) {
+    u.flash(req, 'danger', error);
+    return res.redirect('/users');
   }
-  res.redirect('/users');
-});
 
-router.post('/users/:id/toggle', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const row = await db.one('SELECT * FROM users WHERE id=$1', [id]);
-  if (!row || row.id === req.user.id) u.flash(req, 'danger', 'You cannot disable your own account.');
-  else {
-    await db.upd('users', id, { active: !row.active });
-    await u.audit(req, row.active ? 'disabled' : 'enabled', 'user', id, row.username);
-    u.flash(req, 'success', `Account ${row.active ? 'disabled' : 'enabled'}.`);
-  }
-  res.redirect('/users');
-});
-
-// Deletes a staff or administrator account. Records they made are kept; the audit
-// log still names them, but documents and permits no longer link to the account.
-router.post('/users/:id/delete', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const row = await db.one("SELECT * FROM users WHERE id=$1 AND role <> 'resident'", [id]);
-  if (!row) u.flash(req, 'danger', 'Account not found.');
-  else if (row.id === req.user.id) u.flash(req, 'danger', 'You cannot delete your own account.');
-  else if (row.role === 'admin' && (await db.one("SELECT count(*)::int n FROM users WHERE role='admin'")).n <= 1) u.flash(req, 'danger', 'The last administrator account cannot be deleted.');
-  else {
-    await db.execScript(`
-      UPDATE documents SET issued_by=NULL WHERE issued_by=${row.id};
-      UPDATE requests SET handled_by=NULL WHERE handled_by=${row.id};
-      UPDATE permits SET created_by=NULL WHERE created_by=${row.id};
-      UPDATE incidents SET created_by=NULL WHERE created_by=${row.id};
-      DELETE FROM users WHERE id=${row.id};`);
-    await u.audit(req, 'deleted', 'user', id, `${row.username} (${row.role})`);
-    u.flash(req, 'success', `Account ${row.username} deleted.`);
-  }
-  res.redirect('/users');
-});
-
-router.post('/users/:id/password', async (req, res) => {
-  const id = u.toInt(req.params.id);
-  const row = await db.one('SELECT * FROM users WHERE id=$1', [id]);
-  const password = String(req.body.password || '');
-  if (!row) u.flash(req, 'danger', 'Account not found.');
-  else if (password.length < 8) u.flash(req, 'danger', 'Password must be at least 8 characters.');
-  else {
-    await db.upd('users', id, { password_hash: bcrypt.hashSync(password, 10) });
-    await u.audit(req, 'reset password', 'user', id, row.username);
-    u.flash(req, 'success', `Password reset for ${row.username}.`);
-  }
-  res.redirect('/users');
-});
-
-const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
-  'tagline', 'address', 'hotline', 'email', 'office_hours'];
-const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
-
-router.get('/settings', async (req, res) => {
-  const next = Number((await db.one("SELECT value FROM settings WHERE key='control_next'") || {}).value) || 1;
-  const { formatControl } = require('../lib/docs');
-  const globalLh = await letterhead.getGlobal();
-  const lh = letterhead.resolveConfig(globalLh, res.locals.settings, 'auto');
-  res.render('settings', {
-    title: 'Barangay settings',
-    controlNext: next,
-    controlSample: formatControl(res.locals.settings.control_format, next),
-    lh,
-    lhFonts: letterhead.FONT_OPTIONS,
-    lhSizes: letterhead.SIZE_OPTIONS,
+  const user = await db.ins('users', {
+    username,
+    password_hash: bcrypt.hashSync(password, 10),
+    full_name: u.clean(req.body.full_name),
+    role: role === 'admin' ? 'admin' : role,
+    sitio_ids: role === 'admin' ? null : await sitioAccess(req.body),
+    permissions: JSON.stringify(permissions),
   });
+
+  await u.audit(req, 'added', 'user', user.id, `${username} (${role})`);
+  u.flash(req, 'success', `User account ${username} created.`);
+  res.redirect('/users');
 });
 
-router.post('/settings', async (req, res) => {
-  const save = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
-  for (const key of TEXT_KEYS) await save(key, String(req.body[key] || '').trim());
-  for (const key of LOGO_KEYS) {
-    // The hidden field and the "Remove logo" button share a name, so the value may be a list.
-    const v = String([].concat(req.body[key] || '').pop());
-    if (v === 'remove') await save(key, '');
-    else if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700000) await save(key, v);
+router.post('/users/:id/password', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const password = String(req.body.password || '');
+  if (password.length < 8) {
+    u.flash(req, 'danger', 'Password must be at least 8 characters.');
+    return res.redirect('/users');
   }
-  const format = String(req.body.control_format || '').trim();
-  if (format) {
-    if (/\{N+\}/.test(format) && format.length <= 40) await save('control_format', format);
-    else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
-  }
-  const currentLh = await letterhead.getGlobal();
-  const nextLh = letterhead.parseFromBody(req.body, currentLh);
-  await letterhead.saveGlobal(nextLh);
+  const target = await db.one('SELECT username FROM users WHERE id=$1', [id]);
+  if (!target) return res.redirect('/users');
 
+  await db.upd('users', id, { password_hash: bcrypt.hashSync(password, 10) });
+  await u.audit(req, 'reset password', 'user', id, target.username);
+  u.flash(req, 'success', `Password reset for ${target.username}.`);
+  res.redirect('/users');
+});
+
+router.post('/users/:id/toggle', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  if (id === req.user.id) {
+    u.flash(req, 'danger', 'You cannot disable your own account.');
+    return res.redirect('/users');
+  }
+  const target = await db.one('SELECT * FROM users WHERE id=$1', [id]);
+  if (!target) return res.redirect('/users');
+
+  const nextActive = !target.active;
+  await db.upd('users', id, { active: nextActive });
+  await u.audit(req, nextActive ? 'enabled' : 'disabled', 'user', id, target.username);
+  u.flash(req, 'success', `User ${target.username} ${nextActive ? 'enabled' : 'disabled'}.`);
+  res.redirect('/users');
+});
+
+router.post('/users/:id/sitios', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const target = await db.one('SELECT * FROM users WHERE id=$1', [id]);
+  if (!target) return res.redirect('/users');
+
+  const sitio_ids = await sitioAccess(req.body);
+  await db.upd('users', id, { sitio_ids });
+  await u.audit(req, 'updated sitio access', 'user', id, target.username);
+  u.flash(req, 'success', `Sitio access updated for ${target.username}.`);
+  res.redirect('/users');
+});
+
+router.post('/users/:id/permissions', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const target = await db.one('SELECT * FROM users WHERE id=$1', [id]);
+  if (!target) return res.redirect('/users');
+
+  const permissions = {
+    residents: !!req.body.perm_residents,
+    households: !!req.body.perm_households,
+    documents: !!req.body.perm_documents,
+    permits: !!req.body.perm_permits,
+    incidents: !!req.body.perm_incidents,
+    cms: !!req.body.perm_cms,
+    printing: !!req.body.perm_printing,
+  };
+
+  await db.upd('users', id, { permissions: JSON.stringify(permissions) });
+  await u.audit(req, 'updated permissions', 'user', id, target.username);
+  u.flash(req, 'success', `Module permissions updated for ${target.username}.`);
+  res.redirect('/users');
+});
+
+router.post('/users/:id/delete', u.requireAdmin, async (req, res) => {
+  const id = u.toInt(req.params.id);
+  if (id === req.user.id) {
+    u.flash(req, 'danger', 'You cannot delete your own account.');
+    return res.redirect('/users');
+  }
+  const target = await db.one('SELECT * FROM users WHERE id=$1', [id]);
+  if (!target) return res.redirect('/users');
+
+  await db.q('DELETE FROM users WHERE id=$1', [id]);
+  await u.audit(req, 'deleted', 'user', id, target.username);
+  u.flash(req, 'success', `User account ${target.username} deleted.`);
+  res.redirect('/users');
+});
+
+router.get('/settings', u.requireAdmin, async (req, res) => {
+  res.render('settings', { title: 'Barangay settings' });
+});
+
+router.post('/settings', u.requireAdmin, async (req, res) => {
+  for (const [key, val] of Object.entries(req.body)) {
+    if (key.startsWith('_')) continue;
+    const cleanVal = String(val ?? '').trim();
+    const exists = await db.one('SELECT key FROM settings WHERE key=$1', [key]);
+    if (exists) {
+      await db.q('UPDATE settings SET value=$1 WHERE key=$2', [cleanVal, key]);
+    } else {
+      await db.q('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, cleanVal]);
+    }
+  }
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Barangay settings & auto document header');
-  if (!req.session.flash) u.flash(req, 'success', 'Settings and Auto Document Header saved.');
+  await u.audit(req, 'updated', 'settings', null, 'Barangay configuration settings');
+  u.flash(req, 'success', 'Settings saved.');
   res.redirect('/settings');
 });
 
-// Sets where the control number sequence continues, e.g. back to 1 at the start of a year.
-router.post('/settings/control-number', async (req, res) => {
-  // The "Reset to 1" button sends a second value after the typed one.
-  const n = u.toInt([].concat(req.body.next).pop());
-  if (!n || n < 1) u.flash(req, 'danger', 'Please enter a number of 1 or more.');
-  else {
-    await db.q("INSERT INTO settings (key, value) VALUES ('control_next',$1) ON CONFLICT (key) DO UPDATE SET value=$1", [String(n)]);
-    u.clearSettingsCache();
-    await u.audit(req, 'reset', 'control number', null, 'Next number set to ' + n);
-    u.flash(req, 'success', `The next control number will use ${n}.`);
-  }
-  res.redirect('/settings#control');
-});
-
-/* ---------- Wipe data ---------- */
-
-const RESET_PHRASE = 'DELETE ALL DATA';
-const RECORD_SEQUENCES = ['residents', 'households', 'families', 'documents', 'requests', 'permits', 'permit_logs', 'incidents',
-  'incident_logs', 'feedback', 'feedback_logs', 'notifications', 'audit_log'];
-
-router.get('/settings/reset', async (req, res) => {
-  const n = async (sql) => (await db.one(sql)).n;
-  const counts = {
-    residents: await n('SELECT count(*)::int n FROM residents'),
-    households: await n('SELECT count(*)::int n FROM households'),
-    documents: await n('SELECT count(*)::int n FROM documents'),
-    requests: await n('SELECT count(*)::int n FROM requests') + await n('SELECT count(*)::int n FROM permits'),
-    incidents: await n('SELECT count(*)::int n FROM incidents') + await n('SELECT count(*)::int n FROM feedback'),
-    residentAccounts: await n("SELECT count(*)::int n FROM users WHERE role='resident'"),
-    staff: await n("SELECT count(*)::int n FROM users WHERE role='staff'"),
-    admins: await n("SELECT count(*)::int n FROM users WHERE role='admin'"),
-    content: await n('SELECT count(*)::int n FROM content'),
-    committees: await n('SELECT count(*)::int n FROM committees'),
-  };
-  res.render('reset', { title: 'Wipe data', counts, phrase: RESET_PHRASE });
-});
-
-router.post('/settings/reset', async (req, res) => {
-  const me = await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
-  if (String(req.body.phrase || '').trim() !== RESET_PHRASE) {
-    u.flash(req, 'danger', `Nothing was deleted. Type ${RESET_PHRASE} exactly to confirm.`);
-    return res.redirect('/settings/reset');
-  }
-  if (!bcrypt.compareSync(String(req.body.password || ''), me.password_hash)) {
-    u.flash(req, 'danger', 'Nothing was deleted. Your password was incorrect.');
-    return res.redirect('/settings/reset');
-  }
-  const staff = !!req.body.include_staff;
-  const website = !!req.body.include_website;
-  let sql = `
-    DELETE FROM notifications; DELETE FROM feedback_logs; DELETE FROM feedback;
-    DELETE FROM incident_logs; DELETE FROM incidents; DELETE FROM permit_logs; DELETE FROM permits;
-    DELETE FROM requests; DELETE FROM documents;
-    DELETE FROM users WHERE role = 'resident';
-    DELETE FROM residents; DELETE FROM families; DELETE FROM households;
-    DELETE FROM files WHERE is_public = false;
-    DELETE FROM audit_log;
-    UPDATE settings SET value = '1' WHERE key = 'control_next';
-    ${RECORD_SEQUENCES.map((t) => `ALTER SEQUENCE ${t}_id_seq RESTART WITH 1;`).join('\n')}`;
-  if (staff) sql += "\nDELETE FROM users WHERE role = 'staff';";
-  if (website) {
-    // Keep only files still used by Settings (organizational chart image).
-    const keep = [(await u.getSettings()).org_chart].map(Number).filter(Boolean);
-    sql += `
-      DELETE FROM committee_members; DELETE FROM committees; DELETE FROM content;
-      DELETE FROM files${keep.length ? ` WHERE id NOT IN (${keep.join(',')})` : ''};
-      INSERT INTO settings (key, value) VALUES ('_content_seeded', '1') ON CONFLICT (key) DO UPDATE SET value = '1';`;
-  }
-  await db.execScript(sql);
-  u.clearSettingsCache();
-  await u.audit(req, 'wiped data', 'system', null, `records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}`);
-  u.flash(req, 'success', `Data wiped: all records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}. Administrator accounts were kept.`);
-  res.redirect('/dashboard');
-});
-
-router.get('/audit', async (req, res) => {
-  const search = String(req.query.q || '').trim();
-  const rows = await db.q(
-    `SELECT * FROM audit_log WHERE $1='' OR coalesce(username,'') ILIKE '%'||$1||'%' OR coalesce(entity,'') ILIKE '%'||$1||'%'
-       OR coalesce(action,'') ILIKE '%'||$1||'%' OR coalesce(detail,'') ILIKE '%'||$1||'%'
-     ORDER BY id DESC LIMIT 500`,
-    [search]
-  );
-  res.render('audit', { title: 'Audit log', rows, search });
+router.get('/audit', u.requireAdmin, async (req, res) => {
+  const logs = await db.q('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500');
+  res.render('audit', { title: 'Audit log', logs });
 });
 
 module.exports = router;

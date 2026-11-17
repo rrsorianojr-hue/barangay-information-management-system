@@ -15,6 +15,14 @@
       gap: 16px;
       padding-bottom: 10px;
     }
+    .custom-report-head-center {
+      padding-bottom: 10px;
+    }
+    .custom-report-head-logos {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
     .custom-report-head-lines {
       line-height: 1.32;
     }
@@ -29,13 +37,13 @@
   const s = locals.settings || {};
   const fallbackLh = {
     mode: 'auto',
+    logo_layout: 'sides',
     align: 'center',
     border: 'thick',
     margin_bottom: '14',
-    leftLogoSrc: s.logo_barangay || '',
-    left_logo_size: '64',
-    rightLogoSrc: '',
-    right_logo_size: '64',
+    leftLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '64' }] : [],
+    rightLogos: [],
+    centerLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '76' }] : [],
     lines: [
       { text: 'Republic of the Philippines', font: 'serif', size: '11', bold: false, italic: false, upper: false },
       { text: [s.province ? 'Province of ' + s.province : '', s.municipality ? 'Municipality of ' + s.municipality : ''].filter(Boolean).join(' · '), font: 'serif', size: '11', bold: false, italic: false, upper: false },
@@ -56,21 +64,49 @@
     none: 'none',
   };
   const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
+  const borderCss = lhBorders[lh.border] || '3px solid #000';
+  const mbCss = (lh.margin_bottom || '14') + 'px';
 %>
 <div class="report">
   <% if (lh.mode !== 'delete' && lh.mode !== 'hide') { %>
-    <div class="report-head custom-report-head"
-         style="justify-content: <%= justifyMap[lh.align] || 'center' %>; border-bottom: <%= lhBorders[lh.border] || '3px solid #000' %>; margin-bottom: <%= lh.margin_bottom || '14' %>px;">
-      <% if (lh.leftLogoSrc) { %>
-        <img src="<%= lh.leftLogoSrc %>" alt="" style="width: <%= lh.left_logo_size || '64' %>px; height: <%= lh.left_logo_size || '64' %>px; object-fit: contain;">
-      <% } %>
-      <div class="custom-report-head-lines" style="text-align: <%= lh.align || 'center' %>;">
-        <% (lh.lines || []).forEach(line => { if (!line.text) return; %>
-          <div style="font-family: <%- lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div>
-        <% }) %>
+    <% if (lh.logo_layout === 'center') { %>
+      <div class="report-head custom-report-head-center"
+           style="border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>; text-align: <%= lh.align || 'center' %>;">
+        <% if (lh.centerLogos && lh.centerLogos.length) { %>
+          <div class="custom-report-head-logos" style="justify-content: center; margin-bottom: 6px;">
+            <% lh.centerLogos.forEach(img => { %>
+              <img src="<%= img.src %>" alt="" style="width: <%= img.size || '76' %>px; height: <%= img.size || '76' %>px; object-fit: contain;">
+            <% }) %>
+          </div>
+        <% } %>
+        <div class="custom-report-head-lines" style="text-align: <%= lh.align || 'center' %>;">
+          <% (lh.lines || []).forEach(line => { if (!line.text) return; %>
+            <div style="font-family: <%- lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div>
+          <% }) %>
+        </div>
       </div>
-      <% if (lh.rightLogoSrc) { %>
-        <img src="<%= lh.rightLogoSrc %>" alt="" style="width: <%= lh.right_logo_size || '64' %>px; height: <%= lh.right_logo_size || '64' %>px; object-fit: contain;">
-      <% } %>
-    </div>
+    <% } else { %>
+      <div class="report-head custom-report-head"
+           style="justify-content: <%= justifyMap[lh.align] || 'center' %>; border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>;">
+        <% if (lh.leftLogos && lh.leftLogos.length) { %>
+          <div class="custom-report-head-logos">
+            <% lh.leftLogos.forEach(img => { %>
+              <img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;">
+            <% }) %>
+          </div>
+        <% } %>
+        <div class="custom-report-head-lines" style="text-align: <%= lh.align || 'center' %>;">
+          <% (lh.lines || []).forEach(line => { if (!line.text) return; %>
+            <div style="font-family: <%- lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div>
+          <% }) %>
+        </div>
+        <% if (lh.rightLogos && lh.rightLogos.length) { %>
+          <div class="custom-report-head-logos">
+            <% lh.rightLogos.forEach(img => { %>
+              <img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;">
+            <% }) %>
+          </div>
+        <% } %>
+      </div>
+    <% } %>
   <% } %>

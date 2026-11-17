@@ -166,61 +166,136 @@
         </div>
 
         <div id="lhOverrideEditor" style="<%= c.lh.mode === 'change' ? '' : 'display:none;' %>">
+          <div class="mb-2">
+            <label class="form-label small fw-semibold mb-1">Logo placement mode</label>
+            <div class="btn-group w-100" role="group">
+              <input type="radio" class="btn-check" name="lh_logo_layout" id="pbLayoutSides" value="sides" <%= globalLh.logo_layout !== 'center' ? 'checked' : '' %>>
+              <label class="btn btn-sm btn-outline-secondary" for="pbLayoutSides">Side Logos (Left / Right)</label>
+
+              <input type="radio" class="btn-check" name="lh_logo_layout" id="pbLayoutCenter" value="center" <%= globalLh.logo_layout === 'center' ? 'checked' : '' %>>
+              <label class="btn btn-sm btn-outline-secondary" for="pbLayoutCenter">Center Logo Only</label>
+            </div>
+          </div>
+
+          <div id="pbSideLogosPanel" style="<%= globalLh.logo_layout !== 'center' ? '' : 'display:none;' %>">
+            <div class="row g-2 mb-2">
+              <div class="col-sm-6">
+                <div class="border rounded p-2 bg-light">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-semibold small">Left Logos</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 pb-add-logo" data-slot="left">+ Add</button>
+                  </div>
+                  <div id="pbLeftLogosList">
+                    <% (globalLh.left_logos || []).forEach(logo => { %>
+                      <div class="border rounded p-1 mb-1 bg-white pb-logo-row">
+                        <div class="row g-1 align-items-center">
+                          <div class="col-7">
+                            <select class="form-select form-select-sm pb-logo-type" name="lh_left_type">
+                              <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                              <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                              <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                            </select>
+                          </div>
+                          <div class="col-4">
+                            <select class="form-select form-select-sm" name="lh_left_size">
+                              <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                                <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                              <% }) %>
+                            </select>
+                          </div>
+                          <div class="col-1 text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
+                          </div>
+                          <div class="col-12 mt-1 pb-logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                            <input class="form-control form-control-sm pb-logo-file" type="file" accept="image/png,image/jpeg,image/webp">
+                            <input type="hidden" class="pb-logo-url" name="lh_left_url" value="<%= logo.url || '' %>">
+                          </div>
+                        </div>
+                      </div>
+                    <% }) %>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-sm-6">
+                <div class="border rounded p-2 bg-light">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-semibold small">Right Logos</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 pb-add-logo" data-slot="right">+ Add</button>
+                  </div>
+                  <div id="pbRightLogosList">
+                    <% (globalLh.right_logos || []).forEach(logo => { %>
+                      <div class="border rounded p-1 mb-1 bg-white pb-logo-row">
+                        <div class="row g-1 align-items-center">
+                          <div class="col-7">
+                            <select class="form-select form-select-sm pb-logo-type" name="lh_right_type">
+                              <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                              <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                              <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                            </select>
+                          </div>
+                          <div class="col-4">
+                            <select class="form-select form-select-sm" name="lh_right_size">
+                              <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                                <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                              <% }) %>
+                            </select>
+                          </div>
+                          <div class="col-1 text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
+                          </div>
+                          <div class="col-12 mt-1 pb-logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                            <input class="form-control form-control-sm pb-logo-file" type="file" accept="image/png,image/jpeg,image/webp">
+                            <input type="hidden" class="pb-logo-url" name="lh_right_url" value="<%= logo.url || '' %>">
+                          </div>
+                        </div>
+                      </div>
+                    <% }) %>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="pbCenterLogoPanel" class="mb-2" style="<%= globalLh.logo_layout === 'center' ? '' : 'display:none;' %>">
+            <div class="border rounded p-2 bg-light">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-semibold small">Center Logo(s)</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 pb-add-logo" data-slot="center">+ Add Center Logo</button>
+              </div>
+              <div id="pbCenterLogosList">
+                <% (globalLh.center_logos || []).forEach(logo => { %>
+                  <div class="border rounded p-1 mb-1 bg-white pb-logo-row">
+                    <div class="row g-1 align-items-center">
+                      <div class="col-7">
+                        <select class="form-select form-select-sm pb-logo-type" name="lh_center_type">
+                          <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                          <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                          <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                        </select>
+                      </div>
+                      <div class="col-4">
+                        <select class="form-select form-select-sm" name="lh_center_size">
+                          <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                            <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                          <% }) %>
+                        </select>
+                      </div>
+                      <div class="col-1 text-end">
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
+                      </div>
+                      <div class="col-12 mt-1 pb-logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                        <input class="form-control form-control-sm pb-logo-file" type="file" accept="image/png,image/jpeg,image/webp">
+                        <input type="hidden" class="pb-logo-url" name="lh_center_url" value="<%= logo.url || '' %>">
+                      </div>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          </div>
+
           <div class="row g-2 mb-2">
-            <div class="col-sm-6">
-              <div class="border rounded p-2 bg-light">
-                <div class="fw-semibold small mb-1">Left Logo</div>
-                <div class="row g-1">
-                  <div class="col-7">
-                    <select class="form-select form-select-sm" name="lh_left_type" id="pbLeftType">
-                      <option value="barangay" <%= globalLh.left_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
-                      <option value="municipal" <%= globalLh.left_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
-                      <option value="custom" <%= globalLh.left_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
-                      <option value="none" <%= globalLh.left_logo_type === 'none' ? 'selected' : '' %>>None</option>
-                    </select>
-                  </div>
-                  <div class="col-5">
-                    <select class="form-select form-select-sm" name="lh_left_size">
-                      <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
-                        <option value="<%= sz %>" <%= globalLh.left_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
-                      <% }) %>
-                    </select>
-                  </div>
-                  <div class="col-12 mt-1" id="pbLeftCustomWrap" style="<%= globalLh.left_logo_type === 'custom' ? '' : 'display:none;' %>">
-                    <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="pbLeftFile">
-                    <input type="hidden" name="lh_left_url" id="pbLeftUrl" value="<%= globalLh.left_logo_url ? '__KEEP__' : '' %>">
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-sm-6">
-              <div class="border rounded p-2 bg-light">
-                <div class="fw-semibold small mb-1">Right Logo</div>
-                <div class="row g-1">
-                  <div class="col-7">
-                    <select class="form-select form-select-sm" name="lh_right_type" id="pbRightType">
-                      <option value="none" <%= globalLh.right_logo_type === 'none' ? 'selected' : '' %>>None</option>
-                      <option value="municipal" <%= globalLh.right_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
-                      <option value="barangay" <%= globalLh.right_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
-                      <option value="custom" <%= globalLh.right_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
-                    </select>
-                  </div>
-                  <div class="col-5">
-                    <select class="form-select form-select-sm" name="lh_right_size">
-                      <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
-                        <option value="<%= sz %>" <%= globalLh.right_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
-                      <% }) %>
-                    </select>
-                  </div>
-                  <div class="col-12 mt-1" id="pbRightCustomWrap" style="<%= globalLh.right_logo_type === 'custom' ? '' : 'display:none;' %>">
-                    <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="pbRightFile">
-                    <input type="hidden" name="lh_right_url" id="pbRightUrl" value="<%= globalLh.right_logo_url ? '__KEEP__' : '' %>">
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <div class="col-sm-4">
               <label class="form-label small mb-0">Alignment</label>
               <select class="form-select form-select-sm" name="lh_align">
@@ -667,23 +742,78 @@
     document.querySelectorAll('input[name="lh_mode"]').forEach((r) => r.addEventListener('change', syncLhModeUI));
     syncLhModeUI();
 
-    function bindPbLogo(selId, wrapId, fileId, urlId) {
-      const sel = document.getElementById(selId);
-      const wrap = document.getElementById(wrapId);
-      const file = document.getElementById(fileId);
-      const hidden = document.getElementById(urlId);
-      sel.addEventListener('change', () => { wrap.style.display = sel.value === 'custom' ? '' : 'none'; });
-      file.addEventListener('change', () => {
-        const f = file.files && file.files[0];
-        if (!f) return;
-        if (f.size > 450000) { alert('Please select an image under 400 KB.'); file.value = ''; return; }
-        const reader = new FileReader();
-        reader.onload = () => { hidden.value = reader.result; };
-        reader.readAsDataURL(f);
-      });
+    function syncPbLogoLayoutUI() {
+      const layout = document.querySelector('input[name="lh_logo_layout"]:checked')?.value || 'sides';
+      document.getElementById('pbSideLogosPanel').style.display = layout === 'center' ? 'none' : '';
+      document.getElementById('pbCenterLogoPanel').style.display = layout === 'center' ? '' : 'none';
     }
-    bindPbLogo('pbLeftType', 'pbLeftCustomWrap', 'pbLeftFile', 'pbLeftUrl');
-    bindPbLogo('pbRightType', 'pbRightCustomWrap', 'pbRightFile', 'pbRightUrl');
+    document.querySelectorAll('input[name="lh_logo_layout"]').forEach((r) => r.addEventListener('change', syncPbLogoLayoutUI));
+    syncPbLogoLayoutUI();
+
+    function createPbLogoRow(slot) {
+      const prefix = 'lh_' + slot;
+      const defaultType = slot === 'right' ? 'municipal' : 'barangay';
+      const defaultSize = slot === 'center' ? '76' : '64';
+      const div = document.createElement('div');
+      div.className = 'border rounded p-1 mb-1 bg-white pb-logo-row';
+      div.innerHTML =
+        '<div class="row g-1 align-items-center">' +
+          '<div class="col-7">' +
+            '<select class="form-select form-select-sm pb-logo-type" name="' + prefix + '_type">' +
+              '<option value="barangay"' + (defaultType === 'barangay' ? ' selected' : '') + '>Barangay logo</option>' +
+              '<option value="municipal"' + (defaultType === 'municipal' ? ' selected' : '') + '>Municipal logo</option>' +
+              '<option value="custom">Custom upload</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="col-4">' +
+            '<select class="form-select form-select-sm" name="' + prefix + '_size">' +
+              ['40','48','56','64','76','90','105','120'].map(s => '<option value="' + s + '"' + (s === defaultSize ? ' selected' : '') + '>' + s + ' px</option>').join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="col-1 text-end">' +
+            '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>' +
+          '</div>' +
+          '<div class="col-12 mt-1 pb-logo-custom-wrap" style="display:none;">' +
+            '<input class="form-control form-control-sm pb-logo-file" type="file" accept="image/png,image/jpeg,image/webp">' +
+            '<input type="hidden" class="pb-logo-url" name="' + prefix + '_url" value="">' +
+          '</div>' +
+        '</div>';
+      return div;
+    }
+
+    document.querySelectorAll('.pb-add-logo').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.slot;
+        const map = { left: 'pbLeftLogosList', right: 'pbRightLogosList', center: 'pbCenterLogosList' };
+        const target = document.getElementById(map[slot]);
+        if (target) target.appendChild(createPbLogoRow(slot));
+      });
+    });
+
+    const overrideEditor = document.getElementById('lhOverrideEditor');
+    overrideEditor.addEventListener('click', (e) => {
+      if (e.target.classList.contains('pb-remove-logo')) {
+        e.target.closest('.pb-logo-row')?.remove();
+      }
+    });
+    overrideEditor.addEventListener('change', (e) => {
+      if (e.target.classList.contains('pb-logo-type')) {
+        const wrap = e.target.closest('.pb-logo-row')?.querySelector('.pb-logo-custom-wrap');
+        if (wrap) wrap.style.display = e.target.value === 'custom' ? '' : 'none';
+      }
+      if (e.target.classList.contains('pb-logo-file')) {
+        const fileInput = e.target;
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        if (f.size > 450000) { alert('Please select an image under 400 KB.'); fileInput.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const hidden = fileInput.closest('.pb-logo-custom-wrap')?.querySelector('.pb-logo-url');
+          if (hidden) hidden.value = reader.result;
+        };
+        reader.readAsDataURL(f);
+      }
+    });
 
     document.getElementById('pbAddLineBtn').addEventListener('click', () => {
       const div = document.createElement('div');

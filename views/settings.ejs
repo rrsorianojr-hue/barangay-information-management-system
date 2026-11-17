@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Barangay settings</h1></div>
-<form class="card p-4" method="post" action="/settings" style="max-width:920px" id="settingsForm">
+<form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
   <p class="text-muted">These details appear on the website and on every printed certificate, clearance, permit, and report.</p>
   <div class="row g-3">
     <div class="col-md-4"><label class="form-label">Barangay name</label><input class="form-control" name="barangay" value="<%= settings.barangay %>" required></div>
@@ -49,57 +49,134 @@
       </div>
     </div>
 
-    <!-- Left & Right Logos -->
-    <div class="col-md-6">
-      <div class="border rounded p-2 bg-light">
-        <div class="fw-semibold small mb-1">Left Logo</div>
-        <div class="row g-2">
-          <div class="col-7">
-            <select class="form-select form-select-sm lh-preview-trigger" name="lh_left_type" id="lhLeftType">
-              <option value="barangay" <%= lh.left_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
-              <option value="municipal" <%= lh.left_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
-              <option value="custom" <%= lh.left_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
-              <option value="none" <%= lh.left_logo_type === 'none' ? 'selected' : '' %>>None</option>
-            </select>
-          </div>
-          <div class="col-5">
-            <select class="form-select form-select-sm lh-preview-trigger" name="lh_left_size" id="lhLeftSize">
-              <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
-                <option value="<%= sz %>" <%= lh.left_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
+    <!-- Logo Placement Mode: Side Logos (Multiple Left/Right) vs Center Logo Only -->
+    <div class="col-12">
+      <label class="form-label small fw-semibold mb-1">Logo placement mode</label>
+      <div class="btn-group w-100" role="group">
+        <input type="radio" class="btn-check" name="lh_logo_layout" id="lhLayoutSides" value="sides" <%= lh.logo_layout !== 'center' ? 'checked' : '' %>>
+        <label class="btn btn-sm btn-outline-primary" for="lhLayoutSides">Side Logos (Left &amp;/or Right — supports multiple logos)</label>
+
+        <input type="radio" class="btn-check" name="lh_logo_layout" id="lhLayoutCenter" value="center" <%= lh.logo_layout === 'center' ? 'checked' : '' %>>
+        <label class="btn btn-sm btn-outline-primary" for="lhLayoutCenter">Center Logo Only (Centered above header text)</label>
+      </div>
+    </div>
+
+    <!-- Side Logos Panel (Multiple Left & Multiple Right Logos) -->
+    <div class="col-12" id="lhSideLogosPanel" style="<%= lh.logo_layout !== 'center' ? '' : 'display:none;' %>">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="border rounded p-2 bg-light h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small">Left Logos</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 add-logo-btn" data-slot="left">+ Add Left Logo</button>
+            </div>
+            <div id="lhLeftLogosList">
+              <% (lh.left_logos || []).forEach(logo => { %>
+                <div class="border rounded p-2 mb-2 bg-white logo-slot-row" data-slot="left">
+                  <div class="row g-1 align-items-center">
+                    <div class="col-7">
+                      <select class="form-select form-select-sm logo-type-sel" name="lh_left_type">
+                        <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                        <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                        <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                      </select>
+                    </div>
+                    <div class="col-4">
+                      <select class="form-select form-select-sm logo-size-sel" name="lh_left_size">
+                        <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                          <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                        <% }) %>
+                      </select>
+                    </div>
+                    <div class="col-1 text-end">
+                      <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
+                    </div>
+                    <div class="col-12 mt-1 logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                      <input class="form-control form-control-sm logo-file-input" type="file" accept="image/png,image/jpeg,image/webp">
+                      <input type="hidden" class="logo-url-hidden" name="lh_left_url" value="<%= logo.url || '' %>">
+                    </div>
+                  </div>
+                </div>
               <% }) %>
-            </select>
+            </div>
           </div>
-          <div class="col-12" id="lhLeftCustomWrap" style="<%= lh.left_logo_type === 'custom' ? '' : 'display:none;' %>">
-            <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="lhLeftFile">
-            <input type="hidden" name="lh_left_url" id="lhLeftUrl" value="<%= lh.left_logo_url ? '__KEEP__' : '' %>">
+        </div>
+
+        <div class="col-md-6">
+          <div class="border rounded p-2 bg-light h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-semibold small">Right Logos</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 add-logo-btn" data-slot="right">+ Add Right Logo</button>
+            </div>
+            <div id="lhRightLogosList">
+              <% (lh.right_logos || []).forEach(logo => { %>
+                <div class="border rounded p-2 mb-2 bg-white logo-slot-row" data-slot="right">
+                  <div class="row g-1 align-items-center">
+                    <div class="col-7">
+                      <select class="form-select form-select-sm logo-type-sel" name="lh_right_type">
+                        <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                        <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                        <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                      </select>
+                    </div>
+                    <div class="col-4">
+                      <select class="form-select form-select-sm logo-size-sel" name="lh_right_size">
+                        <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                          <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                        <% }) %>
+                      </select>
+                    </div>
+                    <div class="col-1 text-end">
+                      <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
+                    </div>
+                    <div class="col-12 mt-1 logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                      <input class="form-control form-control-sm logo-file-input" type="file" accept="image/png,image/jpeg,image/webp">
+                      <input type="hidden" class="logo-url-hidden" name="lh_right_url" value="<%= logo.url || '' %>">
+                    </div>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="col-md-6">
+    <!-- Center Logo Only Panel -->
+    <div class="col-12" id="lhCenterLogoPanel" style="<%= lh.logo_layout === 'center' ? '' : 'display:none;' %>">
       <div class="border rounded p-2 bg-light">
-        <div class="fw-semibold small mb-1">Right Logo</div>
-        <div class="row g-2">
-          <div class="col-7">
-            <select class="form-select form-select-sm lh-preview-trigger" name="lh_right_type" id="lhRightType">
-              <option value="none" <%= lh.right_logo_type === 'none' ? 'selected' : '' %>>None</option>
-              <option value="municipal" <%= lh.right_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
-              <option value="barangay" <%= lh.right_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
-              <option value="custom" <%= lh.right_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
-            </select>
-          </div>
-          <div class="col-5">
-            <select class="form-select form-select-sm lh-preview-trigger" name="lh_right_size" id="lhRightSize">
-              <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
-                <option value="<%= sz %>" <%= lh.right_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
-              <% }) %>
-            </select>
-          </div>
-          <div class="col-12" id="lhRightCustomWrap" style="<%= lh.right_logo_type === 'custom' ? '' : 'display:none;' %>">
-            <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="lhRightFile">
-            <input type="hidden" name="lh_right_url" id="lhRightUrl" value="<%= lh.right_logo_url ? '__KEEP__' : '' %>">
-          </div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-semibold small">Center Logo(s) <span class="text-muted fw-normal">(centered above header lines)</span></span>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 add-logo-btn" data-slot="center">+ Add Center Logo</button>
+        </div>
+        <div id="lhCenterLogosList">
+          <% (lh.center_logos || []).forEach(logo => { %>
+            <div class="border rounded p-2 mb-2 bg-white logo-slot-row" data-slot="center">
+              <div class="row g-1 align-items-center">
+                <div class="col-7">
+                  <select class="form-select form-select-sm logo-type-sel" name="lh_center_type">
+                    <option value="barangay" <%= logo.type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                    <option value="municipal" <%= logo.type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                    <option value="custom" <%= logo.type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                  </select>
+                </div>
+                <div class="col-4">
+                  <select class="form-select form-select-sm logo-size-sel" name="lh_center_size">
+                    <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
+                      <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
+                    <% }) %>
+                  </select>
+                </div>
+                <div class="col-1 text-end">
+                  <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
+                </div>
+                <div class="col-12 mt-1 logo-custom-wrap" style="<%= logo.type === 'custom' ? '' : 'display:none;' %>">
+                  <input class="form-control form-control-sm logo-file-input" type="file" accept="image/png,image/jpeg,image/webp">
+                  <input type="hidden" class="logo-url-hidden" name="lh_center_url" value="<%= logo.url || '' %>">
+                </div>
+              </div>
+            </div>
+          <% }) %>
         </div>
       </div>
     </div>
@@ -107,7 +184,7 @@
     <!-- Header Alignment & Divider Line -->
     <div class="col-md-4">
       <label class="form-label small mb-0">Header text alignment</label>
-      <select class="form-select form-select-sm lh-preview-trigger" name="lh_align" id="lhAlign">
+      <select class="form-select form-select-sm" name="lh_align" id="lhAlign">
         <option value="center" <%= lh.align === 'center' ? 'selected' : '' %>>Center</option>
         <option value="left" <%= lh.align === 'left' ? 'selected' : '' %>>Left</option>
         <option value="right" <%= lh.align === 'right' ? 'selected' : '' %>>Right</option>
@@ -115,7 +192,7 @@
     </div>
     <div class="col-md-4">
       <label class="form-label small mb-0">Bottom divider line</label>
-      <select class="form-select form-select-sm lh-preview-trigger" name="lh_border" id="lhBorder">
+      <select class="form-select form-select-sm" name="lh_border" id="lhBorder">
         <option value="thick" <%= lh.border === 'thick' ? 'selected' : '' %>>Thick solid line</option>
         <option value="thin" <%= lh.border === 'thin' ? 'selected' : '' %>>Thin solid line</option>
         <option value="double" <%= lh.border === 'double' ? 'selected' : '' %>>Double formal line</option>
@@ -135,7 +212,7 @@
     <!-- Header Lines List (Per-Line Font Style & Size) -->
     <div class="col-12">
       <div id="headerLinesContainer">
-        <% lh.lines.forEach((line, idx) => { %>
+        <% lh.lines.forEach(line => { %>
           <div class="border rounded p-2 mb-2 bg-white header-line-row">
             <div class="row g-2 align-items-center">
               <div class="col-md-5">
@@ -158,11 +235,11 @@
               <div class="col-md-2 d-flex align-items-center justify-content-between gap-1">
                 <div class="btn-group btn-group-sm" role="group">
                   <input type="hidden" name="lh_line_bold" value="<%= line.bold ? '1' : '0' %>">
-                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.bold ? 'active' : '' %>" data-flag="bold" title="Bold"><b>B</b></button>
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.bold ? 'active' : '' %>" title="Bold"><b>B</b></button>
                   <input type="hidden" name="lh_line_italic" value="<%= line.italic ? '1' : '0' %>">
-                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.italic ? 'active' : '' %>" data-flag="italic" title="Italic"><i>I</i></button>
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.italic ? 'active' : '' %>" title="Italic"><i>I</i></button>
                   <input type="hidden" name="lh_line_upper" value="<%= line.upper ? '1' : '0' %>">
-                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.upper ? 'active' : '' %>" data-flag="upper" title="ALL CAPS">AA</button>
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.upper ? 'active' : '' %>" title="ALL CAPS">AA</button>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-danger remove-line-btn" title="Remove line">×</button>
               </div>
@@ -182,7 +259,7 @@
   <div class="mt-4"><button class="btn btn-primary">Save settings</button></div>
 </form>
 
-<form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:920px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
+<form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:940px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
   <h2 class="h6">Reset control number</h2>
   <p class="small text-muted">For a new year or after revisions. Already issued documents keep their numbers; to give one document a new number, open it and choose "Assign next number".</p>
   <div class="d-flex flex-wrap gap-2 align-items-end">
@@ -192,7 +269,7 @@
   </div>
 </form>
 
-<div class="card p-4 mt-3 border-danger" style="max-width:920px">
+<div class="card p-4 mt-3 border-danger" style="max-width:940px">
   <h2 class="h6 text-danger">Wipe data</h2>
   <p class="small text-muted mb-2">Start over by deleting all records, and optionally staff accounts and website content. Administrator accounts are always kept. You will be asked to confirm.</p>
   <div><a class="btn btn-outline-danger" href="/settings/reset"><i class="fa-solid fa-trash me-1"></i>Wipe data…</a></div>
@@ -215,33 +292,43 @@
 
     const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
     const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
-    let leftCustomSrc = <%- JSON.stringify(lh.left_logo_url || '') %>;
-    let rightCustomSrc = <%- JSON.stringify(lh.right_logo_url || '') %>;
 
-    function resolvePreviewLogo(type, customSrc) {
-      if (type === 'barangay') {
-        const up = document.getElementById('logo_barangay')?.value;
-        return (up && up.startsWith('data:image')) ? up : brgyLogoSaved;
-      }
-      if (type === 'municipal') {
-        const up = document.getElementById('logo_municipal')?.value;
-        return (up && up.startsWith('data:image')) ? up : muniLogoSaved;
-      }
-      if (type === 'custom') return customSrc || '';
-      return '';
+    function syncLogoLayoutUI() {
+      const layout = document.querySelector('input[name="lh_logo_layout"]:checked')?.value || 'sides';
+      document.getElementById('lhSideLogosPanel').style.display = layout === 'center' ? 'none' : '';
+      document.getElementById('lhCenterLogoPanel').style.display = layout === 'center' ? '' : 'none';
+    }
+    document.querySelectorAll('input[name="lh_logo_layout"]').forEach((r) => r.addEventListener('change', () => {
+      syncLogoLayoutUI();
+      renderLivePreview();
+    }));
+    syncLogoLayoutUI();
+
+    function resolveSlotImgs(listId) {
+      const imgs = [];
+      document.querySelectorAll('#' + listId + ' .logo-slot-row').forEach((row) => {
+        const type = row.querySelector('.logo-type-sel').value;
+        const size = row.querySelector('.logo-size-sel').value || '64';
+        let src = '';
+        if (type === 'barangay') {
+          const up = document.getElementById('logo_barangay')?.value;
+          src = (up && up.startsWith('data:image')) ? up : brgyLogoSaved;
+        } else if (type === 'municipal') {
+          const up = document.getElementById('logo_municipal')?.value;
+          src = (up && up.startsWith('data:image')) ? up : muniLogoSaved;
+        } else if (type === 'custom') {
+          src = row.querySelector('.logo-url-hidden')?.value || '';
+        }
+        if (src) imgs.push('<img src="' + src + '" style="width:' + size + 'px; height:' + size + 'px; object-fit:contain;">');
+      });
+      return imgs;
     }
 
     function renderLivePreview() {
       const box = document.getElementById('lhLivePreview');
-      const leftType = document.getElementById('lhLeftType').value;
-      const leftSize = document.getElementById('lhLeftSize').value;
-      const rightType = document.getElementById('lhRightType').value;
-      const rightSize = document.getElementById('lhRightSize').value;
+      const layout = document.querySelector('input[name="lh_logo_layout"]:checked')?.value || 'sides';
       const align = document.getElementById('lhAlign').value;
       const border = document.getElementById('lhBorder').value;
-
-      const leftSrc = resolvePreviewLogo(leftType, leftCustomSrc);
-      const rightSrc = resolvePreviewLogo(rightType, rightCustomSrc);
 
       let linesHtml = '';
       document.querySelectorAll('#headerLinesContainer .header-line-row').forEach((row) => {
@@ -263,47 +350,72 @@
         linesHtml += div.outerHTML;
       });
 
-      const justify = align === 'left' ? 'flex-start' : (align === 'right' ? 'flex-end' : 'center');
-      box.innerHTML =
-        '<div style="display:flex; align-items:center; justify-content:' + justify + '; gap:16px; padding-bottom:10px; border-bottom:' + (BORDER_MAP[border] || BORDER_MAP.thick) + ';">' +
-          (leftSrc ? '<img src="' + leftSrc + '" style="width:' + leftSize + 'px; height:' + leftSize + 'px; object-fit:contain;">' : '') +
-          '<div style="text-align:' + align + ';">' + (linesHtml || '<span class="text-muted small">No header lines added</span>') + '</div>' +
-          (rightSrc ? '<img src="' + rightSrc + '" style="width:' + rightSize + 'px; height:' + rightSize + 'px; object-fit:contain;">' : '') +
+      const borderCss = BORDER_MAP[border] || BORDER_MAP.thick;
+      const textBlock = '<div style="text-align:' + align + ';">' + (linesHtml || '<span class="text-muted small">No header lines added</span>') + '</div>';
+
+      if (layout === 'center') {
+        const centerImgs = resolveSlotImgs('lhCenterLogosList');
+        box.innerHTML =
+          '<div style="padding-bottom:10px; border-bottom:' + borderCss + '; text-align:' + align + ';">' +
+            (centerImgs.length ? '<div style="display:flex; justify-content:center; align-items:center; gap:12px; margin-bottom:6px;">' + centerImgs.join('') + '</div>' : '') +
+            textBlock +
+          '</div>';
+      } else {
+        const leftImgs = resolveSlotImgs('lhLeftLogosList');
+        const rightImgs = resolveSlotImgs('lhRightLogosList');
+        const justify = align === 'left' ? 'flex-start' : (align === 'right' ? 'flex-end' : 'center');
+        box.innerHTML =
+          '<div style="display:flex; align-items:center; justify-content:' + justify + '; gap:16px; padding-bottom:10px; border-bottom:' + borderCss + ';">' +
+            (leftImgs.length ? '<div style="display:flex; align-items:center; gap:10px;">' + leftImgs.join('') + '</div>' : '') +
+            textBlock +
+            (rightImgs.length ? '<div style="display:flex; align-items:center; gap:10px;">' + rightImgs.join('') + '</div>' : '') +
+          '</div>';
+      }
+    }
+
+    function createLogoRow(slot) {
+      const prefix = 'lh_' + slot;
+      const defaultType = slot === 'right' ? 'municipal' : 'barangay';
+      const defaultSize = slot === 'center' ? '76' : '64';
+      const div = document.createElement('div');
+      div.className = 'border rounded p-2 mb-2 bg-white logo-slot-row';
+      div.dataset.slot = slot;
+      div.innerHTML =
+        '<div class="row g-1 align-items-center">' +
+          '<div class="col-7">' +
+            '<select class="form-select form-select-sm logo-type-sel" name="' + prefix + '_type">' +
+              '<option value="barangay"' + (defaultType === 'barangay' ? ' selected' : '') + '>Barangay logo</option>' +
+              '<option value="municipal"' + (defaultType === 'municipal' ? ' selected' : '') + '>Municipal logo</option>' +
+              '<option value="custom">Custom upload</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="col-4">' +
+            '<select class="form-select form-select-sm logo-size-sel" name="' + prefix + '_size">' +
+              ['40','48','56','64','76','90','105','120'].map(s => '<option value="' + s + '"' + (s === defaultSize ? ' selected' : '') + '>' + s + ' px</option>').join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="col-1 text-end">' +
+            '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>' +
+          '</div>' +
+          '<div class="col-12 mt-1 logo-custom-wrap" style="display:none;">' +
+            '<input class="form-control form-control-sm logo-file-input" type="file" accept="image/png,image/jpeg,image/webp">' +
+            '<input type="hidden" class="logo-url-hidden" name="' + prefix + '_url" value="">' +
+          '</div>' +
         '</div>';
+      return div;
     }
 
-    function bindCustomLogoUpload(typeSelectId, wrapId, fileInputId, hiddenUrlId, isLeft) {
-      const sel = document.getElementById(typeSelectId);
-      const wrap = document.getElementById(wrapId);
-      const fileInput = document.getElementById(fileInputId);
-      const hidden = document.getElementById(hiddenUrlId);
-
-      sel.addEventListener('change', () => {
-        wrap.style.display = sel.value === 'custom' ? '' : 'none';
-        renderLivePreview();
-      });
-
-      fileInput.addEventListener('change', () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (!f) return;
-        if (f.size > 450000) {
-          alert('Please select a logo image under 400 KB.');
-          fileInput.value = '';
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          hidden.value = reader.result;
-          if (isLeft) leftCustomSrc = reader.result;
-          else rightCustomSrc = reader.result;
+    document.querySelectorAll('.add-logo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.slot;
+        const map = { left: 'lhLeftLogosList', right: 'lhRightLogosList', center: 'lhCenterLogosList' };
+        const target = document.getElementById(map[slot]);
+        if (target) {
+          target.appendChild(createLogoRow(slot));
           renderLivePreview();
-        };
-        reader.readAsDataURL(f);
+        }
       });
-    }
-
-    bindCustomLogoUpload('lhLeftType', 'lhLeftCustomWrap', 'lhLeftFile', 'lhLeftUrl', true);
-    bindCustomLogoUpload('lhRightType', 'lhRightCustomWrap', 'lhRightFile', 'lhRightUrl', false);
+    });
 
     document.getElementById('addHeaderLineBtn').addEventListener('click', () => {
       const container = document.getElementById('headerLinesContainer');
@@ -324,11 +436,11 @@
           '<div class="col-md-2 d-flex align-items-center justify-content-between gap-1">' +
             '<div class="btn-group btn-group-sm" role="group">' +
               '<input type="hidden" name="lh_line_bold" value="0">' +
-              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="bold" title="Bold"><b>B</b></button>' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" title="Bold"><b>B</b></button>' +
               '<input type="hidden" name="lh_line_italic" value="0">' +
-              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="italic" title="Italic"><i>I</i></button>' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" title="Italic"><i>I</i></button>' +
               '<input type="hidden" name="lh_line_upper" value="0">' +
-              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="upper" title="ALL CAPS">AA</button>' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" title="ALL CAPS">AA</button>' +
             '</div>' +
             '<button type="button" class="btn btn-sm btn-outline-danger remove-line-btn" title="Remove line">×</button>' +
           '</div>' +
@@ -338,7 +450,8 @@
       renderLivePreview();
     });
 
-    document.getElementById('settingsForm').addEventListener('click', (e) => {
+    const form = document.getElementById('settingsForm');
+    form.addEventListener('click', (e) => {
       const toggleBtn = e.target.closest('.toggle-style-btn');
       if (toggleBtn) {
         toggleBtn.classList.toggle('active');
@@ -348,16 +461,44 @@
         return;
       }
       if (e.target.classList.contains('remove-line-btn')) {
-        const row = e.target.closest('.header-line-row');
-        if (row) {
-          row.remove();
-          renderLivePreview();
-        }
+        e.target.closest('.header-line-row')?.remove();
+        renderLivePreview();
+        return;
+      }
+      if (e.target.classList.contains('remove-logo-btn')) {
+        e.target.closest('.logo-slot-row')?.remove();
+        renderLivePreview();
       }
     });
 
-    document.getElementById('settingsForm').addEventListener('input', renderLivePreview);
-    document.getElementById('settingsForm').addEventListener('change', renderLivePreview);
+    form.addEventListener('change', (e) => {
+      if (e.target.classList.contains('logo-type-sel')) {
+        const row = e.target.closest('.logo-slot-row');
+        const wrap = row?.querySelector('.logo-custom-wrap');
+        if (wrap) wrap.style.display = e.target.value === 'custom' ? '' : 'none';
+      }
+      if (e.target.classList.contains('logo-file-input')) {
+        const fileInput = e.target;
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        if (f.size > 450000) {
+          alert('Please select a logo image under 400 KB.');
+          fileInput.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const hidden = fileInput.closest('.logo-custom-wrap')?.querySelector('.logo-url-hidden');
+          if (hidden) hidden.value = reader.result;
+          renderLivePreview();
+        };
+        reader.readAsDataURL(f);
+        return;
+      }
+      renderLivePreview();
+    });
+
+    form.addEventListener('input', renderLivePreview);
     renderLivePreview();
   })();
 </script>
