@@ -1,0 +1,368 @@
+<%
+  const aiMode = locals.contextType || 'collection';
+  const aiItemType = locals.itemType || '';
+  const aiItemLabel = locals.itemLabel || 'content';
+  const aiGroups = locals.pageGroups || [];
+%>
+
+<style>
+  .bims-ai-card {
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    background: #f8fafc;
+    border-radius: 8px;
+  }
+  .bims-ai-field-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .bims-ai-pill {
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.4;
+  }
+  .bims-ai-pill:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+  }
+  .bims-ai-pill:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .bims-ai-undo {
+    border-color: #fcd34d;
+    background: #fffbeb;
+    color: #92400e;
+  }
+</style>
+
+<div class="bims-ai-card p-3 mb-4" id="bimsAiBox" data-context="<%= aiMode %>" data-item-type="<%= aiItemType %>">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div class="d-flex align-items-center gap-2">
+      <i class="fa-solid fa-wand-magic-sparkles text-primary"></i>
+      <strong>AI Writing &amp; Grammar Assistant</strong>
+      <span id="bimsAiBadge" class="badge <%= locals.aiConfigured ? 'bg-success' : 'bg-warning text-dark' %>">
+        <%= locals.aiConfigured ? 'Ready' : 'API Key Needed' %>
+      </span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="bimsAiKeyToggle">
+      <i class="fa-solid fa-key me-1"></i>AI Key Settings
+    </button>
+  </div>
+
+  <!-- Collapsible API Key Setup -->
+  <div id="bimsAiKeyPanel" class="border rounded bg-white p-3 mb-3 <%= locals.aiConfigured ? 'd-none' : '' %>">
+    <label for="bimsAiKeyInput" class="form-label small fw-semibold mb-1">Google Gemini API Key</label>
+    <div class="input-group input-group-sm mb-1">
+      <input type="password" id="bimsAiKeyInput" class="form-control" placeholder="Paste your Gemini API key (AIza...)">
+      <button type="button" class="btn btn-primary" id="bimsAiKeySave">Save Key</button>
+    </div>
+    <div class="d-flex justify-content-between align-items-center">
+      <small class="text-muted">Get a free key at <strong>aistudio.google.com</strong>. Saved securely in your database settings.</small>
+      <small id="bimsAiKeyMsg" class="fw-semibold"></small>
+    </div>
+  </div>
+
+  <!-- Auto-Generate Suggested Post / Section Draft -->
+  <div class="row g-2 align-items-end">
+    <% if (aiMode === 'site_page') { %>
+      <div class="col-md-4">
+        <label for="bimsAiTargetField" class="form-label small fw-semibold mb-1">Target Page Section</label>
+        <select id="bimsAiTargetField" class="form-select form-select-sm">
+          <% aiGroups.forEach(g => { %>
+            <% g.fields.forEach(f => { if (f.type === 'richtext' || f.type === 'text') { %>
+              <option value="<%= f.key %>" data-label="<%= g.group %> — <%= f.label %>"><%= g.group %>: <%= f.label %></option>
+            <% } }) %>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label for="bimsAiNotes" class="form-label small fw-semibold mb-1">Key Facts or Rough Notes</label>
+        <input type="text" id="bimsAiNotes" class="form-control form-control-sm" placeholder="e.g., Coastal farming & fishing barangay, peaceful community, founded 1952...">
+      </div>
+      <div class="col-md-3">
+        <button type="button" class="btn btn-primary btn-sm w-100" id="bimsAiGenerateBtn">
+          <i class="fa-solid fa-sparkles me-1"></i>Write Section
+        </button>
+      </div>
+    <% } else { %>
+      <div class="col-md-9">
+        <label for="bimsAiNotes" class="form-label small fw-semibold mb-1">
+          Auto-Generate Suggested <%= aiItemLabel[0].toUpperCase() + aiItemLabel.slice(1) %> (Enter topic, date, venue, or rough notes)
+        </label>
+        <input type="text" id="bimsAiNotes" class="form-control form-control-sm" placeholder="e.g., Free medical & dental mission this Saturday 8AM at Barangay Covered Court, bring PhilHealth ID...">
+      </div>
+      <div class="col-md-3">
+        <button type="button" class="btn btn-primary btn-sm w-100" id="bimsAiGenerateBtn">
+          <i class="fa-solid fa-sparkles me-1"></i>Generate Draft
+        </button>
+      </div>
+    <% } %>
+  </div>
+
+  <div id="bimsAiStatus" class="small mt-2 d-none"></div>
+</div>
+
+<script>
+(function () {
+  const box = document.getElementById('bimsAiBox');
+  if (!box) return;
+
+  const form = box.closest('form') || document.querySelector('form');
+  const contextType = box.dataset.context;
+  const itemType = box.dataset.itemType;
+  const statusEl = document.getElementById('bimsAiStatus');
+  const undoMemory = new WeakMap();
+
+  function showStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.className = 'small mt-2 fw-semibold ' + (isError ? 'text-danger' : 'text-success');
+  }
+
+  // 1. Toggle & Save API Key
+  const keyPanel = document.getElementById('bimsAiKeyPanel');
+  document.getElementById('bimsAiKeyToggle')?.addEventListener('click', () => {
+    keyPanel.classList.toggle('d-none');
+  });
+
+  document.getElementById('bimsAiKeySave')?.addEventListener('click', async () => {
+    const keyInput = document.getElementById('bimsAiKeyInput');
+    const keyMsg = document.getElementById('bimsAiKeyMsg');
+    const badge = document.getElementById('bimsAiBadge');
+    const val = keyInput.value.trim();
+
+    keyMsg.textContent = 'Saving...';
+    keyMsg.className = 'small fw-semibold text-muted';
+
+    try {
+      const res = await fetch('/website/ai/key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: val }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not save key');
+
+      keyInput.value = '';
+      keyMsg.textContent = data.configured ? 'Saved!' : 'Cleared';
+      keyMsg.className = 'small fw-semibold text-success';
+      badge.textContent = data.configured ? 'Ready' : 'API Key Needed';
+      badge.className = 'badge ' + (data.configured ? 'bg-success' : 'bg-warning text-dark');
+      if (data.configured) setTimeout(() => keyPanel.classList.add('d-none'), 800);
+    } catch (err) {
+      keyMsg.textContent = err.message;
+      keyMsg.className = 'small fw-semibold text-danger';
+    }
+  });
+
+  // Helper: Set value on standard input, textarea, select, or .rich-wrap editor
+  function setFieldValue(fieldName, value) {
+    if (!form || value === undefined || value === null) return;
+    const target = form.querySelector(`[name="${fieldName}"]`);
+    if (!target) return;
+
+    const richWrap = target.closest('.rich-wrap');
+    if (richWrap) {
+      const editor = richWrap.querySelector('.editor');
+      if (editor) {
+        undoMemory.set(richWrap, { html: editor.innerHTML, text: target.value });
+        editor.innerHTML = value;
+        target.value = value;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        showUndoFor(richWrap);
+        return;
+      }
+    }
+
+    if (target.tagName === 'SELECT') {
+      const match = Array.from(target.options).find(
+        (opt) => opt.value.toLowerCase() === String(value).toLowerCase() || opt.textContent.trim().toLowerCase() === String(value).toLowerCase()
+      );
+      if (match) {
+        target.value = match.value;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+
+    undoMemory.set(target, { text: target.value });
+    target.value = value;
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    showUndoFor(target);
+  }
+
+  function showUndoFor(el) {
+    const bar = el.parentElement && el.parentElement.querySelector('.bims-ai-field-bar');
+    const undoBtn = bar && bar.querySelector('.bims-ai-undo');
+    if (undoBtn) undoBtn.classList.remove('d-none');
+  }
+
+  // 2. Auto-Generate Draft Button
+  const genBtn = document.getElementById('bimsAiGenerateBtn');
+  genBtn?.addEventListener('click', async () => {
+    const notes = document.getElementById('bimsAiNotes').value.trim();
+    const titleInput = form && (form.querySelector('[name="title"]') || form.querySelector('[name="name"]'));
+    const catSelect = form && form.querySelector('[name="category"]');
+    const targetSelect = document.getElementById('bimsAiTargetField');
+
+    const payload = {
+      contextType,
+      itemType,
+      notes,
+      existingTitle: titleInput ? titleInput.value.trim() : '',
+      existingCategory: catSelect ? catSelect.value : '',
+      targetField: targetSelect ? targetSelect.value : '',
+      targetLabel: targetSelect ? targetSelect.selectedOptions[0]?.dataset.label : '',
+    };
+
+    const origLabel = genBtn.innerHTML;
+    genBtn.disabled = true;
+    genBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Writing...';
+    showStatus('Generating suggested content...', false);
+
+    try {
+      const res = await fetch('/website/ai/draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to generate draft.');
+
+      if (contextType === 'site_page' && data.html !== undefined) {
+        setFieldValue(payload.targetField, data.html);
+        showStatus('Draft inserted! Review and edit as needed before saving.', false);
+      } else if (data.fields) {
+        Object.entries(data.fields).forEach(([k, v]) => {
+          if (v !== '' && v !== null) setFieldValue(k, v);
+        });
+        showStatus('Suggested post/details filled in! Review and adjust before saving.', false);
+      }
+    } catch (err) {
+      showStatus(err.message, true);
+    } finally {
+      genBtn.disabled = false;
+      genBtn.innerHTML = origLabel;
+    }
+  });
+
+  // 3. Attach Per-Field Grammar & Tone Toolbars to all Rich Editors, Textareas, and Title/Name inputs
+  async function runFieldPolish(targetEl, mode, barEl) {
+    const isRich = targetEl.classList.contains('rich-wrap');
+    const editor = isRich ? targetEl.querySelector('.editor') : null;
+    const hiddenTa = isRich ? targetEl.querySelector('textarea') : null;
+    const currentVal = isRich ? (editor ? editor.innerHTML : '') : targetEl.value;
+
+    const labelEl = targetEl.closest('[class*="col-"]')?.querySelector('label.form-label');
+    const fieldLabel = labelEl ? labelEl.textContent.trim() : '';
+
+    const buttons = barEl.querySelectorAll('button');
+    buttons.forEach((b) => (b.disabled = true));
+
+    try {
+      const res = await fetch('/website/ai/improve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: currentVal,
+          mode,
+          isHtml: isRich,
+          fieldLabel,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not polish text.');
+
+      if (isRich && editor) {
+        undoMemory.set(targetEl, { html: editor.innerHTML, text: hiddenTa ? hiddenTa.value : '' });
+        editor.innerHTML = data.result;
+        if (hiddenTa) hiddenTa.value = data.result;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        undoMemory.set(targetEl, { text: targetEl.value });
+        targetEl.value = data.result;
+        targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+
+      const undoBtn = barEl.querySelector('.bims-ai-undo');
+      if (undoBtn) undoBtn.classList.remove('d-none');
+      showStatus('Text updated with AI.', false);
+    } catch (err) {
+      showStatus(err.message, true);
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+    }
+  }
+
+  function attachPolishBar(targetEl) {
+    if (!targetEl || targetEl.dataset.aiAttached) return;
+    targetEl.dataset.aiAttached = '1';
+
+    const bar = document.createElement('div');
+    bar.className = 'bims-ai-field-bar';
+    bar.innerHTML = `
+      <button type="button" class="bims-ai-pill" data-mode="grammar" title="Fix grammar, spelling & punctuation">
+        <i class="fa-solid fa-spell-check text-primary"></i>Fix Grammar
+      </button>
+      <button type="button" class="bims-ai-pill" data-mode="formal" title="Rewrite in official Barangay notice tone">
+        <i class="fa-solid fa-landmark text-secondary"></i>Formal Notice
+      </button>
+      <button type="button" class="bims-ai-pill" data-mode="friendly" title="Make clear and friendly for residents">
+        <i class="fa-solid fa-comments text-success"></i>Community Tone
+      </button>
+      <button type="button" class="bims-ai-pill" data-mode="expand" title="Expand brief notes into complete paragraphs">
+        <i class="fa-solid fa-up-right-and-down-left-from-center text-info"></i>Expand
+      </button>
+      <button type="button" class="bims-ai-pill" data-mode="shorten" title="Condense into a short summary">
+        <i class="fa-solid fa-compress text-muted"></i>Shorten
+      </button>
+      <button type="button" class="bims-ai-pill bims-ai-undo d-none" title="Revert to text before AI edit">
+        <i class="fa-solid fa-rotate-left"></i>Undo AI
+      </button>
+    `;
+
+    targetEl.parentNode.insertBefore(bar, targetEl);
+
+    bar.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => runFieldPolish(targetEl, btn.dataset.mode, bar));
+    });
+
+    bar.querySelector('.bims-ai-undo').addEventListener('click', () => {
+      const prev = undoMemory.get(targetEl);
+      if (!prev) return;
+      if (targetEl.classList.contains('rich-wrap')) {
+        const editor = targetEl.querySelector('.editor');
+        const hiddenTa = targetEl.querySelector('textarea');
+        if (editor && prev.html !== undefined) editor.innerHTML = prev.html;
+        if (hiddenTa && prev.text !== undefined) hiddenTa.value = prev.text;
+        editor?.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (prev.text !== undefined) {
+        targetEl.value = prev.text;
+        targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      bar.querySelector('.bims-ai-undo').classList.add('d-none');
+    });
+  }
+
+  if (form) {
+    // Attach to all rich text editors[cite: 13]
+    form.querySelectorAll('.rich-wrap').forEach(attachPolishBar);
+    // Attach to visible textareas (summaries, requirements, steps, responsibilities)
+    form.querySelectorAll('textarea:not(.d-none)').forEach(attachPolishBar);
+    // Attach to main headline/title inputs
+    form.querySelectorAll('input[name="title"], input[name="name"]').forEach(attachPolishBar);
+  }
+})();
+</script>

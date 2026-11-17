@@ -1,11 +1,13 @@
 // Public website pages.
-const router = require('express').Router();
+const express = require('express');
+const router = express.Router();
 const db = require('../db');
 const u = require('../lib/util');
 const content = require('../lib/content');
 const feedback = require('../lib/feedback');
 const committees = require('../lib/committees');
 const orgCharts = require('../lib/org-charts');
+const ai = require('../lib/ai');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 
@@ -123,6 +125,65 @@ router.get('/services/:id', async (req, res, next) => {
   const t = s.template ? await db.one('SELECT id, name, fee FROM templates WHERE id=$1', [u.toInt(s.template)]) : null;
   const others = (await content.list('service')).filter((x) => x.id !== s.id).slice(0, 6);
   res.render('site/service', { title: s.name, s, t, others });
+});
+
+/* ---------- Frequently Asked Questions & AI Helpdesk ---------- */
+
+router.get('/faq', async (req, res) => {
+  const category = content.FAQ_CATEGORIES.includes(req.query.category) ? req.query.category : '';
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const all = await content.list('faq');
+
+  const filtered = all.filter((f) => {
+    if (category && f.category !== category) return false;
+    if (q) {
+      const hay = `${f.question || ''} ${String(f.answer || '').replace(/<[^>]+>/g, ' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const groups = content.FAQ_CATEGORIES
+    .map((c) => [c, filtered.filter((f) => f.category === c)])
+    .filter(([, list]) => list.length);
+
+  const featured = !category && !q ? all.filter((f) => f.featured) : [];
+  const aiEnabled = await ai.hasApiKey();
+
+  res.render('site/faq', {
+    title: 'Frequently Asked Questions',
+    faqs: filtered,
+    groups,
+    featured,
+    category,
+    categories: content.FAQ_CATEGORIES,
+    q: req.query.q || '',
+    total: all.length,
+    aiEnabled,
+  });
+});
+
+// Rate-limited public AI Q&A endpoint (25 questions per IP per hour)
+const faqHits = new Map();
+router.post('/faq/ask', express.json(), async (req, res) => {
+  const now = Date.now();
+  const hits = (faqHits.get(req.ip) || []).filter((t) => now - t < 3600000);
+  if (hits.length >= 25) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Too many AI questions from your connection. Please browse the FAQs below or try again later.',
+    });
+  }
+  try {
+    const out = await ai.answerFaqQuestion({ question: req.body && req.body.question });
+    faqHits.set(req.ip, [...hits, now]);
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: e instanceof u.UserError ? e.message : 'Unable to answer right now. Please check the FAQs below.',
+    });
+  }
 });
 
 router.get('/news', async (req, res) => {

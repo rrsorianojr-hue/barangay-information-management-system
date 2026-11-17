@@ -1,0 +1,240 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Frequently Asked Questions', parent: ['/', 'Home'], sub: 'Quick answers about barangay certificates, permits, programs, and community services' }) %>
+
+<div class="container py-5">
+  <div class="row g-4">
+    <!-- LEFT SIDEBAR: Search, Categories & Quick Help -->
+    <aside class="col-lg-3">
+      <div class="side-card mb-3">
+        <h3>Search FAQs</h3>
+        <form method="get" action="/faq">
+          <% if (category) { %>
+            <input type="hidden" name="category" value="<%= category %>">
+          <% } %>
+          <div class="input-group input-group-sm">
+            <input type="search" name="q" class="form-control" value="<%= q %>" placeholder="Type a keyword...">
+            <button class="btn btn-primary" type="submit" aria-label="Search">
+              <i class="fa-solid fa-magnifying-glass"></i>
+            </button>
+          </div>
+          <% if (q || category) { %>
+            <a href="/faq" class="small d-inline-block mt-2">Reset filters</a>
+          <% } %>
+        </form>
+      </div>
+
+      <div class="side-card mb-3">
+        <h3>Topics</h3>
+        <ul class="list-unstyled chart-menu mb-0">
+          <li>
+            <a class="<%= !category ? 'active' : '' %>" href="/faq<%= q ? '?q=' + encodeURIComponent(q) : '' %>">
+              All Topics (<%= total %>)
+            </a>
+          </li>
+          <% categories.forEach(c => { %>
+            <li>
+              <a class="<%= category === c ? 'active' : '' %>" href="/faq?category=<%= encodeURIComponent(c) %><%= q ? '&q=' + encodeURIComponent(q) : '' %>">
+                <%= c %>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+      </div>
+
+      <div class="side-card">
+        <h3>Need More Help?</h3>
+        <p class="small text-muted mb-2">Can't find what you're looking for? Check our services or send a message to the Barangay Hall.</p>
+        <div class="d-grid gap-2">
+          <a href="/services" class="btn btn-outline-primary btn-sm">View All Services</a>
+          <a href="/community#feedback" class="btn btn-outline-secondary btn-sm">Submit a Concern</a>
+          <% if (typeof user !== 'undefined' && user && (user.role === 'admin' || user.role === 'staff')) { %>
+            <a href="/website/faq" class="btn btn-dark btn-sm">
+              <i class="fa-solid fa-pen-to-square me-1"></i>Manage FAQs
+            </a>
+          <% } %>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT COLUMN: Ask Barangay AI + FAQ Accordions -->
+    <div class="col-lg-9">
+      <% if (aiEnabled) { %>
+        <div class="card border-primary shadow-sm mb-4">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="badge bg-primary"><i class="fa-solid fa-sparkles me-1"></i>AI Helpdesk</span>
+              <h2 class="h5 mb-0">Ask Barangay <%= settings.barangay || '' %> AI</h2>
+            </div>
+            <p class="small text-muted mb-3">
+              Ask any question in <strong>English, Tagalog, or Bisaya</strong> about clearances, permits, requirements, office hours, or emergency hotlines.
+            </p>
+
+            <form id="faqAiForm" class="d-flex flex-column flex-sm-row gap-2 mb-2">
+              <input
+                type="text"
+                id="faqAiInput"
+                class="form-control"
+                maxlength="400"
+                placeholder="e.g., Unsay requirements sa Barangay Clearance? / How much is a Business Permit?"
+                required
+              >
+              <button type="submit" id="faqAiBtn" class="btn btn-primary text-nowrap px-4">
+                <i class="fa-solid fa-paper-plane me-1"></i>Ask AI
+              </button>
+            </form>
+
+            <!-- Quick Sample Questions -->
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+              <span class="small text-muted me-1">Try asking:</span>
+              <button type="button" class="btn btn-light btn-sm border faq-sample-q" data-q="How do I request a Barangay Clearance and what are the requirements?">
+                Barangay Clearance requirements
+              </button>
+              <button type="button" class="btn btn-light btn-sm border faq-sample-q" data-q="What are the Barangay Hall office hours and contact numbers?">
+                Office hours &amp; contact
+              </button>
+              <button type="button" class="btn btn-light btn-sm border faq-sample-q" data-q="What are the emergency hotlines and evacuation centers?">
+                Emergency hotlines
+              </button>
+            </div>
+
+            <!-- AI Answer Box -->
+            <div id="faqAiResultWrap" class="d-none mt-3 pt-3 border-top">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small fw-semibold text-primary">
+                  <i class="fa-solid fa-robot me-1"></i>Barangay Assistant Reply
+                </span>
+                <button type="button" id="faqAiClear" class="btn btn-link btn-sm text-muted p-0">Clear</button>
+              </div>
+              <div id="faqAiAnswer" class="bg-light rounded p-3 border small"></div>
+              <div class="text-muted mt-1" style="font-size: 11.5px;">
+                Answered using official Barangay <%= settings.barangay || '' %> records. For special cases, please confirm with the Barangay Secretary.
+              </div>
+            </div>
+
+            <div id="faqAiError" class="alert alert-danger small py-2 px-3 mt-3 mb-0 d-none"></div>
+          </div>
+        </div>
+      <% } %>
+
+      <!-- Featured / Pinned FAQs -->
+      <% if (featured && featured.length) { %>
+        <div class="mb-4">
+          <h2 class="h5 mb-3"><i class="fa-solid fa-star text-warning me-2"></i>Most Asked Questions</h2>
+          <div class="accordion shadow-sm" id="faqFeaturedAcc">
+            <% featured.forEach((f, idx) => { %>
+              <div class="accordion-item">
+                <h3 class="accordion-header" id="feat-h-<%= f.id %>">
+                  <button class="accordion-button <%= idx === 0 ? '' : 'collapsed' %> fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#feat-c-<%= f.id %>" aria-expanded="<%= idx === 0 ? 'true' : 'false' %>">
+                    <%= f.question %>
+                  </button>
+                </h3>
+                <div id="feat-c-<%= f.id %>" class="accordion-collapse collapse <%= idx === 0 ? 'show' : '' %>" data-bs-parent="#faqFeaturedAcc">
+                  <div class="accordion-body">
+                    <%- f.answer %>
+                  </div>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+      <% } %>
+
+      <!-- Categorized FAQs -->
+      <% if (!groups.length) { %>
+        <div class="card p-4 text-center">
+          <p class="text-muted mb-2">No frequently asked questions matched your filter.</p>
+          <% if (q || category) { %>
+            <div><a href="/faq" class="btn btn-outline-primary btn-sm">Show All FAQs</a></div>
+          <% } %>
+        </div>
+      <% } else { %>
+        <% groups.forEach(([catName, items], gIdx) => { %>
+          <div class="mb-4">
+            <h2 class="h5 mb-3"><%= catName %></h2>
+            <div class="accordion" id="faqGroupAcc-<%= gIdx %>">
+              <% items.forEach((f) => { %>
+                <div class="accordion-item">
+                  <h3 class="accordion-header" id="faq-h-<%= f.id %>">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq-c-<%= f.id %>" aria-expanded="false">
+                      <%= f.question %>
+                    </button>
+                  </h3>
+                  <div id="faq-c-<%= f.id %>" class="accordion-collapse collapse" data-bs-parent="#faqGroupAcc-<%= gIdx %>">
+                    <div class="accordion-body">
+                      <%- f.answer %>
+                    </div>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        <% }) %>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<% if (aiEnabled) { %>
+<script>
+(function () {
+  const form = document.getElementById('faqAiForm');
+  const input = document.getElementById('faqAiInput');
+  const btn = document.getElementById('faqAiBtn');
+  const resultWrap = document.getElementById('faqAiResultWrap');
+  const answerEl = document.getElementById('faqAiAnswer');
+  const errorEl = document.getElementById('faqAiError');
+  const clearBtn = document.getElementById('faqAiClear');
+
+  async function askQuestion(questionText) {
+    const q = String(questionText || '').trim();
+    if (!q) return;
+
+    errorEl.classList.add('d-none');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Thinking...';
+
+    try {
+      const res = await fetch('/faq/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Unable to answer right now.');
+      }
+      answerEl.innerHTML = data.answer;
+      resultWrap.classList.remove('d-none');
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.classList.remove('d-none');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    askQuestion(input.value);
+  });
+
+  document.querySelectorAll('.faq-sample-q').forEach((sampleBtn) => {
+    sampleBtn.addEventListener('click', () => {
+      input.value = sampleBtn.dataset.q || '';
+      askQuestion(input.value);
+    });
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    resultWrap.classList.add('d-none');
+    answerEl.innerHTML = '';
+    input.value = '';
+    input.focus();
+  });
+})();
+</script>
+<% } %>
+
+<%- include('_foot') %>

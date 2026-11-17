@@ -1,17 +1,61 @@
 // Staff pages for the public website content and for community concerns.
-const router = require('express').Router();
+const express = require('express');
+const router = express.Router();
 const db = require('../db');
 const u = require('../lib/util');
 const files = require('../lib/files');
 const content = require('../lib/content');
+const ai = require('../lib/ai');
 
 const { COLLECTIONS, SITE_PAGES } = content;
 const def = (req) => COLLECTIONS[req.params.type];
+
+router.use(async (req, res, next) => {
+  res.locals.aiConfigured = await ai.hasApiKey();
+  next();
+});
 
 router.get('/website', async (req, res) => {
   const counts = {};
   for (const r of await db.q('SELECT type, count(*)::int n FROM content GROUP BY type')) counts[r.type] = r.n;
   res.render('admin/website', { title: 'Website', collections: COLLECTIONS, counts });
+});
+
+/* ---------- AI Writing & Grammar Assistant Endpoints ---------- */
+
+router.post('/website/ai/key', express.json(), async (req, res) => {
+  const key = String(req.body.api_key || '').trim();
+  await db.q(
+    "INSERT INTO settings (key, value) VALUES ('ai_api_key', $1) ON CONFLICT (key) DO UPDATE SET value=$1",
+    [key]
+  );
+  u.clearSettingsCache();
+  await u.audit(req, 'updated', 'website', null, key ? 'Configured AI API key' : 'Cleared AI API key');
+  res.json({ ok: true, configured: Boolean(key || process.env.GEMINI_API_KEY) });
+});
+
+router.post('/website/ai/draft', express.json(), async (req, res) => {
+  try {
+    const out = await ai.generateDraft(req.body || {});
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: e instanceof u.UserError ? e.message : 'Failed to generate AI draft.',
+    });
+  }
+});
+
+router.post('/website/ai/improve', express.json(), async (req, res) => {
+  try {
+    const out = await ai.improveText(req.body || {});
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: e instanceof u.UserError ? e.message : 'Failed to improve text.',
+    });
+  }
 });
 
 /* ---------- Single pages (stored in settings) ---------- */
@@ -82,6 +126,7 @@ async function saveItem(req, res, id) {
   const d = COLLECTIONS[type];
   const { item, errors } = await content.save(type, id, req.body, req.files);
   if (errors.length) {
+    // Show the form again with what was typed, so nothing is lost.
     return res.status(400).render('admin/content-form', {
       title: (id ? 'Edit ' : 'New ') + d.singular, type, d, fields: await content.resolveFields(type),
       item: { ...(id ? await content.get(type, id) : {}), ...req.body, id }, flash: { type: 'danger', message: errors.join(' ') },

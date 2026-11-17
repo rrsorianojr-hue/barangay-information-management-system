@@ -3,6 +3,7 @@
   <div><a class="small" href="/website/<%= type %>">← <%= d.label %></a><h1><%= title %></h1></div>
 </div>
 <form class="card p-4" method="post" action="<%= item.id ? `/website/${type}/${item.id}` : `/website/${type}` %>" enctype="multipart/form-data" style="max-width:980px">
+  <%- include('../partials/ai-assistant', { contextType: 'collection', itemType: type, itemLabel: d.singular }) %>
   <div class="row g-3">
     <% fields.forEach(f => { %><%- include('../partials/field', { f, value: item[f.key] }) %><% }) %>
   </div>
