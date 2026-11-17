@@ -31,6 +31,7 @@ async function main() {
     res.set('X-Frame-Options', 'DENY');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
+    // Reject form posts coming from other websites.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.get('origin');
       if (origin) {
@@ -62,6 +63,7 @@ async function main() {
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
     });
+    // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
   });
@@ -85,7 +87,10 @@ async function main() {
       return res.redirect(req.get('referer') || '/');
     }
     console.error(err);
-    res.status(500).render('error', { title: 'Something went wrong', message: 'An unexpected error occurred. Please try again.' });
+    const detail = (req.user && req.user.role === 'admin')
+      ? `${err.message}\n\n${err.stack || ''}`
+      : 'An unexpected error occurred. Please try again.';
+    res.status(500).render('error', { title: 'Something went wrong', message: detail });
   });
 
   const port = process.env.PORT || 3000;
