@@ -7,7 +7,7 @@
   @page {
     size: <%= pageWidth %> <%= pageHeight %>;
   }
-  body, .custom-print-body, .report-table, .report-table th, .report-table td {
+  body, .custom-print-body, .report-table, .report-table th, .report-table td, .person-row-card {
     font-family: <%- fontCss %> !important;
     font-size: <%= fontSize %>pt !important;
   }
@@ -64,6 +64,29 @@
     background: transparent !important;
     padding: 0 !important;
   }
+  /* Rows Format (Vertical fields per resident) */
+  .person-row-card {
+    border: 1px solid #999;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    break-inside: avoid;
+  }
+  .person-row-grid {
+    display: grid;
+    grid-template-columns: repeat(<%= rowsCols %>, minmax(0, 1fr));
+    gap: 3px 18px;
+  }
+  .person-row-item {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px dotted #ddd;
+    padding: 1px 0;
+  }
+  .person-row-label {
+    font-weight: 700;
+    min-width: 115px;
+    flex-shrink: 0;
+  }
   .sig-section {
     margin-top: 16px;
     break-inside: avoid;
@@ -100,7 +123,6 @@
     border: none;
     padding: 0;
   }
-  /* Hide automatic system footer text */
   .print-foot, .report-foot, footer {
     display: none !important;
   }
@@ -129,7 +151,7 @@
     </div>
   <% } %>
 
-  <!-- MAIN DATA OUTPUT -->
+  <!-- 1. ONE SHEET PER PERSON -->
   <% if (layout === 'sheets') { %>
     <% rows.forEach((r, i) => { %>
       <div class="person-sheet <%= i > 0 ? 'page-break' : '' %>">
@@ -151,6 +173,7 @@
       </div>
     <% }) %>
 
+  <!-- 2. GROUPED BY HOUSEHOLD & FAMILY -->
   <% } else if (layout === 'grouped') { %>
     <% groups.forEach((hh, gIdx) => { %>
       <div style="<%= gIdx > 0 && c.space_household === 'page' ? 'page-break-before: always;' : '' %><%= c.space_household !== 'page' && Number(c.space_household) > 0 ? 'margin-bottom: ' + c.space_household + 'px;' : 'margin-bottom: 10px;' %>">
@@ -159,43 +182,145 @@
           <span><%= hh.totalMembers %> member<%= hh.totalMembers === 1 ? '' : 's' %></span>
         </div>
 
-        <% hh.families.forEach((fam, fIdx) => { %>
+        <% hh.families.forEach(fam => { %>
           <div style="<%= Number(c.space_family) > 0 ? 'margin-bottom: ' + c.space_family + 'px;' : 'margin-bottom: 4px;' %>">
             <% if (hh.families.length > 1 || fam.family_id) { %>
               <div class="fam-banner">
                 <%= fam.label %><%= fam.headName ? ' — Head: ' + fam.headName : '' %> (<%= fam.members.length %>)
               </div>
             <% } %>
-            <table class="report-table mb-1">
-              <thead>
-                <tr>
-                  <th style="width: 34px;">#</th>
-                  <% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %>
-                </tr>
-              </thead>
-              <tbody>
-                <% fam.members.forEach((r, mIdx) => {
-                     const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
-                  <tr>
-                    <td><%= mIdx + 1 %></td>
+
+            <% if (fieldFormat === 'rows') { %>
+              <% fam.members.forEach((r, mIdx) => {
+                   const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+                <div class="person-row-card" style="<%= isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1 ? 'margin-bottom: ' + (Number(c.space_after_head) + 6) + 'px;' : '' %>">
+                  <div class="person-row-grid">
                     <% dataCols.forEach(k => { %>
-                      <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
+                      <div class="person-row-item">
+                        <span class="person-row-label"><%= labels[k] %>:</span>
+                        <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) || '—' %></span>
+                      </div>
+                    <% }) %>
+                  </div>
+                </div>
+              <% }) %>
+
+            <% } else if (fieldFormat === 'transposed') { %>
+              <table class="report-table mb-1">
+                <thead>
+                  <tr>
+                    <th style="width: 170px;">Field</th>
+                    <% fam.members.forEach((r, mIdx) => { %>
+                      <th>Member <%= mIdx + 1 %></th>
                     <% }) %>
                   </tr>
-                  <% if (isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1) { %>
-                    <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_after_head %>px;"></td></tr>
-                  <% } %>
-                <% }) %>
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  <% dataCols.forEach(k => { %>
+                    <tr>
+                      <th><%= labels[k] %></th>
+                      <% fam.members.forEach(r => {
+                           const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
+                      <% }) %>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+
+            <% } else { %>
+              <table class="report-table mb-1">
+                <thead>
+                  <tr>
+                    <th style="width: 34px;">#</th>
+                    <% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% fam.members.forEach((r, mIdx) => {
+                       const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+                    <tr>
+                      <td><%= mIdx + 1 %></td>
+                      <% dataCols.forEach(k => { %>
+                        <td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) %></td>
+                      <% }) %>
+                    </tr>
+                    <% if (isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1) { %>
+                      <tr class="spacer-row"><td colspan="<%= dataCols.length + 1 %>" style="height: <%= c.space_after_head %>px;"></td></tr>
+                    <% } %>
+                  <% }) %>
+                </tbody>
+              </table>
+            <% } %>
           </div>
         <% }) %>
       </div>
     <% }) %>
 
+  <!-- 3. CONTINUOUS LIST LAYOUT -->
   <% } else { %>
-    <!-- TABLE LAYOUT WITH OPTIONAL HOUSEHOLD & FAMILY SEPARATORS + SPACING -->
-    <% if (showGroupDividers && groups.length) { %>
+    <% if (fieldFormat === 'rows') { %>
+      <% let rowNum = 0;
+         groups.forEach((hh, gIdx) => { %>
+        <% if (gIdx > 0 && Number(c.space_household) > 0) { %>
+          <div style="<%= c.space_household === 'page' ? 'page-break-before: always;' : 'height: ' + c.space_household + 'px;' %>"></div>
+        <% } %>
+        <% if (showGroupDividers && hh.household_id) { %>
+          <div class="hh-banner mb-1">
+            <span><%= hh.household_no %><%= hh.sitio ? ' · Sitio ' + hh.sitio : '' %><%= hh.address ? ' — ' + hh.address : '' %></span>
+          </div>
+        <% } %>
+        <% hh.families.forEach((fam, fIdx) => { %>
+          <% if (fIdx > 0 && Number(c.space_family) > 0) { %>
+            <div style="height: <%= c.space_family %>px;"></div>
+          <% } %>
+          <% if (showGroupDividers && fam.family_id) { %>
+            <div class="fam-banner"><%= fam.label %><%= fam.headName ? ' (' + fam.headName + ')' : '' %></div>
+          <% } %>
+          <% fam.members.forEach((r, mIdx) => {
+               rowNum++;
+               const isHead = (r.id === r.hh_head || r.id === r.fam_head); %>
+            <div class="person-row-card" style="<%= isHead && Number(c.space_after_head) > 0 && mIdx < fam.members.length - 1 ? 'margin-bottom: ' + (Number(c.space_after_head) + 6) + 'px;' : '' %>">
+              <div class="person-row-grid">
+                <div class="person-row-item">
+                  <span class="person-row-label">No.:</span>
+                  <span><%= rowNum %></span>
+                </div>
+                <% dataCols.forEach(k => { %>
+                  <div class="person-row-item">
+                    <span class="person-row-label"><%= labels[k] %>:</span>
+                    <span class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r) || '—' %></span>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% }) %>
+        <% }) %>
+      <% }) %>
+
+    <% } else if (fieldFormat === 'transposed') { %>
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th style="width: 170px;">Field</th>
+            <% rows.forEach((r, i) => { %>
+              <th>#<%= i + 1 %></th>
+            <% }) %>
+          </tr>
+        </thead>
+        <tbody>
+          <% dataCols.forEach(k => { %>
+            <tr>
+              <th><%= labels[k] %></th>
+              <% rows.forEach(r => { %>
+                <td><%= value(k, r) %></td>
+              <% }) %>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+
+    <% } else if (showGroupDividers && groups.length) { %>
       <table class="report-table">
         <thead>
           <tr>
@@ -244,6 +369,7 @@
           <% }) %>
         </tbody>
       </table>
+
     <% } else { %>
       <table class="report-table">
         <thead>
@@ -266,7 +392,7 @@
 
   <% if (!rows.length) { %><p class="text-center">No residents match these filters.</p><% } %>
 
-  <!-- DISCLOSURE & SIGNATORIES (AT END OF DOCUMENT OR REPEATING EVERY PAGE) -->
+  <!-- DISCLOSURE & SIGNATORIES -->
   <% if (hasSignatories && c.sig_placement === 'end') { %>
     <div class="sig-section">
       <% if (disclosure) { %><div class="sig-disclosure"><%= disclosure %></div><% } %>

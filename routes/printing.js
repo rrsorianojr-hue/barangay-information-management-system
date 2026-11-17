@@ -71,6 +71,12 @@ const BDAY_FORMATS = {
   year:  'Year only (2026)',
 };
 
+const FIELD_FORMATS = {
+  columns:    'Columns format (Horizontal table — fields across the top)',
+  rows:       'Rows format (Vertical list — fields stacked per person)',
+  transposed: 'Transposed table (Fields as rows on left, people across)',
+};
+
 const STATUSES = {
   active: 'Active',
   pending: 'Awaiting verification',
@@ -111,6 +117,7 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
 const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
+const plainFullName = (r) => [r.first_name, r.middle_name, r.last_name, r.suffix].filter(Boolean).join(' ');
 
 async function options() {
   const [sitios, households, families, extraFields] = await Promise.all([
@@ -128,7 +135,7 @@ async function options() {
     sitios, households, families, extraFields,
     columns: COLUMNS, statuses: STATUSES, roles: ROLES, sorts: SORTS, scopes: SCOPES,
     paperSizes: PAPER_SIZES, fontStyles: FONT_STYLES, fontSizes: FONT_SIZES,
-    nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS,
+    nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, fieldFormats: FIELD_FORMATS,
   };
 }
 
@@ -140,6 +147,7 @@ function choicesFrom(q, extraFields) {
   const defaultStatus = id && scope === 'person' ? 'all' : 'active';
   const defaultLayout = id && scope === 'person' ? 'sheets' : (scope !== 'person' ? 'grouped' : 'table');
   const layout = ['table', 'sheets', 'grouped'].includes(q.layout) ? q.layout : defaultLayout;
+  const field_format = FIELD_FORMATS[q.field_format] ? q.field_format : 'columns';
 
   const customLabels = arr(q.custom_label);
   const customValues = arr(q.custom_value);
@@ -179,6 +187,8 @@ function choicesFrom(q, extraFields) {
     role: ROLES[q.role] ? q.role : 'any',
     sort: SORTS[q.sort] ? q.sort : (id && scope === 'person' ? 'name' : 'household'),
     layout,
+    field_format,
+    rows_cols: ['1', '2', '3'].includes(String(q.rows_cols)) ? String(q.rows_cols) : '1',
     // Page & typography
     paper: PAPER_SIZES[q.paper] ? q.paper : 'folio',
     orientation: ['auto', 'portrait', 'landscape'].includes(q.orientation) ? q.orientation : 'auto',
@@ -192,10 +202,10 @@ function choicesFrom(q, extraFields) {
     // Formatting & spacing
     name_format: NAME_FORMATS[q.name_format] ? q.name_format : 'last_first',
     bday_format: BDAY_FORMATS[q.bday_format] ? q.bday_format : 'full',
-    space_household: ['0', '16', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '24',
-    space_family: ['0', '10', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '14',
+    space_household: ['0', '16', '24', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '24',
+    space_family: ['0', '10', '14', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '14',
     space_after_head: ['0', '8', '16', '24'].includes(String(q.space_after_head)) ? String(q.space_after_head) : '0',
-    table_family_headers: q.table_family_headers === undefined ? true : q.table_family_headers === '1',
+    table_family_headers: q.table_family_headers === undefined ? true : arr(q.table_family_headers).includes('1'),
     // Disclosure & signatories
     disclosure: String(q.disclosure || '').trim().slice(0, 1000),
     sig_placement: ['none', 'end', 'every'].includes(q.sig_placement) ? q.sig_placement : 'none',
@@ -211,7 +221,7 @@ function choicesFrom(q, extraFields) {
 }
 
 const RESIDENT_SELECT = `
-  SELECT r.*, s.name AS sitio, h.household_no, h.address AS hh_address, h.head_resident_id AS hh_head,
+  SELECT r.*, s.name AS sitio, h.household_no, h.head_resident_id AS hh_head,
     f.head_resident_id AS fam_head,
     CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter
   FROM residents r
@@ -282,7 +292,6 @@ async function findResidents(c, extraFields) {
 
   if (c.scope === 'person' || !seedRows.length) return seedRows;
 
-  // Expand matched residents to include their family or entire household (with all families organized)
   const seedIds = [...new Set(seedRows.map((r) => r.id))];
   const expParams = [seedIds];
   const conditions = ['r.id = ANY($1::int[])'];
@@ -331,20 +340,28 @@ function formatName(r, fmt) {
   if (fmt === 'first_mi_last') {
     return [first, mi, last, suf].filter(Boolean).join(' ');
   }
-  // Default: last_first
   const right = [first, mid, suf].filter(Boolean).join(' ');
   return last ? `${last}, ${right}` : right;
 }
 
 function formatBirthdate(raw, fmt) {
   if (!raw) return '';
-  const m = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return u.fmtDate(raw);
-  const year = m[1];
-  const monthIdx = Number(m[2]) - 1;
-  const day = Number(m[3]);
-  const mm = m[2];
-  const dd = m[3];
+  let year, monthIdx, day, mm, dd;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    year = String(raw.getFullYear());
+    monthIdx = raw.getMonth();
+    day = raw.getDate();
+    mm = String(monthIdx + 1).padStart(2, '0');
+    dd = String(day).padStart(2, '0');
+  } else {
+    const m = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return u.fmtDate(raw);
+    year = m[1];
+    monthIdx = Number(m[2]) - 1;
+    day = Number(m[3]);
+    mm = m[2];
+    dd = m[3];
+  }
   const mFull = MONTHS_FULL[monthIdx] || mm;
   const mShort = MONTHS_SHORT[monthIdx] || mm;
 
@@ -391,7 +408,7 @@ function buildGroups(rows, c) {
         household_id: r.household_id || null,
         household_no: r.household_no || 'Individual / Unassigned Residents',
         sitio: r.sitio || '',
-        address: r.hh_address || '',
+        address: '',
         totalMembers: 0,
         familyMap: new Map(),
       });
@@ -452,29 +469,34 @@ router.get('/residents/print/report', async (req, res) => {
     ? true
     : c.orientation === 'portrait'
       ? false
-      : (c.layout !== 'sheets' && cols.length > 6);
+      : (c.layout !== 'sheets' && c.field_format === 'columns' && cols.length > 6);
 
   const pageWidth = isLandscape ? paper.h : paper.w;
   const pageHeight = isLandscape ? paper.w : paper.h;
 
-  await u.audit(req, 'printed', 'residents', null, `${rows.length} record(s) [${c.layout}]: ${cols.map((k) => labels[k]).join(', ')}`);
+  await u.audit(req, 'printed', 'residents', null, `${rows.length} record(s) [${c.layout}/${c.field_format}]: ${cols.map((k) => labels[k]).join(', ')}`);
   res.render('residents/print-report', {
     title: c.title,
     subtitle: c.subtitle,
     printDate: c.print_date,
     customFields: c.customFields,
+    disclosure: c.disclosure,
+    signatories: c.signatories,
     rows,
     groups,
     cols,
     labels,
     c,
     layout: c.layout,
+    fieldFormat: c.field_format,
+    rowsCols: c.rows_cols,
     pageWidth,
     pageHeight,
     fontCss: font.css,
     fontSize: c.font_size,
     value: (k, r) => cellValue(k, r, extraFields, c),
     formatName: (r) => formatName(r, c.name_format),
+    plainFullName,
     landscape: isLandscape,
   });
 });

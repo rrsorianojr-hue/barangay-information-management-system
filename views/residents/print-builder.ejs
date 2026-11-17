@@ -5,6 +5,34 @@
      ...c.cols.filter(k => allColMap[k]),
      ...Object.keys(allColMap).filter(k => !c.cols.includes(k)),
    ]; %>
+<style>
+  .col-order-item {
+    cursor: grab;
+    user-select: none;
+    transition: background-color 0.12s ease, opacity 0.12s ease;
+    background: #fff;
+  }
+  .col-order-item:hover {
+    background: #f8f9fa;
+  }
+  .col-order-item.dragging {
+    opacity: 0.45;
+    background: #e9ecef;
+    cursor: grabbing;
+  }
+  .drag-grip {
+    color: #8c959f;
+    font-size: 1.05rem;
+    line-height: 1;
+    padding-right: 6px;
+  }
+  .col-order-badge {
+    font-size: 0.72rem;
+    min-width: 22px;
+    text-align: center;
+  }
+</style>
+
 <div class="page-head">
   <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
 </div>
@@ -184,39 +212,59 @@
       </div>
     </div>
 
-    <!-- COLUMN 2: COLUMNS & ORDER, FORMATS, PAPER SIZE & TYPOGRAPHY -->
+    <!-- COLUMN 2: DRAG-AND-DROP COLUMNS & ROWS/COLUMNS FORMAT, PAPER SIZE & TYPOGRAPHY -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
-          <span><span class="step-num">4</span>Columns & column order</span>
+          <span><span class="step-num">4</span>Fields & drag-and-drop order</span>
           <span>
+            <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkedFirstBtn" title="Move checked fields to top">Checked first</button>
             <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkAllCols">All</button>
             <button type="button" class="btn btn-sm btn-link p-0" id="uncheckAllCols">None</button>
           </span>
         </h2>
-        <p class="small text-muted mb-2">Tick the fields to include and use <b>▲ / ▼</b> to arrange their left-to-right order on the printout.</p>
+        <p class="small text-muted mb-2">Tick the fields to include and <b>drag any item up or down</b> to set its print order.</p>
 
-        <div class="border rounded p-2 mb-2" style="max-height: 290px; overflow-y: auto;" id="colOrderList">
-          <% orderedCols.forEach(k => { %>
-            <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item">
-              <div class="form-check mb-0">
-                <input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>>
-                <label class="form-check-label small" for="c_<%= k %>"><%= allColMap[k] %></label>
+        <div class="border rounded mb-2" style="max-height: 280px; overflow-y: auto;" id="colOrderList">
+          <% orderedCols.forEach((k, idx) => { %>
+            <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item" draggable="true">
+              <div class="d-flex align-items-center">
+                <span class="drag-grip" title="Drag to reorder">⠿</span>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="c_<%= k %>" <%= checked(c.cols.includes(k)) %>>
+                  <label class="form-check-label small" for="c_<%= k %>"><%= allColMap[k] %></label>
+                </div>
               </div>
-              <div class="btn-group btn-group-sm">
-                <button type="button" class="btn btn-outline-secondary py-0 px-1 move-up-btn" title="Move up">▲</button>
-                <button type="button" class="btn btn-outline-secondary py-0 px-1 move-down-btn" title="Move down">▼</button>
-              </div>
+              <span class="badge bg-light text-secondary border col-order-badge"><%= idx + 1 %></span>
             </div>
           <% }) %>
-          <div class="d-flex align-items-center justify-content-between py-1 px-2 col-order-item">
-            <div class="form-check mb-0">
+          <div class="d-flex align-items-center justify-content-between py-1 px-2 bg-light">
+            <div class="form-check mb-0 ms-3">
               <input class="form-check-input" type="checkbox" name="cols" value="photo" id="c_photo" <%= checked(c.cols.includes('photo')) %>>
               <label class="form-check-label small" for="c_photo">Photo <small class="text-muted">(one sheet per person)</small></label>
             </div>
           </div>
         </div>
         <input type="hidden" name="cols" value="">
+
+        <div class="row g-2 mb-2">
+          <div class="col-sm-8" id="fieldFormatWrap">
+            <label class="form-label small mb-0">Arrange selected fields as</label>
+            <select class="form-select form-select-sm" name="field_format" id="fieldFormatSelect">
+              <% Object.entries(fieldFormats).forEach(([v, l]) => { %>
+                <option value="<%= v %>" <%= c.field_format === v ? 'selected' : '' %>><%= l %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-4" id="rowsColsWrap" style="<%= c.field_format === 'rows' ? '' : 'display:none;' %>">
+            <label class="form-label small mb-0">Fields per line</label>
+            <select class="form-select form-select-sm" name="rows_cols">
+              <option value="1" <%= c.rows_cols === '1' ? 'selected' : '' %>>1 per row</option>
+              <option value="2" <%= c.rows_cols === '2' ? 'selected' : '' %>>2 per row</option>
+              <option value="3" <%= c.rows_cols === '3' ? 'selected' : '' %>>3 per row</option>
+            </select>
+          </div>
+        </div>
 
         <div class="row g-2">
           <div class="col-sm-6">
@@ -277,9 +325,9 @@
           </div>
 
           <div class="col-sm-6">
-            <label class="form-label small mb-0">Layout style</label>
+            <label class="form-label small mb-0">Grouping style</label>
             <select class="form-select form-select-sm" name="layout" id="layoutSelect">
-              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Table (with family/household dividers)</option>
+              <option value="table" <%= c.layout === 'table' ? 'selected' : '' %>>Continuous list (with family dividers)</option>
               <option value="grouped" <%= c.layout === 'grouped' ? 'selected' : '' %>>Grouped by household & family blocks</option>
               <option value="sheets" <%= c.layout === 'sheets' ? 'selected' : '' %>>One sheet per person</option>
             </select>
@@ -327,7 +375,7 @@
               <input type="hidden" name="table_family_headers" value="0">
               <input class="form-check-input" type="checkbox" name="table_family_headers" value="1" id="tableFamilyHeaders" <%= checked(c.table_family_headers) %>>
               <label class="form-check-label small" for="tableFamilyHeaders">
-                Show distinct Household & Family divider banners inside Table layout
+                Show distinct Household & Family divider banners inside Continuous list
               </label>
             </div>
           </div>
@@ -366,19 +414,74 @@
     if (hhEl) hhEl.addEventListener('change', syncDropdowns);
     syncDropdowns();
 
-    // Column reordering and check all/none
+    // Toggle "Fields per line" when Rows format is chosen
+    const fieldFormatEl = document.getElementById('fieldFormatSelect');
+    const rowsColsWrap = document.getElementById('rowsColsWrap');
+    const fieldFormatWrap = document.getElementById('fieldFormatWrap');
+    function syncFieldFormatUI() {
+      const isRows = fieldFormatEl.value === 'rows';
+      rowsColsWrap.style.display = isRows ? '' : 'none';
+      fieldFormatWrap.className = isRows ? 'col-sm-8' : 'col-12';
+    }
+    fieldFormatEl.addEventListener('change', syncFieldFormatUI);
+    syncFieldFormatUI();
+
+    // Drag-and-drop column reordering
     const colList = document.getElementById('colOrderList');
-    colList.addEventListener('click', (e) => {
+    let draggedItem = null;
+
+    function refreshOrderNumbers() {
+      colList.querySelectorAll('.col-order-item').forEach((el, idx) => {
+        const badge = el.querySelector('.col-order-badge');
+        if (badge) badge.textContent = idx + 1;
+      });
+    }
+
+    colList.addEventListener('dragstart', (e) => {
       const item = e.target.closest('.col-order-item');
       if (!item) return;
-      if (e.target.classList.contains('move-up-btn') && item.previousElementSibling) {
-        colList.insertBefore(item, item.previousElementSibling);
-      } else if (e.target.classList.contains('move-down-btn') && item.nextElementSibling) {
-        colList.insertBefore(item.nextElementSibling, item);
+      draggedItem = item;
+      item.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', '');
       }
     });
+
+    colList.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (!draggedItem) return;
+      const target = e.target.closest('.col-order-item');
+      if (!target || target === draggedItem) return;
+      const rect = target.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > (rect.height / 2);
+      if (after) {
+        target.after(draggedItem);
+      } else {
+        target.before(draggedItem);
+      }
+      refreshOrderNumbers();
+    });
+
+    colList.addEventListener('dragend', () => {
+      if (draggedItem) {
+        draggedItem.classList.remove('dragging');
+        draggedItem = null;
+      }
+      refreshOrderNumbers();
+    });
+
+    document.getElementById('checkedFirstBtn').addEventListener('click', () => {
+      const items = Array.from(colList.querySelectorAll('.col-order-item'));
+      const checkedItems = items.filter((el) => el.querySelector('input[type="checkbox"]').checked);
+      const uncheckedItems = items.filter((el) => !el.querySelector('input[type="checkbox"]').checked);
+      const photoRow = colList.lastElementChild;
+      [...checkedItems, ...uncheckedItems].forEach((el) => colList.insertBefore(el, photoRow));
+      refreshOrderNumbers();
+    });
+
     document.getElementById('checkAllCols').addEventListener('click', () => {
-      colList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { if (cb.value !== 'photo') cb.checked = true; });
+      colList.querySelectorAll('.col-order-item input[type="checkbox"]').forEach((cb) => { cb.checked = true; });
     });
     document.getElementById('uncheckAllCols').addEventListener('click', () => {
       colList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
@@ -411,7 +514,7 @@
       document.getElementById('signatoriesList').appendChild(row);
     });
 
-    // Remove button handler for custom fields and signatories
+    // Remove button handler
     document.addEventListener('click', (e) => {
       if (e.target.classList.contains('remove-row-btn')) {
         const row = e.target.closest('.custom-field-row, .signatory-row');
