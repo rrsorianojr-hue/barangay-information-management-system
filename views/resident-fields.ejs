@@ -1,8 +1,60 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Resident fields</h1><a class="btn btn-outline-secondary" href="/residents/new" target="_blank">Preview resident form</a></div>
-<p class="text-muted">Extra information to record for each resident, such as weight, height or blood type. These appear under <b>Additional information</b> when adding or editing a resident, on the resident's page, and as filters and columns when printing.</p>
+<div class="page-head"><h1>Resident fields &amp; organizations</h1><a class="btn btn-outline-secondary" href="/residents/new" target="_blank">Preview resident form</a></div>
+<p class="text-muted">Manage official <b>Organization Categories</b> and extra custom fields shown on the Resident Form, Resident Profile, and Print Residents filters.</p>
+
+<!-- ORGANIZATION CATEGORIES MANAGER -->
+<div class="card p-3 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div>
+      <h2 class="h6 text-navy mb-0"><i class="fa-solid fa-people-group me-1"></i>Organization Categories (Members of Organization)</h2>
+      <div class="small text-muted">Only the categories you add here will appear as checkboxes on the Resident Form (plus "Other (specify)").</div>
+    </div>
+  </div>
+  <form class="row g-2 align-items-end mb-3" method="post" action="/resident-orgs">
+    <div class="col-md-6">
+      <label class="form-label small mb-0">Organization Category Name</label>
+      <input class="form-control" name="name" placeholder="e.g. Farmers Association, Women's Organization, Youth / SK, Senior Citizens" required>
+    </div>
+    <div class="col-md-2">
+      <button class="btn btn-primary w-100">+ Add Category</button>
+    </div>
+  </form>
+
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Organization Category</th><th class="text-end">Tagged Residents</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        <% (orgCategories || []).forEach(org => { %>
+          <tr>
+            <td><b><%= org %></b></td>
+            <td class="text-end"><%= (orgUsed && orgUsed[org]) || 0 %></td>
+            <td class="text-end text-nowrap">
+              <details class="d-inline-block text-start">
+                <summary class="btn btn-sm btn-outline-secondary">Edit</summary>
+                <form class="card p-2 mt-1" method="post" action="/resident-orgs/edit" style="min-width:260px">
+                  <input type="hidden" name="old_name" value="<%= org %>">
+                  <input class="form-control form-control-sm mb-1" name="new_name" value="<%= org %>" required>
+                  <button class="btn btn-sm btn-primary">Save</button>
+                </form>
+              </details>
+              <form class="d-inline" method="post" action="/resident-orgs/delete" data-confirm="Delete organization category '<%= org %>'?">
+                <input type="hidden" name="name" value="<%= org %>">
+                <button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (!orgCategories || !orgCategories.length) { %>
+          <tr><td colspan="3" class="text-center text-muted py-3">No organization categories added yet. Add one above to display it on the resident form.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- CUSTOM RESIDENT FIELDS MANAGER -->
 <form class="card p-3 mb-3" method="post" action="/resident-fields">
-  <h2 class="h6">Add a field</h2>
+  <h2 class="h6 text-navy">Add a custom resident field</h2>
   <div class="row g-2 align-items-end field-form">
     <div class="col-md-3"><label class="form-label small mb-0">Field name</label><input class="form-control" name="label" placeholder="e.g. Weight" required></div>
     <div class="col-md-2"><label class="form-label small mb-0">Type</label>

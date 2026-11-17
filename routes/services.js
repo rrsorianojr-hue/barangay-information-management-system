@@ -1,9 +1,11 @@
 // Template editor, document issuance, online requests and permits.
-const router = require('express').Router();
+const express = require('express');
+const router = express.Router();
 const QRCode = require('qrcode');
 const db = require('../db');
 const u = require('../lib/util');
 const docs = require('../lib/docs');
+const ai = require('../lib/ai');
 const { placeholders } = require('../lib/defaults');
 
 const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
@@ -47,7 +49,6 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
   const layout = docs.layoutOf(template, docLayout);
   const settings = await u.getSettings();
   const qrDataUrl = await buildQrDataUrl(req, verifyMeta);
-  // QR code is optional: hidden if ?qr=0 is passed, otherwise shown by default when available
   const showQr = Boolean(qrDataUrl) && req.query.qr !== '0';
   res.render('print', {
     title: layout.title || title,
@@ -76,6 +77,18 @@ router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
   if (!t) return next();
   res.render('templates/form', { title: 'Edit template', t, layout: docs.layoutOf(t), placeholders });
+});
+
+router.post('/templates/ai-suggest', u.requireAdmin, express.json(), async (req, res) => {
+  try {
+    const result = await ai.suggestTemplateFormat({
+      ...(req.body || {}),
+      availablePlaceholders: placeholders.map((p) => (Array.isArray(p) ? p[0] : p)),
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Could not generate template format.' });
+  }
 });
 
 // Preview with sample details so the layout can be checked before use.
@@ -215,7 +228,6 @@ router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
   res.redirect(`/documents/${d.id}/print`);
 });
 
-// Rebuilds the text from the current template and resident record (e.g. after a correction).
 router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();

@@ -5,9 +5,9 @@ const db = require('../db');
 const u = require('../lib/util');
 const letterhead = require('../lib/letterhead');
 
-router.use(['/users', '/settings', '/audit', '/resident-fields'], u.requireAdmin);
+router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs'], u.requireAdmin);
 
-/* ---------- Extra resident fields, Sectoral Classifications & Affiliations ---------- */
+/* ---------- Extra resident fields, Sectoral Classifications & Organization Categories ---------- */
 
 const fields = require('../lib/resident-fields');
 
@@ -25,18 +25,101 @@ function fieldFromBody(b) {
   };
 }
 
+function parseOrgCategories(settingsObj) {
+  if (!settingsObj || !settingsObj.org_categories) return [];
+  try {
+    const arr = JSON.parse(settingsObj.org_categories);
+    return Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  } catch (e) {
+    return String(settingsObj.org_categories).split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+  }
+}
+
+async function saveOrgCategories(list) {
+  const unique = [...new Set(list.map((x) => String(x || '').trim()).filter(Boolean))];
+  await db.q(
+    "INSERT INTO settings (key, value) VALUES ('org_categories', $1) ON CONFLICT (key) DO UPDATE SET value = $1",
+    [JSON.stringify(unique)]
+  );
+  u.clearSettingsCache();
+  return unique;
+}
+
 router.get('/resident-fields', async (req, res) => {
   const used = {};
+  const orgUsed = {};
   for (const r of await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '{}'")) {
-    for (const k of Object.keys(fields.extraOf(r))) used[k] = (used[k] || 0) + 1;
+    const ex = fields.extraOf(r);
+    for (const k of Object.keys(ex)) used[k] = (used[k] || 0) + 1;
+    if (Array.isArray(ex._orgs)) {
+      ex._orgs.forEach((o) => { orgUsed[o] = (orgUsed[o] || 0) + 1; });
+    }
   }
+  const orgCategories = parseOrgCategories(res.locals.settings);
   res.render('resident-fields', {
-    title: 'Resident fields, sectors & affiliations',
+    title: 'Resident fields, sectors & organizations',
     rows: await fields.all(),
     types: fields.TYPES,
     groups: fields.GROUPS,
     used,
+    orgCategories,
+    orgUsed,
   });
+});
+
+router.post('/resident-orgs', async (req, res) => {
+  const name = u.clean(req.body.name);
+  if (!name) {
+    u.flash(req, 'danger', 'Please enter an organization category name.');
+    return res.redirect('/resident-fields');
+  }
+  const list = parseOrgCategories(res.locals.settings);
+  if (list.some((x) => x.toLowerCase() === name.toLowerCase())) {
+    u.flash(req, 'warning', `"${name}" is already in the organization categories list.`);
+  } else {
+    list.push(name);
+    await saveOrgCategories(list);
+    await u.audit(req, 'added', 'organization category', null, name);
+    u.flash(req, 'success', `Organization category "${name}" added.`);
+  }
+  res.redirect('/resident-fields');
+});
+
+router.post('/resident-orgs/edit', async (req, res) => {
+  const oldName = String(req.body.old_name || '').trim();
+  const newName = u.clean(req.body.new_name);
+  if (!oldName || !newName) {
+    u.flash(req, 'danger', 'Organization name cannot be empty.');
+    return res.redirect('/resident-fields');
+  }
+  const list = parseOrgCategories(res.locals.settings).map((x) => (x === oldName ? newName : x));
+  await saveOrgCategories(list);
+
+  if (oldName !== newName) {
+    for (const r of await db.q('SELECT id, extra FROM residents WHERE extra LIKE $1', ['%' + oldName + '%'])) {
+      const ex = fields.extraOf(r);
+      if (Array.isArray(ex._orgs) && ex._orgs.includes(oldName)) {
+        ex._orgs = ex._orgs.map((o) => (o === oldName ? newName : o));
+        if (ex._org_roles && ex._org_roles[oldName] !== undefined) {
+          ex._org_roles[newName] = ex._org_roles[oldName];
+          delete ex._org_roles[oldName];
+        }
+        await db.upd('residents', r.id, { extra: JSON.stringify(ex) });
+      }
+    }
+  }
+  await u.audit(req, 'updated', 'organization category', null, `${oldName} → ${newName}`);
+  u.flash(req, 'success', `Organization category updated to "${newName}".`);
+  res.redirect('/resident-fields');
+});
+
+router.post('/resident-orgs/delete', async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const list = parseOrgCategories(res.locals.settings).filter((x) => x !== name);
+  await saveOrgCategories(list);
+  await u.audit(req, 'deleted', 'organization category', null, name);
+  u.flash(req, 'success', `Organization category "${name}" removed from the form list.`);
+  res.redirect('/resident-fields');
 });
 
 router.post('/resident-fields', async (req, res) => {

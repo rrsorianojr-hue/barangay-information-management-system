@@ -177,13 +177,21 @@ function applyStructuredExtra(b, data, extraObj) {
   if (isSenior && seniorId) out._senior_id_no = seniorId;
   else delete out._senior_id_no;
 
-  // Organization Memberships
+  // Organization Memberships & Specific Involvement / Positions
   const rawOrgs = Array.isArray(b.org_memberships)
     ? b.org_memberships
     : b.org_memberships ? [b.org_memberships] : [];
   const orgList = [...new Set(rawOrgs.map((x) => u.clean(x)).filter(Boolean))];
   if (orgList.length) out._orgs = orgList;
   else delete out._orgs;
+
+  const orgRoles = {};
+  for (const orgName of orgList) {
+    const roleVal = u.clean(b[`org_role_${orgName}`]);
+    if (roleVal) orgRoles[orgName] = roleVal.slice(0, 120);
+  }
+  if (Object.keys(orgRoles).length) out._org_roles = orgRoles;
+  else delete out._org_roles;
 
   const orgOther = u.clean(b.org_other_specify);
   if (orgList.includes('Other') && orgOther) out._org_other = orgOther;
@@ -1002,7 +1010,11 @@ router.get('/residents/:id', async (req, res, next) => {
     structuredExtras.push(['Senior Citizen ID No.', extraObj._senior_id_no]);
   }
   if (Array.isArray(extraObj._orgs) && extraObj._orgs.length) {
-    const orgLabels = extraObj._orgs.map((o) => (o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o));
+    const roleMap = extraObj._org_roles && typeof extraObj._org_roles === 'object' ? extraObj._org_roles : {};
+    const orgLabels = extraObj._orgs.map((o) => {
+      const base = o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o;
+      return roleMap[o] ? `${base} (${roleMap[o]})` : base;
+    });
     structuredExtras.push(['Organizations', orgLabels.join(', ')]);
   }
 

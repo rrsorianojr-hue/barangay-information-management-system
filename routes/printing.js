@@ -5,6 +5,7 @@ const db = require('../db');
 const u = require('../lib/util');
 const rf = require('../lib/resident-fields');
 const letterhead = require('../lib/letterhead');
+const ai = require('../lib/ai');
 
 const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
 const HH_ORDER = "coalesce(nullif(regexp_replace(coalesce(h.household_no,''), '\\D', '', 'g'), ''), '999999999')::numeric, h.household_no";
@@ -132,9 +133,27 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
 const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
 
-async function availableOrganizations() {
-  const rows = await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '' AND extra <> '{}'");
+async function availableOrganizations(s = {}) {
   const orgSet = new Set();
+  // 1. Load Admin-defined organization categories from settings if present
+  if (s && s.org_categories) {
+    try {
+      const parsed = JSON.parse(s.org_categories);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((o) => {
+          const clean = String(o || '').trim();
+          if (clean) orgSet.add(clean);
+        });
+      }
+    } catch (e) {
+      String(s.org_categories).split(/[\n,]+/).forEach((o) => {
+        const clean = o.trim();
+        if (clean) orgSet.add(clean);
+      });
+    }
+  }
+  // 2. Also include any organizations already saved on resident records
+  const rows = await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '' AND extra <> '{}'");
   for (const row of rows) {
     const ex = rf.extraOf(row);
     if (Array.isArray(ex._orgs)) {
@@ -162,7 +181,7 @@ async function options(s = {}) {
           FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
           ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`),
     rf.all(),
-    availableOrganizations(),
+    availableOrganizations(s),
     letterhead.getGlobal(),
   ]);
   const globalLh = letterhead.resolveConfig(globalRaw, s, 'auto');
@@ -245,7 +264,7 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
     age_max: q.age_max === '' || q.age_max == null ? '' : u.toInt(q.age_max),
     sectors: arr(q.sectors),
     org: String(q.org || '').trim(),
-    org_match: q.org_match === 'any_org' ? 'any_org' : 'specific',
+    org_role: String(q.org_role || '').trim(),
     role: ROLES[q.role] ? q.role : 'any',
     sort: SORTS[q.sort] ? q.sort : (id && scope === 'person' ? 'name' : 'household'),
     layout,
@@ -277,7 +296,7 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
     repeat_hh: arr(q.repeat_hh).includes('1'),
     always_fam_letter: arr(q.always_fam_letter).includes('1'),
     show_group_banners: arr(q.show_group_banners).includes('1'),
-    space_household: ['0', '16', '24', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '24',
+    space_household: ['0', '16', '24', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '0',
     space_family: ['0', '10', '14', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '0',
     space_after_head: ['0', '8', '16', '24'].includes(String(q.space_after_head)) ? String(q.space_after_head) : '0',
     disclosure,
@@ -332,7 +351,7 @@ function orderSql(sort, keepHierarchy) {
 function applyExtraFieldFilters(rows, c, extraFields) {
   let out = rows;
 
-  // Dynamic Organization filter (matches residents.extra._orgs)
+  // 1. Dynamic Organization Membership filter
   if (c.org === '__any__') {
     out = out.filter((r) => {
       const orgs = rf.extraOf(r)._orgs;
@@ -353,7 +372,23 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // Dynamic Admin Custom Resident Fields filter (auto-adjusts as new fields are added)
+  // 2. Specific Organizational Involvement / Position / Role filter
+  if (c.org_role) {
+    const roleTarget = c.org_role.toLowerCase();
+    out = out.filter((r) => {
+      const ex = rf.extraOf(r);
+      const roleMap = ex._org_roles && typeof ex._org_roles === 'object' ? Object.values(ex._org_roles) : [];
+      const searchable = [
+        ...(Array.isArray(ex._orgs) ? ex._orgs : []),
+        ex._org_other || '',
+        ...roleMap,
+        r.remarks || '',
+      ].join(' ').toLowerCase();
+      return searchable.includes(roleTarget);
+    });
+  }
+
+  // 3. Dynamic Admin Custom Resident Fields filter (auto-adjusts as new fields are added)
   for (const f of extraFields) {
     const x = c.xf[f.id];
     if (!x) continue;
@@ -578,8 +613,12 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
       return u.age(r.birthdate) >= 60 && extraObj._senior_id_no ? extraObj._senior_id_no : '';
     case 'organizations': {
       if (!Array.isArray(extraObj._orgs) || !extraObj._orgs.length) return '';
+      const roleMap = extraObj._org_roles && typeof extraObj._org_roles === 'object' ? extraObj._org_roles : {};
       return extraObj._orgs
-        .map((o) => (o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o))
+        .map((o) => {
+          const base = o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o;
+          return roleMap[o] ? `${base} — ${roleMap[o]}` : base;
+        })
         .join(', ');
     }
     case 'signature_line':
@@ -664,5 +703,14 @@ async function renderPrintReport(req, res) {
 
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
+
+router.post('/residents/print/ai-title', express.json(), async (req, res) => {
+  try {
+    const result = await ai.suggestPrintTitle(req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Could not generate title.' });
+  }
+});
 
 module.exports = router;

@@ -31,7 +31,7 @@
 <form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: SIMPLIFIED "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
+    <!-- LEFT COLUMN: DYNAMIC "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -132,9 +132,9 @@
             </div>
           </div>
 
-          <!-- 1B. Sectoral, Voter & Organization Groups -->
+          <!-- 1B. Sectoral, Voter & Organizational Involvement -->
           <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral, Voter & Organization Classifications</div>
+            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral, Voter & Organizational Involvement</div>
             <div class="d-flex flex-wrap gap-3 mb-2">
               <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps Beneficiaries'], ['senior', 'Senior Citizens (60+)']].forEach(([v, l]) => { %>
                 <div class="form-check mb-0">
@@ -144,7 +144,7 @@
               <% }) %>
             </div>
             <div class="row g-2">
-              <div class="col-12">
+              <div class="col-sm-6">
                 <label class="form-label small mb-0">Organization Membership</label>
                 <select class="form-select form-select-sm" name="org" id="orgFilter">
                   <option value="">Any / All residents</option>
@@ -154,6 +154,15 @@
                     <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
                   <% }) %>
                 </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Specific Involvement / Position</label>
+                <input class="form-control form-control-sm" name="org_role" id="orgRoleFilter" value="<%= c.org_role %>" placeholder="e.g. President, Officer, Member...">
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                  <% ['Member', 'Officer', 'President', 'Secretary', 'Treasurer'].forEach(rTag => { %>
+                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none org-role-chip" style="font-size:0.72rem;" data-role="<%= rTag %>"><%= rTag %></button>
+                  <% }) %>
+                </div>
               </div>
             </div>
           </div>
@@ -444,7 +453,12 @@
 
       <!-- STEP 3: DOCUMENT HEADING, FORMATTING & OPTIONAL WATERMARKS -->
       <div class="card p-3 mb-3">
-        <h2 class="h6 text-navy"><span class="step-num">3</span>Document Title, Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-1">
+          <h2 class="h6 text-navy mb-0"><span class="step-num">3</span>Document Title, Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
+          <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="aiSuggestTitleBtn">
+            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest Title
+          </button>
+        </div>
         <div class="row g-2">
           <div class="col-12">
             <label class="form-label small mb-0">Document Title</label>
@@ -452,7 +466,7 @@
           </div>
           <div class="col-sm-7">
             <label class="form-label small mb-0">Subtitle</label>
-            <input class="form-control" name="subtitle" value="<%= c.subtitle %>" placeholder="e.g. Sitio Centro — 4th Quarter">
+            <input class="form-control" name="subtitle" id="docSubtitleInput" value="<%= c.subtitle %>" placeholder="e.g. Sitio Centro — 4th Quarter">
           </div>
           <div class="col-sm-5">
             <label class="form-label small mb-0">Header Date</label>
@@ -819,7 +833,7 @@
   (function () {
     // Quick Presets & Reset in Step 1 ("Who to include")
     function resetWhoFilters() {
-      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'sexFilter', 'civilFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
+      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'sexFilter', 'civilFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
@@ -834,6 +848,13 @@
 
     const resetBtn = document.getElementById('resetWhoFiltersBtn');
     if (resetBtn) resetBtn.addEventListener('click', resetWhoFilters);
+
+    document.querySelectorAll('.org-role-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const inp = document.getElementById('orgRoleFilter');
+        if (inp) inp.value = chip.dataset.role || '';
+      });
+    });
 
     document.querySelectorAll('.quick-preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -863,6 +884,67 @@
         }
       });
     });
+
+    // AI Suggest Title & Subtitle in Step 3
+    const aiTitleBtn = document.getElementById('aiSuggestTitleBtn');
+    if (aiTitleBtn) {
+      aiTitleBtn.addEventListener('click', async () => {
+        const sitioSel = document.getElementById('sitioFilter');
+        const sitioText = sitioSel && sitioSel.value ? sitioSel.selectedOptions[0]?.textContent?.trim() : '';
+
+        const sectors = [];
+        if (document.getElementById('s_voter')?.checked) sectors.push('Registered Voters');
+        if (document.getElementById('s_is_pwd')?.checked) sectors.push('PWD');
+        if (document.getElementById('s_is_4ps')?.checked) sectors.push('4Ps Beneficiaries');
+        if (document.getElementById('s_senior')?.checked) sectors.push('Senior Citizens');
+
+        const orgSel = document.getElementById('orgFilter');
+        const orgVal = orgSel ? orgSel.value : '';
+        const orgText = orgVal === '__any__'
+          ? 'All Organization Members'
+          : orgVal === '__none__'
+            ? 'Non-Organization Residents'
+            : (orgVal || '');
+
+        const orgRole = (document.getElementById('orgRoleFilter')?.value || '').trim();
+        const roleSel = document.getElementById('roleFilter');
+        const roleText = roleSel && roleSel.value !== 'any' ? roleSel.selectedOptions[0]?.textContent?.trim() : '';
+        const sex = document.getElementById('sexFilter')?.value || '';
+        const ageMin = document.getElementById('ageMinFilter')?.value || '';
+        const ageMax = document.getElementById('ageMaxFilter')?.value || '';
+
+        const origHtml = aiTitleBtn.innerHTML;
+        aiTitleBtn.disabled = true;
+        aiTitleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Generating...';
+
+        try {
+          const res = await fetch('/residents/print/ai-title', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              barangay: '<%= settings.barangay %>',
+              sitio: sitioText,
+              sectors,
+              org: orgText,
+              orgRole,
+              role: roleText,
+              sex,
+              ageMin,
+              ageMax,
+            }),
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Could not generate title.');
+          if (data.title) document.getElementById('docTitleInput').value = data.title;
+          if (data.subtitle) document.getElementById('docSubtitleInput').value = data.subtitle;
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          aiTitleBtn.disabled = false;
+          aiTitleBtn.innerHTML = origHtml;
+        }
+      });
+    }
 
     // Toggle Auto Header / Change Header / Delete Header in Print Builder
     function syncLhModeUI() {

@@ -5,7 +5,7 @@
    const role = r.hh_role == null ? (editing ? 'keep' : '') : r.hh_role;
    const headName = x => x.first_name ? fullName(x) : 'no head yet';
 
-   const voterVal = r.voter === true || r.voter === '1' || r.voter === 'true' ? '1' : (editing ? '0' : '0');
+   const voterVal = r.voter === true || r.voter === '1' || r.voter === 'true' ? '1' : '0';
    const pwdVal = r.is_pwd === true || r.is_pwd === '1' || r.is_pwd === 'true' ? '1' : '0';
    const fourPsVal = r.is_4ps === true || r.is_4ps === '1' || r.is_4ps === 'true' ? '1' : '0';
 
@@ -16,9 +16,16 @@
    const savedOrgs = Array.isArray(r.org_memberships)
      ? r.org_memberships
      : (r.org_memberships ? [r.org_memberships] : (Array.isArray(extraValues._orgs) ? extraValues._orgs : []));
+   const savedOrgRoles = (r.org_roles && typeof r.org_roles === 'object')
+     ? r.org_roles
+     : (extraValues._org_roles && typeof extraValues._org_roles === 'object' ? extraValues._org_roles : {});
    const orgOtherSpecify = r.org_other_specify !== undefined ? r.org_other_specify : (extraValues._org_other || '');
-   const defaultOrgs = ['Farmers', "Women's", 'Youth'];
-   const customSavedOrgs = savedOrgs.filter(o => !defaultOrgs.includes(o) && o !== 'Other');
+   let adminOrgs = [];
+   try {
+     adminOrgs = settings.org_categories ? JSON.parse(settings.org_categories) : [];
+     if (!Array.isArray(adminOrgs)) adminOrgs = [];
+   } catch (e) { adminOrgs = []; }
+   const allDisplayOrgs = [...new Set([...adminOrgs, ...savedOrgs.filter(o => o && o !== 'Other')])];
 %>
 <div class="page-head"><h1><%= title %></h1></div>
 <form class="card p-4" method="post" action="<%= editing ? '/residents/' + r.id : '/residents' %>" enctype="multipart/form-data">
@@ -139,31 +146,39 @@
       </div>
     </div>
 
-    <!-- Members of Organization -->
+    <!-- Members of Organization & Specific Involvement -->
     <div class="col-12">
       <div class="d-flex justify-content-between align-items-center mb-1">
-        <label class="form-label mb-0">Members of Organization</label>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="addCustomOrgBtn">+ Add separate category</button>
+        <label class="form-label mb-0">Members of Organization &amp; Specific Involvement</label>
+        <div class="d-flex gap-2">
+          <% if (user.role === 'admin') { %>
+            <a href="/resident-fields" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="fa-solid fa-gear me-1"></i>Manage Categories</a>
+          <% } %>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="addCustomOrgBtn">+ Add separate category</button>
+        </div>
       </div>
       <div class="border rounded p-3 bg-light">
-        <div class="d-flex flex-wrap gap-3 align-items-center" id="orgCheckboxList">
-          <% defaultOrgs.forEach((org, idx) => { %>
-            <div class="form-check mb-0">
-              <input class="form-check-input" type="checkbox" name="org_memberships" value="<%= org %>" id="org_def_<%= idx %>" <%= savedOrgs.includes(org) ? 'checked' : '' %>>
-              <label class="form-check-label" for="org_def_<%= idx %>"><%= org %></label>
+        <div class="row g-2" id="orgCheckboxList">
+          <% allDisplayOrgs.forEach((org, idx) => { const isChecked = savedOrgs.includes(org); %>
+            <div class="col-md-6 org-item-row">
+              <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
+                <div class="form-check mb-0 text-nowrap">
+                  <input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cat_<%= idx %>" <%= isChecked ? 'checked' : '' %>>
+                  <label class="form-check-label" for="org_cat_<%= idx %>"><%= org %></label>
+                </div>
+                <input class="form-control form-control-sm org-role-input" name="org_roles[<%= org %>]" value="<%= savedOrgRoles[org] || '' %>" placeholder="Position / involvement (optional)" style="<%= isChecked ? '' : 'display:none;' %>">
+              </div>
             </div>
           <% }) %>
 
-          <% customSavedOrgs.forEach((org, idx) => { %>
-            <div class="form-check mb-0">
-              <input class="form-check-input" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cust_<%= idx %>" checked>
-              <label class="form-check-label" for="org_cust_<%= idx %>"><%= org %></label>
+          <div class="col-md-6 org-item-row">
+            <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
+              <div class="form-check mb-0 text-nowrap">
+                <input class="form-check-input" type="checkbox" name="org_memberships" value="Other" id="orgOtherCheck" <%= savedOrgs.includes('Other') || orgOtherSpecify ? 'checked' : '' %>>
+                <label class="form-check-label" for="orgOtherCheck">Other (specify)</label>
+              </div>
+              <input class="form-control form-control-sm org-role-input" name="org_roles[Other]" value="<%= savedOrgRoles['Other'] || '' %>" placeholder="Position / involvement" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
             </div>
-          <% }) %>
-
-          <div class="form-check mb-0">
-            <input class="form-check-input" type="checkbox" name="org_memberships" value="Other" id="orgOtherCheck" <%= savedOrgs.includes('Other') || orgOtherSpecify ? 'checked' : '' %>>
-            <label class="form-check-label" for="orgOtherCheck">Other (specify)</label>
           </div>
         </div>
 
@@ -278,28 +293,45 @@
   bdayEl.addEventListener('input', syncSeniorFromBirthdate);
   syncSeniorFromBirthdate();
 
-  // 4. Organization "Other (specify)" & "+ Add separate category"
+  // 4. Organization checkboxes, specific involvement input, "Other (specify)" & "+ Add separate category"
+  const orgListEl = document.getElementById('orgCheckboxList');
   const otherCb = document.getElementById('orgOtherCheck');
   const otherWrap = document.getElementById('orgOtherWrap');
-  otherCb.addEventListener('change', () => {
-    otherWrap.style.display = otherCb.checked ? '' : 'none';
-    if (otherCb.checked) otherWrap.querySelector('input')?.focus();
+
+  orgListEl.addEventListener('change', (e) => {
+    const cb = e.target;
+    if (!cb.matches('input[type="checkbox"]')) return;
+    const roleInput = cb.closest('.org-item-row')?.querySelector('.org-role-input');
+    if (roleInput) {
+      roleInput.style.display = cb.checked ? '' : 'none';
+      if (cb.checked) roleInput.focus();
+    }
+    if (cb === otherCb) {
+      otherWrap.style.display = otherCb.checked ? '' : 'none';
+      if (otherCb.checked) otherWrap.querySelector('input')?.focus();
+    }
   });
 
   document.getElementById('addCustomOrgBtn').addEventListener('click', () => {
-    const name = prompt('Enter new organization category name (e.g. Fisherfolk, TODA, Solo Parents):');
+    const name = prompt('Enter organization category name:');
     const clean = (name || '').trim();
     if (!clean) return;
-    const list = document.getElementById('orgCheckboxList');
     const id = 'org_dyn_' + Date.now();
-    const div = document.createElement('div');
-    div.className = 'form-check mb-0';
-    div.innerHTML =
-      '<input class="form-check-input" type="checkbox" name="org_memberships" id="' + id + '" checked>' +
-      '<label class="form-check-label" for="' + id + '"></label>';
-    div.querySelector('input').value = clean;
-    div.querySelector('label').textContent = clean;
-    list.insertBefore(div, otherCb.closest('.form-check'));
+    const col = document.createElement('div');
+    col.className = 'col-md-6 org-item-row';
+    col.innerHTML =
+      '<div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">' +
+        '<div class="form-check mb-0 text-nowrap">' +
+          '<input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" id="' + id + '" checked>' +
+          '<label class="form-check-label" for="' + id + '"></label>' +
+        '</div>' +
+        '<input class="form-control form-control-sm org-role-input" placeholder="Position / involvement (optional)">' +
+      '</div>';
+    col.querySelector('input[type="checkbox"]').value = clean;
+    col.querySelector('label').textContent = clean;
+    col.querySelector('.org-role-input').name = 'org_roles[' + clean + ']';
+    orgListEl.insertBefore(col, otherCb.closest('.org-item-row'));
+    col.querySelector('.org-role-input').focus();
   });
 })();
 </script>
