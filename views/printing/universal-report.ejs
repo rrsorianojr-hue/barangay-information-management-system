@@ -1,0 +1,85 @@
+<%- include('../partials/print-head', { landscape: pageWidth > pageHeight, lh }) %>
+<style>
+  @page {
+    size: <%= pageWidth %> <%= pageHeight %>;
+    margin: <%= margin %>in;
+  }
+  body, .report-table, .report-table th, .report-table td {
+    font-family: <%- fontCss %> !important;
+    font-size: <%= fontSize %>pt !important;
+  }
+  .u-report-header {
+    text-align: center;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #000;
+  }
+  .u-report-title {
+    font-size: calc(<%= fontSize %>pt + 4pt);
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .u-sig-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 28px;
+    break-inside: avoid;
+  }
+  .u-sig-box {
+    flex: 1 1 200px;
+    max-width: 260px;
+  }
+  .u-sig-line {
+    border-top: 1px solid #000;
+    margin-top: 32px;
+    padding-top: 3px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+</style>
+
+<div class="u-report-header">
+  <div class="u-report-title"><%= title %></div>
+  <% if (subtitle) { %><div><%= subtitle %></div><% } %>
+  <div class="small">Date Printed: <%= printDate %> · Total Records: <b><%= rows.length %></b></div>
+</div>
+
+<table class="report-table">
+  <thead>
+    <tr>
+      <% cols.forEach(k => { %>
+        <th><%= labels[k] %></th>
+      <% }) %>
+    </tr>
+  </thead>
+  <tbody>
+    <% rows.forEach((r, idx) => { %>
+      <tr>
+        <% cols.forEach(k => { %>
+          <td><%= k === 'no' ? (idx + 1) : (k.startsWith('cc_') ? '' : (r[k] ?? '')) %></td>
+        <% }) %>
+      </tr>
+    <% }) %>
+    <% if (!rows.length) { %>
+      <tr><td colspan="<%= cols.length %>" class="text-center py-3">No matching records found.</td></tr>
+    <% } %>
+  </tbody>
+</table>
+
+<% if (disclosure || signatories.length) { %>
+  <div class="mt-3" style="break-inside: avoid;">
+    <% if (disclosure) { %><p class="fst-italic mb-2"><%= disclosure %></p><% } %>
+    <div class="u-sig-grid">
+      <% signatories.forEach(s => { %>
+        <div class="u-sig-box">
+          <div><%= s.label || '\u00A0' %></div>
+          <div class="u-sig-line"><%= s.name || '\u00A0' %></div>
+          <% if (s.title) { %><div class="small"><%= s.title %></div><% } %>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+<% } %>
+<%- include('../partials/print-foot') %>

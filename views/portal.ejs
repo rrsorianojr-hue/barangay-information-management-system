@@ -8,7 +8,10 @@
    const active = tabs.some(t => t[0] === tab) ? tab : 'request'; %>
 <div class="page-head">
   <h1>Welcome, <%= resident ? resident.first_name : user.username %></h1>
-  <a class="btn btn-outline-secondary" href="/"><i class="fa-solid fa-globe me-1"></i>Barangay website</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary" href="/population"><i class="fa-solid fa-chart-pie me-1"></i>Population statistics</a>
+    <a class="btn btn-outline-secondary" href="/"><i class="fa-solid fa-globe me-1"></i>Barangay website</a>
+  </div>
 </div>
 <% if (!resident) { %>
   <div class="alert alert-warning">Your account is not linked to a resident record. Please visit the barangay hall.</div>

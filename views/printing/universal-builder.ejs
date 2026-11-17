@@ -1,0 +1,299 @@
+<%- include('../partials/head') %>
+<%
+  const orderedCols = [
+    ...mod.defaultCols,
+    ...mod.columns.map(c => c[0]).filter(k => !mod.defaultCols.includes(k)),
+  ];
+  const colMap = Object.fromEntries(mod.columns);
+%>
+<style>
+  .col-order-item { cursor: grab; user-select: none; background: #fff; }
+  .col-order-item:hover { background: #f8f9fa; }
+  .col-order-item.dragging { opacity: 0.45; background: #e9ecef; }
+  .drag-grip { color: #8c959f; padding-right: 6px; }
+</style>
+
+<div class="page-head">
+  <div>
+    <a class="small" href="<%= mod.backUrl %>">← Back to <%= mod.name %></a>
+    <h1>Print <%= mod.name %></h1>
+  </div>
+</div>
+
+<form method="post" action="/print-report/<%= mod.key %>" target="_blank">
+  <div class="row g-3">
+    <!-- LEFT: STEP 1 (WHAT TO INCLUDE) & STEP 2 (HEADER & SIGNATORIES) -->
+    <div class="col-lg-6">
+      <div class="card p-3 mb-3">
+        <h2 class="h6 text-navy"><span class="step-num">1</span>What records to include</h2>
+        <div class="row g-2">
+          <% if (mod.key === 'health') { %>
+            <div class="col-sm-6">
+              <label class="form-label small mb-0">Sitio / Purok</label>
+              <select class="form-select" name="sitio">
+                <option value="">All sitios</option>
+                <% filters.sitios.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small mb-0">Disease / Condition</label>
+              <select class="form-select" name="disease">
+                <option value="">All diseases / conditions</option>
+                <% filters.diseases.forEach(d => { %><option value="<%= d %>"><%= d %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Status</label>
+              <select class="form-select" name="status">
+                <option value="">All statuses</option>
+                <% filters.statuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Reported From</label>
+              <input class="form-control" type="date" name="date_from">
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Reported To</label>
+              <input class="form-control" type="date" name="date_to" value="<%= today %>">
+            </div>
+
+          <% } else if (mod.key === 'inventory') { %>
+            <div class="col-sm-6">
+              <label class="form-label small mb-0">Category</label>
+              <select class="form-select" name="category">
+                <option value="">All categories</option>
+                <% filters.categories.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small mb-0">Condition</label>
+              <select class="form-select" name="condition">
+                <option value="">All conditions</option>
+                <% filters.conditions.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-12 mt-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="low_only" value="1" id="invLowOnly">
+                <label class="form-check-label small" for="invLowOnly">Print low-stock items only</label>
+              </div>
+            </div>
+
+          <% } else if (mod.key === 'incidents') { %>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Case Status</label>
+              <select class="form-select" name="status">
+                <option value="">All statuses</option>
+                <% filters.statuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Filed From</label>
+              <input class="form-control" type="date" name="date_from">
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Filed To</label>
+              <input class="form-control" type="date" name="date_to" value="<%= today %>">
+            </div>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="card p-3 mb-3">
+        <h2 class="h6 text-navy"><span class="step-num">2</span>Title, Header & Paper Settings</h2>
+        <div class="row g-2">
+          <div class="col-12">
+            <label class="form-label small mb-0">Document Title</label>
+            <input class="form-control" name="title" value="<%= mod.defaultTitle %>">
+          </div>
+          <div class="col-sm-7">
+            <label class="form-label small mb-0">Subtitle (optional)</label>
+            <input class="form-control" name="subtitle" placeholder="e.g. As of November 2026 / Sitio Centro">
+          </div>
+          <div class="col-sm-5">
+            <label class="form-label small mb-0">Date Printed</label>
+            <input class="form-control" name="print_date" value="<%= fmtDate(today) %>">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Barangay Letterhead</label>
+            <select class="form-select form-select-sm" name="lh_mode">
+              <option value="auto" selected>Use Auto Document Header</option>
+              <option value="delete">No Letterhead</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Bond Paper Size</label>
+            <select class="form-select form-select-sm" name="paper">
+              <% Object.entries(papers).forEach(([k, p]) => { %>
+                <option value="<%= k %>"><%= p.label %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Orientation</label>
+            <select class="form-select form-select-sm" name="orientation">
+              <option value="auto" selected>Auto (by columns)</option>
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Font Size</label>
+            <select class="form-select form-select-sm" name="font_size">
+              <% [8, 9, 10, 11, 12].forEach(sz => { %>
+                <option value="<%= sz %>" <%= sz === 10 ? 'selected' : '' %>><%= sz %> pt</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Margins</label>
+            <select class="form-select form-select-sm" name="margin">
+              <option value="0.5" selected>Narrow (0.5 in)</option>
+              <option value="0.75">Moderate (0.75 in)</option>
+              <option value="1.0">Normal (1.0 in)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-3">
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Signatories & Certification <small class="text-muted fw-normal">(optional)</small></h2>
+        <textarea class="form-control form-control-sm mb-2" name="disclosure" rows="2" placeholder="Optional certification statement above signatories..."></textarea>
+        <div class="row g-1 mb-1">
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="Prepared by:" placeholder="Label"></div>
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_name" value="<%= user.full_name || settings.secretary || '' %>" placeholder="Name"></div>
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_title" value="<%= user.role_label || 'Barangay Staff' %>" placeholder="Position"></div>
+        </div>
+        <div class="row g-1">
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="Noted / Approved by:" placeholder="Label"></div>
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_name" value="<%= settings.captain || '' %>" placeholder="Name"></div>
+          <div class="col-4"><input class="form-control form-control-sm" name="sig_title" value="Punong Barangay" placeholder="Position"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: STEP 4 (CHECKED FIRST + DRAG-AND-DROP COLUMN ORDER) -->
+    <div class="col-lg-6">
+      <div class="card p-3">
+        <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
+          <span><span class="step-num">4</span>Columns & drag-and-drop order</span>
+          <span>
+            <button type="button" class="btn btn-sm btn-link p-0 me-2" id="uCheckedFirst">Checked first</button>
+            <button type="button" class="btn btn-sm btn-link p-0 me-2" id="uCheckAll">All</button>
+            <button type="button" class="btn btn-sm btn-link p-0" id="uUncheckAll">None</button>
+          </span>
+        </h2>
+        <p class="small text-muted mb-2">Tick columns to print and <b>drag any row up or down</b> to set column order from left to right.</p>
+
+        <div class="d-flex gap-2 mb-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="uAddColLeft">+ Add blank column on Left</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="uAddColRight">+ Add blank column on Right</button>
+        </div>
+
+        <div class="border rounded" id="uColList" style="max-height: 410px; overflow-y: auto;">
+          <% orderedCols.forEach((k, idx) => { %>
+            <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item" draggable="true">
+              <div class="d-flex align-items-center flex-grow-1">
+                <span class="drag-grip">⠿</span>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" id="uc_<%= k %>" <%= mod.defaultCols.includes(k) ? 'checked' : '' %>>
+                  <label class="form-check-label small" for="uc_<%= k %>"><%= colMap[k] %></label>
+                </div>
+              </div>
+              <span class="badge bg-light text-secondary border u-order-badge"><%= idx + 1 %></span>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <button class="btn btn-primary btn-lg w-100"><i class="fa-solid fa-print me-1"></i>Preview & Print Report</button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<script>
+(function () {
+  const list = document.getElementById('uColList');
+  let dragged = null;
+  let customIdx = 1;
+
+  function renumber() {
+    list.querySelectorAll('.col-order-item').forEach((el, i) => {
+      const b = el.querySelector('.u-order-badge');
+      if (b) b.textContent = i + 1;
+    });
+  }
+
+  function addBlankCol(side) {
+    const key = 'cc_' + Date.now() + '_' + (customIdx++);
+    const row = document.createElement('div');
+    row.className = 'd-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item';
+    row.setAttribute('draggable', 'true');
+    row.innerHTML =
+      '<div class="d-flex align-items-center flex-grow-1 me-2">' +
+        '<span class="drag-grip">⠿</span>' +
+        '<input class="form-check-input me-2" type="checkbox" name="cols" value="' + key + '" checked>' +
+        '<input class="form-control form-control-sm py-0 px-1" name="cc_label_' + key + '" placeholder="Column header (e.g. Signature / Remarks)">' +
+      '</div>' +
+      '<div class="d-flex align-items-center gap-1">' +
+        '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 u-del-col">×</button>' +
+        '<span class="badge bg-light text-secondary border u-order-badge"></span>' +
+      '</div>';
+    if (side === 'left' && list.firstChild) list.insertBefore(row, list.firstChild);
+    else list.appendChild(row);
+    renumber();
+  }
+
+  document.getElementById('uAddColLeft').addEventListener('click', () => addBlankCol('left'));
+  document.getElementById('uAddColRight').addEventListener('click', () => addBlankCol('right'));
+
+  list.addEventListener('click', (e) => {
+    if (e.target.classList.contains('u-del-col')) {
+      e.target.closest('.col-order-item')?.remove();
+      renumber();
+    }
+  });
+
+  list.addEventListener('dragstart', (e) => {
+    const item = e.target.closest('.col-order-item');
+    if (!item) return;
+    dragged = item;
+    item.classList.add('dragging');
+  });
+
+  list.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    const target = e.target.closest('.col-order-item');
+    if (!dragged || !target || target === dragged) return;
+    const rect = target.getBoundingClientRect();
+    if ((e.clientY - rect.top) > rect.height / 2) target.after(dragged);
+    else target.before(dragged);
+    renumber();
+  });
+
+  list.addEventListener('dragend', () => {
+    if (dragged) dragged.classList.remove('dragging');
+    dragged = null;
+    renumber();
+  });
+
+  document.getElementById('uCheckedFirst').addEventListener('click', () => {
+    const items = Array.from(list.querySelectorAll('.col-order-item'));
+    const checked = items.filter(el => el.querySelector('input[type="checkbox"]').checked);
+    const unchecked = items.filter(el => !el.querySelector('input[type="checkbox"]').checked);
+    [...checked, ...unchecked].forEach(el => list.appendChild(el));
+    renumber();
+  });
+
+  document.getElementById('uCheckAll').addEventListener('click', () => {
+    list.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = true; });
+  });
+  document.getElementById('uUncheckAll').addEventListener('click', () => {
+    list.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+  });
+})();
+</script>
+<%- include('../partials/foot') %>
