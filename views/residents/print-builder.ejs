@@ -41,12 +41,10 @@
   <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
 </div>
 
-<form method="get" action="/residents/print/report" target="_blank" id="printBuilderForm">
-  <input type="hidden" name="lh_submitted" value="1">
-
+<form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: FILTERS, LETTERHEAD, DOCUMENT HEADING, WATERMARKS & SIGNATORIES -->
+    <!-- LEFT COLUMN: FILTERS, DOCUMENT HEADER (AUTO / CHANGE / DELETE), HEADING, WATERMARKS & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy"><span class="step-num">1</span>Who to include</h2>
@@ -141,139 +139,152 @@
         <% } %>
       </div>
 
-      <!-- STEP 2A: OFFICIAL BARANGAY LETTERHEAD (GLOBAL DEFAULT + PER-PRINTOUT OVERRIDE) -->
+      <!-- STEP 2: AUTO DOCUMENT HEADER (USE GLOBAL DEFAULT, CHANGE FOR THIS PRINT, OR DELETE) -->
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h2 class="h6 text-navy mb-0"><span class="step-num">2</span>Official Letterhead <small class="text-muted fw-normal">(global + override)</small></h2>
-          <div class="d-flex gap-1">
-            <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="saveGlobalLhBtn" title="Save these letterhead settings as default for all BIMS documents">Save as Global Default</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="resetGlobalLhBtn" title="Restore original Barangay letterhead">Reset</button>
-          </div>
+          <h2 class="h6 text-navy mb-0"><span class="step-num">2</span>Document Header</h2>
+          <a href="/settings#auto-header" class="small">Edit Auto Header in Settings →</a>
         </div>
-        <div id="lhSaveFeedback" class="small text-success fw-semibold mb-2" style="display:none;"></div>
 
-        <div class="row g-2">
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Letterhead display</label>
-            <select class="form-select form-select-sm" name="lh_mode" id="lhModeSelect">
-              <option value="show" <%= c.lh.mode === 'show' ? 'selected' : '' %>>Show letterhead</option>
-              <option value="hide" <%= c.lh.mode === 'hide' ? 'selected' : '' %>>Hide letterhead</option>
-            </select>
-          </div>
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Seal / Logo position</label>
-            <select class="form-select form-select-sm" name="lh_seal_pos">
-              <option value="left" <%= c.lh.seal_pos === 'left' ? 'selected' : '' %>>Left of text (Default)</option>
-              <option value="right" <%= c.lh.seal_pos === 'right' ? 'selected' : '' %>>Right of text</option>
-              <option value="top" <%= c.lh.seal_pos === 'top' ? 'selected' : '' %>>Centered above text</option>
-              <option value="dual" <%= c.lh.seal_pos === 'dual' ? 'selected' : '' %>>Both sides (Left & Right)</option>
-            </select>
-          </div>
+        <div class="btn-group w-100 mb-2" role="group">
+          <input type="radio" class="btn-check" name="lh_mode" id="lhModeAuto" value="auto" <%= c.lh.mode === 'auto' ? 'checked' : '' %>>
+          <label class="btn btn-sm btn-outline-primary" for="lhModeAuto">Use Auto Header</label>
 
-          <div class="col-sm-4">
-            <label class="form-label small mb-0">Seal size</label>
-            <select class="form-select form-select-sm" name="lh_seal_size">
-              <option value="48" <%= c.lh.seal_size === '48' ? 'selected' : '' %>>Small (48px)</option>
-              <option value="56" <%= c.lh.seal_size === '56' ? 'selected' : '' %>>Compact (56px)</option>
-              <option value="64" <%= c.lh.seal_size === '64' ? 'selected' : '' %>>Standard (64px)</option>
-              <option value="76" <%= c.lh.seal_size === '76' ? 'selected' : '' %>>Medium (76px)</option>
-              <option value="90" <%= c.lh.seal_size === '90' ? 'selected' : '' %>>Large (90px)</option>
-              <option value="105" <%= c.lh.seal_size === '105' ? 'selected' : '' %>>Extra Large (105px)</option>
-            </select>
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small mb-0">Text alignment</label>
-            <select class="form-select form-select-sm" name="lh_align">
-              <option value="center" <%= c.lh.align === 'center' ? 'selected' : '' %>>Center</option>
-              <option value="left" <%= c.lh.align === 'left' ? 'selected' : '' %>>Left</option>
-            </select>
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small mb-0">Bottom divider line</label>
-            <select class="form-select form-select-sm" name="lh_border">
-              <option value="thick" <%= c.lh.border === 'thick' ? 'selected' : '' %>>Thick line (Default)</option>
-              <option value="thin" <%= c.lh.border === 'thin' ? 'selected' : '' %>>Thin line</option>
-              <option value="double" <%= c.lh.border === 'double' ? 'selected' : '' %>>Double formal line</option>
-              <option value="none" <%= c.lh.border === 'none' ? 'selected' : '' %>>No line</option>
-            </select>
-          </div>
+          <input type="radio" class="btn-check" name="lh_mode" id="lhModeChange" value="change" <%= c.lh.mode === 'change' ? 'checked' : '' %>>
+          <label class="btn btn-sm btn-outline-primary" for="lhModeChange">Change Header</label>
 
-          <div class="col-12">
-            <label class="form-label small mb-0">Line 1 (Top line)</label>
-            <input class="form-control form-control-sm" name="lh_line1" value="<%= c.lh.line1 %>" placeholder="Republic of the Philippines">
-          </div>
-          <div class="col-12">
-            <label class="form-label small mb-0">Line 2 (Province / Municipality)</label>
-            <input class="form-control form-control-sm" name="lh_line2" value="<%= c.lh.line2 %>" placeholder="Province of Bohol · Municipality of Calape">
-          </div>
-          <div class="col-sm-8">
-            <label class="form-label small mb-0">Line 3 (Barangay / Main Heading)</label>
-            <input class="form-control form-control-sm" name="lh_line3" value="<%= c.lh.line3 %>" placeholder="BARANGAY MANDAUG">
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small mb-0">Line 3 size</label>
-            <select class="form-select form-select-sm" name="lh_line3_size">
-              <option value="11" <%= c.lh.line3_size === '11' ? 'selected' : '' %>>11 pt</option>
-              <option value="12" <%= c.lh.line3_size === '12' ? 'selected' : '' %>>12 pt</option>
-              <option value="13" <%= c.lh.line3_size === '13' ? 'selected' : '' %>>13 pt (Default)</option>
-              <option value="14" <%= c.lh.line3_size === '14' ? 'selected' : '' %>>14 pt</option>
-              <option value="16" <%= c.lh.line3_size === '16' ? 'selected' : '' %>>16 pt</option>
-              <option value="18" <%= c.lh.line3_size === '18' ? 'selected' : '' %>>18 pt</option>
-            </select>
-          </div>
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Line 4 (Office / Committee — optional)</label>
-            <input class="form-control form-control-sm" name="lh_line4" value="<%= c.lh.line4 %>" placeholder="e.g. OFFICE OF THE PUNONG BARANGAY">
-          </div>
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Line 5 (Contact / Address — optional)</label>
-            <input class="form-control form-control-sm" name="lh_line5" value="<%= c.lh.line5 %>" placeholder="e.g. Mandaug, Calape, Bohol">
-          </div>
+          <input type="radio" class="btn-check" name="lh_mode" id="lhModeDelete" value="delete" <%= c.lh.mode === 'delete' ? 'checked' : '' %>>
+          <label class="btn btn-sm btn-outline-danger" for="lhModeDelete">Delete Header</label>
+        </div>
 
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Letterhead font</label>
-            <select class="form-select form-select-sm" name="lh_font_style">
-              <option value="inherit" <%= c.lh.font_style === 'inherit' ? 'selected' : '' %>>Match document font</option>
-              <option value="serif" <%= c.lh.font_style === 'serif' ? 'selected' : '' %>>Times New Roman (Formal Serif)</option>
-              <option value="sans" <%= c.lh.font_style === 'sans' ? 'selected' : '' %>>Arial (Clean Sans)</option>
-              <option value="calibri" <%= c.lh.font_style === 'calibri' ? 'selected' : '' %>>Calibri (Modern Sans)</option>
-            </select>
-          </div>
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Space below letterhead</label>
-            <select class="form-select form-select-sm" name="lh_margin_bottom">
-              <option value="6" <%= c.lh.margin_bottom === '6' ? 'selected' : '' %>>Tight (6px)</option>
-              <option value="14" <%= c.lh.margin_bottom === '14' ? 'selected' : '' %>>Standard (14px)</option>
-              <option value="22" <%= c.lh.margin_bottom === '22' ? 'selected' : '' %>>Medium (22px)</option>
-              <option value="32" <%= c.lh.margin_bottom === '32' ? 'selected' : '' %>>Large (32px)</option>
-            </select>
-          </div>
+        <div id="lhAutoSummary" class="small text-muted border rounded p-2 bg-light" style="<%= c.lh.mode === 'auto' ? '' : 'display:none;' %>">
+          Using your saved <b>Auto Document Header</b> from Barangay Settings.
+        </div>
 
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Custom primary seal URL <span class="text-muted">(optional)</span></label>
-            <input class="form-control form-control-sm" name="lh_seal_url" value="<%= c.lh.seal_url %>" placeholder="Leave blank for Barangay Seal">
-          </div>
-          <div class="col-sm-6">
-            <label class="form-label small mb-0">Right seal URL <span class="text-muted">(for Both sides)</span></label>
-            <input class="form-control form-control-sm" name="lh_seal_right_url" value="<%= c.lh.seal_right_url %>" placeholder="Optional second logo">
-          </div>
+        <div id="lhDeletedSummary" class="small text-danger border rounded p-2 bg-light" style="<%= c.lh.mode === 'delete' ? '' : 'display:none;' %>">
+          Header removed — this printout will start directly with your document title or table.
+        </div>
 
-          <div class="col-12 d-flex gap-3 mt-1">
-            <div class="form-check mb-0">
-              <input class="form-check-input" type="checkbox" name="lh_seal_show" value="1" id="lhSealShowCheck" <%= checked(c.lh.seal_show === '1') %>>
-              <label class="form-check-label small" for="lhSealShowCheck">Show seal / logo</label>
+        <div id="lhOverrideEditor" style="<%= c.lh.mode === 'change' ? '' : 'display:none;' %>">
+          <div class="row g-2 mb-2">
+            <div class="col-sm-6">
+              <div class="border rounded p-2 bg-light">
+                <div class="fw-semibold small mb-1">Left Logo</div>
+                <div class="row g-1">
+                  <div class="col-7">
+                    <select class="form-select form-select-sm" name="lh_left_type" id="pbLeftType">
+                      <option value="barangay" <%= globalLh.left_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                      <option value="municipal" <%= globalLh.left_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                      <option value="custom" <%= globalLh.left_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                      <option value="none" <%= globalLh.left_logo_type === 'none' ? 'selected' : '' %>>None</option>
+                    </select>
+                  </div>
+                  <div class="col-5">
+                    <select class="form-select form-select-sm" name="lh_left_size">
+                      <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
+                        <option value="<%= sz %>" <%= globalLh.left_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <div class="col-12 mt-1" id="pbLeftCustomWrap" style="<%= globalLh.left_logo_type === 'custom' ? '' : 'display:none;' %>">
+                    <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="pbLeftFile">
+                    <input type="hidden" name="lh_left_url" id="pbLeftUrl" value="<%= globalLh.left_logo_url ? '__KEEP__' : '' %>">
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="form-check mb-0">
-              <input class="form-check-input" type="checkbox" name="lh_line3_bold" value="1" id="lhLine3BoldCheck" <%= checked(c.lh.line3_bold === '1') %>>
-              <label class="form-check-label small" for="lhLine3BoldCheck">Bold Line 3</label>
+
+            <div class="col-sm-6">
+              <div class="border rounded p-2 bg-light">
+                <div class="fw-semibold small mb-1">Right Logo</div>
+                <div class="row g-1">
+                  <div class="col-7">
+                    <select class="form-select form-select-sm" name="lh_right_type" id="pbRightType">
+                      <option value="none" <%= globalLh.right_logo_type === 'none' ? 'selected' : '' %>>None</option>
+                      <option value="municipal" <%= globalLh.right_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+                      <option value="barangay" <%= globalLh.right_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+                      <option value="custom" <%= globalLh.right_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+                    </select>
+                  </div>
+                  <div class="col-5">
+                    <select class="form-select form-select-sm" name="lh_right_size">
+                      <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
+                        <option value="<%= sz %>" <%= globalLh.right_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <div class="col-12 mt-1" id="pbRightCustomWrap" style="<%= globalLh.right_logo_type === 'custom' ? '' : 'display:none;' %>">
+                    <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="pbRightFile">
+                    <input type="hidden" name="lh_right_url" id="pbRightUrl" value="<%= globalLh.right_logo_url ? '__KEEP__' : '' %>">
+                  </div>
+                </div>
+              </div>
             </div>
+
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Alignment</label>
+              <select class="form-select form-select-sm" name="lh_align">
+                <option value="center" <%= globalLh.align === 'center' ? 'selected' : '' %>>Center</option>
+                <option value="left" <%= globalLh.align === 'left' ? 'selected' : '' %>>Left</option>
+                <option value="right" <%= globalLh.align === 'right' ? 'selected' : '' %>>Right</option>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small mb-0">Divider line</label>
+              <select class="form-select form-select-sm" name="lh_border">
+                <option value="thick" <%= globalLh.border === 'thick' ? 'selected' : '' %>>Thick solid</option>
+                <option value="thin" <%= globalLh.border === 'thin' ? 'selected' : '' %>>Thin solid</option>
+                <option value="double" <%= globalLh.border === 'double' ? 'selected' : '' %>>Double line</option>
+                <option value="none" <%= globalLh.border === 'none' ? 'selected' : '' %>>None</option>
+              </select>
+            </div>
+            <div class="col-sm-4 d-flex align-items-end">
+              <button type="button" class="btn btn-sm btn-outline-primary w-100" id="pbAddLineBtn">+ Add Line</button>
+            </div>
+          </div>
+
+          <div id="pbLinesContainer">
+            <% globalLh.lines.forEach(line => { %>
+              <div class="border rounded p-2 mb-1 bg-white pb-line-row">
+                <div class="row g-1 align-items-center">
+                  <div class="col-12 mb-1">
+                    <input class="form-control form-control-sm" name="lh_line_text" value="<%= line.text %>" placeholder="Header line text">
+                  </div>
+                  <div class="col-5">
+                    <select class="form-select form-select-sm" name="lh_line_font">
+                      <% Object.entries(lhFonts).forEach(([fk, fv]) => { %>
+                        <option value="<%= fk %>" <%= line.font === fk ? 'selected' : '' %>><%= fv.label %></option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <div class="col-3">
+                    <select class="form-select form-select-sm" name="lh_line_size">
+                      <% lhSizes.forEach(sz => { %>
+                        <option value="<%= sz %>" <%= String(line.size) === sz ? 'selected' : '' %>><%= sz %> pt</option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <div class="col-4 d-flex justify-content-between align-items-center">
+                    <div class="btn-group btn-group-sm">
+                      <input type="hidden" name="lh_line_bold" value="<%= line.bold ? '1' : '0' %>">
+                      <button type="button" class="btn btn-outline-secondary pb-style-btn <%= line.bold ? 'active' : '' %>"><b>B</b></button>
+                      <input type="hidden" name="lh_line_italic" value="<%= line.italic ? '1' : '0' %>">
+                      <button type="button" class="btn btn-outline-secondary pb-style-btn <%= line.italic ? 'active' : '' %>"><i>I</i></button>
+                      <input type="hidden" name="lh_line_upper" value="<%= line.upper ? '1' : '0' %>">
+                      <button type="button" class="btn btn-outline-secondary pb-style-btn <%= line.upper ? 'active' : '' %>">AA</button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 pb-remove-line">×</button>
+                  </div>
+                </div>
+              </div>
+            <% }) %>
           </div>
         </div>
       </div>
 
-      <!-- STEP 2B: DOCUMENT HEADING, FORMATTING & OPTIONAL WATERMARKS -->
+      <!-- STEP 3: DOCUMENT HEADING, FORMATTING & OPTIONAL WATERMARKS -->
       <div class="card p-3 mb-3">
-        <h2 class="h6 text-navy"><span class="step-num">3</span>Document Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Document Title, Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
         <div class="row g-2">
           <div class="col-12">
             <label class="form-label small mb-0">Document Title</label>
@@ -646,51 +657,71 @@
 
 <script>
   (function () {
-    // Save / Reset Global Letterhead Defaults
-    const feedbackEl = document.getElementById('lhSaveFeedback');
-    function showLhFeedback(msg, isError) {
-      feedbackEl.textContent = msg;
-      feedbackEl.className = 'small fw-semibold mb-2 ' + (isError ? 'text-danger' : 'text-success');
-      feedbackEl.style.display = 'block';
-      setTimeout(() => { feedbackEl.style.display = 'none'; }, 4500);
+    // Toggle Auto Header / Change Header / Delete Header in Print Builder
+    function syncLhModeUI() {
+      const mode = document.querySelector('input[name="lh_mode"]:checked')?.value || 'auto';
+      document.getElementById('lhAutoSummary').style.display = mode === 'auto' ? '' : 'none';
+      document.getElementById('lhDeletedSummary').style.display = mode === 'delete' ? '' : 'none';
+      document.getElementById('lhOverrideEditor').style.display = mode === 'change' ? '' : 'none';
     }
+    document.querySelectorAll('input[name="lh_mode"]').forEach((r) => r.addEventListener('change', syncLhModeUI));
+    syncLhModeUI();
 
-    document.getElementById('saveGlobalLhBtn').addEventListener('click', async () => {
-      const form = document.getElementById('printBuilderForm');
-      const fd = new FormData(form);
-      const payload = {};
-      for (const [k, v] of fd.entries()) {
-        if (k.startsWith('lh_')) payload[k] = v;
-      }
-      if (!fd.has('lh_seal_show')) payload.lh_seal_show = '0';
-      if (!fd.has('lh_line3_bold')) payload.lh_line3_bold = '0';
+    function bindPbLogo(selId, wrapId, fileId, urlId) {
+      const sel = document.getElementById(selId);
+      const wrap = document.getElementById(wrapId);
+      const file = document.getElementById(fileId);
+      const hidden = document.getElementById(urlId);
+      sel.addEventListener('change', () => { wrap.style.display = sel.value === 'custom' ? '' : 'none'; });
+      file.addEventListener('change', () => {
+        const f = file.files && file.files[0];
+        if (!f) return;
+        if (f.size > 450000) { alert('Please select an image under 400 KB.'); file.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => { hidden.value = reader.result; };
+        reader.readAsDataURL(f);
+      });
+    }
+    bindPbLogo('pbLeftType', 'pbLeftCustomWrap', 'pbLeftFile', 'pbLeftUrl');
+    bindPbLogo('pbRightType', 'pbRightCustomWrap', 'pbRightFile', 'pbRightUrl');
 
-      try {
-        const res = await fetch('/residents/print/letterhead', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (data.ok) {
-          showLhFeedback('Saved! All future documents and printouts will use this letterhead by default.', false);
-        } else {
-          showLhFeedback('Could not save global letterhead: ' + (data.error || 'Unknown error'), true);
-        }
-      } catch (err) {
-        showLhFeedback('Network error saving global letterhead.', true);
-      }
+    document.getElementById('pbAddLineBtn').addEventListener('click', () => {
+      const div = document.createElement('div');
+      div.className = 'border rounded p-2 mb-1 bg-white pb-line-row';
+      div.innerHTML =
+        '<div class="row g-1 align-items-center">' +
+          '<div class="col-12 mb-1"><input class="form-control form-control-sm" name="lh_line_text" placeholder="Header line text"></div>' +
+          '<div class="col-5"><select class="form-select form-select-sm" name="lh_line_font">' +
+            '<option value="serif">Times New Roman / Georgia (Serif)</option>' +
+            '<option value="sans">Arial / Helvetica (Sans)</option>' +
+            '<option value="calibri">Calibri / Segoe UI (Modern)</option>' +
+            '<option value="mono">Courier New (Monospace)</option>' +
+          '</select></div>' +
+          '<div class="col-3"><select class="form-select form-select-sm" name="lh_line_size">' +
+            ['8','9','10','11','12','13','14','16','18','20','22','24'].map(s => '<option value="' + s + '"' + (s === '11' ? ' selected' : '') + '>' + s + ' pt</option>').join('') +
+          '</select></div>' +
+          '<div class="col-4 d-flex justify-content-between align-items-center">' +
+            '<div class="btn-group btn-group-sm">' +
+              '<input type="hidden" name="lh_line_bold" value="0"><button type="button" class="btn btn-outline-secondary pb-style-btn"><b>B</b></button>' +
+              '<input type="hidden" name="lh_line_italic" value="0"><button type="button" class="btn btn-outline-secondary pb-style-btn"><i>I</i></button>' +
+              '<input type="hidden" name="lh_line_upper" value="0"><button type="button" class="btn btn-outline-secondary pb-style-btn">AA</button>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 pb-remove-line">×</button>' +
+          '</div>' +
+        '</div>';
+      document.getElementById('pbLinesContainer').appendChild(div);
     });
 
-    document.getElementById('resetGlobalLhBtn').addEventListener('click', async () => {
-      try {
-        const res = await fetch('/residents/print/letterhead/reset', { method: 'POST' });
-        const data = await res.json();
-        if (data.ok) {
-          window.location.href = window.location.pathname;
-        }
-      } catch (err) {
-        showLhFeedback('Network error resetting global letterhead.', true);
+    document.getElementById('pbLinesContainer').addEventListener('click', (e) => {
+      const btn = e.target.closest('.pb-style-btn');
+      if (btn) {
+        btn.classList.toggle('active');
+        const hidden = btn.previousElementSibling;
+        if (hidden) hidden.value = btn.classList.contains('active') ? '1' : '0';
+        return;
+      }
+      if (e.target.classList.contains('pb-remove-line')) {
+        e.target.closest('.pb-line-row')?.remove();
       }
     });
 

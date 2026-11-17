@@ -3,6 +3,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
+const letterhead = require('../lib/letterhead');
 
 router.use(['/users', '/settings', '/audit', '/resident-fields'], u.requireAdmin);
 
@@ -170,7 +171,16 @@ const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 router.get('/settings', async (req, res) => {
   const next = Number((await db.one("SELECT value FROM settings WHERE key='control_next'") || {}).value) || 1;
   const { formatControl } = require('../lib/docs');
-  res.render('settings', { title: 'Barangay settings', controlNext: next, controlSample: formatControl(res.locals.settings.control_format, next) });
+  const globalLh = await letterhead.getGlobal();
+  const lh = letterhead.resolveConfig(globalLh, res.locals.settings, 'auto');
+  res.render('settings', {
+    title: 'Barangay settings',
+    controlNext: next,
+    controlSample: formatControl(res.locals.settings.control_format, next),
+    lh,
+    lhFonts: letterhead.FONT_OPTIONS,
+    lhSizes: letterhead.SIZE_OPTIONS,
+  });
 });
 
 router.post('/settings', async (req, res) => {
@@ -187,9 +197,13 @@ router.post('/settings', async (req, res) => {
     if (/\{N+\}/.test(format) && format.length <= 40) await save('control_format', format);
     else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
   }
+  const currentLh = await letterhead.getGlobal();
+  const nextLh = letterhead.parseFromBody(req.body, currentLh);
+  await letterhead.saveGlobal(nextLh);
+
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Barangay settings');
-  if (!req.session.flash) u.flash(req, 'success', 'Settings saved.');
+  await u.audit(req, 'updated', 'settings', null, 'Barangay settings & auto document header');
+  if (!req.session.flash) u.flash(req, 'success', 'Settings and Auto Document Header saved.');
   res.redirect('/settings');
 });
 

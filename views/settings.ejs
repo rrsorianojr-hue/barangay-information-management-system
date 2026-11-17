@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="page-head"><h1>Barangay settings</h1></div>
-<form class="card p-4" method="post" action="/settings" style="max-width:820px">
-  <p class="text-muted">These details appear on the website and on every printed certificate and permit.</p>
+<form class="card p-4" method="post" action="/settings" style="max-width:920px" id="settingsForm">
+  <p class="text-muted">These details appear on the website and on every printed certificate, clearance, permit, and report.</p>
   <div class="row g-3">
     <div class="col-md-4"><label class="form-label">Barangay name</label><input class="form-control" name="barangay" value="<%= settings.barangay %>" required></div>
     <div class="col-md-4"><label class="form-label">City / municipality</label><input class="form-control" name="municipality" value="<%= settings.municipality %>" required></div>
@@ -10,6 +10,7 @@
     <div class="col-md-4"><label class="form-label">Barangay Secretary</label><input class="form-control" name="secretary" value="<%= settings.secretary %>"></div>
     <div class="col-md-4"><label class="form-label">Barangay Treasurer</label><input class="form-control" name="treasurer" value="<%= settings.treasurer %>"></div>
     <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
+
     <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website</h2><p class="text-muted small mb-0">Shown on the landing page. Empty fields are hidden.</p></div>
     <div class="col-12"><label class="form-label">Motto / tagline</label><input class="form-control" name="tagline" value="<%= settings.tagline %>"></div>
     <div class="col-md-8"><label class="form-label">Barangay hall address</label><input class="form-control" name="address" value="<%= settings.address %>"></div>
@@ -17,11 +18,13 @@
     <div class="col-md-6"><label class="form-label">Hotline</label><input class="form-control" name="hotline" value="<%= settings.hotline %>"></div>
     <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= settings.email %>"></div>
     <div class="col-12"><div class="form-text">Officials with photos, news, services and other pages are managed under <a href="/website">Website</a>.</div></div>
+
     <div class="col-12" id="control"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Control numbers</h2></div>
     <div class="col-md-6"><label class="form-label">Format</label><input class="form-control font-monospace" name="control_format" value="<%= settings.control_format || '{YYYY}-{NNNNN}' %>">
       <div class="form-text">{YYYY} = year, {MM} = month, {NNNNN} = running number (the count of N sets the digits). Example: <code>BC-{YYYY}-{NNNN}</code></div></div>
     <div class="col-md-6"><label class="form-label">Next control number</label><div class="form-control bg-light"><%= controlSample %></div>
       <div class="form-text">Change where the count continues with the form below.</div></div>
+
     <% [['logo_barangay', 'Barangay logo'], ['logo_municipal', 'Municipal logo']].forEach(([key, label]) => { %>
       <div class="col-md-6">
         <label class="form-label"><%= label %> <span class="text-muted">(PNG or JPG, under 400 KB)</span></label>
@@ -33,10 +36,153 @@
         </div>
       </div>
     <% }) %>
+
+    <!-- AUTO DOCUMENT HEADER (GLOBAL DEFAULT FOR ALL DOCUMENTS) -->
+    <div class="col-12" id="auto-header">
+      <hr class="my-2">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h2 class="h6 mt-1 mb-0">Auto Document Header (Global Default)</h2>
+          <p class="text-muted small mb-0">Automatically placed at the top of every printed document, clearance, certificate, and report. You can still change or delete it when printing.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="addHeaderLineBtn">+ Add Header Line</button>
+      </div>
+    </div>
+
+    <!-- Left & Right Logos -->
+    <div class="col-md-6">
+      <div class="border rounded p-2 bg-light">
+        <div class="fw-semibold small mb-1">Left Logo</div>
+        <div class="row g-2">
+          <div class="col-7">
+            <select class="form-select form-select-sm lh-preview-trigger" name="lh_left_type" id="lhLeftType">
+              <option value="barangay" <%= lh.left_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+              <option value="municipal" <%= lh.left_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+              <option value="custom" <%= lh.left_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+              <option value="none" <%= lh.left_logo_type === 'none' ? 'selected' : '' %>>None</option>
+            </select>
+          </div>
+          <div class="col-5">
+            <select class="form-select form-select-sm lh-preview-trigger" name="lh_left_size" id="lhLeftSize">
+              <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
+                <option value="<%= sz %>" <%= lh.left_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-12" id="lhLeftCustomWrap" style="<%= lh.left_logo_type === 'custom' ? '' : 'display:none;' %>">
+            <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="lhLeftFile">
+            <input type="hidden" name="lh_left_url" id="lhLeftUrl" value="<%= lh.left_logo_url ? '__KEEP__' : '' %>">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-6">
+      <div class="border rounded p-2 bg-light">
+        <div class="fw-semibold small mb-1">Right Logo</div>
+        <div class="row g-2">
+          <div class="col-7">
+            <select class="form-select form-select-sm lh-preview-trigger" name="lh_right_type" id="lhRightType">
+              <option value="none" <%= lh.right_logo_type === 'none' ? 'selected' : '' %>>None</option>
+              <option value="municipal" <%= lh.right_logo_type === 'municipal' ? 'selected' : '' %>>Municipal logo</option>
+              <option value="barangay" <%= lh.right_logo_type === 'barangay' ? 'selected' : '' %>>Barangay logo</option>
+              <option value="custom" <%= lh.right_logo_type === 'custom' ? 'selected' : '' %>>Custom upload</option>
+            </select>
+          </div>
+          <div class="col-5">
+            <select class="form-select form-select-sm lh-preview-trigger" name="lh_right_size" id="lhRightSize">
+              <% ['44', '54', '64', '76', '90', '105'].forEach(sz => { %>
+                <option value="<%= sz %>" <%= lh.right_logo_size === sz ? 'selected' : '' %>><%= sz %> px</option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-12" id="lhRightCustomWrap" style="<%= lh.right_logo_type === 'custom' ? '' : 'display:none;' %>">
+            <input class="form-control form-control-sm" type="file" accept="image/png,image/jpeg,image/webp" id="lhRightFile">
+            <input type="hidden" name="lh_right_url" id="lhRightUrl" value="<%= lh.right_logo_url ? '__KEEP__' : '' %>">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Header Alignment & Divider Line -->
+    <div class="col-md-4">
+      <label class="form-label small mb-0">Header text alignment</label>
+      <select class="form-select form-select-sm lh-preview-trigger" name="lh_align" id="lhAlign">
+        <option value="center" <%= lh.align === 'center' ? 'selected' : '' %>>Center</option>
+        <option value="left" <%= lh.align === 'left' ? 'selected' : '' %>>Left</option>
+        <option value="right" <%= lh.align === 'right' ? 'selected' : '' %>>Right</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small mb-0">Bottom divider line</label>
+      <select class="form-select form-select-sm lh-preview-trigger" name="lh_border" id="lhBorder">
+        <option value="thick" <%= lh.border === 'thick' ? 'selected' : '' %>>Thick solid line</option>
+        <option value="thin" <%= lh.border === 'thin' ? 'selected' : '' %>>Thin solid line</option>
+        <option value="double" <%= lh.border === 'double' ? 'selected' : '' %>>Double formal line</option>
+        <option value="none" <%= lh.border === 'none' ? 'selected' : '' %>>None</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small mb-0">Space below header</label>
+      <select class="form-select form-select-sm" name="lh_margin_bottom">
+        <option value="6" <%= lh.margin_bottom === '6' ? 'selected' : '' %>>Tight (6px)</option>
+        <option value="14" <%= lh.margin_bottom === '14' ? 'selected' : '' %>>Standard (14px)</option>
+        <option value="22" <%= lh.margin_bottom === '22' ? 'selected' : '' %>>Medium (22px)</option>
+        <option value="32" <%= lh.margin_bottom === '32' ? 'selected' : '' %>>Large (32px)</option>
+      </select>
+    </div>
+
+    <!-- Header Lines List (Per-Line Font Style & Size) -->
+    <div class="col-12">
+      <div id="headerLinesContainer">
+        <% lh.lines.forEach((line, idx) => { %>
+          <div class="border rounded p-2 mb-2 bg-white header-line-row">
+            <div class="row g-2 align-items-center">
+              <div class="col-md-5">
+                <input class="form-control form-control-sm lh-line-text" name="lh_line_text" value="<%= line.text %>" placeholder="Header line text">
+              </div>
+              <div class="col-md-3">
+                <select class="form-select form-select-sm lh-line-font" name="lh_line_font">
+                  <% Object.entries(lhFonts).forEach(([fk, fv]) => { %>
+                    <option value="<%= fk %>" <%= line.font === fk ? 'selected' : '' %>><%= fv.label %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <select class="form-select form-select-sm lh-line-size" name="lh_line_size">
+                  <% lhSizes.forEach(sz => { %>
+                    <option value="<%= sz %>" <%= String(line.size) === sz ? 'selected' : '' %>><%= sz %> pt</option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-md-2 d-flex align-items-center justify-content-between gap-1">
+                <div class="btn-group btn-group-sm" role="group">
+                  <input type="hidden" name="lh_line_bold" value="<%= line.bold ? '1' : '0' %>">
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.bold ? 'active' : '' %>" data-flag="bold" title="Bold"><b>B</b></button>
+                  <input type="hidden" name="lh_line_italic" value="<%= line.italic ? '1' : '0' %>">
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.italic ? 'active' : '' %>" data-flag="italic" title="Italic"><i>I</i></button>
+                  <input type="hidden" name="lh_line_upper" value="<%= line.upper ? '1' : '0' %>">
+                  <button type="button" class="btn btn-outline-secondary toggle-style-btn <%= line.upper ? 'active' : '' %>" data-flag="upper" title="ALL CAPS">AA</button>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger remove-line-btn" title="Remove line">×</button>
+              </div>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <!-- Live Header Preview -->
+    <div class="col-12">
+      <div class="small text-muted mb-1">Live Auto Header Preview:</div>
+      <div class="border rounded p-3 bg-white" id="lhLivePreview"></div>
+    </div>
   </div>
+
   <div class="mt-4"><button class="btn btn-primary">Save settings</button></div>
 </form>
-<form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:820px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
+
+<form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:920px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
   <h2 class="h6">Reset control number</h2>
   <p class="small text-muted">For a new year or after revisions. Already issued documents keep their numbers; to give one document a new number, open it and choose "Assign next number".</p>
   <div class="d-flex flex-wrap gap-2 align-items-end">
@@ -45,9 +191,174 @@
     <button class="btn btn-outline-secondary" name="next" value="1">Reset to 1</button>
   </div>
 </form>
-<div class="card p-4 mt-3 border-danger" style="max-width:820px">
+
+<div class="card p-4 mt-3 border-danger" style="max-width:920px">
   <h2 class="h6 text-danger">Wipe data</h2>
   <p class="small text-muted mb-2">Start over by deleting all records, and optionally staff accounts and website content. Administrator accounts are always kept. You will be asked to confirm.</p>
   <div><a class="btn btn-outline-danger" href="/settings/reset"><i class="fa-solid fa-trash me-1"></i>Wipe data…</a></div>
 </div>
+
+<script>
+  (function () {
+    const FONT_MAP = {
+      serif: '"Times New Roman", Times, Georgia, serif',
+      sans: 'Arial, Helvetica, sans-serif',
+      calibri: 'Calibri, "Segoe UI", Tahoma, sans-serif',
+      mono: '"Courier New", Courier, monospace',
+    };
+    const BORDER_MAP = {
+      thick: '3px solid #000',
+      thin: '1px solid #000',
+      double: '3px double #000',
+      none: 'none',
+    };
+
+    const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
+    const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
+    let leftCustomSrc = <%- JSON.stringify(lh.left_logo_url || '') %>;
+    let rightCustomSrc = <%- JSON.stringify(lh.right_logo_url || '') %>;
+
+    function resolvePreviewLogo(type, customSrc) {
+      if (type === 'barangay') {
+        const up = document.getElementById('logo_barangay')?.value;
+        return (up && up.startsWith('data:image')) ? up : brgyLogoSaved;
+      }
+      if (type === 'municipal') {
+        const up = document.getElementById('logo_municipal')?.value;
+        return (up && up.startsWith('data:image')) ? up : muniLogoSaved;
+      }
+      if (type === 'custom') return customSrc || '';
+      return '';
+    }
+
+    function renderLivePreview() {
+      const box = document.getElementById('lhLivePreview');
+      const leftType = document.getElementById('lhLeftType').value;
+      const leftSize = document.getElementById('lhLeftSize').value;
+      const rightType = document.getElementById('lhRightType').value;
+      const rightSize = document.getElementById('lhRightSize').value;
+      const align = document.getElementById('lhAlign').value;
+      const border = document.getElementById('lhBorder').value;
+
+      const leftSrc = resolvePreviewLogo(leftType, leftCustomSrc);
+      const rightSrc = resolvePreviewLogo(rightType, rightCustomSrc);
+
+      let linesHtml = '';
+      document.querySelectorAll('#headerLinesContainer .header-line-row').forEach((row) => {
+        const text = row.querySelector('.lh-line-text').value.trim();
+        if (!text) return;
+        const font = FONT_MAP[row.querySelector('.lh-line-font').value] || FONT_MAP.serif;
+        const size = row.querySelector('.lh-line-size').value || '11';
+        const bold = row.querySelector('input[name="lh_line_bold"]').value === '1';
+        const italic = row.querySelector('input[name="lh_line_italic"]').value === '1';
+        const upper = row.querySelector('input[name="lh_line_upper"]').value === '1';
+        const div = document.createElement('div');
+        div.textContent = text;
+        div.style.fontFamily = font;
+        div.style.fontSize = size + 'pt';
+        div.style.fontWeight = bold ? '700' : '400';
+        div.style.fontStyle = italic ? 'italic' : 'normal';
+        div.style.textTransform = upper ? 'uppercase' : 'none';
+        div.style.lineHeight = '1.32';
+        linesHtml += div.outerHTML;
+      });
+
+      const justify = align === 'left' ? 'flex-start' : (align === 'right' ? 'flex-end' : 'center');
+      box.innerHTML =
+        '<div style="display:flex; align-items:center; justify-content:' + justify + '; gap:16px; padding-bottom:10px; border-bottom:' + (BORDER_MAP[border] || BORDER_MAP.thick) + ';">' +
+          (leftSrc ? '<img src="' + leftSrc + '" style="width:' + leftSize + 'px; height:' + leftSize + 'px; object-fit:contain;">' : '') +
+          '<div style="text-align:' + align + ';">' + (linesHtml || '<span class="text-muted small">No header lines added</span>') + '</div>' +
+          (rightSrc ? '<img src="' + rightSrc + '" style="width:' + rightSize + 'px; height:' + rightSize + 'px; object-fit:contain;">' : '') +
+        '</div>';
+    }
+
+    function bindCustomLogoUpload(typeSelectId, wrapId, fileInputId, hiddenUrlId, isLeft) {
+      const sel = document.getElementById(typeSelectId);
+      const wrap = document.getElementById(wrapId);
+      const fileInput = document.getElementById(fileInputId);
+      const hidden = document.getElementById(hiddenUrlId);
+
+      sel.addEventListener('change', () => {
+        wrap.style.display = sel.value === 'custom' ? '' : 'none';
+        renderLivePreview();
+      });
+
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        if (f.size > 450000) {
+          alert('Please select a logo image under 400 KB.');
+          fileInput.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          hidden.value = reader.result;
+          if (isLeft) leftCustomSrc = reader.result;
+          else rightCustomSrc = reader.result;
+          renderLivePreview();
+        };
+        reader.readAsDataURL(f);
+      });
+    }
+
+    bindCustomLogoUpload('lhLeftType', 'lhLeftCustomWrap', 'lhLeftFile', 'lhLeftUrl', true);
+    bindCustomLogoUpload('lhRightType', 'lhRightCustomWrap', 'lhRightFile', 'lhRightUrl', false);
+
+    document.getElementById('addHeaderLineBtn').addEventListener('click', () => {
+      const container = document.getElementById('headerLinesContainer');
+      const div = document.createElement('div');
+      div.className = 'border rounded p-2 mb-2 bg-white header-line-row';
+      div.innerHTML =
+        '<div class="row g-2 align-items-center">' +
+          '<div class="col-md-5"><input class="form-control form-control-sm lh-line-text" name="lh_line_text" placeholder="Enter header line text"></div>' +
+          '<div class="col-md-3"><select class="form-select form-select-sm lh-line-font" name="lh_line_font">' +
+            '<option value="serif">Times New Roman / Georgia (Serif)</option>' +
+            '<option value="sans">Arial / Helvetica (Sans)</option>' +
+            '<option value="calibri">Calibri / Segoe UI (Modern)</option>' +
+            '<option value="mono">Courier New (Monospace)</option>' +
+          '</select></div>' +
+          '<div class="col-md-2"><select class="form-select form-select-sm lh-line-size" name="lh_line_size">' +
+            ['8','9','10','11','12','13','14','16','18','20','22','24'].map(s => '<option value="' + s + '"' + (s === '11' ? ' selected' : '') + '>' + s + ' pt</option>').join('') +
+          '</select></div>' +
+          '<div class="col-md-2 d-flex align-items-center justify-content-between gap-1">' +
+            '<div class="btn-group btn-group-sm" role="group">' +
+              '<input type="hidden" name="lh_line_bold" value="0">' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="bold" title="Bold"><b>B</b></button>' +
+              '<input type="hidden" name="lh_line_italic" value="0">' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="italic" title="Italic"><i>I</i></button>' +
+              '<input type="hidden" name="lh_line_upper" value="0">' +
+              '<button type="button" class="btn btn-outline-secondary toggle-style-btn" data-flag="upper" title="ALL CAPS">AA</button>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger remove-line-btn" title="Remove line">×</button>' +
+          '</div>' +
+        '</div>';
+      container.appendChild(div);
+      div.querySelector('.lh-line-text').focus();
+      renderLivePreview();
+    });
+
+    document.getElementById('settingsForm').addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('.toggle-style-btn');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('active');
+        const hiddenInput = toggleBtn.previousElementSibling;
+        if (hiddenInput) hiddenInput.value = toggleBtn.classList.contains('active') ? '1' : '0';
+        renderLivePreview();
+        return;
+      }
+      if (e.target.classList.contains('remove-line-btn')) {
+        const row = e.target.closest('.header-line-row');
+        if (row) {
+          row.remove();
+          renderLivePreview();
+        }
+      }
+    });
+
+    document.getElementById('settingsForm').addEventListener('input', renderLivePreview);
+    document.getElementById('settingsForm').addEventListener('change', renderLivePreview);
+    renderLivePreview();
+  })();
+</script>
 <%- include('partials/foot') %>
