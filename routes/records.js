@@ -478,7 +478,7 @@ function splitFullName(raw) {
     };
   }
   const tokens = s.split(/\s+/).filter(Boolean);
-  if (tokens.length === 1) return { first_name: tokens[0], middle_name: null, last_name: null
+  if (tokens.length === 1) return { first_name: tokens[0], middle_name: null, last_name: null };
 if (tokens.length === 2) return { first_name: tokens[0], middle_name: null, last_name: tokens[1] };
   return {
     first_name: tokens[0],
