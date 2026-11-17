@@ -7,6 +7,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
   <link href="/css/style.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     @page { size: <%= locals.landscape ? 'letter landscape' : 'letter' %>; margin: .6in; }
     .custom-report-head {
@@ -32,6 +33,7 @@
 <div class="no-print text-center py-3">
   <a class="btn btn-outline-secondary" href="javascript:history.back()">Back</a>
   <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print / Save as PDF</button>
+  <button class="btn btn-success" type="button" onclick="window.bimsExportExcel && window.bimsExportExcel()"><i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)</button>
 </div>
 <%
   const s = locals.settings || {};
@@ -110,7 +112,7 @@
       </div>
     <% } %>
   <% } %>
-  <!-- BIMS Print Margin Controls -->
+  <!-- BIMS Print Margin Controls & Master Excel Exporter -->
 <script>
 (function () {
   const STORAGE_KEY = 'bims_print_margins_v1';
@@ -179,8 +181,15 @@
     #bims-margin-reset:hover {
       background: #475569;
     }
-    #bims-margin-print {
+    #bims-margin-excel {
       margin-left: auto;
+      background: #15803d;
+      color: #ffffff;
+    }
+    #bims-margin-excel:hover {
+      background: #166534;
+    }
+    #bims-margin-print {
       background: #2563eb;
       color: #ffffff;
     }
@@ -194,6 +203,125 @@
     }
   `;
   document.head.appendChild(uiStyle);
+
+  // Master Excel Export for any printable report table or card list
+  window.bimsExportExcel = function () {
+    const cleanText = (el) => (el ? el.innerText.replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim() : '');
+    const customTitleEl = document.querySelector('.custom-print-title, .report h1, .report h2');
+    const rawTitle = (customTitleEl && cleanText(customTitleEl)) || document.title || 'Barangay_Report';
+    const safeFilename = rawTitle.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').slice(0, 80) + '.xlsx';
+
+    const aoa = [];
+    const headerLines = Array.from(document.querySelectorAll('.custom-report-head-lines div'))
+      .map(cleanText)
+      .filter(Boolean);
+    headerLines.forEach((line) => aoa.push([line]));
+    if (customTitleEl && cleanText(customTitleEl)) aoa.push([cleanText(customTitleEl)]);
+    const subtitleEl = document.querySelector('.custom-print-subtitle');
+    if (subtitleEl && cleanText(subtitleEl)) aoa.push([cleanText(subtitleEl)]);
+    const dateEl = document.querySelector('.custom-print-date');
+    if (dateEl && cleanText(dateEl)) aoa.push([cleanText(dateEl)]);
+    if (aoa.length) aoa.push([]);
+
+    const tables = Array.from(document.querySelectorAll('.report table')).filter(
+      (t) => !t.classList.contains('print-repeat-wrapper') && !t.closest('.no-print')
+    );
+    const rowCards = Array.from(document.querySelectorAll('.report .person-row-card'));
+
+    if (tables.length) {
+      const isKvSheets = tables.every((t) => t.classList.contains('kv'));
+      if (isKvSheets) {
+        const allKeys = [];
+        const records = [];
+        tables.forEach((tbl) => {
+          const rec = {};
+          const nameEl = tbl.closest('.person-sheet')?.querySelector('.sheet-name');
+          if (nameEl) {
+            if (!allKeys.includes('Name')) allKeys.push('Name');
+            rec['Name'] = cleanText(nameEl);
+          }
+          tbl.querySelectorAll('tr').forEach((tr) => {
+            const th = tr.querySelector('th');
+            const td = tr.querySelector('td');
+            if (!th || !td) return;
+            const k = cleanText(th);
+            if (!allKeys.includes(k)) allKeys.push(k);
+            rec[k] = cleanText(td);
+          });
+          records.push(rec);
+        });
+        aoa.push(allKeys);
+        records.forEach((rec) => aoa.push(allKeys.map((k) => rec[k] || '')));
+      } else {
+        tables.forEach((tbl, tIdx) => {
+          if (tIdx > 0) aoa.push([]);
+          let headerSkipped = false;
+          const firstHeaderSignature = Array.from(tbl.querySelectorAll('thead tr th')).map(cleanText).join('|');
+          tbl.querySelectorAll('tr').forEach((tr) => {
+            if (tr.classList.contains('spacer-row') || tr.closest('.no-print')) return;
+            const cells = Array.from(tr.children).filter((c) => c.tagName === 'TH' || c.tagName === 'TD');
+            if (!cells.length) return;
+            const rowVals = [];
+            cells.forEach((cell) => {
+              const span = Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10));
+              rowVals.push(cleanText(cell));
+              for (let i = 1; i < span; i++) rowVals.push('');
+            });
+            if (!rowVals.some(Boolean)) return;
+            if (tIdx > 0 && tr.parentElement && tr.parentElement.tagName === 'THEAD' && !headerSkipped) {
+              if (rowVals.join('|') === firstHeaderSignature) {
+                headerSkipped = true;
+                return;
+              }
+            }
+            aoa.push(rowVals);
+          });
+        });
+      }
+    } else if (rowCards.length) {
+      const allKeys = [];
+      const records = rowCards.map((card) => {
+        const rec = {};
+        card.querySelectorAll('.person-row-item').forEach((item) => {
+          const k = cleanText(item.querySelector('.person-row-label')).replace(/:$/, '');
+          const v = cleanText(item.children[1]);
+          if (k && !allKeys.includes(k)) allKeys.push(k);
+          if (k) rec[k] = v === '—' ? '' : v;
+        });
+        return rec;
+      });
+      aoa.push(allKeys);
+      records.forEach((rec) => aoa.push(allKeys.map((k) => rec[k] || '')));
+    } else {
+      alert('No printable table or records found on this page to export.');
+      return;
+    }
+
+    if (typeof XLSX === 'undefined') {
+      // Fallback CSV download if offline / CDN blocked
+      const csv = aoa.map((r) => r.map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = safeFilename.replace(/\.xlsx$/, '.csv');
+      a.click();
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const colWidths = [];
+    aoa.forEach((row, rIdx) => {
+      if (row.length <= 1 && rIdx < 6) return;
+      row.forEach((val, cIdx) => {
+        const len = String(val || '').length;
+        colWidths[cIdx] = Math.min(48, Math.max(colWidths[cIdx] || 10, len + 3));
+      });
+    });
+    ws['!cols'] = colWidths.map((w) => ({ wch: w || 12 }));
+    XLSX.utils.book_append_sheet(wb, ws, 'Report');
+    XLSX.writeFile(wb, safeFilename);
+  };
 
   function applyMargins(margins, save = true) {
     const top = Math.max(0, parseFloat(margins.top) || 0);
@@ -251,7 +379,6 @@
   function initToolbar() {
     if (document.getElementById('bims-margin-bar')) return;
 
-    // Move @page style to end of body so it overrides any template-specific @page rules
     document.body.appendChild(pageStyle);
 
     const initial = getInitialMargins();
@@ -275,7 +402,8 @@
       <label>Bottom <input type="number" id="bims-m-bottom" step="0.05" min="0" max="3"> in</label>
       <label>Left <input type="number" id="bims-m-left" step="0.05" min="0" max="3"> in</label>
       <button type="button" id="bims-margin-reset">Reset</button>
-      <button type="button" id="bims-margin-print">Print</button>
+      <button type="button" id="bims-margin-excel"><i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)</button>
+      <button type="button" id="bims-margin-print"><i class="fa-solid fa-print"></i> Print / PDF</button>
     `;
 
     document.body.insertBefore(bar, document.body.firstChild);
@@ -306,6 +434,10 @@
     document.getElementById('bims-margin-reset').addEventListener('click', function () {
       presetSelect.value = 'normal';
       applyMargins({ preset: 'normal', ...PRESETS.normal }, true);
+    });
+
+    document.getElementById('bims-margin-excel').addEventListener('click', function () {
+      window.bimsExportExcel();
     });
 
     document.getElementById('bims-margin-print').addEventListener('click', function () {
