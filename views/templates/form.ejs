@@ -74,11 +74,12 @@
     if (!btn) return;
 
     btn.addEventListener('click', async () => {
-      const name = (document.getElementById('tplName')?.value || '').trim();
+      const nameInput = document.getElementById('tplName');
+      const name = (nameInput?.value || '').trim();
       const category = document.getElementById('category')?.value || 'certificate';
       if (!name) {
         alert('Please enter a Template name first (e.g., Barangay Clearance or Certificate of Indigency).');
-        document.getElementById('tplName')?.focus();
+        nameInput?.focus();
         return;
       }
 
@@ -98,19 +99,49 @@
       statusEl.textContent = 'Generating formal barangay template wording and placeholders...';
 
       try {
-        const res = await fetch('/templates/ai-format', {
+        const res = await fetch('/templates/ai-suggest', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
           body: JSON.stringify({ name, category, currentBody }),
         });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || 'Could not generate template.');
 
+        const rawText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch (parseErr) {
+          if (res.redirected || rawText.trim().startsWith('<')) {
+            throw new Error('Your session expired or the server returned an HTML page (HTTP ' + res.status + '). Refresh the page and log in again.');
+          }
+          throw new Error('Invalid server response: ' + rawText.slice(0, 120));
+        }
+
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Could not generate template.');
+        }
+
+        const html = data.body || data.html || '';
         if (editor) {
-          editor.innerHTML = data.html;
+          editor.innerHTML = html;
           editor.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        if (hiddenField) hiddenField.value = data.html;
+        if (hiddenField) hiddenField.value = html;
+
+        if (data.name && nameInput) nameInput.value = data.name;
+        const layoutTitleInput = document.querySelector('input[name="layout_title"]');
+        if (data.title && layoutTitleInput && !layoutTitleInput.value.trim()) {
+          layoutTitleInput.value = data.title;
+        }
+        if (data.layout && typeof data.layout === 'object') {
+          Object.entries(data.layout).forEach(([key, val]) => {
+            const cb = document.querySelector(`input[type="checkbox"][name="${key}"]`);
+            if (cb && typeof val === 'boolean') cb.checked = val;
+          });
+        }
 
         statusEl.className = 'small text-success mb-2';
         statusEl.textContent = 'Template formatted! Review the placeholders and adjust any wording before saving.';

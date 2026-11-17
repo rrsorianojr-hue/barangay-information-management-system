@@ -79,17 +79,31 @@ router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
   res.render('templates/form', { title: 'Edit template', t, layout: docs.layoutOf(t), placeholders });
 });
 
-router.post('/templates/ai-suggest', u.requireAdmin, express.json(), async (req, res) => {
+async function handleAiTemplateSuggest(req, res) {
   try {
+    const flatPlaceholders = Array.isArray(placeholders)
+      ? placeholders.map((p) => (Array.isArray(p) ? p[0] : p))
+      : Object.values(placeholders || {}).flat();
+
+    const payload = req.body || {};
+    const notes = [
+      payload.notes,
+      payload.currentBody ? `Existing draft HTML to improve/format:\n${payload.currentBody}` : '',
+    ].filter(Boolean).join('\n\n');
+
     const result = await ai.suggestTemplateFormat({
-      ...(req.body || {}),
-      availablePlaceholders: placeholders.map((p) => (Array.isArray(p) ? p[0] : p)),
+      name: payload.name,
+      category: payload.category,
+      notes,
+      availablePlaceholders: flatPlaceholders,
     });
-    res.json({ ok: true, ...result });
+    res.json({ ok: true, html: result.body || '', ...result });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message || 'Could not generate template format.' });
   }
-});
+}
+
+router.post(['/templates/ai-suggest', '/templates/ai-format'], u.requireAdmin, express.json(), handleAiTemplateSuggest);
 
 // Preview with sample details so the layout can be checked before use.
 router.get('/templates/:id/preview', async (req, res, next) => {
@@ -98,10 +112,10 @@ router.get('/templates/:id/preview', async (req, res, next) => {
   const sample = { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
   const body = t.category === 'permit'
     ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
-    : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000' });
+    : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000' });
   await renderPrint(req, res, {
     template: t, title: t.name, body, back: `/templates/${t.id}/edit`,
-    values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-00000', amount: t.fee, date: u.fmtDate(u.today()) },
+    values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000', amount: t.fee, date: u.fmtDate(u.today()) },
     verifyMeta: { kind: 'sample', id: t.id, controlNo: 'SAMPLE-00000' },
   });
 });
