@@ -144,10 +144,52 @@ router.post('/sitios/:id/delete', u.requireAdmin, async (req, res) => {
 const PER_PAGE = 50;
 const RESIDENT_STATUSES = ['active', 'pending', 'deceased', 'transferred', 'archived'];
 
+function parseBoolInput(val) {
+  if (val === true || val === 1) return true;
+  const s = String(val ?? '').trim().toLowerCase();
+  return ['1', 'true', 'yes', 'on'].includes(s);
+}
+
 function syncLegacyFlagsFromExtra(data, extraObj) {
-  const vals = Object.values(extraObj || {}).flat().map((v) => String(v).toLowerCase());
+  const vals = Object.entries(extraObj || {})
+    .filter(([k]) => !k.startsWith('_'))
+    .flatMap(([, v]) => (Array.isArray(v) ? v : [v]))
+    .map((v) => String(v).toLowerCase());
   if (vals.some((v) => v.includes('pwd') || v.includes('disability'))) data.is_pwd = true;
   if (vals.some((v) => v.includes('4ps') || v.includes('pantawid'))) data.is_4ps = true;
+}
+
+function applyStructuredExtra(b, data, extraObj) {
+  const out = { ...(extraObj || {}) };
+  // PWD ID Number (saved only if PWD = Yes)
+  const pwdId = u.clean(b.pwd_id_no);
+  if (data.is_pwd && pwdId) out._pwd_id_no = pwdId;
+  else delete out._pwd_id_no;
+
+  // 4Ps Household Number (saved only if 4Ps = Yes)
+  const fourPsHh = u.clean(b.four_ps_hh_no);
+  if (data.is_4ps && fourPsHh) out._four_ps_hh_no = fourPsHh;
+  else delete out._four_ps_hh_no;
+
+  // Senior Citizen ID Number (saved only if age >= 60)
+  const isSenior = data.birthdate && u.age(data.birthdate) >= 60;
+  const seniorId = u.clean(b.senior_id_no);
+  if (isSenior && seniorId) out._senior_id_no = seniorId;
+  else delete out._senior_id_no;
+
+  // Organization Memberships
+  const rawOrgs = Array.isArray(b.org_memberships)
+    ? b.org_memberships
+    : b.org_memberships ? [b.org_memberships] : [];
+  const orgList = [...new Set(rawOrgs.map((x) => u.clean(x)).filter(Boolean))];
+  if (orgList.length) out._orgs = orgList;
+  else delete out._orgs;
+
+  const orgOther = u.clean(b.org_other_specify);
+  if (orgList.includes('Other') && orgOther) out._org_other = orgOther;
+  else delete out._org_other;
+
+  return out;
 }
 
 function residentFromBody(b) {
@@ -165,9 +207,9 @@ function residentFromBody(b) {
     email: u.clean(b.email),
     address: u.clean(b.address),
     sitio_id: u.toInt(b.sitio_id),
-    voter: !!b.voter,
-    is_pwd: !!b.is_pwd,
-    is_4ps: !!b.is_4ps,
+    voter: parseBoolInput(b.voter),
+    is_pwd: parseBoolInput(b.is_pwd),
+    is_4ps: parseBoolInput(b.is_4ps),
     remarks: u.clean(b.remarks),
   };
 }
@@ -327,8 +369,9 @@ router.post('/residents', files.upload, async (req, res) => {
   if (plan.error) return formBack(plan.error);
   const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
   if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
-  const extraObj = rf.fromForm(await rf.active(), req.body, {});
+  let extraObj = rf.fromForm(await rf.active(), req.body, {});
   syncLegacyFlagsFromExtra(data, extraObj);
+  extraObj = applyStructuredExtra(req.body, data, extraObj);
   data.extra = JSON.stringify(extraObj);
   const r = await db.ins('residents', data);
   await applyPlacement(req, r.id, plan, data.address);
@@ -620,7 +663,6 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
 
     const birthdate = normalizeImportDate(mapped.birthdate);
 
-    // Track in-file duplicates by normalized name + birthdate
     const fileKey = `${firstName.toLowerCase()}|${lastName.toLowerCase()}|${birthdate || ''}`;
     if (seenInFile.has(fileKey)) {
       skipped++;
@@ -629,7 +671,6 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
     }
     seenInFile.add(fileKey);
 
-    // Check database for exact or likely duplicate
     const duplicateMatch = await db.one(
       `SELECT r.id, r.first_name, r.middle_name, r.last_name, r.birthdate, r.address, s.name AS sitio
        FROM residents r LEFT JOIN sitios s ON s.id = r.sitio_id
@@ -771,7 +812,6 @@ router.post('/residents/import/commit', async (req, res) => {
     return res.redirect('/residents');
   }
 
-  // Option A: Review each row individually before adding to residents
   if (req.body.action === 'review') {
     entry.queue = items;
     entry.index = 0;
@@ -781,7 +821,6 @@ router.post('/residents/import/commit', async (req, res) => {
     return res.redirect(`/residents/import/review?token=${encodeURIComponent(token)}`);
   }
 
-  // Option B: Skip individual review and import all rows immediately
   for (const item of items) {
     await db.ins('residents', item.data);
   }
@@ -882,8 +921,9 @@ router.post('/residents/import/review/save', async (req, res) => {
   const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
   if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
 
-  const extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(currentItem.data));
+  let extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(currentItem.data));
   syncLegacyFlagsFromExtra(data, extraObj);
+  extraObj = applyStructuredExtra(req.body, data, extraObj);
   data.extra = JSON.stringify(extraObj);
   const r = await db.ins('residents', data);
   await applyPlacement(req, r.id, plan, data.address);
@@ -954,7 +994,21 @@ router.get('/residents/:id', async (req, res, next) => {
   const prevResident = posIdx > 0 ? orderedIds[posIdx - 1] : null;
   const nextResident = posIdx !== -1 && posIdx < orderedIds.length - 1 ? orderedIds[posIdx + 1] : null;
 
-  const extras = (await rf.all()).map((f) => [f.label, rf.display(f, rf.extraOf(r)[f.id])]).filter(([, v]) => v);
+  const extraObj = rf.extraOf(r);
+  const structuredExtras = [];
+  if (r.is_4ps && extraObj._four_ps_hh_no) structuredExtras.push(['4Ps Household No.', extraObj._four_ps_hh_no]);
+  if (r.is_pwd && extraObj._pwd_id_no) structuredExtras.push(['PWD ID No.', extraObj._pwd_id_no]);
+  if (r.birthdate && u.age(r.birthdate) >= 60 && extraObj._senior_id_no) {
+    structuredExtras.push(['Senior Citizen ID No.', extraObj._senior_id_no]);
+  }
+  if (Array.isArray(extraObj._orgs) && extraObj._orgs.length) {
+    const orgLabels = extraObj._orgs.map((o) => (o === 'Other' && extraObj._org_other ? `Other (${extraObj._org_other})` : o));
+    structuredExtras.push(['Organizations', orgLabels.join(', ')]);
+  }
+
+  const customExtras = (await rf.all()).map((f) => [f.label, rf.display(f, extraObj[f.id])]).filter(([, v]) => v);
+  const extras = [...structuredExtras, ...customExtras];
+
   res.render('residents/view', {
     title: u.fullName(r), r, extras, placement: await placementOf(r),
     documents, permits, incidents, history, account, duplicates, today: u.today(),
@@ -1075,8 +1129,9 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
   if (plan.role === 'keep' && before.household_id) delete data.sitio_id;
   if (data.sitio_id !== undefined && !u.canEditSitio(req.user, data.sitio_id)) return formBack(u.SITIO_DENIED);
   data.updated_at = new Date();
-  const extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(before));
+  let extraObj = rf.fromForm(await rf.active(), req.body, rf.extraOf(before));
   syncLegacyFlagsFromExtra(data, extraObj);
+  extraObj = applyStructuredExtra(req.body, data, extraObj);
   data.extra = JSON.stringify(extraObj);
   const r = await db.upd('residents', id, data);
   await applyPlacement(req, id, plan, data.address);

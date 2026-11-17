@@ -3,7 +3,23 @@
    const opts = (name, list) => list.map(o => `<option${v(name) === o ? ' selected' : ''}>${o}</option>`).join('');
    const editing = !!r.id;
    const role = r.hh_role == null ? (editing ? 'keep' : '') : r.hh_role;
-   const headName = x => x.first_name ? fullName(x) : 'no head yet'; %>
+   const headName = x => x.first_name ? fullName(x) : 'no head yet';
+
+   const voterVal = r.voter === true || r.voter === '1' || r.voter === 'true' ? '1' : (editing ? '0' : '0');
+   const pwdVal = r.is_pwd === true || r.is_pwd === '1' || r.is_pwd === 'true' ? '1' : '0';
+   const fourPsVal = r.is_4ps === true || r.is_4ps === '1' || r.is_4ps === 'true' ? '1' : '0';
+
+   const pwdIdNo = r.pwd_id_no !== undefined ? r.pwd_id_no : (extraValues._pwd_id_no || '');
+   const fourPsHhNo = r.four_ps_hh_no !== undefined ? r.four_ps_hh_no : (extraValues._four_ps_hh_no || '');
+   const seniorIdNo = r.senior_id_no !== undefined ? r.senior_id_no : (extraValues._senior_id_no || '');
+
+   const savedOrgs = Array.isArray(r.org_memberships)
+     ? r.org_memberships
+     : (r.org_memberships ? [r.org_memberships] : (Array.isArray(extraValues._orgs) ? extraValues._orgs : []));
+   const orgOtherSpecify = r.org_other_specify !== undefined ? r.org_other_specify : (extraValues._org_other || '');
+   const defaultOrgs = ['Farmers', "Women's", 'Youth'];
+   const customSavedOrgs = savedOrgs.filter(o => !defaultOrgs.includes(o) && o !== 'Other');
+%>
 <div class="page-head"><h1><%= title %></h1></div>
 <form class="card p-4" method="post" action="<%= editing ? '/residents/' + r.id : '/residents' %>" enctype="multipart/form-data">
   <h2 class="h6 text-navy mb-3">Personal information</h2>
@@ -12,7 +28,7 @@
     <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
     <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
     <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
-    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" id="birthdateInput" value="<%= v('birthdate') %>"></div>
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
     <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
@@ -75,48 +91,132 @@
     </div>
   <% } %>
 
-  <% const groupsMeta = [
-    ['sectoral', 'Sectoral Classifications'],
-    ['affiliation', 'Affiliations & Organizations'],
-    ['general', 'Additional Information'],
-  ]; %>
-  <% groupsMeta.forEach(([gKey, gTitle]) => {
-       const groupFields = extraFields.filter(f => (f.group_name || 'general') === gKey);
-       if (!groupFields.length && gKey !== 'general') return; %>
-    <h2 class="h6 text-navy mt-4 mb-2"><%= gTitle %></h2>
-    <% if (groupFields.length) { %>
-    <div class="row g-3 mb-2">
-      <% groupFields.forEach(f => { const val = r[f.key] !== undefined ? r[f.key] : (extraValues[f.id] || ''); %>
-        <% if (f.type === 'multiselect') {
-             const selectedArr = Array.isArray(val) ? val : (val ? [val] : []); %>
-          <div class="col-12">
-            <label class="form-label d-block mb-1"><%= f.label %></label>
-            <div class="d-flex flex-wrap gap-3 border rounded p-2 bg-light">
-              <% f.optionList.forEach((o, idx) => { %>
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" name="<%= f.key %>" value="<%= o %>" id="<%= f.key %>_<%= idx %>" <%= selectedArr.includes(o) ? 'checked' : '' %>>
-                  <label class="form-check-label" for="<%= f.key %>_<%= idx %>"><%= o %></label>
-                </div>
-              <% }) %>
-            </div>
-          </div>
-        <% } else { %>
-          <div class="col-md-4"><label class="form-label"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
-            <% if (f.type === 'select') { %>
-              <select class="form-select" name="<%= f.key %>"><option value="">—</option><% f.optionList.forEach(o => { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
-            <% } else if (f.type === 'yesno') { %>
-              <select class="form-select" name="<%= f.key %>"><option value="">—</option><option <%= val === 'Yes' ? 'selected' : '' %>>Yes</option><option <%= val === 'No' ? 'selected' : '' %>>No</option></select>
-            <% } else { %>
-              <input class="form-control" name="<%= f.key %>" value="<%= val %>" type="<%= f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text' %>" <%= f.type === 'number' ? 'step=any' : '' %>>
-            <% } %>
-          </div>
-        <% } %>
-      <% }) %>
+  <!-- SECTORAL, WELFARE & ORGANIZATIONS -->
+  <h2 class="h6 text-navy mt-4 mb-2">Sectoral Classifications &amp; Organizations</h2>
+  <div class="row g-3">
+    <!-- Registered Voter -->
+    <div class="col-md-4">
+      <label class="form-label">Registered Voter</label>
+      <select class="form-select" name="voter">
+        <option value="0" <%= voterVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= voterVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
     </div>
-    <% } %>
-  <% }) %>
-  <% if (user.role === 'admin') { %><p class="small text-muted"><a href="/resident-fields">Manage Sectoral Classifications, Affiliations & Custom Fields</a>.</p><% } %>
 
+    <!-- Member of 4Ps + Conditional 4Ps Household Number -->
+    <div class="col-md-4">
+      <label class="form-label">Member of 4Ps</label>
+      <select class="form-select" name="is_4ps" id="is4psSelect">
+        <option value="0" <%= fourPsVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= fourPsVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
+      <div class="mt-2" id="fourPsIdWrap" style="<%= fourPsVal === '1' ? '' : 'display:none;' %>">
+        <label class="form-label small mb-1 text-primary">4Ps Household Number</label>
+        <input class="form-control form-control-sm" name="four_ps_hh_no" value="<%= fourPsHhNo %>" placeholder="Enter 4Ps Household ID / No.">
+      </div>
+    </div>
+
+    <!-- PWD + Conditional PWD ID Number -->
+    <div class="col-md-4">
+      <label class="form-label">Person with Disability (PWD)</label>
+      <select class="form-select" name="is_pwd" id="isPwdSelect">
+        <option value="0" <%= pwdVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= pwdVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
+      <div class="mt-2" id="pwdIdWrap" style="<%= pwdVal === '1' ? '' : 'display:none;' %>">
+        <label class="form-label small mb-1 text-primary">PWD ID Number <span class="text-muted">(if issued)</span></label>
+        <input class="form-control form-control-sm" name="pwd_id_no" value="<%= pwdIdNo %>" placeholder="Enter PWD ID No.">
+      </div>
+    </div>
+
+    <!-- Auto-detected Senior Citizen ID Number (shown only when Birthdate >= 60 yrs) -->
+    <div class="col-md-4" id="seniorIdWrap" style="display:none;">
+      <div class="border rounded p-2 bg-light">
+        <label class="form-label small fw-semibold text-navy mb-1">
+          <i class="fa-solid fa-id-badge me-1"></i>Senior Citizen ID Number <span class="text-muted fw-normal">(Auto-detected 60+)</span>
+        </label>
+        <input class="form-control form-control-sm" name="senior_id_no" value="<%= seniorIdNo %>" placeholder="Enter OSCA / Senior Citizen ID No.">
+      </div>
+    </div>
+
+    <!-- Members of Organization -->
+    <div class="col-12">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label mb-0">Members of Organization</label>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="addCustomOrgBtn">+ Add separate category</button>
+      </div>
+      <div class="border rounded p-3 bg-light">
+        <div class="d-flex flex-wrap gap-3 align-items-center" id="orgCheckboxList">
+          <% defaultOrgs.forEach((org, idx) => { %>
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="org_memberships" value="<%= org %>" id="org_def_<%= idx %>" <%= savedOrgs.includes(org) ? 'checked' : '' %>>
+              <label class="form-check-label" for="org_def_<%= idx %>"><%= org %></label>
+            </div>
+          <% }) %>
+
+          <% customSavedOrgs.forEach((org, idx) => { %>
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cust_<%= idx %>" checked>
+              <label class="form-check-label" for="org_cust_<%= idx %>"><%= org %></label>
+            </div>
+          <% }) %>
+
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="org_memberships" value="Other" id="orgOtherCheck" <%= savedOrgs.includes('Other') || orgOtherSpecify ? 'checked' : '' %>>
+            <label class="form-check-label" for="orgOtherCheck">Other (specify)</label>
+          </div>
+        </div>
+
+        <div class="mt-2" id="orgOtherWrap" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
+          <input class="form-control form-control-sm" style="max-width: 420px;" name="org_other_specify" value="<%= orgOtherSpecify %>" placeholder="Specify organization name...">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN CUSTOM FIELDS -->
+  <% if (extraFields.length || user.role === 'admin') { %>
+    <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+      <h2 class="h6 text-navy mb-0">Custom Fields</h2>
+      <% if (user.role === 'admin') { %>
+        <a class="small" href="/resident-fields"><i class="fa-solid fa-sliders me-1"></i>Add / Manage Custom Fields</a>
+      <% } %>
+    </div>
+    <% if (extraFields.length) { %>
+      <div class="row g-3 mb-2">
+        <% extraFields.forEach(f => { const val = r[f.key] !== undefined ? r[f.key] : (extraValues[f.id] || ''); %>
+          <% if (f.type === 'multiselect') {
+               const selectedArr = Array.isArray(val) ? val : (val ? [val] : []); %>
+            <div class="col-12">
+              <label class="form-label d-block mb-1"><%= f.label %></label>
+              <div class="d-flex flex-wrap gap-3 border rounded p-2 bg-light">
+                <% f.optionList.forEach((o, idx) => { %>
+                  <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" name="<%= f.key %>" value="<%= o %>" id="<%= f.key %>_<%= idx %>" <%= selectedArr.includes(o) ? 'checked' : '' %>>
+                    <label class="form-check-label" for="<%= f.key %>_<%= idx %>"><%= o %></label>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% } else { %>
+            <div class="col-md-4"><label class="form-label"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+              <% if (f.type === 'select') { %>
+                <select class="form-select" name="<%= f.key %>"><option value="">—</option><% f.optionList.forEach(o => { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
+              <% } else if (f.type === 'yesno') { %>
+                <select class="form-select" name="<%= f.key %>"><option value="">—</option><option <%= val === 'Yes' ? 'selected' : '' %>>Yes</option><option <%= val === 'No' ? 'selected' : '' %>>No</option></select>
+              <% } else { %>
+                <input class="form-control" name="<%= f.key %>" value="<%= val %>" type="<%= f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text' %>" <%= f.type === 'number' ? 'step=any' : '' %>>
+              <% } %>
+            </div>
+          <% } %>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <p class="small text-muted mb-2">No custom fields configured yet. Click <b>Add / Manage Custom Fields</b> to create new fields.</p>
+    <% } %>
+  <% } %>
+
+  <!-- OTHER DETAILS (PHOTO & REMARKS) -->
   <h2 class="h6 text-navy mt-4 mb-2">Other details</h2>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(for certificates that show the requester's photo)</span></label>
@@ -125,13 +225,6 @@
         <div class="d-flex align-items-center gap-3 mt-2"><img src="/files/<%= r.photo_id %>" alt="" class="thumb">
           <div class="form-check"><input class="form-check-input" type="checkbox" name="photo_remove" value="1" id="pr"><label class="form-check-label" for="pr">Remove photo</label></div></div>
       <% } %>
-    </div>
-    <div class="col-md-6 d-flex align-items-end">
-      <div>
-      <% [['voter', 'Registered voter'], ['is_pwd', 'Person with disability'], ['is_4ps', '4Ps beneficiary']].forEach(([k, l]) => { %>
-        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="<%= k %>" name="<%= k %>" value="1" <%= r[k] && r[k] !== 'false' ? 'checked' : '' %>><label class="form-check-label" for="<%= k %>"><%= l %></label></div>
-      <% }) %>
-      </div>
     </div>
     <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= v('remarks') %></textarea></div>
   </div>
@@ -144,4 +237,70 @@
 <datalist id="relations">
   <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(x => { %><option value="<%= x %>"><% }) %>
 </datalist>
+
+<script>
+(function () {
+  // 1. Toggle 4Ps Household Number when 4Ps = Yes
+  const is4psEl = document.getElementById('is4psSelect');
+  const fourPsWrap = document.getElementById('fourPsIdWrap');
+  function sync4ps() {
+    fourPsWrap.style.display = is4psEl.value === '1' ? '' : 'none';
+  }
+  is4psEl.addEventListener('change', sync4ps);
+  sync4ps();
+
+  // 2. Toggle PWD ID Number when PWD = Yes
+  const isPwdEl = document.getElementById('isPwdSelect');
+  const pwdWrap = document.getElementById('pwdIdWrap');
+  function syncPwd() {
+    pwdWrap.style.display = isPwdEl.value === '1' ? '' : 'none';
+  }
+  isPwdEl.addEventListener('change', syncPwd);
+  syncPwd();
+
+  // 3. Auto-detect Senior Citizen (Age >= 60 from Birthdate) -> Show Senior Citizen ID Number
+  const bdayEl = document.getElementById('birthdateInput');
+  const seniorWrap = document.getElementById('seniorIdWrap');
+  function syncSeniorFromBirthdate() {
+    const val = bdayEl.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      seniorWrap.style.display = 'none';
+      return;
+    }
+    const [y, m, d] = val.split('-').map(Number);
+    const today = new Date();
+    let age = today.getFullYear() - y;
+    const mDiff = (today.getMonth() + 1) - m;
+    if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
+    seniorWrap.style.display = age >= 60 ? '' : 'none';
+  }
+  bdayEl.addEventListener('change', syncSeniorFromBirthdate);
+  bdayEl.addEventListener('input', syncSeniorFromBirthdate);
+  syncSeniorFromBirthdate();
+
+  // 4. Organization "Other (specify)" & "+ Add separate category"
+  const otherCb = document.getElementById('orgOtherCheck');
+  const otherWrap = document.getElementById('orgOtherWrap');
+  otherCb.addEventListener('change', () => {
+    otherWrap.style.display = otherCb.checked ? '' : 'none';
+    if (otherCb.checked) otherWrap.querySelector('input')?.focus();
+  });
+
+  document.getElementById('addCustomOrgBtn').addEventListener('click', () => {
+    const name = prompt('Enter new organization category name (e.g. Fisherfolk, TODA, Solo Parents):');
+    const clean = (name || '').trim();
+    if (!clean) return;
+    const list = document.getElementById('orgCheckboxList');
+    const id = 'org_dyn_' + Date.now();
+    const div = document.createElement('div');
+    div.className = 'form-check mb-0';
+    div.innerHTML =
+      '<input class="form-check-input" type="checkbox" name="org_memberships" id="' + id + '" checked>' +
+      '<label class="form-check-label" for="' + id + '"></label>';
+    div.querySelector('input').value = clean;
+    div.querySelector('label').textContent = clean;
+    list.insertBefore(div, otherCb.closest('.form-check'));
+  });
+})();
+</script>
 <%- include('../partials/foot') %>
