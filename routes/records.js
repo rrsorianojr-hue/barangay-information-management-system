@@ -8,6 +8,7 @@ const rf = require('../lib/resident-fields');
 const crypto = require('crypto');
 const multer = require('multer');
 const XLSX = require('xlsx');
+const bcrypt = require('bcryptjs');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 const HH_ORDER = "coalesce(nullif(regexp_replace(h.household_no, '\\D', '', 'g'), ''), '0')::numeric, h.household_no";
@@ -732,7 +733,7 @@ router.post('/residents/import/commit', async (req, res) => {
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));
 });
 
-/* ---------- Resident View, Edit & Duplicate Merge ---------- */
+/* ---------- Resident View, Edit, Password Reset & Duplicate Merge ---------- */
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
@@ -743,7 +744,7 @@ router.get('/residents/:id', async (req, res, next) => {
     db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
-    db.one("SELECT username FROM users WHERE resident_id=$1 AND role='resident'", [id]),
+    db.one("SELECT id, username, active FROM users WHERE resident_id=$1 AND role='resident'", [id]),
     db.q(`SELECT d.*, s.name AS sitio, u.username AS account_username
           FROM residents d
           LEFT JOIN sitios s ON s.id = d.sitio_id
@@ -761,7 +762,22 @@ router.get('/residents/:id', async (req, res, next) => {
   });
 });
 
-// Merge duplicate resident (source_id) INTO this resident (target id), transferring all records & account
+router.post('/residents/:id/reset-password', u.requireAdmin, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  const acc = await db.one("SELECT * FROM users WHERE resident_id=$1 AND role='resident'", [id]);
+  const password = String(req.body.password || '');
+  if (!acc) u.flash(req, 'danger', 'This resident does not have an online account.');
+  else if (password.length < 8) u.flash(req, 'danger', 'New password must be at least 8 characters.');
+  else {
+    await db.upd('users', acc.id, { password_hash: bcrypt.hashSync(password, 10) });
+    await u.audit(req, 'reset password', 'user', acc.id, `Resident ${u.fullName(r)} (${acc.username})`);
+    u.flash(req, 'success', `Password reset for ${acc.username}.`);
+  }
+  res.redirect('/residents/' + id);
+});
+
 router.post('/residents/:id/merge', async (req, res, next) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const targetId = u.toInt(req.params.id);
@@ -780,7 +796,6 @@ router.post('/residents/:id/merge', async (req, res, next) => {
     return res.redirect('/residents/' + targetId);
   }
 
-  // Fill in missing fields on target from source
   const patch = {
     middle_name: target.middle_name || source.middle_name,
     suffix: target.suffix || source.suffix,
@@ -806,7 +821,6 @@ router.post('/residents/:id/merge', async (req, res, next) => {
 
   await db.upd('residents', targetId, patch);
 
-  // Transfer linked records and online account to targetId
   await db.q('UPDATE documents SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
   await db.q('UPDATE requests SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
   await db.q('UPDATE permits SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
@@ -825,7 +839,6 @@ router.post('/residents/:id/merge', async (req, res, next) => {
   res.redirect('/residents/' + targetId);
 });
 
-// Override / dismiss possible-match warning on a pending self-registered resident
 router.post('/residents/:id/dismiss-match', async (req, res, next) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const id = u.toInt(req.params.id);

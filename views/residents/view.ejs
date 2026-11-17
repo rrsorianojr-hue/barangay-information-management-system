@@ -84,7 +84,20 @@
         <dt>Address</dt><dd><%= r.address %></dd>
         <dt>Household</dt><dd><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= placement ? placement.household_no : '' %></a> — <%= placement ? placement.text : '' %><% } else { %>—<% } %></dd>
         <dt>Sectors</dt><dd><%= [r.voter && 'Registered voter', r.is_pwd && 'PWD', r.is_4ps && '4Ps', age(r.birthdate) >= 60 && 'Senior citizen'].filter(Boolean).join(', ') || '—' %></dd>
-        <dt>Online account</dt><dd><%= account ? account.username : 'None' %></dd>
+        <dt>Online account</dt>
+        <dd>
+          <% if (account) { %>
+            <b><%= account.username %></b> <%- badge(account.active ? 'active' : 'archived') %>
+            <% if (user.role === 'admin') { %>
+              <form class="d-flex gap-1 mt-1" method="post" action="/residents/<%= r.id %>/reset-password" data-confirm="Reset online password for <%= account.username %>?">
+                <input class="form-control form-control-sm" type="password" name="password" minlength="8" placeholder="New password (8+ chars)" required style="max-width:190px">
+                <button class="btn btn-sm btn-outline-secondary">Reset password</button>
+              </form>
+            <% } %>
+          <% } else { %>
+            None
+          <% } %>
+        </dd>
         <% extras.forEach(([label, value]) => { %><dt><%= label %></dt><dd><%= value %></dd><% }) %>
         <dt>Remarks</dt><dd><%= r.remarks %></dd>
       </dl>

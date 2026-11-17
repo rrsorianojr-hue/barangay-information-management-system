@@ -11,89 +11,170 @@
    };
    const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join('');
    const modBoxes = (prefix, chosen) => permissionModules.map(pm => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="permissions" value="${pm.key}" id="${prefix}m_${pm.key}" ${chosen && chosen.includes(pm.key) ? 'checked' : ''}><label class="form-check-label" for="${prefix}m_${pm.key}">${escapeHtml(pm.label)}</label></div>`).join(''); %>
-<div class="page-head"><h1>User accounts</h1><span class="text-muted"><%= residentAccounts %> resident account<%= residentAccounts === 1 ? '' : 's' %> (managed through Residents)</span></div>
-<div class="card p-3 mb-3">
-  <h2 class="h6">Add a staff / custom role account</h2>
-  <form class="row g-2" method="post" action="/users" autocomplete="off">
-    <div class="col-md-3"><label class="form-label small mb-0">Full name</label><input class="form-control" name="full_name"></div>
-    <div class="col-md-2"><label class="form-label small mb-0">Username</label><input class="form-control" name="username" required></div>
-    <div class="col-md-2"><label class="form-label small mb-0">Password (8+ chars)</label><input class="form-control" type="password" name="password" minlength="8" autocomplete="new-password" required></div>
-    <div class="col-md-2"><label class="form-label small mb-0">System Level</label><select class="form-select" name="role"><option value="staff">Staff / Custom Role</option><option value="admin">Administrator</option></select></div>
-    <div class="col-md-3"><label class="form-label small mb-0">Role Title (New or Existing)</label>
-      <input class="form-control" name="role_label" list="role_list" placeholder="e.g. Secretary, Clerk, BHW">
-      <datalist id="role_list">
-        <% existingRoles.forEach(rl => { %><option value="<%= rl %>"><% }) %>
-      </datalist>
-    </div>
-    <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sections this role may edit (uncheck all for View-Only)</label>
-      <div class="sitio-access" data-access>
-        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
-        <%- modBoxes('new_', []) %>
-      </div>
-    </div>
-    <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
-      <div class="sitio-access" data-access>
-        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
-        <%- boxes('new_', []) %>
-      </div>
-      <div class="form-text">Everyone can view records; only checked sections and sitios can be edited. Administrators can edit everything.</div></div>
-    <div class="col-12"><button class="btn btn-primary">Add account</button></div>
-  </form>
+
+<div class="page-head">
+  <h1>User accounts</h1>
 </div>
-<div class="card table-responsive">
-  <table class="table align-middle mb-0">
-    <thead><tr><th>Username</th><th>Role</th><th>Edit Permissions</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
-    <tbody>
-      <% rows.forEach(r => { %>
-        <tr>
-          <td><b><%= r.username %></b><br><small class="text-muted"><%= r.full_name %></small></td>
-          <td><%= r.role === 'admin' ? 'Administrator' : (r.role_label || 'Staff') %></td>
-          <td style="min-width:300px">
-            <%= accessText(r) %>
-            <% if (r.role === 'staff') { %>
-              <details><summary class="small text-primary">Edit role & permissions</summary>
-                <form method="post" action="/users/<%= r.id %>/sitios" class="mt-2 p-2 border rounded bg-light">
-                  <div class="mb-2">
-                    <label class="form-label small mb-0 fw-semibold">Role Title</label>
-                    <input class="form-control form-control-sm" name="role_label" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
-                  </div>
-                  <div class="mb-2">
-                    <div class="small fw-semibold">Allowed to edit sections:</div>
-                    <div class="sitio-access" data-access>
-                      <div class="form-check"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
-                      <%- modBoxes('u' + r.id + '_', modAccess(r) || []) %>
+
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item">
+    <a class="nav-link <%= tab === 'staff' ? 'active fw-semibold' : '' %>" href="/users?tab=staff">
+      Admins &amp; Staff (<%= rows.length %>)
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link <%= tab === 'residents' ? 'active fw-semibold' : '' %>" href="/users?tab=residents">
+      Resident Accounts (<%= residentAccounts %>)
+    </a>
+  </li>
+</ul>
+
+<% if (tab === 'staff') { %>
+  <div class="card p-3 mb-3">
+    <h2 class="h6">Add a staff / custom role account</h2>
+    <form class="row g-2" method="post" action="/users" autocomplete="off">
+      <div class="col-md-3"><label class="form-label small mb-0">Full name</label><input class="form-control" name="full_name"></div>
+      <div class="col-md-2"><label class="form-label small mb-0">Username</label><input class="form-control" name="username" required></div>
+      <div class="col-md-2"><label class="form-label small mb-0">Password (8+ chars)</label><input class="form-control" type="password" name="password" minlength="8" autocomplete="new-password" required></div>
+      <div class="col-md-2"><label class="form-label small mb-0">System Level</label><select class="form-select" name="role"><option value="staff">Staff / Custom Role</option><option value="admin">Administrator</option></select></div>
+      <div class="col-md-3"><label class="form-label small mb-0">Role Title (New or Existing)</label>
+        <input class="form-control" name="role_label" list="role_list" placeholder="e.g. Secretary, Clerk, BHW">
+        <datalist id="role_list">
+          <% existingRoles.forEach(rl => { %><option value="<%= rl %>"><% }) %>
+        </datalist>
+      </div>
+      <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sections this role may edit (uncheck all for View-Only)</label>
+        <div class="sitio-access" data-access>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
+          <%- modBoxes('new_', []) %>
+        </div>
+      </div>
+      <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
+        <div class="sitio-access" data-access>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
+          <%- boxes('new_', []) %>
+        </div>
+        <div class="form-text">Everyone can view records; only checked sections and sitios can be edited. Administrators can edit everything.</div></div>
+      <div class="col-12"><button class="btn btn-primary">Add account</button></div>
+    </form>
+  </div>
+
+  <div class="card table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Username</th><th>Role</th><th>Edit Permissions</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
+      <tbody>
+        <% rows.forEach(r => { %>
+          <tr>
+            <td><b><%= r.username %></b><br><small class="text-muted"><%= r.full_name %></small></td>
+            <td><%= r.role === 'admin' ? 'Administrator' : (r.role_label || 'Staff') %></td>
+            <td style="min-width:300px">
+              <%= accessText(r) %>
+              <% if (r.role === 'staff') { %>
+                <details><summary class="small text-primary">Edit role &amp; permissions</summary>
+                  <form method="post" action="/users/<%= r.id %>/sitios" class="mt-2 p-2 border rounded bg-light">
+                    <div class="mb-2">
+                      <label class="form-label small mb-0 fw-semibold">Role Title</label>
+                      <input class="form-control form-control-sm" name="role_label" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
                     </div>
-                  </div>
-                  <div class="mb-2">
-                    <div class="small fw-semibold">Allowed to edit sitios:</div>
-                    <div class="sitio-access" data-access>
-                      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
-                      <%- boxes('u' + r.id + '_', access(r) || []) %>
+                    <div class="mb-2">
+                      <div class="small fw-semibold">Allowed to edit sections:</div>
+                      <div class="sitio-access" data-access>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
+                        <%- modBoxes('u' + r.id + '_', modAccess(r) || []) %>
+                      </div>
                     </div>
-                  </div>
-                  <button class="btn btn-sm btn-primary">Save permissions</button>
-                </form>
-              </details>
-            <% } %>
-          </td>
-          <td><%- badge(r.active ? 'active' : 'archived') %></td>
-          <td>
-            <form class="d-flex gap-1" method="post" action="/users/<%= r.id %>/password" data-confirm="Reset the password for <%= r.username %>?">
-              <input class="form-control form-control-sm" type="password" name="password" minlength="8" placeholder="New password" autocomplete="new-password" required style="max-width:160px">
-              <button class="btn btn-sm btn-outline-secondary">Reset</button>
-            </form>
-          </td>
-          <td class="text-end">
-            <% if (r.id !== user.id) { %>
-              <div class="d-flex gap-1 justify-content-end">
-                <form method="post" action="/users/<%= r.id %>/toggle"><button class="btn btn-sm btn-outline-<%= r.active ? 'secondary' : 'success' %>"><%= r.active ? 'Disable' : 'Enable' %></button></form>
-                <form method="post" action="/users/<%= r.id %>/delete" data-confirm="Permanently delete the account <%= r.username %>? Records they made are kept."><button class="btn btn-sm btn-outline-danger" title="Delete account"><i class="fa-solid fa-trash"></i></button></form>
-              </div>
-            <% } %>
-          </td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
-</div>
+                    <div class="mb-2">
+                      <div class="small fw-semibold">Allowed to edit sitios:</div>
+                      <div class="sitio-access" data-access>
+                        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
+                        <%- boxes('u' + r.id + '_', access(r) || []) %>
+                      </div>
+                    </div>
+                    <button class="btn btn-sm btn-primary">Save permissions</button>
+                  </form>
+                </details>
+              <% } %>
+            </td>
+            <td><%- badge(r.active ? 'active' : 'archived') %></td>
+            <td>
+              <form class="d-flex gap-1" method="post" action="/users/<%= r.id %>/password" data-confirm="Reset the password for <%= r.username %>?">
+                <input type="hidden" name="tab" value="staff">
+                <input class="form-control form-control-sm" type="password" name="password" minlength="8" placeholder="New password" autocomplete="new-password" required style="max-width:160px">
+                <button class="btn btn-sm btn-outline-secondary">Reset</button>
+              </form>
+            </td>
+            <td class="text-end">
+              <% if (r.id !== user.id) { %>
+                <div class="d-flex gap-1 justify-content-end">
+                  <form method="post" action="/users/<%= r.id %>/toggle">
+                    <input type="hidden" name="tab" value="staff">
+                    <button class="btn btn-sm btn-outline-<%= r.active ? 'secondary' : 'success' %>"><%= r.active ? 'Disable' : 'Enable' %></button>
+                  </form>
+                  <form method="post" action="/users/<%= r.id %>/delete" data-confirm="Permanently delete the account <%= r.username %>? Records they made are kept.">
+                    <button class="btn btn-sm btn-outline-danger" title="Delete account"><i class="fa-solid fa-trash"></i></button>
+                  </form>
+                </div>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } else { %>
+  <div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h2 class="h6 mb-0">Resident online accounts (<%= residentAccounts %>)</h2>
+        <div class="small text-muted">Resident accounts are created when residents register online. Only administrators can reset forgotten resident passwords.</div>
+      </div>
+      <form class="d-flex gap-2" method="get" action="/users">
+        <input type="hidden" name="tab" value="residents">
+        <input class="form-control form-control-sm" name="rq" value="<%= qRes %>" placeholder="Search username or resident name...">
+        <button class="btn btn-sm btn-outline-secondary">Search</button>
+        <% if (qRes) { %><a class="btn btn-sm btn-link" href="/users?tab=residents">Clear</a><% } %>
+      </form>
+    </div>
+  </div>
+
+  <div class="card table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Username</th><th>Resident Profile</th><th>Sitio</th><th>Account Status</th><th>Reset Forgotten Password</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        <% residentUsers.forEach(ru => { %>
+          <tr>
+            <td><b><%= ru.username %></b></td>
+            <td>
+              <% if (ru.resident_id) { %>
+                <a href="/residents/<%= ru.resident_id %>"><%= ru.full_name || ('Resident #' + ru.resident_id) %></a>
+                <%- badge(ru.resident_status) %>
+              <% } else { %>
+                <%= ru.full_name || '—' %>
+              <% } %>
+            </td>
+            <td><%= ru.sitio || '—' %></td>
+            <td><%- badge(ru.active ? 'active' : 'archived') %></td>
+            <td>
+              <form class="d-flex gap-1" method="post" action="/users/<%= ru.id %>/password" data-confirm="Reset the password for resident <%= ru.username %>?">
+                <input type="hidden" name="tab" value="residents">
+                <input class="form-control form-control-sm" type="password" name="password" minlength="8" placeholder="New password (8+ chars)" autocomplete="new-password" required style="max-width:190px">
+                <button class="btn btn-sm btn-outline-secondary">Reset</button>
+              </form>
+            </td>
+            <td class="text-end">
+              <form method="post" action="/users/<%= ru.id %>/toggle" class="d-inline">
+                <input type="hidden" name="tab" value="residents">
+                <button class="btn btn-sm btn-outline-<%= ru.active ? 'secondary' : 'success' %>"><%= ru.active ? 'Disable' : 'Enable' %></button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (!residentUsers.length) { %>
+          <tr><td colspan="6" class="text-muted">No resident online accounts found.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+
 <%- include('partials/foot') %>

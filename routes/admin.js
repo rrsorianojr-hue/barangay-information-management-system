@@ -73,11 +73,26 @@ router.post('/resident-fields/:id/delete', async (req, res) => {
 });
 
 router.get('/users', async (req, res) => {
+  const tab = req.query.tab === 'residents' ? 'residents' : 'staff';
+  const qRes = String(req.query.rq || '').trim();
   const rows = await db.q("SELECT id, username, full_name, role, role_label, active, sitio_ids, permissions, created_at FROM users WHERE role <> 'resident' ORDER BY role, username");
+  const residentUsers = await db.q(
+    `SELECT u.id, u.username, u.full_name, u.active, u.created_at, r.id AS resident_id, r.status AS resident_status, s.name AS sitio
+     FROM users u
+     LEFT JOIN residents r ON r.id = u.resident_id
+     LEFT JOIN sitios s ON s.id = r.sitio_id
+     WHERE u.role = 'resident'
+       AND ($1 = '' OR u.username ILIKE '%'||$1||'%' OR coalesce(u.full_name,'') ILIKE '%'||$1||'%')
+     ORDER BY u.username LIMIT 300`,
+    [qRes]
+  );
   const existingRoles = [...new Set(rows.map((r) => r.role_label).filter(Boolean))];
   res.render('users', {
     title: 'User accounts',
+    tab,
     rows,
+    residentUsers,
+    qRes,
     existingRoles,
     permissionModules: u.PERMISSION_MODULES,
     parsePermissions: u.parsePermissions,
@@ -92,8 +107,6 @@ async function sitioAccess(body) {
   return [].concat(body.sitio_ids || []).map(Number).filter((id) => valid.includes(id)).join(',');
 }
 
-// Returns NULL for all modules, or a JSON array string (e.g. '["residents","households"]' or '[]')
-// so PostgreSQL JSON / JSONB / TEXT columns all accept it cleanly.
 function modulePermissionsJson(body) {
   if (body.all_modules) return null;
   const valid = u.PERMISSION_MODULES.map((m) => m.key);
@@ -114,7 +127,7 @@ router.post('/users/:id/sitios', async (req, res) => {
     await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}, edit=${parsed === null ? 'all' : parsed.join(',') || 'view-only'}`);
     u.flash(req, 'success', `Role and edit permissions updated for ${row.username}.`);
   }
-  res.redirect('/users');
+  res.redirect('/users?tab=staff');
 });
 
 router.post('/users', async (req, res) => {
@@ -138,11 +151,12 @@ router.post('/users', async (req, res) => {
     await u.audit(req, 'added', 'user', row.id, `${username} (${roleLabel || role})`);
     u.flash(req, 'success', 'Account created.');
   }
-  res.redirect('/users');
+  res.redirect('/users?tab=staff');
 });
 
 router.post('/users/:id/toggle', async (req, res) => {
   const id = u.toInt(req.params.id);
+  const tab = req.body.tab === 'residents' ? 'residents' : 'staff';
   const row = await db.one('SELECT * FROM users WHERE id=$1', [id]);
   if (!row || row.id === req.user.id) u.flash(req, 'danger', 'You cannot disable your own account.');
   else {
@@ -150,7 +164,7 @@ router.post('/users/:id/toggle', async (req, res) => {
     await u.audit(req, row.active ? 'disabled' : 'enabled', 'user', id, row.username);
     u.flash(req, 'success', `Account ${row.active ? 'disabled' : 'enabled'}.`);
   }
-  res.redirect('/users');
+  res.redirect('/users?tab=' + tab);
 });
 
 router.post('/users/:id/delete', async (req, res) => {
@@ -169,11 +183,12 @@ router.post('/users/:id/delete', async (req, res) => {
     await u.audit(req, 'deleted', 'user', id, `${row.username} (${row.role})`);
     u.flash(req, 'success', `Account ${row.username} deleted.`);
   }
-  res.redirect('/users');
+  res.redirect('/users?tab=staff');
 });
 
 router.post('/users/:id/password', async (req, res) => {
   const id = u.toInt(req.params.id);
+  const tab = req.body.tab === 'residents' ? 'residents' : 'staff';
   const row = await db.one('SELECT * FROM users WHERE id=$1', [id]);
   const password = String(req.body.password || '');
   if (!row) u.flash(req, 'danger', 'Account not found.');
@@ -183,7 +198,7 @@ router.post('/users/:id/password', async (req, res) => {
     await u.audit(req, 'reset password', 'user', id, row.username);
     u.flash(req, 'success', `Password reset for ${row.username}.`);
   }
-  res.redirect('/users');
+  res.redirect('/users?tab=' + tab);
 });
 
 const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
