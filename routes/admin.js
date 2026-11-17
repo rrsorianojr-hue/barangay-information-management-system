@@ -80,6 +80,7 @@ router.get('/users', async (req, res) => {
     rows,
     existingRoles,
     permissionModules: u.PERMISSION_MODULES,
+    parsePermissions: u.parsePermissions,
     residentAccounts: (await db.one("SELECT count(*)::int n FROM users WHERE role='resident'")).n,
     sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
   });
@@ -91,10 +92,13 @@ async function sitioAccess(body) {
   return [].concat(body.sitio_ids || []).map(Number).filter((id) => valid.includes(id)).join(',');
 }
 
-function modulePermissions(body) {
+// Returns NULL for all modules, or a JSON array string (e.g. '["residents","households"]' or '[]')
+// so PostgreSQL JSON / JSONB / TEXT columns all accept it cleanly.
+function modulePermissionsJson(body) {
   if (body.all_modules) return null;
   const valid = u.PERMISSION_MODULES.map((m) => m.key);
-  return [].concat(body.permissions || []).map((k) => String(k).trim()).filter((k) => valid.includes(k)).join(',');
+  const chosen = [].concat(body.permissions || []).map((k) => String(k).trim()).filter((k) => valid.includes(k));
+  return JSON.stringify(chosen);
 }
 
 router.post('/users/:id/sitios', async (req, res) => {
@@ -103,10 +107,11 @@ router.post('/users/:id/sitios', async (req, res) => {
   if (!row) u.flash(req, 'danger', 'Sitio & module permissions apply to staff/custom role accounts only. Administrators can edit everything.');
   else {
     const access = await sitioAccess(req.body);
-    const perms = modulePermissions(req.body);
+    const permsJson = modulePermissionsJson(req.body);
     const roleLabel = u.clean(req.body.role_label);
-    await db.upd('users', id, { sitio_ids: access, permissions: perms, role_label: roleLabel });
-    await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}, edit=${perms === null ? 'all' : perms || 'view-only'}`);
+    await db.upd('users', id, { sitio_ids: access, permissions: permsJson, role_label: roleLabel });
+    const parsed = u.parsePermissions(permsJson);
+    await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}, edit=${parsed === null ? 'all' : parsed.join(',') || 'view-only'}`);
     u.flash(req, 'success', `Role and edit permissions updated for ${row.username}.`);
   }
   res.redirect('/users');
@@ -128,7 +133,7 @@ router.post('/users', async (req, res) => {
       role,
       role_label: roleLabel,
       sitio_ids: role === 'staff' ? await sitioAccess(req.body) : null,
-      permissions: role === 'staff' ? modulePermissions(req.body) : null,
+      permissions: role === 'staff' ? modulePermissionsJson(req.body) : null,
     });
     await u.audit(req, 'added', 'user', row.id, `${username} (${roleLabel || role})`);
     u.flash(req, 'success', 'Account created.');
@@ -214,7 +219,6 @@ router.post('/settings', async (req, res) => {
     else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
   }
 
-  // Save Auto Document Header (logo placement mode, left/right/center logos, lines & fonts)
   await letterhead.saveGlobal(letterhead.parseFromBody(req.body));
 
   u.clearSettingsCache();

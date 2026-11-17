@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const access = r => r.role === 'admin' || r.sitio_ids == null ? null : String(r.sitio_ids).split(',').filter(Boolean).map(Number);
-   const modAccess = r => r.role === 'admin' || r.permissions == null ? null : String(r.permissions).split(',').map(s => s.trim()).filter(Boolean);
+   const modAccess = r => r.role === 'admin' ? null : parsePermissions(r.permissions);
    const accessText = r => {
      if (r.role === 'admin') return 'Full access (Administrator)';
      const a = access(r);
