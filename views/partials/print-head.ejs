@@ -110,3 +110,214 @@
       </div>
     <% } %>
   <% } %>
+  <!-- BIMS Print Margin Controls -->
+<script>
+(function () {
+  const STORAGE_KEY = 'bims_print_margins_v1';
+  const PRESETS = {
+    normal:   { top: 1.0,  right: 1.0,  bottom: 1.0,  left: 1.0 },
+    moderate: { top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 },
+    narrow:   { top: 0.5,  right: 0.5,  bottom: 0.5,  left: 0.5 },
+    minimal:  { top: 0.25, right: 0.25, bottom: 0.25, left: 0.25 },
+    wide:     { top: 1.25, right: 1.25, bottom: 1.25, left: 1.25 }
+  };
+
+  const pageStyle = document.createElement('style');
+  pageStyle.id = 'bims-margin-style';
+  document.head.appendChild(pageStyle);
+
+  const uiStyle = document.createElement('style');
+  uiStyle.textContent = `
+    #bims-margin-bar {
+      position: sticky;
+      top: 0;
+      z-index: 99999;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+      border-bottom: 1px solid #334155;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    #bims-margin-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+      font-weight: 500;
+      color: #e2e8f0;
+    }
+    #bims-margin-bar select,
+    #bims-margin-bar input[type="number"] {
+      background: #1e293b;
+      color: #ffffff;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 4px 7px;
+      font-size: 13px;
+    }
+    #bims-margin-bar input[type="number"] {
+      width: 62px;
+    }
+    #bims-margin-bar button {
+      border: none;
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #bims-margin-reset {
+      background: #334155;
+      color: #f8fafc;
+    }
+    #bims-margin-reset:hover {
+      background: #475569;
+    }
+    #bims-margin-print {
+      margin-left: auto;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    #bims-margin-print:hover {
+      background: #1d4ed8;
+    }
+    @media print {
+      #bims-margin-bar {
+        display: none !important;
+      }
+    }
+  `;
+  document.head.appendChild(uiStyle);
+
+  function applyMargins(margins, save = true) {
+    const top = Math.max(0, parseFloat(margins.top) || 0);
+    const right = Math.max(0, parseFloat(margins.right) || 0);
+    const bottom = Math.max(0, parseFloat(margins.bottom) || 0);
+    const left = Math.max(0, parseFloat(margins.left) || 0);
+
+    pageStyle.textContent = `@page { margin: ${top}in ${right}in ${bottom}in ${left}in; }`;
+
+    const elTop = document.getElementById('bims-m-top');
+    const elRight = document.getElementById('bims-m-right');
+    const elBottom = document.getElementById('bims-m-bottom');
+    const elLeft = document.getElementById('bims-m-left');
+
+    if (elTop) elTop.value = top;
+    if (elRight) elRight.value = right;
+    if (elBottom) elBottom.value = bottom;
+    if (elLeft) elLeft.value = left;
+
+    if (save) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          preset: margins.preset || 'custom',
+          top, right, bottom, left
+        }));
+      } catch (e) {}
+    }
+  }
+
+  function getInitialMargins() {
+    const params = new URLSearchParams(window.location.search);
+    const urlPreset = params.get('margin');
+
+    if (urlPreset && PRESETS[urlPreset]) {
+      return { preset: urlPreset, ...PRESETS[urlPreset] };
+    }
+    if (params.has('mt') || params.has('mr') || params.has('mb') || params.has('ml')) {
+      return {
+        preset: 'custom',
+        top: parseFloat(params.get('mt') ?? 1),
+        right: parseFloat(params.get('mr') ?? 1),
+        bottom: parseFloat(params.get('mb') ?? 1),
+        left: parseFloat(params.get('ml') ?? 1)
+      };
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && typeof saved.top === 'number') return saved;
+    } catch (e) {}
+
+    return { preset: 'normal', ...PRESETS.normal };
+  }
+
+  function initToolbar() {
+    if (document.getElementById('bims-margin-bar')) return;
+
+    // Move @page style to end of body so it overrides any template-specific @page rules
+    document.body.appendChild(pageStyle);
+
+    const initial = getInitialMargins();
+
+    const bar = document.createElement('div');
+    bar.id = 'bims-margin-bar';
+    bar.innerHTML = `
+      <label>
+        <strong>Print Margins:</strong>
+        <select id="bims-m-preset">
+          <option value="normal">Normal (1.0 in)</option>
+          <option value="moderate">Moderate (0.75 in)</option>
+          <option value="narrow">Narrow (0.5 in)</option>
+          <option value="minimal">Minimal (0.25 in)</option>
+          <option value="wide">Wide (1.25 in)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label>Top <input type="number" id="bims-m-top" step="0.05" min="0" max="3"> in</label>
+      <label>Right <input type="number" id="bims-m-right" step="0.05" min="0" max="3"> in</label>
+      <label>Bottom <input type="number" id="bims-m-bottom" step="0.05" min="0" max="3"> in</label>
+      <label>Left <input type="number" id="bims-m-left" step="0.05" min="0" max="3"> in</label>
+      <button type="button" id="bims-margin-reset">Reset</button>
+      <button type="button" id="bims-margin-print">Print</button>
+    `;
+
+    document.body.insertBefore(bar, document.body.firstChild);
+
+    const presetSelect = document.getElementById('bims-m-preset');
+    presetSelect.value = initial.preset || 'normal';
+    applyMargins(initial, false);
+
+    presetSelect.addEventListener('change', function () {
+      if (PRESETS[this.value]) {
+        applyMargins({ preset: this.value, ...PRESETS[this.value] }, true);
+      }
+    });
+
+    ['bims-m-top', 'bims-m-right', 'bims-m-bottom', 'bims-m-left'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', function () {
+        presetSelect.value = 'custom';
+        applyMargins({
+          preset: 'custom',
+          top: document.getElementById('bims-m-top').value,
+          right: document.getElementById('bims-m-right').value,
+          bottom: document.getElementById('bims-m-bottom').value,
+          left: document.getElementById('bims-m-left').value
+        }, true);
+      });
+    });
+
+    document.getElementById('bims-margin-reset').addEventListener('click', function () {
+      presetSelect.value = 'normal';
+      applyMargins({ preset: 'normal', ...PRESETS.normal }, true);
+    });
+
+    document.getElementById('bims-margin-print').addEventListener('click', function () {
+      window.print();
+    });
+  }
+
+  applyMargins(getInitialMargins(), false);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initToolbar);
+  } else {
+    initToolbar();
+  }
+})();
+</script>

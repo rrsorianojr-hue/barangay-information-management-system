@@ -1035,4 +1035,101 @@
     });
   })();
 </script>
+<!-- BIMS Report Builder Margin Selector -->
+<script>
+(function () {
+  const STORAGE_KEY = 'bims_print_margins_v1';
+  const PRESETS = {
+    normal:   { top: 1.0,  right: 1.0,  bottom: 1.0,  left: 1.0 },
+    moderate: { top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 },
+    narrow:   { top: 0.5,  right: 0.5,  bottom: 0.5,  left: 0.5 },
+    minimal:  { top: 0.25, right: 0.25, bottom: 0.25, left: 0.25 },
+    wide:     { top: 1.25, right: 1.25, bottom: 1.25, left: 1.25 }
+  };
+
+  // Locate the report builder form using its existing signatories/disclosure elements
+  const anchor = document.getElementById('signatoriesList') || document.getElementById('disclosureInput');
+  const form = anchor ? anchor.closest('form') : document.querySelector('main form, form');
+  if (!form || document.getElementById('builder-margin')) return;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'mb-3 mt-2';
+  wrapper.innerHTML = `
+    <label for="builder-margin" class="form-label fw-semibold mb-1">Page Margins</label>
+    <select name="margin" id="builder-margin" class="form-select form-select-sm">
+      <option value="normal" selected>Normal (1.0 in all sides)</option>
+      <option value="moderate">Moderate (0.75 in all sides)</option>
+      <option value="narrow">Narrow (0.5 in — fits wider tables)</option>
+      <option value="minimal">Minimal (0.25 in)</option>
+      <option value="wide">Wide (1.25 in — formal letterhead)</option>
+      <option value="custom">Custom Margins</option>
+    </select>
+    <div id="builder-custom-margins" class="row g-1 mt-1" style="display: none;">
+      <div class="col-3">
+        <label class="form-label small mb-0">Top (in)</label>
+        <input type="number" name="mt" id="builder-mt" class="form-control form-control-sm" step="0.05" min="0" max="3" value="1">
+      </div>
+      <div class="col-3">
+        <label class="form-label small mb-0">Right (in)</label>
+        <input type="number" name="mr" id="builder-mr" class="form-control form-control-sm" step="0.05" min="0" max="3" value="1">
+      </div>
+      <div class="col-3">
+        <label class="form-label small mb-0">Bottom (in)</label>
+        <input type="number" name="mb" id="builder-mb" class="form-control form-control-sm" step="0.05" min="0" max="3" value="1">
+      </div>
+      <div class="col-3">
+        <label class="form-label small mb-0">Left (in)</label>
+        <input type="number" name="ml" id="builder-ml" class="form-control form-control-sm" step="0.05" min="0" max="3" value="1">
+      </div>
+    </div>
+  `;
+
+  // Insert right above the submit button container inside the form
+  const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+  let insertTarget = submitBtn;
+  while (insertTarget && insertTarget.parentElement !== form) {
+    insertTarget = insertTarget.parentElement;
+  }
+  if (insertTarget) {
+    form.insertBefore(wrapper, insertTarget);
+  } else {
+    form.appendChild(wrapper);
+  }
+
+  const select = document.getElementById('builder-margin');
+  const customBox = document.getElementById('builder-custom-margins');
+
+  // Restore last saved margin preset if available
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && saved.preset) {
+      select.value = saved.preset;
+      if (saved.preset === 'custom') {
+        customBox.style.display = 'flex';
+        document.getElementById('builder-mt').value = saved.top ?? 1;
+        document.getElementById('builder-mr').value = saved.right ?? 1;
+        document.getElementById('builder-mb').value = saved.bottom ?? 1;
+        document.getElementById('builder-ml').value = saved.left ?? 1;
+      }
+    }
+  } catch (e) {}
+
+  select.addEventListener('change', function () {
+    customBox.style.display = this.value === 'custom' ? 'flex' : 'none';
+  });
+
+  form.addEventListener('submit', function () {
+    const preset = select.value;
+    const margins = PRESETS[preset] || {
+      top: parseFloat(document.getElementById('builder-mt').value) || 0,
+      right: parseFloat(document.getElementById('builder-mr').value) || 0,
+      bottom: parseFloat(document.getElementById('builder-mb').value) || 0,
+      left: parseFloat(document.getElementById('builder-ml').value) || 0
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset, ...margins }));
+    } catch (e) {}
+  });
+})();
+</script>
 <%- include('../partials/foot') %>
