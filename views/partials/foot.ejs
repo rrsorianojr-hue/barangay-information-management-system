@@ -1,6 +1,72 @@
-  </main>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/js/main.js"></script>
+</main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    (function () {
+      // Automatically enables live search-as-you-type on GET filter/search forms
+      const searchInputs = document.querySelectorAll('form[method="get" i] input[name="q"], form[method="get" i] input[name="rq"], form:not([method]) input[name="q"], form:not([method]) input[name="rq"]');
+
+      searchInputs.forEach((input) => {
+        const form = input.closest('form');
+        if (!form) return;
+
+        let timer = null;
+        let controller = null;
+
+        async function runLiveSearch() {
+          const action = (form.getAttribute('action') || window.location.pathname).split('#')[0];
+          const params = new URLSearchParams(new FormData(form));
+          params.delete('page');
+          const query = params.toString();
+          const url = query ? `${action}?${query}` : action;
+
+          if (controller) controller.abort();
+          controller = new AbortController();
+
+          try {
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) return;
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+
+            const newTables = doc.querySelectorAll('.card.table-responsive');
+            const curTables = document.querySelectorAll('.card.table-responsive');
+            if (newTables.length && newTables.length === curTables.length) {
+              curTables.forEach((tbl, idx) => {
+                tbl.innerHTML = newTables[idx].innerHTML;
+              });
+            }
+
+            const newHead = doc.querySelector('.page-head');
+            const curHead = document.querySelector('.page-head');
+            if (newHead && curHead && !curHead.contains(form)) {
+              curHead.innerHTML = newHead.innerHTML;
+            }
+
+            const newPag = doc.querySelector('.pagination');
+            const curPag = document.querySelector('.pagination');
+            if (newPag && curPag && curPag.parentElement) {
+              curPag.parentElement.innerHTML = newPag.parentElement.innerHTML;
+            } else if (!newPag && curPag) {
+              curPag.innerHTML = '';
+            }
+
+            window.history.replaceState(null, '', url);
+          } catch (err) {
+            if (err.name !== 'AbortError') console.error(err);
+          }
+        }
+
+        input.addEventListener('input', () => {
+          clearTimeout(timer);
+          timer = setTimeout(runLiveSearch, 250);
+        });
+
+        form.querySelectorAll('select').forEach((sel) => {
+          sel.addEventListener('change', runLiveSearch);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
