@@ -41,10 +41,12 @@
   <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
 </div>
 
-<form method="get" action="/residents/print/report" target="_blank">
+<form method="get" action="/residents/print/report" target="_blank" id="printBuilderForm">
+  <input type="hidden" name="lh_submitted" value="1">
+
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: FILTERS, HEADER FORMATTING, WATERMARKS & SIGNATORIES -->
+    <!-- LEFT COLUMN: FILTERS, LETTERHEAD, DOCUMENT HEADING, WATERMARKS & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy"><span class="step-num">1</span>Who to include</h2>
@@ -139,9 +141,139 @@
         <% } %>
       </div>
 
-      <!-- STEP 2: HEADER DETAILS, HEADER FORMATTING & OPTIONAL WATERMARKS -->
+      <!-- STEP 2A: OFFICIAL BARANGAY LETTERHEAD (GLOBAL DEFAULT + PER-PRINTOUT OVERRIDE) -->
       <div class="card p-3 mb-3">
-        <h2 class="h6 text-navy"><span class="step-num">2</span>Header details, formatting & watermarks <small class="text-muted fw-normal">(all optional)</small></h2>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 text-navy mb-0"><span class="step-num">2</span>Official Letterhead <small class="text-muted fw-normal">(global + override)</small></h2>
+          <div class="d-flex gap-1">
+            <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="saveGlobalLhBtn" title="Save these letterhead settings as default for all BIMS documents">Save as Global Default</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="resetGlobalLhBtn" title="Restore original Barangay letterhead">Reset</button>
+          </div>
+        </div>
+        <div id="lhSaveFeedback" class="small text-success fw-semibold mb-2" style="display:none;"></div>
+
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Letterhead display</label>
+            <select class="form-select form-select-sm" name="lh_mode" id="lhModeSelect">
+              <option value="show" <%= c.lh.mode === 'show' ? 'selected' : '' %>>Show letterhead</option>
+              <option value="hide" <%= c.lh.mode === 'hide' ? 'selected' : '' %>>Hide letterhead</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Seal / Logo position</label>
+            <select class="form-select form-select-sm" name="lh_seal_pos">
+              <option value="left" <%= c.lh.seal_pos === 'left' ? 'selected' : '' %>>Left of text (Default)</option>
+              <option value="right" <%= c.lh.seal_pos === 'right' ? 'selected' : '' %>>Right of text</option>
+              <option value="top" <%= c.lh.seal_pos === 'top' ? 'selected' : '' %>>Centered above text</option>
+              <option value="dual" <%= c.lh.seal_pos === 'dual' ? 'selected' : '' %>>Both sides (Left & Right)</option>
+            </select>
+          </div>
+
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Seal size</label>
+            <select class="form-select form-select-sm" name="lh_seal_size">
+              <option value="48" <%= c.lh.seal_size === '48' ? 'selected' : '' %>>Small (48px)</option>
+              <option value="56" <%= c.lh.seal_size === '56' ? 'selected' : '' %>>Compact (56px)</option>
+              <option value="64" <%= c.lh.seal_size === '64' ? 'selected' : '' %>>Standard (64px)</option>
+              <option value="76" <%= c.lh.seal_size === '76' ? 'selected' : '' %>>Medium (76px)</option>
+              <option value="90" <%= c.lh.seal_size === '90' ? 'selected' : '' %>>Large (90px)</option>
+              <option value="105" <%= c.lh.seal_size === '105' ? 'selected' : '' %>>Extra Large (105px)</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Text alignment</label>
+            <select class="form-select form-select-sm" name="lh_align">
+              <option value="center" <%= c.lh.align === 'center' ? 'selected' : '' %>>Center</option>
+              <option value="left" <%= c.lh.align === 'left' ? 'selected' : '' %>>Left</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Bottom divider line</label>
+            <select class="form-select form-select-sm" name="lh_border">
+              <option value="thick" <%= c.lh.border === 'thick' ? 'selected' : '' %>>Thick line (Default)</option>
+              <option value="thin" <%= c.lh.border === 'thin' ? 'selected' : '' %>>Thin line</option>
+              <option value="double" <%= c.lh.border === 'double' ? 'selected' : '' %>>Double formal line</option>
+              <option value="none" <%= c.lh.border === 'none' ? 'selected' : '' %>>No line</option>
+            </select>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label small mb-0">Line 1 (Top line)</label>
+            <input class="form-control form-control-sm" name="lh_line1" value="<%= c.lh.line1 %>" placeholder="Republic of the Philippines">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Line 2 (Province / Municipality)</label>
+            <input class="form-control form-control-sm" name="lh_line2" value="<%= c.lh.line2 %>" placeholder="Province of Bohol · Municipality of Calape">
+          </div>
+          <div class="col-sm-8">
+            <label class="form-label small mb-0">Line 3 (Barangay / Main Heading)</label>
+            <input class="form-control form-control-sm" name="lh_line3" value="<%= c.lh.line3 %>" placeholder="BARANGAY MANDAUG">
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Line 3 size</label>
+            <select class="form-select form-select-sm" name="lh_line3_size">
+              <option value="11" <%= c.lh.line3_size === '11' ? 'selected' : '' %>>11 pt</option>
+              <option value="12" <%= c.lh.line3_size === '12' ? 'selected' : '' %>>12 pt</option>
+              <option value="13" <%= c.lh.line3_size === '13' ? 'selected' : '' %>>13 pt (Default)</option>
+              <option value="14" <%= c.lh.line3_size === '14' ? 'selected' : '' %>>14 pt</option>
+              <option value="16" <%= c.lh.line3_size === '16' ? 'selected' : '' %>>16 pt</option>
+              <option value="18" <%= c.lh.line3_size === '18' ? 'selected' : '' %>>18 pt</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Line 4 (Office / Committee — optional)</label>
+            <input class="form-control form-control-sm" name="lh_line4" value="<%= c.lh.line4 %>" placeholder="e.g. OFFICE OF THE PUNONG BARANGAY">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Line 5 (Contact / Address — optional)</label>
+            <input class="form-control form-control-sm" name="lh_line5" value="<%= c.lh.line5 %>" placeholder="e.g. Mandaug, Calape, Bohol">
+          </div>
+
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Letterhead font</label>
+            <select class="form-select form-select-sm" name="lh_font_style">
+              <option value="inherit" <%= c.lh.font_style === 'inherit' ? 'selected' : '' %>>Match document font</option>
+              <option value="serif" <%= c.lh.font_style === 'serif' ? 'selected' : '' %>>Times New Roman (Formal Serif)</option>
+              <option value="sans" <%= c.lh.font_style === 'sans' ? 'selected' : '' %>>Arial (Clean Sans)</option>
+              <option value="calibri" <%= c.lh.font_style === 'calibri' ? 'selected' : '' %>>Calibri (Modern Sans)</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Space below letterhead</label>
+            <select class="form-select form-select-sm" name="lh_margin_bottom">
+              <option value="6" <%= c.lh.margin_bottom === '6' ? 'selected' : '' %>>Tight (6px)</option>
+              <option value="14" <%= c.lh.margin_bottom === '14' ? 'selected' : '' %>>Standard (14px)</option>
+              <option value="22" <%= c.lh.margin_bottom === '22' ? 'selected' : '' %>>Medium (22px)</option>
+              <option value="32" <%= c.lh.margin_bottom === '32' ? 'selected' : '' %>>Large (32px)</option>
+            </select>
+          </div>
+
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Custom primary seal URL <span class="text-muted">(optional)</span></label>
+            <input class="form-control form-control-sm" name="lh_seal_url" value="<%= c.lh.seal_url %>" placeholder="Leave blank for Barangay Seal">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-0">Right seal URL <span class="text-muted">(for Both sides)</span></label>
+            <input class="form-control form-control-sm" name="lh_seal_right_url" value="<%= c.lh.seal_right_url %>" placeholder="Optional second logo">
+          </div>
+
+          <div class="col-12 d-flex gap-3 mt-1">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="lh_seal_show" value="1" id="lhSealShowCheck" <%= checked(c.lh.seal_show === '1') %>>
+              <label class="form-check-label small" for="lhSealShowCheck">Show seal / logo</label>
+            </div>
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="lh_line3_bold" value="1" id="lhLine3BoldCheck" <%= checked(c.lh.line3_bold === '1') %>>
+              <label class="form-check-label small" for="lhLine3BoldCheck">Bold Line 3</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2B: DOCUMENT HEADING, FORMATTING & OPTIONAL WATERMARKS -->
+      <div class="card p-3 mb-3">
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Document Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
         <div class="row g-2">
           <div class="col-12">
             <label class="form-label small mb-0">Document Title</label>
@@ -159,9 +291,8 @@
             </div>
           </div>
 
-          <!-- Header Formatting Options -->
           <div class="col-sm-4">
-            <label class="form-label small mb-0">Header alignment</label>
+            <label class="form-label small mb-0">Heading alignment</label>
             <select class="form-select form-select-sm" name="header_align">
               <option value="center" <%= c.header_align === 'center' ? 'selected' : '' %>>Center</option>
               <option value="left" <%= c.header_align === 'left' ? 'selected' : '' %>>Left</option>
@@ -187,7 +318,7 @@
           </div>
 
           <div class="col-sm-6">
-            <label class="form-label small mb-0">Divider line below header</label>
+            <label class="form-label small mb-0">Divider line below heading</label>
             <select class="form-select form-select-sm" name="header_border">
               <option value="none" <%= c.header_border === 'none' ? 'selected' : '' %>>None</option>
               <option value="single" <%= c.header_border === 'single' ? 'selected' : '' %>>Single solid line</option>
@@ -205,7 +336,7 @@
 
         <div class="mt-2">
           <div class="d-flex justify-content-between align-items-center mb-1">
-            <label class="form-label small mb-0">Additional header fields <span class="text-muted">(e.g. Purok, Control No.)</span></label>
+            <label class="form-label small mb-0">Additional header fields <span class="text-muted">(e.g. Control No., Purok)</span></label>
             <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="addCustomFieldBtn">+ Add field</button>
           </div>
           <div id="customFieldsList">
@@ -271,9 +402,9 @@
         </div>
       </div>
 
-      <!-- STEP 3: DISCLOSURE & SIGNATORIES -->
+      <!-- STEP 4: DISCLOSURE & SIGNATORIES -->
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">3</span>Verification, disclosure & signatories <small class="text-muted fw-normal">(optional)</small></h2>
+        <h2 class="h6 text-navy"><span class="step-num">4</span>Verification, disclosure & signatories <small class="text-muted fw-normal">(optional)</small></h2>
         <div class="mb-2">
           <div class="d-flex justify-content-between align-items-center mb-1">
             <label class="form-label small mb-0">Disclosure / certification line before signatories</label>
@@ -314,7 +445,7 @@
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
-          <span><span class="step-num">4</span>Fields & drag-and-drop order</span>
+          <span><span class="step-num">5</span>Fields & drag-and-drop order</span>
           <span>
             <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkedFirstBtn" title="Move checked fields to top">Checked first</button>
             <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkAllCols">All</button>
@@ -328,7 +459,7 @@
           <button type="button" class="btn btn-sm btn-outline-secondary" id="addColRightBtn">+ Add column on Right</button>
         </div>
 
-        <div class="border rounded mb-2" style="max-height: 290px; overflow-y: auto;" id="colOrderList">
+        <div class="border rounded mb-2" style="max-height: 310px; overflow-y: auto;" id="colOrderList">
           <% orderedCols.forEach((k, idx) => { %>
             <div class="d-flex align-items-center justify-content-between py-1 px-2 border-bottom col-order-item" draggable="true">
               <div class="d-flex align-items-center flex-grow-1 me-2">
@@ -398,9 +529,9 @@
         </div>
       </div>
 
-      <!-- STEP 5: PAPER SIZE, FONT, GROUPING & SPACING -->
+      <!-- STEP 6: PAPER SIZE, FONT, GROUPING & SPACING -->
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">5</span>Bond paper size, font, grouping & spacing</h2>
+        <h2 class="h6 text-navy"><span class="step-num">6</span>Bond paper size, font, grouping & spacing</h2>
         <div class="row g-2">
           <div class="col-sm-7">
             <label class="form-label small mb-0">Bond paper size</label>
@@ -515,6 +646,54 @@
 
 <script>
   (function () {
+    // Save / Reset Global Letterhead Defaults
+    const feedbackEl = document.getElementById('lhSaveFeedback');
+    function showLhFeedback(msg, isError) {
+      feedbackEl.textContent = msg;
+      feedbackEl.className = 'small fw-semibold mb-2 ' + (isError ? 'text-danger' : 'text-success');
+      feedbackEl.style.display = 'block';
+      setTimeout(() => { feedbackEl.style.display = 'none'; }, 4500);
+    }
+
+    document.getElementById('saveGlobalLhBtn').addEventListener('click', async () => {
+      const form = document.getElementById('printBuilderForm');
+      const fd = new FormData(form);
+      const payload = {};
+      for (const [k, v] of fd.entries()) {
+        if (k.startsWith('lh_')) payload[k] = v;
+      }
+      if (!fd.has('lh_seal_show')) payload.lh_seal_show = '0';
+      if (!fd.has('lh_line3_bold')) payload.lh_line3_bold = '0';
+
+      try {
+        const res = await fetch('/residents/print/letterhead', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showLhFeedback('Saved! All future documents and printouts will use this letterhead by default.', false);
+        } else {
+          showLhFeedback('Could not save global letterhead: ' + (data.error || 'Unknown error'), true);
+        }
+      } catch (err) {
+        showLhFeedback('Network error saving global letterhead.', true);
+      }
+    });
+
+    document.getElementById('resetGlobalLhBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/residents/print/letterhead/reset', { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          window.location.href = window.location.pathname;
+        }
+      } catch (err) {
+        showLhFeedback('Network error resetting global letterhead.', true);
+      }
+    });
+
     // Sync Sitio -> Household -> Family dropdowns
     const sitioEl = document.getElementById('sitioFilter');
     const hhEl = document.getElementById('hhFilter');
@@ -586,7 +765,7 @@
         colList.insertBefore(item, photoRow);
       }
       refreshOrderNumbers();
-      const input = item.querySelector('input[type="text"], input:not([type="checkbox"])');
+      const input = item.querySelector('input:not([type="checkbox"])');
       if (input) input.focus();
     }
 
@@ -652,13 +831,11 @@
       colList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
     });
 
-    // Today date helper
     document.getElementById('fillTodayBtn').addEventListener('click', () => {
       const now = new Date();
       document.getElementById('printDateInput').value = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     });
 
-    // Dynamic custom header fields
     document.getElementById('addCustomFieldBtn').addEventListener('click', () => {
       const row = document.createElement('div');
       row.className = 'input-group input-group-sm mb-1 custom-field-row';
@@ -666,7 +843,6 @@
       document.getElementById('customFieldsList').appendChild(row);
     });
 
-    // Auto-enable signatory placement when user enters signatory or disclosure details
     const sigPlacementEl = document.getElementById('sigPlacementSelect');
     function autoEnableSignatories() {
       if (sigPlacementEl && sigPlacementEl.value === 'none') {

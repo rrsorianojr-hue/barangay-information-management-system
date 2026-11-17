@@ -59,6 +59,8 @@ async function main() {
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
   });
+  
+  app.use(require('./lib/letterhead').middleware);
 
   app.use(require('./lib/files').router);
   app.use(require('./routes/site'));

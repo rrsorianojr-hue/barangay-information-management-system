@@ -1,4 +1,4 @@
-<%- include('../partials/print-head', { landscape }) %>
+<%- include('../partials/print-head', { landscape, lh }) %>
 <% const dataCols = cols.filter(k => k !== 'photo');
    const hasSignatories = c.sig_placement !== 'none' && (disclosure || signatories.length);
    const docWmLabel = c.wm_doc_text || title || 'Resident Record';

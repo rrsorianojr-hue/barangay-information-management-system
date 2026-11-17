@@ -7,19 +7,103 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
   <link href="/css/style.css" rel="stylesheet">
-  <style>@page { size: <%= locals.landscape ? 'letter landscape' : 'letter' %>; margin: .6in; }</style>
+  <style>
+    @page { size: <%= locals.landscape ? 'letter landscape' : 'letter' %>; margin: .6in; }
+    .custom-report-head {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding-bottom: 10px;
+    }
+    .custom-report-head.pos-top {
+      flex-direction: column;
+      gap: 6px;
+    }
+    .custom-report-head.pos-right {
+      flex-direction: row-reverse;
+    }
+    .custom-report-head.pos-dual {
+      justify-content: space-between;
+    }
+    .custom-report-head.align-left {
+      justify-content: flex-start;
+    }
+    .custom-report-head.align-left.pos-top {
+      align-items: flex-start;
+    }
+    .custom-report-head-text {
+      line-height: 1.32;
+    }
+  </style>
 </head>
 <body class="print-page">
 <div class="no-print text-center py-3">
   <a class="btn btn-outline-secondary" href="javascript:history.back()">Back</a>
   <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print / Save as PDF</button>
 </div>
+<%
+  const s = locals.settings || {};
+  const baseLh = locals.lh || locals.globalLh || {};
+  const defaultLine2 = [
+    s.province ? 'Province of ' + s.province : '',
+    s.municipality ? 'Municipality of ' + s.municipality : ''
+  ].filter(Boolean).join(' · ');
+  const defaultLine3 = s.barangay ? 'BARANGAY ' + String(s.barangay).toUpperCase() : '';
+
+  const lh = {
+    mode: baseLh.mode || 'show',
+    seal_show: baseLh.seal_show !== undefined ? baseLh.seal_show : '1',
+    seal_pos: baseLh.seal_pos || 'left',
+    seal_size: baseLh.seal_size || '64',
+    seal_url: baseLh.seal_url || s.logo_barangay || '',
+    seal_right_url: baseLh.seal_right_url || baseLh.seal_url || s.logo_barangay || '',
+    line1: baseLh.line1 !== undefined ? baseLh.line1 : 'Republic of the Philippines',
+    line2: baseLh.line2 !== undefined ? baseLh.line2 : defaultLine2,
+    line3: baseLh.line3 !== undefined ? baseLh.line3 : defaultLine3,
+    line4: baseLh.line4 || '',
+    line5: baseLh.line5 || '',
+    align: baseLh.align || 'center',
+    font_style: baseLh.font_style || 'inherit',
+    line3_size: baseLh.line3_size || '13',
+    line3_bold: baseLh.line3_bold !== undefined ? baseLh.line3_bold : '1',
+    border: baseLh.border || 'thick',
+    margin_bottom: baseLh.margin_bottom || '14',
+  };
+
+  const lhFonts = {
+    inherit: 'inherit',
+    serif: '"Times New Roman", Times, Georgia, serif',
+    sans: 'Arial, Helvetica, sans-serif',
+    calibri: 'Calibri, "Segoe UI", Tahoma, sans-serif',
+  };
+  const lhBorders = {
+    thick: '3px solid #000',
+    thin: '1px solid #000',
+    double: '3px double #000',
+    none: 'none',
+  };
+  const showPrimarySeal = lh.seal_show === '1' && Boolean(lh.seal_url);
+  const showDualSeal = lh.seal_show === '1' && lh.seal_pos === 'dual' && Boolean(lh.seal_right_url);
+%>
 <div class="report">
-  <div class="report-head">
-    <% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } %>
-    <div>
-      Republic of the Philippines<br>
-      Province of <%= settings.province %> · Municipality of <%= settings.municipality %><br>
-      <b>BARANGAY <%= settings.barangay.toUpperCase() %></b>
+  <% if (lh.mode !== 'hide') { %>
+    <div class="report-head custom-report-head pos-<%= lh.seal_pos %> align-<%= lh.align %>"
+         style="font-family: <%- lhFonts[lh.font_style] || 'inherit' %>; border-bottom: <%= lhBorders[lh.border] || '3px solid #000' %>; margin-bottom: <%= lh.margin_bottom %>px;">
+      <% if (showPrimarySeal) { %>
+        <img src="<%= lh.seal_url %>" alt="" style="width: <%= lh.seal_size %>px; height: <%= lh.seal_size %>px; object-fit: contain;">
+      <% } %>
+      <div class="custom-report-head-text" style="text-align: <%= lh.align %>;">
+        <% if (lh.line1) { %><div><%= lh.line1 %></div><% } %>
+        <% if (lh.line2) { %><div><%= lh.line2 %></div><% } %>
+        <% if (lh.line3) { %>
+          <div style="font-size: <%= lh.line3_size %>pt; font-weight: <%= lh.line3_bold === '1' ? '700' : '400' %>;"><%= lh.line3 %></div>
+        <% } %>
+        <% if (lh.line4) { %><div style="font-weight: 600;"><%= lh.line4 %></div><% } %>
+        <% if (lh.line5) { %><div style="font-size: 9pt;"><%= lh.line5 %></div><% } %>
+      </div>
+      <% if (showDualSeal) { %>
+        <img src="<%= lh.seal_right_url %>" alt="" style="width: <%= lh.seal_size %>px; height: <%= lh.seal_size %>px; object-fit: contain;">
+      <% } %>
     </div>
-  </div>
+  <% } %>
