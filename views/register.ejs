@@ -6,8 +6,15 @@
       <p class="text-muted">Create an account to request barangay documents online. Your record will be verified by barangay staff before requests are processed.</p>
       <form method="post" action="/register" class="row g-3">
         <div class="col-md-4"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= form.first_name || '' %>" required></div>
-        <div class="col-md-4"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= form.middle_name || '' %>"></div>
-        <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= form.last_name || '' %>" required></div>
+        <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= form.middle_name || '' %>"></div>
+        <div class="col-md-3"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= form.last_name || '' %>" required></div>
+        <div class="col-md-2"><label class="form-label">Suffix</label>
+          <select class="form-select" name="suffix">
+            <% ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].forEach(o => { %>
+              <option value="<%= o %>" <%= (form.suffix || '') === o ? 'selected' : '' %>><%= o || 'None' %></option>
+            <% }) %>
+          </select>
+        </div>
         <div class="col-md-4"><label class="form-label">Birthdate *</label><input class="form-control" type="date" name="birthdate" value="<%= form.birthdate || '' %>" required></div>
         <div class="col-md-4"><label class="form-label">Sex</label>
           <select class="form-select" name="sex"><% ['', 'Male', 'Female'].forEach(o => { %><option <%= form.sex === o ? 'selected' : '' %>><%= o %></option><% }) %></select></div>

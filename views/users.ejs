@@ -1,42 +1,77 @@
 <%- include('partials/head') %>
 <% const access = r => r.role === 'admin' || r.sitio_ids == null ? null : String(r.sitio_ids).split(',').filter(Boolean).map(Number);
-   const accessText = r => { if (r.role === 'admin') return 'All sitios (administrator)'; const a = access(r); if (a === null) return 'All sitios'; if (!a.length) return 'None (view only)'; return sitios.filter(s => a.includes(s.id)).map(s => s.name).join(', '); };
-   const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join(''); %>
+   const modAccess = r => r.role === 'admin' || r.permissions == null ? null : String(r.permissions).split(',').map(s => s.trim()).filter(Boolean);
+   const accessText = r => {
+     if (r.role === 'admin') return 'Full access (Administrator)';
+     const a = access(r);
+     const m = modAccess(r);
+     const sitioStr = a === null ? 'All sitios' : (!a.length ? 'No sitios (view only)' : sitios.filter(s => a.includes(s.id)).map(s => s.name).join(', '));
+     const modStr = m === null ? 'All sections' : (!m.length ? 'View only (no edits)' : permissionModules.filter(pm => m.includes(pm.key)).map(pm => pm.key).join(', '));
+     return `${sitioStr} · Edit: ${modStr}`;
+   };
+   const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join('');
+   const modBoxes = (prefix, chosen) => permissionModules.map(pm => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="permissions" value="${pm.key}" id="${prefix}m_${pm.key}" ${chosen && chosen.includes(pm.key) ? 'checked' : ''}><label class="form-check-label" for="${prefix}m_${pm.key}">${escapeHtml(pm.label)}</label></div>`).join(''); %>
 <div class="page-head"><h1>User accounts</h1><span class="text-muted"><%= residentAccounts %> resident account<%= residentAccounts === 1 ? '' : 's' %> (managed through Residents)</span></div>
 <div class="card p-3 mb-3">
-  <h2 class="h6">Add a staff account</h2>
+  <h2 class="h6">Add a staff / custom role account</h2>
   <form class="row g-2" method="post" action="/users" autocomplete="off">
     <div class="col-md-3"><label class="form-label small mb-0">Full name</label><input class="form-control" name="full_name"></div>
-    <div class="col-md-3"><label class="form-label small mb-0">Username</label><input class="form-control" name="username" required></div>
-    <div class="col-md-3"><label class="form-label small mb-0">Password (8+ characters)</label><input class="form-control" type="password" name="password" minlength="8" autocomplete="new-password" required></div>
-    <div class="col-md-3"><label class="form-label small mb-0">Role</label><select class="form-select" name="role"><option value="staff">Staff</option><option value="admin">Administrator</option></select></div>
-    <div class="col-12"><label class="form-label small mb-0">Sitios this staff member may edit</label>
+    <div class="col-md-2"><label class="form-label small mb-0">Username</label><input class="form-control" name="username" required></div>
+    <div class="col-md-2"><label class="form-label small mb-0">Password (8+ chars)</label><input class="form-control" type="password" name="password" minlength="8" autocomplete="new-password" required></div>
+    <div class="col-md-2"><label class="form-label small mb-0">System Level</label><select class="form-select" name="role"><option value="staff">Staff / Custom Role</option><option value="admin">Administrator</option></select></div>
+    <div class="col-md-3"><label class="form-label small mb-0">Role Title (New or Existing)</label>
+      <input class="form-control" name="role_label" list="role_list" placeholder="e.g. Secretary, Clerk, BHW">
+      <datalist id="role_list">
+        <% existingRoles.forEach(rl => { %><option value="<%= rl %>"><% }) %>
+      </datalist>
+    </div>
+    <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sections this role may edit (uncheck all for View-Only)</label>
       <div class="sitio-access" data-access>
-        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="new_all"><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
+        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
+        <%- modBoxes('new_', []) %>
+      </div>
+    </div>
+    <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
+      <div class="sitio-access" data-access>
+        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
         <%- boxes('new_', []) %>
       </div>
-      <div class="form-text">Everyone can view all sitios; only assigned sitios can be edited. Administrators can edit all sitios.</div></div>
+      <div class="form-text">Everyone can view records; only checked sections and sitios can be edited. Administrators can edit everything.</div></div>
     <div class="col-12"><button class="btn btn-primary">Add account</button></div>
   </form>
 </div>
 <div class="card table-responsive">
   <table class="table align-middle mb-0">
-    <thead><tr><th>Username</th><th>Role</th><th>Can edit</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
+    <thead><tr><th>Username</th><th>Role</th><th>Edit Permissions</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
     <tbody>
       <% rows.forEach(r => { %>
         <tr>
           <td><b><%= r.username %></b><br><small class="text-muted"><%= r.full_name %></small></td>
-          <td><%= r.role %></td>
-          <td style="min-width:260px">
+          <td><%= r.role === 'admin' ? 'Administrator' : (r.role_label || 'Staff') %></td>
+          <td style="min-width:300px">
             <%= accessText(r) %>
             <% if (r.role === 'staff') { %>
-              <details><summary class="small text-primary">Change sitios</summary>
-                <form method="post" action="/users/<%= r.id %>/sitios" class="mt-1">
-                  <div class="sitio-access" data-access>
-                    <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
-                    <%- boxes('u' + r.id + '_', access(r) || []) %>
+              <details><summary class="small text-primary">Edit role & permissions</summary>
+                <form method="post" action="/users/<%= r.id %>/sitios" class="mt-2 p-2 border rounded bg-light">
+                  <div class="mb-2">
+                    <label class="form-label small mb-0 fw-semibold">Role Title</label>
+                    <input class="form-control form-control-sm" name="role_label" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
                   </div>
-                  <button class="btn btn-sm btn-outline-primary mt-1">Save</button>
+                  <div class="mb-2">
+                    <div class="small fw-semibold">Allowed to edit sections:</div>
+                    <div class="sitio-access" data-access>
+                      <div class="form-check"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
+                      <%- modBoxes('u' + r.id + '_', modAccess(r) || []) %>
+                    </div>
+                  </div>
+                  <div class="mb-2">
+                    <div class="small fw-semibold">Allowed to edit sitios:</div>
+                    <div class="sitio-access" data-access>
+                      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
+                      <%- boxes('u' + r.id + '_', access(r) || []) %>
+                    </div>
+                  </div>
+                  <button class="btn btn-sm btn-primary">Save permissions</button>
                 </form>
               </details>
             <% } %>

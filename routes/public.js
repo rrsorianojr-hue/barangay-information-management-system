@@ -5,7 +5,6 @@ const u = require('../lib/util');
 
 const homeFor = (user) => (user.role === 'resident' ? '/portal' : '/dashboard');
 
-// Simple protection against password guessing: 8 failed tries locks an address for 10 minutes.
 const attempts = new Map();
 const blocked = (ip) => {
   const a = attempts.get(ip);
@@ -17,7 +16,6 @@ const failed = (ip) => {
   else a.count++;
 };
 
-// First-run setup: available only while the system has no accounts at all.
 router.get('/setup', (req, res) => {
   if (!db.state.needsSetup) return res.redirect('/login');
   res.render('setup', { title: 'First-time setup' });
@@ -32,7 +30,6 @@ router.post('/setup', async (req, res) => {
   else if (password.length < 10) error = 'Password must be at least 10 characters.';
   else if (password !== req.body.password2) error = 'The two passwords do not match.';
   if (error) return res.status(400).render('setup', { title: 'First-time setup', flash: { type: 'danger', message: error } });
-  // Claim the flag before saving so two simultaneous submissions cannot both create an admin.
   db.state.needsSetup = false;
   if (await db.one('SELECT id FROM users LIMIT 1')) return res.redirect('/login');
   const user = await db.ins('users', {
@@ -83,29 +80,71 @@ router.post('/register', async (req, res) => {
   const b = req.body;
   const username = String(b.username || '').trim().toLowerCase();
   const password = String(b.password || '');
+  const firstName = u.clean(b.first_name);
+  const middleName = u.clean(b.middle_name);
+  const lastName = u.clean(b.last_name);
+  const suffix = u.clean(b.suffix);
+  const birthdate = u.clean(b.birthdate);
+  const address = u.clean(b.address);
+
   let error = null;
-  if (!u.clean(b.first_name) || !u.clean(b.last_name) || !u.clean(b.birthdate) || !u.clean(b.address)) error = 'Please fill in all required fields.';
+  if (!firstName || !lastName || !birthdate || !address) error = 'Please fill in all required fields.';
   else if (!/^[a-z0-9._]{4,30}$/.test(username)) error = 'Username must be 4-30 characters: letters, numbers, dot or underscore.';
   else if (password.length < 8) error = 'Password must be at least 8 characters.';
   else if (password !== b.password2) error = 'The two passwords do not match.';
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) error = 'That username is already taken.';
-  if (error) {
-    return res.status(400).render('register', { title: 'Resident registration', form: b, flash: { type: 'danger', message: error }, sitios: await db.q('SELECT id, name FROM sitios ORDER BY name') });
+
+  // Check for existing resident record with same name & birthdate
+  let existingMatch = null;
+  if (!error) {
+    existingMatch = await db.one(
+      `SELECT r.id, r.first_name, r.last_name, r.suffix, u.username AS account_username
+       FROM residents r
+       LEFT JOIN users u ON u.resident_id = r.id AND u.role = 'resident'
+       WHERE lower(r.first_name) = lower($1)
+         AND lower(r.last_name) = lower($2)
+         AND coalesce(lower(r.suffix), '') = coalesce(lower($3), '')
+         AND r.birthdate = $4
+       ORDER BY (u.id IS NOT NULL) DESC, r.id ASC LIMIT 1`,
+      [firstName, lastName, suffix || '', birthdate]
+    );
+
+    if (existingMatch && existingMatch.account_username) {
+      const settings = await u.getSettings();
+      const hallInfo = settings.address ? ` at ${settings.address}` : ' at the Barangay Hall';
+      error = `You already have an existing online account (username: "${existingMatch.account_username}"). Please visit the Sign In page (/login) to log in, or visit the Barangay Hall${hallInfo} if you forgot your password.`;
+    }
   }
+
+  if (error) {
+    return res.status(400).render('register', {
+      title: 'Resident registration',
+      form: b,
+      flash: { type: 'danger', message: error },
+      sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
+    });
+  }
+
+  const remarks = existingMatch
+    ? `Self-registered online — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
+    : 'Self-registered online';
+
   const resident = await db.ins('residents', {
-    first_name: u.clean(b.first_name),
-    middle_name: u.clean(b.middle_name),
-    last_name: u.clean(b.last_name),
-    birthdate: u.clean(b.birthdate),
+    first_name: firstName,
+    middle_name: middleName,
+    last_name: lastName,
+    suffix,
+    birthdate,
     sex: u.clean(b.sex),
     civil_status: u.clean(b.civil_status),
     citizenship: 'Filipino',
     phone: u.clean(b.phone),
-    address: u.clean(b.address),
+    address,
     sitio_id: (await db.one('SELECT id FROM sitios WHERE id=$1', [u.toInt(b.sitio_id) || 0]) || {}).id || null,
     status: 'pending',
-    remarks: 'Self-registered online',
+    remarks,
   });
+
   const user = await db.ins('users', {
     username,
     password_hash: bcrypt.hashSync(password, 10),
@@ -113,8 +152,19 @@ router.post('/register', async (req, res) => {
     role: 'resident',
     resident_id: resident.id,
   });
-  await db.ins('audit_log', { username, action: 'registered', entity: 'resident', entity_id: resident.id, detail: u.fullName(resident) });
+
+  await db.ins('audit_log', {
+    username,
+    action: 'registered',
+    entity: 'resident',
+    entity_id: resident.id,
+    detail: existingMatch ? `${u.fullName(resident)} (possible match with #${existingMatch.id})` : u.fullName(resident),
+  });
+
   req.session.uid = user.id;
+  if (existingMatch) {
+    u.flash(req, 'warning', 'Account created! We found an existing resident profile with your details — barangay staff will verify and link your records shortly.');
+  }
   res.redirect('/portal');
 });
 

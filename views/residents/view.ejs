@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<% const editable = canEdit(r.sitio_id);
+<% const editable = canEdit(r.sitio_id) && canEditModule('residents');
    const gone = ['deceased', 'transferred', 'archived'].includes(r.status); %>
 <div class="page-head">
   <div class="d-flex align-items-center gap-3">
@@ -19,6 +19,49 @@
     <% } %>
   </div>
 </div>
+
+<% if (duplicates && duplicates.length) { %>
+  <div class="alert alert-warning">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Duplicate Record<%= duplicates.length > 1 ? 's' : '' %> Found</strong>
+        <p class="mb-2 small">Another record in the database has the same name. Verify whether this is the same person and merge their records, or override if they are distinct individuals.</p>
+      </div>
+      <% if (editable && r.remarks && r.remarks.includes('POSSIBLE MATCH')) { %>
+        <form method="post" action="/residents/<%= r.id %>/dismiss-match">
+          <button class="btn btn-sm btn-outline-dark">Override (Different Person)</button>
+        </form>
+      <% } %>
+    </div>
+    <div class="table-responsive bg-white rounded border">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Record</th><th>Birthdate</th><th>Sitio / Address</th><th>Status</th><th>Account</th><th class="text-end">Action</th></tr></thead>
+        <tbody>
+          <% duplicates.forEach(d => { %>
+            <tr>
+              <td><a href="/residents/<%= d.id %>" target="_blank"><b>#<%= d.id %> — <%= fullName(d) %></b></a></td>
+              <td><%= fmtDate(d.birthdate) || '—' %></td>
+              <td><%= d.sitio ? 'Sitio ' + d.sitio : '' %> <%= d.address || '' %></td>
+              <td><%- badge(d.status) %></td>
+              <td><%= d.account_username || 'None' %></td>
+              <td class="text-end">
+                <% if (editable) { %>
+                  <form method="post" action="/residents/<%= r.id %>/merge" class="d-inline" data-confirm="Merge Record #<%= d.id %> (<%= fullName(d) %>) INTO this record (#<%= r.id %>)? All documents, permits, incidents, and online account will be combined and #<%= d.id %> will be removed.">
+                    <input type="hidden" name="source_id" value="<%= d.id %>">
+                    <button class="btn btn-sm btn-warning"><i class="fa-solid fa-code-merge me-1"></i>Merge #<%= d.id %> into this record</button>
+                  </form>
+                <% } else { %>
+                  <span class="text-muted small">View only</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
 <% if (gone) { %>
   <div class="alert alert-secondary">
     <b><%= r.status === 'deceased' ? 'Deceased' : r.status === 'transferred' ? 'Transferred to another barangay' : 'Archived' %></b><%= r.status_date ? ' on ' + fmtDate(r.status_date) : '' %><%= r.status_note ? ' — ' + r.status_note : '' %>.

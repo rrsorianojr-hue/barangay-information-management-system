@@ -10,9 +10,7 @@ const multer = require('multer');
 const XLSX = require('xlsx');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
-// Sorts household numbers by their digits, so HH-2 comes before HH-10.
 const HH_ORDER = "coalesce(nullif(regexp_replace(h.household_no, '\\D', '', 'g'), ''), '0')::numeric, h.household_no";
-// Family letter within its household: the first family is A, the next B, and so on.
 const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
 const LIVING = "('active','pending')";
 const sitioOptions = () => db.q('SELECT id, name FROM sitios ORDER BY name');
@@ -20,6 +18,11 @@ const editableSitios = async (user) => (await sitioOptions()).filter((s) => u.ca
 
 function deny(req, res, back) {
   u.flash(req, 'danger', u.SITIO_DENIED);
+  res.redirect(back);
+}
+
+function denyModule(req, res, back) {
+  u.flash(req, 'danger', u.MODULE_DENIED);
   res.redirect(back);
 }
 
@@ -60,7 +63,6 @@ router.get('/sitios', async (req, res) => {
   res.render('sitios', { title: 'Sitios', rows });
 });
 
-// One sitio (or all of them) as lists of household heads, families or residents.
 router.get('/sitios/:id', async (req, res, next) => {
   const all = req.params.id === 'all';
   const sitio = all ? null : await db.one('SELECT * FROM sitios WHERE id=$1', [u.toInt(req.params.id)]);
@@ -94,7 +96,6 @@ router.get('/sitios/:id', async (req, res, next) => {
   res.render('sitio', { title: sitio ? 'Sitio ' + sitio.name : 'All sitios', sitio, all, view, rows, search, sitios: await sitioOptions() });
 });
 
-// Only administrators manage the list of sitios; staff choose from it.
 router.post('/sitios', u.requireAdmin, async (req, res) => {
   const name = u.clean(req.body.name);
   if (!name) u.flash(req, 'danger', 'Please enter the sitio name.');
@@ -164,7 +165,6 @@ function residentFromBody(b) {
   };
 }
 
-// Choices for placing a resident in a household, limited to the sitios the user may edit.
 async function placementOptions(user) {
   const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix,
       (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families
@@ -182,7 +182,6 @@ async function nextHouseholdNo() {
   return `HH-${String(n).padStart(4, '0')}`;
 }
 
-// Checks the household role chosen on the resident form. Returns a plan or { error }.
 async function planPlacement(req, b) {
   const role = b.hh_role == null ? 'keep' : b.hh_role;
   if (role === 'keep') return { role, relation: u.clean(b.relation_to_head) };
@@ -213,7 +212,6 @@ async function planPlacement(req, b) {
   return { error: 'Please choose the household role.' };
 }
 
-// Gives up household and family headship, e.g. before moving or when deceased.
 async function releaseHeadship(rid) {
   const wasHead = await db.one(`SELECT
       (SELECT count(*)::int FROM households WHERE head_resident_id=$1) AS hh,
@@ -265,7 +263,6 @@ async function savePhoto(req, residentId) {
   }
 }
 
-// Describes where a resident currently is, e.g. "Household head of HH-0003 (Family A)".
 async function placementOf(r) {
   if (!r.household_id) return null;
   const row = await db.one(`SELECT h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
@@ -307,6 +304,7 @@ async function renderForm(req, res, r, title, extra = {}) {
 }
 
 router.get('/residents/new', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   const role = ['new_head', 'family_head', 'member'].includes(req.query.role) ? req.query.role : '';
   const r = { citizenship: 'Filipino', sitio_id: u.toInt(req.query.sitio), hh_role: role, household_id: u.toInt(req.query.household), family_id: u.toInt(req.query.family) };
   if (r.family_id) r.hh_role = 'member';
@@ -314,6 +312,7 @@ router.get('/residents/new', async (req, res) => {
 });
 
 router.post('/residents', files.upload, async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   const data = residentFromBody(req.body);
   const formBack = (message) => renderForm(req, res, { ...req.body }, 'Add resident', { flash: { type: 'danger', message } });
   if (!data.first_name || !data.last_name) return formBack('First name and last name are required.');
@@ -328,12 +327,12 @@ router.post('/residents', files.upload, async (req, res) => {
   await u.audit(req, 'added', 'resident', r.id, u.fullName(r));
   if (!req.session.flash) u.flash(req, 'success', 'Resident added.');
   if (req.body.after === 'new') {
-    // Continue with the next member of the same family.
     const placed = await db.one('SELECT family_id, sitio_id FROM residents WHERE id=$1', [r.id]);
     return res.redirect(placed.family_id ? `/residents/new?family=${placed.family_id}&sitio=${placed.sitio_id || ''}` : '/residents/new');
   }
   res.redirect('/residents/' + r.id);
 });
+
 /* ---------- Resident Excel Import ---------- */
 
 const excelUpload = multer({
@@ -479,7 +478,7 @@ function splitFullName(raw) {
   }
   const tokens = s.split(/\s+/).filter(Boolean);
   if (tokens.length === 1) return { first_name: tokens[0], middle_name: null, last_name: null };
-if (tokens.length === 2) return { first_name: tokens[0], middle_name: null, last_name: tokens[1] };
+  if (tokens.length === 2) return { first_name: tokens[0], middle_name: null, last_name: tokens[1] };
   return {
     first_name: tokens[0],
     middle_name: tokens.slice(1, -1).join(' '),
@@ -541,6 +540,7 @@ async function renderImportMapping(req, res, token, entry, selectedSheet, extra 
 }
 
 router.get('/residents/import', (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   res.render('residents/import', {
     title: 'Import residents from Excel',
     step: 'upload',
@@ -548,6 +548,7 @@ router.get('/residents/import', (req, res) => {
 });
 
 router.post('/residents/import/preview', (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   excelUpload(req, res, async (err) => {
     if (err) {
       u.flash(req, 'danger', err.code === 'LIMIT_FILE_SIZE' ? 'File exceeds the 10 MB limit.' : err.message);
@@ -584,6 +585,7 @@ router.post('/residents/import/preview', (req, res) => {
 });
 
 router.post('/residents/import/commit', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   const token = String(req.body.token || '');
   const entry = importStaging.get(token);
   if (!entry || entry.userId !== req.user.id) {
@@ -729,22 +731,116 @@ router.post('/residents/import/commit', async (req, res) => {
   u.flash(req, imported > 0 ? 'success' : 'warning', summary);
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));
 });
+
+/* ---------- Resident View, Edit & Duplicate Merge ---------- */
+
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT r.*, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
   if (!r) return next();
-  const [documents, permits, incidents, history, account] = await Promise.all([
+  const [documents, permits, incidents, history, account, duplicates] = await Promise.all([
     db.q('SELECT id, control_no, template_name, purpose, issued_at FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
     db.one("SELECT username FROM users WHERE resident_id=$1 AND role='resident'", [id]),
+    db.q(`SELECT d.*, s.name AS sitio, u.username AS account_username
+          FROM residents d
+          LEFT JOIN sitios s ON s.id = d.sitio_id
+          LEFT JOIN users u ON u.resident_id = d.id AND u.role = 'resident'
+          WHERE d.id <> $1
+            AND lower(d.first_name) = lower($2)
+            AND lower(d.last_name) = lower($3)
+            AND d.status <> 'archived'
+          ORDER BY (d.birthdate = $4) DESC, d.id ASC LIMIT 10`, [id, r.first_name, r.last_name, r.birthdate || null]),
   ]);
   const extras = (await rf.all()).map((f) => [f.label, rf.display(f, rf.extraOf(r)[f.id])]).filter(([, v]) => v);
-  res.render('residents/view', { title: u.fullName(r), r, extras, placement: await placementOf(r), documents, permits, incidents, history, account, today: u.today() });
+  res.render('residents/view', {
+    title: u.fullName(r), r, extras, placement: await placementOf(r),
+    documents, permits, incidents, history, account, duplicates, today: u.today(),
+  });
+});
+
+// Merge duplicate resident (source_id) INTO this resident (target id), transferring all records & account
+router.post('/residents/:id/merge', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
+  const targetId = u.toInt(req.params.id);
+  const sourceId = u.toInt(req.body.source_id);
+  const target = await db.one('SELECT * FROM residents WHERE id=$1', [targetId]);
+  const source = await db.one('SELECT * FROM residents WHERE id=$1', [sourceId]);
+  if (!target || !source || targetId === sourceId) return next();
+  if (!u.canEditSitio(req.user, target.sitio_id) || !u.canEditSitio(req.user, source.sitio_id)) {
+    return deny(req, res, '/residents/' + targetId);
+  }
+
+  const targetAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [targetId]);
+  const sourceAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [sourceId]);
+  if (targetAcc && sourceAcc) {
+    u.flash(req, 'danger', 'Both records already have separate online user accounts. Disable or delete one user account first before merging.');
+    return res.redirect('/residents/' + targetId);
+  }
+
+  // Fill in missing fields on target from source
+  const patch = {
+    middle_name: target.middle_name || source.middle_name,
+    suffix: target.suffix || source.suffix,
+    birthdate: target.birthdate || source.birthdate,
+    sex: target.sex || source.sex,
+    civil_status: target.civil_status || source.civil_status,
+    occupation: target.occupation || source.occupation,
+    phone: target.phone || source.phone,
+    email: target.email || source.email,
+    address: target.address || source.address,
+    sitio_id: target.sitio_id || source.sitio_id,
+    household_id: target.household_id || source.household_id,
+    family_id: target.family_id || source.family_id,
+    relation_to_head: target.relation_to_head || source.relation_to_head,
+    voter: target.voter || source.voter,
+    is_pwd: target.is_pwd || source.is_pwd,
+    is_4ps: target.is_4ps || source.is_4ps,
+    photo_id: target.photo_id || source.photo_id,
+    status: target.status === 'pending' && source.status === 'active' ? 'active' : target.status,
+    remarks: [target.remarks, source.remarks].filter(Boolean).join(' | ').replace(/Self-registered online — POSSIBLE MATCH.*?\./g, '').trim() || null,
+    updated_at: new Date(),
+  };
+
+  await db.upd('residents', targetId, patch);
+
+  // Transfer linked records and online account to targetId
+  await db.q('UPDATE documents SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE requests SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE permits SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE incidents SET respondent_resident_id=$1 WHERE respondent_resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE households SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE families SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
+
+  if (sourceAcc) {
+    await db.q("UPDATE users SET resident_id=$1, full_name=$2 WHERE id=$3", [targetId, u.fullName({ ...target, ...patch }), sourceAcc.id]);
+    await u.notifyResident(targetId, 'Your online account has been verified and merged with your official barangay resident record.');
+  }
+
+  await db.q('DELETE FROM residents WHERE id=$1', [sourceId]);
+  await u.audit(req, 'merged', 'resident', targetId, `Merged duplicate Record #${sourceId} (${u.fullName(source)}) into #${targetId}`);
+  u.flash(req, 'success', `Merged duplicate Record #${sourceId} into ${u.fullName(target)}.`);
+  res.redirect('/residents/' + targetId);
+});
+
+// Override / dismiss possible-match warning on a pending self-registered resident
+router.post('/residents/:id/dismiss-match', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditSitio(req.user, r.sitio_id)) return deny(req, res, '/residents/' + id);
+  const cleanedRemarks = String(r.remarks || '').replace(/— POSSIBLE MATCH.*$/, '').trim() || null;
+  await db.upd('residents', id, { remarks: cleanedRemarks, updated_at: new Date() });
+  await u.audit(req, 'overrode match', 'resident', id, `Confirmed ${u.fullName(r)} is a distinct resident`);
+  u.flash(req, 'success', 'Possible-match flag dismissed.');
+  res.redirect('/residents/' + id);
 });
 
 router.get('/residents/:id/edit', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(req.params.id)]);
   if (!r) return next();
   if (!u.canEditSitio(req.user, r.sitio_id)) return deny(req, res, '/residents/' + r.id);
@@ -752,6 +848,7 @@ router.get('/residents/:id/edit', async (req, res, next) => {
 });
 
 router.post('/residents/:id', files.upload, async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const id = u.toInt(req.params.id);
   const before = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
   if (!before) return next();
@@ -761,7 +858,6 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
   if (!data.first_name || !data.last_name) return formBack('First name and last name are required.');
   const plan = await planPlacement(req, req.body);
   if (plan.error) return formBack(plan.error);
-  // A resident in a household always takes the household's sitio.
   if (plan.role === 'keep' && before.household_id) delete data.sitio_id;
   if (data.sitio_id !== undefined && !u.canEditSitio(req.user, data.sitio_id)) return formBack(u.SITIO_DENIED);
   data.updated_at = new Date();
@@ -776,6 +872,7 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
 });
 
 router.post('/residents/:id/status', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const id = u.toInt(req.params.id);
   const status = req.body.status;
   if (!['active', 'archived', 'deceased', 'transferred'].includes(status)) return next();
@@ -798,7 +895,6 @@ router.post('/residents/:id/status', async (req, res, next) => {
   res.redirect('/residents/' + id);
 });
 
-// Permanent removal, only for records entered by mistake that nothing else refers to.
 router.post('/residents/:id/delete', u.requireAdmin, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
@@ -836,7 +932,6 @@ router.get('/households', (req, res) => {
 
 router.get('/households/new', (req, res) => res.redirect('/residents/new?role=new_head' + (req.query.sitio ? '&sitio=' + u.toInt(req.query.sitio) : '')));
 
-// Printable name lists ordered by sitio and household number.
 router.get('/households/print', async (req, res) => {
   const sitio = u.toInt(req.query.sitio) || 0;
   const scope = ['heads', 'families', 'members', 'all'].includes(req.query.scope) ? req.query.scope : 'all';
@@ -878,10 +973,14 @@ router.get('/households/:id', async (req, res, next) => {
   });
   const others = members.filter((m) => !m.family_id || !families.some((f) => f.id === m.family_id));
   const candidates = await db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' AND household_id IS NULL ORDER BY last_name, first_name LIMIT 3000");
-  res.render('households/view', { title: 'Household ' + h.household_no, h, members, families, others, candidates, editable: u.canEditSitio(req.user, h.sitio_id) });
+  res.render('households/view', {
+    title: 'Household ' + h.household_no, h, members, families, others, candidates,
+    editable: u.canEditSitio(req.user, h.sitio_id) && u.canEditModule(req.user, 'households'),
+  });
 });
 
 router.get('/households/:id/edit', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'households')) return denyModule(req, res, '/households/' + req.params.id);
   const h = await loadHousehold(req.params.id);
   if (!h) return next();
   if (!u.canEditSitio(req.user, h.sitio_id)) return deny(req, res, '/households/' + h.id);
@@ -889,6 +988,7 @@ router.get('/households/:id/edit', async (req, res, next) => {
 });
 
 router.post('/households/:id', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'households')) return denyModule(req, res, '/households/' + req.params.id);
   const h = await loadHousehold(req.params.id);
   if (!h) return next();
   const data = householdFromBody(req.body);
@@ -908,9 +1008,9 @@ router.post('/households/:id', async (req, res, next) => {
   res.redirect('/households/' + h.id);
 });
 
-// Every change below needs edit rights for the household's sitio.
 router.use('/households/:id', async (req, res, next) => {
   if (req.method !== 'POST') return next();
+  if (!u.canEditModule(req.user, 'households')) return denyModule(req, res, '/households/' + req.params.id);
   const h = await loadHousehold(req.params.id);
   if (h && !u.canEditSitio(req.user, h.sitio_id)) return deny(req, res, '/households/' + h.id);
   req.household = h;
@@ -1037,11 +1137,13 @@ router.get('/incidents', async (req, res) => {
 });
 
 router.get('/incidents/new', async (req, res) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
   const residents = await db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
   res.render('incidents/form', { title: 'Record blotter entry', residents, types: INCIDENT_TYPES, today: u.today() });
 });
 
 router.post('/incidents', async (req, res) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
   const b = req.body;
   if (!u.clean(b.complainant) || !u.clean(b.details)) {
     u.flash(req, 'danger', 'Complainant and details are required.');
@@ -1069,7 +1171,6 @@ router.post('/incidents', async (req, res) => {
   res.redirect('/incidents/' + inc.id);
 });
 
-// Printable blotter report for a date range.
 router.get('/incidents/report', async (req, res) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : `${year()}-01-01`;
   const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : u.today();
@@ -1099,6 +1200,7 @@ router.get('/incidents/:id/print', async (req, res, next) => {
 });
 
 router.post('/incidents/:id/update', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
   const id = u.toInt(req.params.id);
   const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
   if (!inc) return next();
