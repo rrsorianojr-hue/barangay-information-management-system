@@ -479,7 +479,234 @@ function splitFullName(raw) {
   }
   const tokens = s.split(/\s+/).filter(Boolean);
   if (tokens.length === 1) return { first_name: tokens[0], middle_name: null, last_name: null
+if (tokens.length === 2) return { first_name: tokens[0], middle_name: null, last_name: tokens[1] };
+  return {
+    first_name: tokens[0],
+    middle_name: tokens.slice(1, -1).join(' '),
+    last_name: tokens[tokens.length - 1],
+  };
+}
 
+async function renderImportMapping(req, res, token, entry, selectedSheet) {
+  const extraFields = await rf.active();
+  const parsed = parseSheetMatrix(entry.workbook, selectedSheet || entry.sheetName);
+  entry.sheetName = parsed.sheetName;
+  entry.headers = parsed.headers;
+  entry.rows = parsed.rows;
+
+  const columns = parsed.headers.map((header, index) => {
+    const samples = parsed.rows
+      .map((r) => formatCellPreview(r[index]))
+      .filter(Boolean)
+      .slice(0, 3);
+    return {
+      index,
+      header,
+      samples,
+      guessed: guessMapping(header, extraFields),
+    };
+  });
+
+  res.render('residents/import', {
+    title: 'Import residents from Excel',
+    step: 'map',
+    token,
+    fileName: entry.fileName,
+    sheetNames: entry.workbook.SheetNames,
+    sheetName: parsed.sheetName,
+    rowCount: parsed.rows.length,
+    columns,
+    coreFields: CORE_IMPORT_FIELDS,
+    extraFields,
+    sitios: await editableSitios(req.user),
+  });
+}
+
+router.get('/residents/import', (req, res) => {
+  res.render('residents/import', {
+    title: 'Import residents from Excel',
+    step: 'upload',
+  });
+});
+
+router.post('/residents/import/preview', (req, res) => {
+  excelUpload(req, res, async (err) => {
+    if (err) {
+      u.flash(req, 'danger', err.code === 'LIMIT_FILE_SIZE' ? 'File exceeds the 10 MB limit.' : err.message);
+      return res.redirect('/residents/import');
+    }
+    if (!req.file) {
+      u.flash(req, 'danger', 'Please choose an Excel (.xlsx, .xls) or CSV file to upload.');
+      return res.redirect('/residents/import');
+    }
+    try {
+      cleanupStaging();
+      const workbook = XLSX.read(req.file.buffer, { type: 'buffer', cellDates: true });
+      if (!workbook.SheetNames.length) {
+        u.flash(req, 'danger', 'The uploaded workbook has no sheets.');
+        return res.redirect('/residents/import');
+      }
+      const token = crypto.randomUUID();
+      const entry = {
+        userId: req.user.id,
+        fileName: req.file.originalname,
+        workbook,
+        sheetName: workbook.SheetNames[0],
+        headers: [],
+        rows: [],
+        createdAt: Date.now(),
+      };
+      importStaging.set(token, entry);
+      await renderImportMapping(req, res, token, entry, workbook.SheetNames[0]);
+    } catch (e) {
+      u.flash(req, 'danger', 'Could not read the spreadsheet: ' + e.message);
+      res.redirect('/residents/import');
+    }
+  });
+});
+
+router.post('/residents/import/commit', async (req, res) => {
+  const token = String(req.body.token || '');
+  const entry = importStaging.get(token);
+  if (!entry || entry.userId !== req.user.id) {
+    u.flash(req, 'danger', 'Your import session expired. Please upload the Excel file again.');
+    return res.redirect('/residents/import');
+  }
+
+  if (req.body.action === 'switch_sheet') {
+    return renderImportMapping(req, res, token, entry, req.body.sheet_name);
+  }
+
+  const mappings = Array.isArray(req.body.map) ? req.body.map : [];
+  const hasNameMapping =
+    (mappings.includes('first_name') && mappings.includes('last_name')) ||
+    mappings.includes('full_name');
+
+  if (!hasNameMapping) {
+    u.flash(req, 'danger', 'Please map either First Name & Last Name, or Full Name before importing.');
+    return renderImportMapping(req, res, token, entry, entry.sheetName);
+  }
+
+  const defaultSitioId = u.toInt(req.body.default_sitio_id) || null;
+  if (defaultSitioId && !u.canEditSitio(req.user, defaultSitioId)) {
+    u.flash(req, 'danger', u.SITIO_DENIED);
+    return renderImportMapping(req, res, token, entry, entry.sheetName);
+  }
+
+  const defaultStatus = ['active', 'pending'].includes(req.body.default_status) ? req.body.default_status : 'active';
+  const skipDuplicates = !!req.body.skip_duplicates;
+
+  const allSitios = await sitioOptions();
+  const sitioByName = new Map(allSitios.map((s) => [s.name.trim().toLowerCase(), s.id]));
+  const extraFields = await rf.active();
+
+  let imported = 0;
+  let skipped = 0;
+  const skipReasons = [];
+
+  for (let i = 0; i < entry.rows.length; i++) {
+    const row = entry.rows[i];
+    const rowNum = i + 2;
+    const mapped = {};
+    const rawExtra = {};
+
+    mappings.forEach((target, colIdx) => {
+      if (!target) return;
+      const cellVal = row[colIdx];
+      if (cellVal == null || String(cellVal).trim() === '') return;
+
+      if (target.startsWith('x')) {
+        rawExtra[target] = cellVal instanceof Date ? normalizeImportDate(cellVal) : String(cellVal).trim();
+      } else {
+        mapped[target] = cellVal;
+      }
+    });
+
+    if (mapped.full_name && (!mapped.first_name || !mapped.last_name)) {
+      const split = splitFullName(mapped.full_name);
+      if (!mapped.first_name) mapped.first_name = split.first_name;
+      if (!mapped.middle_name) mapped.middle_name = split.middle_name;
+      if (!mapped.last_name) mapped.last_name = split.last_name;
+    }
+
+    const firstName = u.clean(mapped.first_name);
+    const lastName = u.clean(mapped.last_name);
+    if (!firstName || !lastName) {
+      skipped++;
+      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: missing first or last name`);
+      continue;
+    }
+
+    let sitioId = defaultSitioId;
+    if (mapped.sitio) {
+      const matchedId = sitioByName.get(String(mapped.sitio).trim().toLowerCase());
+      if (matchedId) sitioId = matchedId;
+    }
+
+    if (sitioId && !u.canEditSitio(req.user, sitioId)) {
+      skipped++;
+      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
+      continue;
+    }
+
+    const birthdate = normalizeImportDate(mapped.birthdate);
+
+    if (skipDuplicates) {
+      const dup = birthdate
+        ? await db.one(
+            'SELECT id FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate=$3 LIMIT 1',
+            [firstName, lastName, birthdate]
+          )
+        : await db.one(
+            'SELECT id FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate IS NULL LIMIT 1',
+            [firstName, lastName]
+          );
+      if (dup) {
+        skipped++;
+        if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: duplicate (${firstName} ${lastName})`);
+        continue;
+      }
+    }
+
+    const extraObj = rf.fromForm(extraFields, rawExtra, {});
+
+    await db.ins('residents', {
+      first_name: firstName,
+      middle_name: u.clean(mapped.middle_name),
+      last_name: lastName,
+      suffix: u.clean(mapped.suffix),
+      birthdate,
+      sex: normalizeSex(mapped.sex),
+      civil_status: u.clean(mapped.civil_status),
+      citizenship: u.clean(mapped.citizenship) || 'Filipino',
+      occupation: u.clean(mapped.occupation),
+      phone: u.clean(mapped.phone),
+      email: u.clean(mapped.email),
+      address: u.clean(mapped.address),
+      sitio_id: sitioId,
+      voter: normalizeBool(mapped.voter),
+      is_pwd: normalizeBool(mapped.is_pwd),
+      is_4ps: normalizeBool(mapped.is_4ps),
+      status: defaultStatus,
+      remarks: u.clean(mapped.remarks),
+      extra: JSON.stringify(extraObj),
+    });
+
+    imported++;
+  }
+
+  importStaging.delete(token);
+
+  if (imported > 0) {
+    await u.audit(req, 'imported', 'resident', null, `${imported} resident(s) from ${entry.fileName}`);
+  }
+
+  const summary = `Imported ${imported} resident${imported === 1 ? '' : 's'}.` +
+    (skipped ? ` Skipped ${skipped} row${skipped === 1 ? '' : 's'}${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : '');
+
+  u.flash(req, imported > 0 ? 'success' : 'warning', summary);
+  res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));
+});
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT r.*, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
