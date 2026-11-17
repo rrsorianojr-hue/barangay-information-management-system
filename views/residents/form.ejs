@@ -8,6 +8,7 @@
    const voterVal = r.voter === true || r.voter === '1' || r.voter === 'true' ? '1' : '0';
    const pwdVal = r.is_pwd === true || r.is_pwd === '1' || r.is_pwd === 'true' ? '1' : '0';
    const fourPsVal = r.is_4ps === true || r.is_4ps === '1' || r.is_4ps === 'true' ? '1' : '0';
+   const osyVal = r.is_osy === true || r.is_osy === '1' || r.is_osy === 'true' ? '1' : '0';
 
    const pwdIdNo = r.pwd_id_no !== undefined ? r.pwd_id_no : (extraValues._pwd_id_no || '');
    const fourPsHhNo = r.four_ps_hh_no !== undefined ? r.four_ps_hh_no : (extraValues._four_ps_hh_no || '');
@@ -35,7 +36,11 @@
     <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
     <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
     <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
-    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" id="birthdateInput" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3">
+      <label class="form-label">Birthdate</label>
+      <input class="form-control" type="date" name="birthdate" id="birthdateInput" value="<%= v('birthdate') %>">
+      <div class="form-text text-primary fw-medium" id="liveAgePreview"></div>
+    </div>
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
     <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
@@ -102,7 +107,7 @@
   <h2 class="h6 text-navy mt-4 mb-2">Sectoral Classifications &amp; Organizations</h2>
   <div class="row g-3">
     <!-- Registered Voter -->
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label">Registered Voter</label>
       <select class="form-select" name="voter">
         <option value="0" <%= voterVal === '0' ? 'selected' : '' %>>No</option>
@@ -110,8 +115,17 @@
       </select>
     </div>
 
+    <!-- Out of School Youth (OSY) -->
+    <div class="col-md-3">
+      <label class="form-label">Out of School Youth (OSY)</label>
+      <select class="form-select" name="is_osy">
+        <option value="0" <%= osyVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= osyVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
+    </div>
+
     <!-- Member of 4Ps + Conditional 4Ps Household Number -->
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label">Member of 4Ps</label>
       <select class="form-select" name="is_4ps" id="is4psSelect">
         <option value="0" <%= fourPsVal === '0' ? 'selected' : '' %>>No</option>
@@ -124,7 +138,7 @@
     </div>
 
     <!-- PWD + Conditional PWD ID Number -->
-    <div class="col-md-4">
+    <div class="col-md-3">
       <label class="form-label">Person with Disability (PWD)</label>
       <select class="form-select" name="is_pwd" id="isPwdSelect">
         <option value="0" <%= pwdVal === '0' ? 'selected' : '' %>>No</option>
@@ -273,21 +287,33 @@
   isPwdEl.addEventListener('change', syncPwd);
   syncPwd();
 
-  // 3. Auto-detect Senior Citizen (Age >= 60 from Birthdate) -> Show Senior Citizen ID Number
+  // 3. Auto-detect Senior Citizen & Live Age (Years & Months)
   const bdayEl = document.getElementById('birthdateInput');
   const seniorWrap = document.getElementById('seniorIdWrap');
+  const liveAgeEl = document.getElementById('liveAgePreview');
   function syncSeniorFromBirthdate() {
     const val = bdayEl.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
       seniorWrap.style.display = 'none';
+      if (liveAgeEl) liveAgeEl.textContent = '';
       return;
     }
     const [y, m, d] = val.split('-').map(Number);
     const today = new Date();
-    let age = today.getFullYear() - y;
-    const mDiff = (today.getMonth() + 1) - m;
-    if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
-    seniorWrap.style.display = age >= 60 ? '' : 'none';
+    let years = today.getFullYear() - y;
+    let months = (today.getMonth() + 1) - m;
+    if (today.getDate() < d) months--;
+    if (months < 0) {
+      years--;
+      months += 12;
+    }
+    const totalMonths = years * 12 + months;
+    if (liveAgeEl) {
+      liveAgeEl.textContent = years >= 0
+        ? `Age: ${years} yr${years === 1 ? '' : 's'}, ${months} mo${months === 1 ? '' : 's'} (${totalMonths} total mos)`
+        : '';
+    }
+    seniorWrap.style.display = years >= 60 ? '' : 'none';
   }
   bdayEl.addEventListener('change', syncSeniorFromBirthdate);
   bdayEl.addEventListener('input', syncSeniorFromBirthdate);

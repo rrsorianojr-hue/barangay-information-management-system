@@ -25,19 +25,22 @@
 </style>
 
 <div class="page-head">
-  <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print residents</h1></div>
+  <div><a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a><h1>Print &amp; Export Residents</h1></div>
+  <div>
+    <a href="/forms/autofill" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data</a>
+  </div>
 </div>
 
 <form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: DYNAMIC "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
+    <!-- LEFT COLUMN: REVISED "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h2 class="h6 text-navy mb-0"><span class="step-num">1</span>Who to include</h2>
+          <h2 class="h6 text-navy mb-0"><span class="step-num">1</span>Who to include (Report Filters)</h2>
           <% if (!one) { %>
-            <button type="button" class="btn btn-sm btn-link p-0" id="resetWhoFiltersBtn">Reset filters</button>
+            <button type="button" class="btn btn-sm btn-link p-0" id="resetWhoFiltersBtn">Reset all filters</button>
           <% } %>
         </div>
 
@@ -65,20 +68,107 @@
             </div>
           </div>
         <% } else { %>
-          <!-- One-click Quick Presets -->
+          <!-- One-click Quick Report Presets -->
           <div class="mb-2 d-flex flex-wrap gap-1">
-            <span class="small text-muted me-1 align-self-center">Quick select:</span>
+            <span class="small text-muted me-1 align-self-center">Quick report:</span>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="all">All Active</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="heads">Household Heads</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="voters">Registered Voters</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="seniors">Senior Citizens</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="4ps">4Ps Only</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="osy">Out of School Youth</button>
             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="pwd">PWD</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="4ps">4Ps</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="seniors">Senior Citizens</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="voters">Registered Voters</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 quick-preset-btn" data-preset="heads">Household Heads</button>
           </div>
 
-          <!-- 1A. Location & Household -->
+          <!-- 1A. Sectoral & Program Classifications -->
           <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-location-dot me-1"></i>Location, Household & Status</div>
+            <div class="filter-group-title"><i class="fa-solid fa-layer-group me-1"></i>Sectoral &amp; Program Classifications (Combine or Pick One)</div>
+            <div class="row g-2 mb-2">
+              <% [
+                ['is_4ps', '4Ps Beneficiaries'],
+                ['is_osy', 'Out of School Youth (OSY)'],
+                ['is_pwd', 'Person with Disability (PWD)'],
+                ['senior', 'Senior Citizens (60+)'],
+                ['voter', 'Registered Voters']
+              ].forEach(([v, l]) => { %>
+                <div class="col-sm-6">
+                  <div class="form-check mb-0">
+                    <input class="form-check-input sector-cb" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>>
+                    <label class="form-check-label small fw-medium" for="s_<%= v %>"><%= l %></label>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+            <div class="row g-2 pt-1 border-top">
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Organization Membership</label>
+                <select class="form-select form-select-sm" name="org" id="orgFilter">
+                  <option value="">Any / All residents</option>
+                  <option value="__any__" <%= c.org === '__any__' ? 'selected' : '' %>>Member of any organization</option>
+                  <option value="__none__" <%= c.org === '__none__' ? 'selected' : '' %>>Not a member of any organization</option>
+                  <% (organizations || []).forEach(orgName => { %>
+                    <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small mb-0">Organization Position / Role</label>
+                <input class="form-control form-control-sm" name="org_role" id="orgRoleFilter" value="<%= c.org_role %>" placeholder="e.g. President, Officer, Member...">
+              </div>
+            </div>
+          </div>
+
+          <!-- 1B. Demographics, Age (Years or Months) & Occupation -->
+          <div class="filter-group-box">
+            <div class="filter-group-title"><i class="fa-solid fa-user-check me-1"></i>Demographics, Age (Years/Months) &amp; Occupation</div>
+            <div class="row g-2">
+              <div class="col-sm-4">
+                <label class="form-label small mb-0">Sex</label>
+                <select class="form-select form-select-sm" name="sex" id="sexFilter">
+                  <option value="">Any</option>
+                  <option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option>
+                  <option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option>
+                </select>
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label small mb-0">Civil Status</label>
+                <select class="form-select form-select-sm" name="civil_status" id="civilFilter">
+                  <option value="">Any</option>
+                  <% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+                </select>
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label small mb-0">Occupation</label>
+                <select class="form-select form-select-sm" name="occupation" id="occupationFilter">
+                  <option value="">Any occupation</option>
+                  <option value="__none__" <%= c.occupation === '__none__' ? 'selected' : '' %>>None / Unemployed</option>
+                  <% (occupations || []).forEach(occ => { %>
+                    <option value="<%= occ %>" <%= c.occupation === occ ? 'selected' : '' %>><%= occ %></option>
+                  <% }) %>
+                </select>
+              </div>
+
+              <div class="col-sm-7">
+                <label class="form-label small mb-0">Age Range</label>
+                <div class="input-group input-group-sm">
+                  <input class="form-control" type="number" min="0" name="age_min" id="ageMinFilter" value="<%= c.age_min %>" placeholder="From">
+                  <input class="form-control" type="number" min="0" name="age_max" id="ageMaxFilter" value="<%= c.age_max %>" placeholder="To">
+                  <select class="form-select" name="age_unit" id="ageUnitFilter" style="max-width: 95px;">
+                    <option value="years" <%= c.age_unit === 'years' ? 'selected' : '' %>>Years</option>
+                    <option value="months" <%= c.age_unit === 'months' ? 'selected' : '' %>>Months</option>
+                  </select>
+                </div>
+              </div>
+              <div class="col-sm-5">
+                <label class="form-label small mb-0">Name Contains</label>
+                <input class="form-control form-control-sm" name="q" id="nameFilter" value="<%= c.q %>" placeholder="Surname or first name...">
+              </div>
+            </div>
+          </div>
+
+          <!-- 1C. Sitio, Household & Record Status -->
+          <div class="filter-group-box <%= extraFields.length ? '' : 'mb-0' %>">
+            <div class="filter-group-title"><i class="fa-solid fa-location-dot me-1"></i>Sitio, Household &amp; Status</div>
             <div class="row g-2">
               <div class="col-sm-6">
                 <label class="form-label small mb-0">Sitio / Purok</label>
@@ -132,75 +222,7 @@
             </div>
           </div>
 
-          <!-- 1B. Sectoral, Voter & Organizational Involvement -->
-          <div class="filter-group-box">
-            <div class="filter-group-title"><i class="fa-solid fa-users-viewfinder me-1"></i>Sectoral, Voter & Organizational Involvement</div>
-            <div class="d-flex flex-wrap gap-3 mb-2">
-              <% [['voter', 'Registered voters'], ['is_pwd', 'PWD'], ['is_4ps', '4Ps Beneficiaries'], ['senior', 'Senior Citizens (60+)']].forEach(([v, l]) => { %>
-                <div class="form-check mb-0">
-                  <input class="form-check-input sector-cb" type="checkbox" name="sectors" value="<%= v %>" id="s_<%= v %>" <%= checked(c.sectors.includes(v)) %>>
-                  <label class="form-check-label small" for="s_<%= v %>"><%= l %></label>
-                </div>
-              <% }) %>
-            </div>
-            <div class="row g-2">
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Organization Membership</label>
-                <select class="form-select form-select-sm" name="org" id="orgFilter">
-                  <option value="">Any / All residents</option>
-                  <option value="__any__" <%= c.org === '__any__' ? 'selected' : '' %>>Member of any organization</option>
-                  <option value="__none__" <%= c.org === '__none__' ? 'selected' : '' %>>Not a member of any organization</option>
-                  <% (organizations || []).forEach(orgName => { %>
-                    <option value="<%= orgName %>" <%= c.org === orgName ? 'selected' : '' %>><%= orgName %></option>
-                  <% }) %>
-                </select>
-              </div>
-              <div class="col-sm-6">
-                <label class="form-label small mb-0">Specific Involvement / Position</label>
-                <input class="form-control form-control-sm" name="org_role" id="orgRoleFilter" value="<%= c.org_role %>" placeholder="e.g. President, Officer, Member...">
-                <div class="d-flex flex-wrap gap-1 mt-1">
-                  <% ['Member', 'Officer', 'President', 'Secretary', 'Treasurer'].forEach(rTag => { %>
-                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none org-role-chip" style="font-size:0.72rem;" data-role="<%= rTag %>"><%= rTag %></button>
-                  <% }) %>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 1C. Age, Sex, Civil Status & Name Search -->
-          <div class="filter-group-box <%= extraFields.length ? '' : 'mb-0' %>">
-            <div class="filter-group-title"><i class="fa-solid fa-filter me-1"></i>Demographics & Name Filter</div>
-            <div class="row g-2">
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Sex</label>
-                <select class="form-select form-select-sm" name="sex" id="sexFilter">
-                  <option value="">Any</option>
-                  <option <%= c.sex === 'Male' ? 'selected' : '' %>>Male</option>
-                  <option <%= c.sex === 'Female' ? 'selected' : '' %>>Female</option>
-                </select>
-              </div>
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Civil Status</label>
-                <select class="form-select form-select-sm" name="civil_status" id="civilFilter">
-                  <option value="">Any</option>
-                  <% ['Single', 'Married', 'Widowed', 'Separated', 'Live-in'].forEach(s => { %><option <%= c.civil_status === s ? 'selected' : '' %>><%= s %></option><% }) %>
-                </select>
-              </div>
-              <div class="col-sm-4">
-                <label class="form-label small mb-0">Age Range</label>
-                <div class="input-group input-group-sm">
-                  <input class="form-control" type="number" min="0" name="age_min" id="ageMinFilter" value="<%= c.age_min %>" placeholder="From">
-                  <input class="form-control" type="number" min="0" name="age_max" id="ageMaxFilter" value="<%= c.age_max %>" placeholder="To">
-                </div>
-              </div>
-              <div class="col-12">
-                <label class="form-label small mb-0">Name Contains (optional)</label>
-                <input class="form-control form-control-sm" name="q" id="nameFilter" value="<%= c.q %>" placeholder="Search specific surname or first name...">
-              </div>
-            </div>
-          </div>
-
-          <!-- 1D. Dynamic Custom Resident Fields (auto-updates whenever Admin adds new fields) -->
+          <!-- 1D. Dynamic Custom Resident Fields -->
           <% if (extraFields.length) { %>
             <div class="filter-group-box mb-0">
               <div class="filter-group-title"><i class="fa-solid fa-sliders me-1"></i>Additional / Custom Resident Fields</div>
@@ -454,7 +476,7 @@
       <!-- STEP 3: DOCUMENT HEADING, FORMATTING & OPTIONAL WATERMARKS -->
       <div class="card p-3 mb-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-1">
-          <h2 class="h6 text-navy mb-0"><span class="step-num">3</span>Document Title, Heading & Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
+          <h2 class="h6 text-navy mb-0"><span class="step-num">3</span>Document Title, Heading &amp; Watermarks <small class="text-muted fw-normal">(optional)</small></h2>
           <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="aiSuggestTitleBtn">
             <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest Title
           </button>
@@ -589,7 +611,7 @@
 
       <!-- STEP 4: DISCLOSURE & SIGNATORIES -->
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">4</span>Verification, disclosure & signatories <small class="text-muted fw-normal">(optional)</small></h2>
+        <h2 class="h6 text-navy"><span class="step-num">4</span>Verification, disclosure &amp; signatories <small class="text-muted fw-normal">(optional)</small></h2>
         <div class="mb-2">
           <div class="d-flex justify-content-between align-items-center mb-1">
             <label class="form-label small mb-0">Disclosure / certification line before signatories</label>
@@ -630,7 +652,7 @@
     <div class="col-lg-6">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
-          <span><span class="step-num">5</span>Fields & drag-and-drop order</span>
+          <span><span class="step-num">5</span>Fields &amp; drag-and-drop order</span>
           <span>
             <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkedFirstBtn" title="Move checked fields to top">Checked first</button>
             <button type="button" class="btn btn-sm btn-link p-0 me-2" id="checkAllCols">All</button>
@@ -695,7 +717,7 @@
         </div>
 
         <div class="row g-2">
-          <div class="col-sm-6">
+          <div class="col-sm-4">
             <label class="form-label small mb-0">Full name format</label>
             <select class="form-select form-select-sm" name="name_format">
               <% Object.entries(nameFormats).forEach(([v, f]) => { %>
@@ -703,7 +725,15 @@
               <% }) %>
             </select>
           </div>
-          <div class="col-sm-6">
+          <div class="col-sm-4">
+            <label class="form-label small mb-0">Age display format</label>
+            <select class="form-select form-select-sm" name="age_format">
+              <% Object.entries(ageFormats).forEach(([v, f]) => { %>
+                <option value="<%= v %>" <%= c.age_format === v ? 'selected' : '' %>><%= f.label %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-sm-4">
             <label class="form-label small mb-0">Birthdate format</label>
             <select class="form-select form-select-sm" name="bday_format">
               <% Object.entries(bdayFormats).forEach(([v, f]) => { %>
@@ -716,7 +746,7 @@
 
       <!-- STEP 6: PAPER SIZE, FONT, GROUPING & SPACING -->
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">6</span>Bond paper size, font, grouping & spacing</h2>
+        <h2 class="h6 text-navy"><span class="step-num">6</span>Bond paper size, font, grouping &amp; spacing</h2>
         <div class="row g-2">
           <div class="col-sm-7">
             <label class="form-label small mb-0">Bond paper size</label>
@@ -823,9 +853,13 @@
     </div>
   </div>
 
-  <div class="mt-3">
-    <button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
-    <span class="small text-muted ms-2">Opens in a new tab ready to print, save as PDF, or export to Excel (.xlsx).</span>
+  <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
+    <button type="submit" formaction="/residents/print/report" class="btn btn-primary btn-lg">
+      <i class="fa-solid fa-print me-1"></i>Preview and print
+    </button>
+    <button type="submit" formaction="/residents/print/excel" class="btn btn-success btn-lg">
+      <i class="fa-solid fa-file-excel me-1"></i>Download Formatted Excel (.xlsx with Logos)
+    </button>
   </div>
 </form>
 
@@ -833,10 +867,12 @@
   (function () {
     // Quick Presets & Reset in Step 1 ("Who to include")
     function resetWhoFilters() {
-      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'sexFilter', 'civilFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
+      ['sitioFilter', 'hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'sexFilter', 'civilFilter', 'occupationFilter', 'ageMinFilter', 'ageMaxFilter', 'nameFilter'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      const ageUnitEl = document.getElementById('ageUnitFilter');
+      if (ageUnitEl) ageUnitEl.value = 'years';
       document.querySelectorAll('.extra-field-filter').forEach((el) => { el.value = ''; });
       const statusEl = document.getElementById('statusFilter');
       if (statusEl) statusEl.value = 'active';
@@ -849,13 +885,6 @@
     const resetBtn = document.getElementById('resetWhoFiltersBtn');
     if (resetBtn) resetBtn.addEventListener('click', resetWhoFilters);
 
-    document.querySelectorAll('.org-role-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        const inp = document.getElementById('orgRoleFilter');
-        if (inp) inp.value = chip.dataset.role || '';
-      });
-    });
-
     document.querySelectorAll('.quick-preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         resetWhoFilters();
@@ -864,23 +893,27 @@
         if (p === 'heads') {
           const roleEl = document.getElementById('roleFilter');
           if (roleEl) roleEl.value = 'hh_head';
-          if (titleEl && !titleEl.value) titleEl.value = 'BARANGAY HOUSEHOLD HEADS MASTERLIST';
+          if (titleEl) titleEl.value = 'BARANGAY HOUSEHOLD HEADS MASTERLIST';
         } else if (p === 'voters') {
           const cb = document.getElementById('s_voter');
           if (cb) cb.checked = true;
-          if (titleEl && !titleEl.value) titleEl.value = 'REGISTERED VOTERS MASTERLIST';
+          if (titleEl) titleEl.value = 'REGISTERED VOTERS MASTERLIST';
         } else if (p === 'seniors') {
           const cb = document.getElementById('s_senior');
           if (cb) cb.checked = true;
-          if (titleEl && !titleEl.value) titleEl.value = 'SENIOR CITIZENS MASTERLIST';
+          if (titleEl) titleEl.value = 'SENIOR CITIZENS MASTERLIST';
         } else if (p === 'pwd') {
           const cb = document.getElementById('s_is_pwd');
           if (cb) cb.checked = true;
-          if (titleEl && !titleEl.value) titleEl.value = 'PERSONS WITH DISABILITY (PWD) MASTERLIST';
+          if (titleEl) titleEl.value = 'PERSONS WITH DISABILITY (PWD) MASTERLIST';
         } else if (p === '4ps') {
           const cb = document.getElementById('s_is_4ps');
           if (cb) cb.checked = true;
-          if (titleEl && !titleEl.value) titleEl.value = '4PS BENEFICIARIES MASTERLIST';
+          if (titleEl) titleEl.value = '4PS BENEFICIARIES MASTERLIST';
+        } else if (p === 'osy') {
+          const cb = document.getElementById('s_is_osy');
+          if (cb) cb.checked = true;
+          if (titleEl) titleEl.value = 'OUT OF SCHOOL YOUTH (OSY) MASTERLIST';
         }
       });
     });
@@ -896,6 +929,7 @@
         if (document.getElementById('s_voter')?.checked) sectors.push('Registered Voters');
         if (document.getElementById('s_is_pwd')?.checked) sectors.push('PWD');
         if (document.getElementById('s_is_4ps')?.checked) sectors.push('4Ps Beneficiaries');
+        if (document.getElementById('s_is_osy')?.checked) sectors.push('Out of School Youth');
         if (document.getElementById('s_senior')?.checked) sectors.push('Senior Citizens');
 
         const orgSel = document.getElementById('orgFilter');

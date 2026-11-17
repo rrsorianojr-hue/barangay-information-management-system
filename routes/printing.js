@@ -1,6 +1,7 @@
 // Customizable resident, family, and household print builder & report generator.
 const express = require('express');
 const router = express.Router();
+const XLSX = require('xlsx');
 const db = require('../db');
 const u = require('../lib/util');
 const rf = require('../lib/resident-fields');
@@ -20,6 +21,8 @@ const COLUMNS = [
   ['suffix', 'Suffix'],
   ['sex', 'Sex'],
   ['age', 'Age'],
+  ['age_months', 'Age (in Months)'],
+  ['age_ym', 'Age (Years & Months)'],
   ['birthdate', 'Birthdate'],
   ['civil_status', 'Civil status'],
   ['citizenship', 'Citizenship'],
@@ -35,6 +38,7 @@ const COLUMNS = [
   ['pwd_id_no', 'PWD ID no.'],
   ['is_4ps', '4Ps'],
   ['four_ps_hh_no', '4Ps Household no.'],
+  ['is_osy', 'Out of School Youth'],
   ['senior', 'Senior citizen'],
   ['senior_id_no', 'Senior Citizen ID no.'],
   ['organizations', 'Organizations'],
@@ -44,6 +48,13 @@ const COLUMNS = [
 ];
 
 const DEFAULT_COLUMNS = ['household_no', 'full_name', 'sex', 'age', 'birthdate', 'role'];
+
+const AGE_FORMATS = {
+  years:  { label: 'Years only (e.g. 25)', header: 'Age' },
+  months: { label: 'Months only (e.g. 14 mos)', header: 'Age (Months)' },
+  ym:     { label: 'Years & Months (e.g. 2 yrs, 4 mos)', header: 'Age (Yrs & Mos)' },
+  auto:   { label: 'Auto (Months if under 1 yr, else Years)', header: 'Age' },
+};
 
 const PAPER_SIZES = {
   letter: { label: 'Short / Letter (8.5" × 11")', w: '8.5in', h: '11in' },
@@ -70,11 +81,11 @@ const NAME_FORMATS = {
 };
 
 const BDAY_FORMATS = {
-  full:  { label: 'Full date (November 17, 2026)', header: 'Birthdate' },
-  short: { label: 'Short month (Nov 17, 2026)', header: 'Birthdate' },
-  mdy:   { label: 'MM/DD/YYYY (11/17/2026)', header: 'Birthdate (MM/DD/YYYY)' },
-  dmy:   { label: 'DD/MM/YYYY (17/11/2026)', header: 'Birthdate (DD/MM/YYYY)' },
-  iso:   { label: 'YYYY-MM-DD (2026-11-17)', header: 'Birthdate (YYYY-MM-DD)' },
+  full:  { label: 'Full date (November 18, 2026)', header: 'Birthdate' },
+  short: { label: 'Short month (Nov 18, 2026)', header: 'Birthdate' },
+  mdy:   { label: 'MM/DD/YYYY (11/18/2026)', header: 'Birthdate (MM/DD/YYYY)' },
+  dmy:   { label: 'DD/MM/YYYY (18/11/2026)', header: 'Birthdate (DD/MM/YYYY)' },
+  iso:   { label: 'YYYY-MM-DD (2026-11-18)', header: 'Birthdate (YYYY-MM-DD)' },
   my:    { label: 'Month & Year (November 2026)', header: 'Birthdate (Month & Year)' },
   year:  { label: 'Year only (2026)', header: 'Birth Year' },
 };
@@ -131,11 +142,20 @@ const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const arr = (v) => [].concat(v == null ? [] : v).map(String);
-const yearsAgo = (n) => { const t = u.today(); return `${Number(t.slice(0, 4)) - n}${t.slice(4)}`; };
+
+function subtractMonths(totalMonths) {
+  const [ty, tm, td] = u.today().split('-').map(Number);
+  const dt = new Date(Date.UTC(ty, tm - 1 - totalMonths, td));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const yearsAgo = (n) => subtractMonths(n * 12);
 
 async function availableOrganizations(s = {}) {
   const orgSet = new Set();
-  // 1. Load Admin-defined organization categories from settings if present
   if (s && s.org_categories) {
     try {
       const parsed = JSON.parse(s.org_categories);
@@ -152,7 +172,6 @@ async function availableOrganizations(s = {}) {
       });
     }
   }
-  // 2. Also include any organizations already saved on resident records
   const rows = await db.q("SELECT extra FROM residents WHERE extra IS NOT NULL AND extra <> '' AND extra <> '{}'");
   for (const row of rows) {
     const ex = rf.extraOf(row);
@@ -171,7 +190,7 @@ async function availableOrganizations(s = {}) {
 }
 
 async function options(s = {}) {
-  const [sitios, households, families, extraFields, organizations, globalRaw] = await Promise.all([
+  const [sitios, households, families, extraFields, organizations, occupationsRows, globalRaw] = await Promise.all([
     db.q('SELECT id, name FROM sitios ORDER BY name'),
     db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix
           FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
@@ -182,16 +201,19 @@ async function options(s = {}) {
           ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`),
     rf.all(),
     availableOrganizations(s),
+    db.q("SELECT DISTINCT trim(occupation) AS occ FROM residents WHERE occupation IS NOT NULL AND trim(occupation) <> '' ORDER BY 1"),
     letterhead.getGlobal(),
   ]);
   const globalLh = letterhead.resolveConfig(globalRaw, s, 'auto');
   return {
-    sitios, households, families, extraFields, organizations, globalLh,
+    sitios, households, families, extraFields, organizations,
+    occupations: occupationsRows.map((x) => x.occ),
+    globalLh,
     lhFonts: letterhead.FONT_OPTIONS,
     lhSizes: letterhead.SIZE_OPTIONS,
     columns: COLUMNS, statuses: STATUSES, roles: ROLES, sorts: SORTS, scopes: SCOPES,
     paperSizes: PAPER_SIZES, fontStyles: FONT_STYLES, fontSizes: FONT_SIZES,
-    nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, fieldFormats: FIELD_FORMATS,
+    nameFormats: NAME_FORMATS, bdayFormats: BDAY_FORMATS, ageFormats: AGE_FORMATS, fieldFormats: FIELD_FORMATS,
     wmPositions: WM_POSITIONS,
   };
 }
@@ -259,9 +281,12 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
     family: u.toInt(q.family) || 0,
     status: STATUSES[q.status] ? q.status : defaultStatus,
     sex: ['Male', 'Female'].includes(q.sex) ? q.sex : '',
-    civil_status: String(q.civil_status || ''),
+    civil_status: String(q.civil_status || '').trim(),
+    occupation: String(q.occupation || '').trim(),
+    age_unit: ['years', 'months'].includes(q.age_unit) ? q.age_unit : 'years',
     age_min: q.age_min === '' || q.age_min == null ? '' : u.toInt(q.age_min),
     age_max: q.age_max === '' || q.age_max == null ? '' : u.toInt(q.age_max),
+    age_format: AGE_FORMATS[q.age_format] ? q.age_format : 'years',
     sectors: arr(q.sectors),
     org: String(q.org || '').trim(),
     org_role: String(q.org_role || '').trim(),
@@ -351,7 +376,7 @@ function orderSql(sort, keepHierarchy) {
 function applyExtraFieldFilters(rows, c, extraFields) {
   let out = rows;
 
-  // 1. Dynamic Organization Membership filter
+  // Organization Membership filter
   if (c.org === '__any__') {
     out = out.filter((r) => {
       const orgs = rf.extraOf(r)._orgs;
@@ -372,7 +397,7 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // 2. Specific Organizational Involvement / Position / Role filter
+  // Organizational Involvement / Position / Role filter
   if (c.org_role) {
     const roleTarget = c.org_role.toLowerCase();
     out = out.filter((r) => {
@@ -388,7 +413,7 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // 3. Dynamic Admin Custom Resident Fields filter (auto-adjusts as new fields are added)
+  // Custom Resident Fields filter
   for (const f of extraFields) {
     const x = c.xf[f.id];
     if (!x) continue;
@@ -421,13 +446,28 @@ async function findResidents(c, extraFields) {
   if (c.family) where.push(`r.family_id=${p(c.family)}`);
   if (c.sex) where.push(`r.sex=${p(c.sex)}`);
   if (c.civil_status) where.push(`r.civil_status=${p(c.civil_status)}`);
+  if (c.occupation) {
+    if (c.occupation === '__none__') where.push(`(r.occupation IS NULL OR trim(r.occupation) = '')`);
+    else where.push(`r.occupation ILIKE '%'||${p(c.occupation)}||'%'`);
+  }
   if (c.q) where.push(`(r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||${p(c.q)}||'%'`);
-  if (c.age_min !== '' && c.age_min != null) where.push(`r.birthdate <= ${p(yearsAgo(c.age_min))}`);
-  if (c.age_max !== '' && c.age_max != null) where.push(`r.birthdate > ${p(yearsAgo(c.age_max + 1))}`);
+
+  // Age range in Years OR Months
+  if (c.age_min !== '' && c.age_min != null) {
+    const cutoffMin = c.age_unit === 'months' ? subtractMonths(c.age_min) : yearsAgo(c.age_min);
+    where.push(`r.birthdate IS NOT NULL AND r.birthdate <= ${p(cutoffMin)}`);
+  }
+  if (c.age_max !== '' && c.age_max != null) {
+    const cutoffMax = c.age_unit === 'months' ? subtractMonths(c.age_max + 1) : yearsAgo(c.age_max + 1);
+    where.push(`r.birthdate IS NOT NULL AND r.birthdate > ${p(cutoffMax)}`);
+  }
+
   if (c.sectors.includes('voter')) where.push('r.voter');
   if (c.sectors.includes('is_pwd')) where.push('r.is_pwd');
   if (c.sectors.includes('is_4ps')) where.push('r.is_4ps');
-  if (c.sectors.includes('senior')) where.push(`r.birthdate <= ${p(yearsAgo(60))}`);
+  if (c.sectors.includes('is_osy')) where.push('r.is_osy');
+  if (c.sectors.includes('senior')) where.push(`r.birthdate IS NOT NULL AND r.birthdate <= ${p(yearsAgo(60))}`);
+
   if (c.role === 'hh_head') where.push('r.id = h.head_resident_id');
   if (c.role === 'fam_head') where.push('r.id = f.head_resident_id');
   if (c.role === 'member') where.push('r.household_id IS NOT NULL AND (f.head_resident_id IS NULL OR r.id <> f.head_resident_id)');
@@ -590,7 +630,11 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
     case 'middle_initial':
       return r.middle_name ? r.middle_name.trim()[0].toUpperCase() + '.' : '';
     case 'age':
-      return u.age(r.birthdate);
+      return u.ageDetailed(r.birthdate, c.age_format || 'years');
+    case 'age_months':
+      return u.ageDetailed(r.birthdate, 'months');
+    case 'age_ym':
+      return u.ageDetailed(r.birthdate, 'ym');
     case 'birthdate':
       return formatBirthdate(r.birthdate, c.bday_format);
     case 'family':
@@ -607,6 +651,8 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
       return yes(r.is_4ps);
     case 'four_ps_hh_no':
       return r.is_4ps && extraObj._four_ps_hh_no ? extraObj._four_ps_hh_no : '';
+    case 'is_osy':
+      return yes(r.is_osy);
     case 'senior':
       return yes(u.age(r.birthdate) >= 60);
     case 'senior_id_no':
@@ -649,11 +695,13 @@ async function renderPrintReport(req, res) {
   const c = choicesFrom(q, extraFields, globalRaw, s);
   const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
   const bdayHeader = (BDAY_FORMATS[c.bday_format] || BDAY_FORMATS.full).header;
+  const ageHeader = (AGE_FORMATS[c.age_format] || AGE_FORMATS.years).header;
 
   const labels = Object.fromEntries([
     ...COLUMNS,
     ['full_name', nameHeader],
     ['birthdate', bdayHeader],
+    ['age', ageHeader],
     ['row_no', '#'],
     ...extraFields.map((f) => [f.key, f.label + (f.unit ? ` (${f.unit})` : '')]),
     ...Object.entries(c.customColLabels),
@@ -698,11 +746,172 @@ async function renderPrintReport(req, res) {
     value: (k, r, ctx) => cellValue(k, r, extraFields, c, ctx),
     formatName: (r) => formatName(r, c.name_format),
     landscape: isLandscape,
+    rawQuery: q,
   });
+}
+
+// Formatted Excel (.xlsx) Export with Letterhead, Logos, Borders & Auto Column Widths
+async function exportResidentsExcel(req, res) {
+  const q = req.method === 'POST' ? req.body : req.query;
+  const s = res.locals.settings || {};
+  const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
+  const c = choicesFrom(q, extraFields, globalRaw, s);
+  const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
+  const bdayHeader = (BDAY_FORMATS[c.bday_format] || BDAY_FORMATS.full).header;
+  const ageHeader = (AGE_FORMATS[c.age_format] || AGE_FORMATS.years).header;
+
+  const labels = Object.fromEntries([
+    ...COLUMNS,
+    ['full_name', nameHeader],
+    ['birthdate', bdayHeader],
+    ['age', ageHeader],
+    ['row_no', '#'],
+    ...extraFields.map((f) => [f.key, f.label + (f.unit ? ` (${f.unit})` : '')]),
+    ...Object.entries(c.customColLabels),
+  ]);
+  const cols = c.cols.filter((k) => labels[k] !== undefined && k !== 'photo');
+  const rows = await findResidents(c, extraFields);
+
+  const aoa = [];
+  const merges = [];
+  const colCount = Math.max(cols.length, 1);
+
+  // 1. Letterhead lines
+  if (c.lh && c.lh.mode !== 'delete' && Array.isArray(c.lh.lines)) {
+    for (const line of c.lh.lines) {
+      if (!line.text) continue;
+      const rIdx = aoa.length;
+      const rowArr = new Array(colCount).fill('');
+      rowArr[0] = line.upper ? line.text.toUpperCase() : line.text;
+      aoa.push(rowArr);
+      if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
+    }
+    if (aoa.length) aoa.push([]);
+  }
+
+  // 2. Document Title & Subtitle
+  if (c.title) {
+    const rIdx = aoa.length;
+    const rowArr = new Array(colCount).fill('');
+    rowArr[0] = c.title_case === 'uppercase' ? c.title.toUpperCase() : c.title;
+    aoa.push(rowArr);
+    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
+  }
+  if (c.subtitle) {
+    const rIdx = aoa.length;
+    const rowArr = new Array(colCount).fill('');
+    rowArr[0] = c.subtitle;
+    aoa.push(rowArr);
+    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
+  }
+  if (c.print_date) {
+    const rIdx = aoa.length;
+    const rowArr = new Array(colCount).fill('');
+    rowArr[0] = `Date: ${c.print_date}`;
+    aoa.push(rowArr);
+    if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
+  }
+  if (aoa.length) aoa.push([]);
+
+  // 3. Table Header Row
+  const headerRowIdx = aoa.length;
+  aoa.push(cols.map((k) => labels[k]));
+
+  // 4. Data Rows
+  rows.forEach((r, idx) => {
+    aoa.push(cols.map((k) => cellValue(k, r, extraFields, c, { rowNum: idx + 1 })));
+  });
+
+  // 5. Disclosure & Signatories
+  if (c.disclosure || (c.signatories && c.signatories.length)) {
+    aoa.push([]);
+    if (c.disclosure) {
+      const rIdx = aoa.length;
+      const rowArr = new Array(colCount).fill('');
+      rowArr[0] = c.disclosure;
+      aoa.push(rowArr);
+      if (colCount > 1) merges.push({ s: { r: rIdx, c: 0 }, e: { r: rIdx, c: colCount - 1 } });
+      aoa.push([]);
+    }
+    if (c.signatories && c.signatories.length) {
+      aoa.push(c.signatories.map((sig) => sig.label || ''));
+      aoa.push([]);
+      aoa.push(c.signatories.map((sig) => sig.name || ''));
+      aoa.push(c.signatories.map((sig) => sig.title || ''));
+    }
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = merges;
+
+  // Auto-fit column widths
+  ws['!cols'] = cols.map((k, colIdx) => {
+    let maxLen = String(labels[k] || '').length;
+    for (let r = headerRowIdx + 1; r < headerRowIdx + 1 + rows.length; r++) {
+      const val = aoa[r] && aoa[r][colIdx] != null ? String(aoa[r][colIdx]) : '';
+      if (val.length > maxLen) maxLen = val.length;
+    }
+    return { wch: Math.min(Math.max(maxLen + 4, 12), 45) };
+  });
+
+  // Embed Barangay / Municipal Logos if available in DB `files` table or data URLs
+  const images = [];
+  const collectLogos = async (list, startCol) => {
+    if (!Array.isArray(list)) return;
+    let colOffset = startCol;
+    for (const logo of list) {
+      let dataUrl = '';
+      if (logo.type === 'custom' && logo.url && logo.url.startsWith('data:image/')) {
+        dataUrl = logo.url;
+      } else {
+        const settingKey = logo.type === 'municipal' ? 'municipal_logo_id' : 'barangay_logo_id';
+        const fileId = u.toInt(s[settingKey]);
+        if (fileId) {
+          const fRow = await db.one('SELECT mime, data FROM files WHERE id=$1', [fileId]);
+          if (fRow && fRow.data) {
+            dataUrl = `data:${fRow.mime};base64,${Buffer.from(fRow.data).toString('base64')}`;
+          }
+        }
+      }
+      if (dataUrl) {
+        images.push({
+          name: `logo_${colOffset}.png`,
+          data: dataUrl.split(',')[1],
+          opts: { base64: true },
+          position: {
+            type: 'twoCellAnchor',
+            from: { col: Math.max(0, colOffset), row: 0 },
+            to: { col: Math.max(1, colOffset + 1), row: 3 },
+          },
+        });
+      }
+      colOffset++;
+    }
+  };
+  if (c.lh && c.lh.mode !== 'delete') {
+    await collectLogos(c.lh.left_logos, 0);
+    await collectLogos(c.lh.right_logos, Math.max(0, colCount - 1));
+  }
+  if (images.length) ws['!images'] = images;
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Residents Report');
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+  const safeName = (c.title || 'barangay-residents-report')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  await u.audit(req, 'exported excel', 'residents', null, `${rows.length} record(s)`);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName || 'residents-report'}.xlsx"`);
+  res.send(buf);
 }
 
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
+router.get('/residents/print/excel', exportResidentsExcel);
+router.post('/residents/print/excel', express.urlencoded({ extended: true, limit: '4mb' }), exportResidentsExcel);
 
 router.post('/residents/print/ai-title', express.json(), async (req, res) => {
   try {
