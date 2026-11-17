@@ -31,11 +31,12 @@ async function main() {
     res.set('X-Frame-Options', 'DENY');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
+    // Reject form posts coming from other websites.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.get('origin');
       if (origin) {
         let host = null;
-        try { host = new URL(origin).host; } catch (e) {}
+        try { host = new URL(origin).host; } catch (e) { /* invalid origin */ }
         if (host !== req.get('host')) return res.status(403).send('Request blocked.');
       }
     }
@@ -45,7 +46,7 @@ async function main() {
   app.use(async (req, res, next) => {
     req.user = null;
     if (req.session.uid) {
-      req.user = await db.one('SELECT id, username, full_name, role, resident_id, sitio_ids, permissions FROM users WHERE id=$1 AND active', [req.session.uid]);
+      req.user = await db.one('SELECT id, username, full_name, role, resident_id, sitio_ids FROM users WHERE id=$1 AND active', [req.session.uid]);
       if (!req.user) req.session = null;
     }
     res.locals.user = req.user;
@@ -53,15 +54,8 @@ async function main() {
     res.locals.path = req.path;
     res.locals.flash = req.session && req.session.flash;
     if (req.session && req.session.flash) delete req.session.flash;
-    Object.assign(res.locals, {
-      fmtDate: u.fmtDate,
-      age: u.age,
-      fullName: u.fullName,
-      badge: u.badge,
-      escapeHtml: u.esc,
-      canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
-      canEditModule: (modKey) => u.canEditModule(req.user, modKey)
-    });
+    Object.assign(res.locals, { fmtDate: u.fmtDate, age: u.age, fullName: u.fullName, badge: u.badge, escapeHtml: u.esc, canEdit: (sitioId) => u.canEditSitio(req.user, sitioId) });
+    // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
   });
