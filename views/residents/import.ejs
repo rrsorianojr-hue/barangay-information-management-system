@@ -1,127 +1,74 @@
 <%- include('../partials/head') %>
 <div class="page-head">
-  <h1>Import Residents from Excel</h1>
-  <a class="btn btn-outline-secondary" href="/residents"><i class="fa-solid fa-arrow-left me-1"></i>Back to residents</a>
+  <h1>Import residents from Excel</h1>
+  <a class="btn btn-outline-secondary" href="/residents">Back to Residents</a>
 </div>
 
 <% if (step === 'upload') { %>
-  <div class="row g-4">
-    <div class="col-lg-7">
-      <form class="card p-4" method="post" action="/residents/import/preview" enctype="multipart/form-data">
-        <h5 class="mb-3">Step 1: Upload Spreadsheet</h5>
-        <div class="mb-3">
-          <label class="form-label" for="excel_file">Select Excel or CSV file</label>
-          <input class="form-control" type="file" id="excel_file" name="excel_file" accept=".xlsx,.xls,.csv" required>
-          <div class="form-text">Supported formats: <code>.xlsx</code>, <code>.xls</code>, and <code>.csv</code> (up to 10 MB). The first non-empty row will be read as your column headers.</div>
-        </div>
-        <div>
-          <button class="btn btn-primary" type="submit">
-            <i class="fa-solid fa-table-columns me-1"></i>Next: Map Columns
-          </button>
-        </div>
-      </form>
-    </div>
-
-    <div class="col-lg-5">
-      <div class="card p-4 bg-light border-0">
-        <h6 class="fw-bold mb-2"><i class="fa-solid fa-circle-info me-1 text-primary"></i>How Column Mapping Works</h6>
-        <ul class="small text-muted mb-0 ps-3">
-          <li class="mb-2">Your spreadsheet headers do not need to match the database names exactly.</li>
-          <li class="mb-2">After uploading, you will see each header from your file alongside sample rows and choose which resident field receives that data.</li>
-          <li class="mb-2">Any column set to <strong>— Do not import —</strong> will be ignored.</li>
-          <li>Both standard resident fields and your custom resident fields are available as destinations.</li>
-        </ul>
+  <div class="card p-4" style="max-width:680px">
+    <h2 class="h5 mb-2">Step 1: Upload Excel or CSV file</h2>
+    <p class="text-muted small">Upload a spreadsheet (<code>.xlsx</code>, <code>.xls</code>, or <code>.csv</code>) with column headers in the first row. In the next step, you will match your spreadsheet columns to the resident fields and choose whether to review each person individually (to assign household numbers) or import everyone right away.</p>
+    <form method="post" action="/residents/import/preview" enctype="multipart/form-data">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Spreadsheet file *</label>
+        <input class="form-control" type="file" name="excel_file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" required>
+        <div class="form-text">Maximum file size: 10 MB.</div>
       </div>
+      <button class="btn btn-primary"><i class="fa-solid fa-table-columns me-1"></i>Continue to Column Mapping</button>
+    </form>
+  </div>
+<% } else { %>
+  <div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <strong>File:</strong> <%= fileName %> · <strong>Sheet:</strong> <%= sheetName %> · <strong><%= rowCount %></strong> data row<%= rowCount === 1 ? '' : 's' %> detected
+      </div>
+      <% if (sheetNames.length > 1) { %>
+        <form method="post" action="/residents/import/commit" class="d-flex align-items-center gap-2">
+          <input type="hidden" name="token" value="<%= token %>">
+          <input type="hidden" name="action" value="switch_sheet">
+          <label class="small text-muted mb-0">Worksheet:</label>
+          <select class="form-select form-select-sm" name="sheet_name" onchange="this.form.submit()" style="width:auto">
+            <% sheetNames.forEach(sn => { %>
+              <option value="<%= sn %>" <%= sn === sheetName ? 'selected' : '' %>><%= sn %></option>
+            <% }) %>
+          </select>
+        </form>
+      <% } %>
     </div>
   </div>
 
-<% } else if (step === 'map') { %>
-  <form method="post" action="/residents/import/commit">
+  <form class="card p-3" method="post" action="/residents/import/commit">
     <input type="hidden" name="token" value="<%= token %>">
+    <h2 class="h5 mb-2">Step 2: Map spreadsheet columns</h2>
+    <p class="text-muted small">Verify how each column from your Excel file maps to the Barangay Resident database. Set unused columns to <em>Ignore column</em>.</p>
 
-    <div class="card p-3 mb-3">
-      <div class="row g-3 align-items-end">
-        <div class="col-md-3">
-          <label class="form-label small text-muted mb-1">Uploaded File</label>
-          <div class="fw-semibold text-truncate" title="<%= fileName %>">
-            <i class="fa-solid fa-file-excel text-success me-1"></i><%= fileName %>
-          </div>
-          <div class="small text-muted"><%= rowCount.toLocaleString('en-PH') %> data row<%= rowCount === 1 ? '' : 's' %> detected</div>
-        </div>
-
-        <% if (sheetNames.length > 1) { %>
-          <div class="col-md-3">
-            <label class="form-label small mb-1" for="sheet_name">Worksheet Tab</label>
-            <div class="input-group input-group-sm">
-              <select class="form-select" id="sheet_name" name="sheet_name">
-                <% sheetNames.forEach(s => { %>
-                  <option value="<%= s %>" <%= s === sheetName ? 'selected' : '' %>><%= s %></option>
-                <% }) %>
-              </select>
-              <button class="btn btn-outline-secondary" type="submit" name="action" value="switch_sheet">Load</button>
-            </div>
-          </div>
-        <% } %>
-
-        <div class="col-md-3">
-          <label class="form-label small mb-1" for="default_sitio_id">Default Sitio (Fallback)</label>
-          <select class="form-select form-select-sm" id="default_sitio_id" name="default_sitio_id">
-            <option value="">— None / Use mapped Sitio —</option>
-            <% sitios.forEach(s => { %>
-              <option value="<%= s.id %>"><%= s.name %></option>
-            <% }) %>
-          </select>
-        </div>
-
-        <div class="col-md-3">
-          <label class="form-label small mb-1" for="default_status">Imported Record Status</label>
-          <select class="form-select form-select-sm" id="default_status" name="default_status">
-            <option value="active" selected>Active</option>
-            <option value="pending">Awaiting verification</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-check mt-3">
-        <input class="form-check-input" type="checkbox" id="skip_duplicates" name="skip_duplicates" value="1" checked>
-        <label class="form-check-label small" for="skip_duplicates">
-          Skip rows that match an existing resident with the same First Name, Last Name, and Birthdate
-        </label>
-      </div>
-    </div>
-
-    <div class="card table-responsive mb-3">
-      <table class="table align-middle mb-0">
+    <div class="table-responsive mb-3">
+      <table class="table table-sm align-middle">
         <thead>
           <tr>
-            <th style="width: 26%;">Excel Column Header</th>
-            <th style="width: 39%;">Sample Data from File</th>
-            <th style="width: 35%;">Save Data Into (Resident Field)</th>
+            <th style="width:26%">Excel Column Header</th>
+            <th style="width:36%">Sample Values from File</th>
+            <th style="width:38%">Target Resident Field</th>
           </tr>
         </thead>
         <tbody>
           <% columns.forEach(col => { %>
             <tr>
-              <td class="fw-semibold"><%= col.header %></td>
-              <td class="small text-muted">
-                <% if (col.samples.length) { %>
-                  <%= col.samples.join('  •  ') %>
-                <% } else { %>
-                  <span class="fst-italic">(empty column)</span>
-                <% } %>
-              </td>
+              <td><strong><%= col.header %></strong></td>
+              <td class="small text-muted"><%= col.samples.length ? col.samples.join(' · ') : '(empty)' %></td>
               <td>
-                <select class="form-select form-select-sm map-select" name="map[<%= col.index %>]">
-                  <option value="">— Do not import —</option>
+                <select class="form-select form-select-sm" name="map[<%= col.index %>]">
+                  <option value="">— Ignore column —</option>
                   <optgroup label="Standard Resident Fields">
-                    <% coreFields.forEach(f => { %>
-                      <option value="<%= f.key %>" <%= col.guessed === f.key ? 'selected' : '' %>><%= f.label %></option>
+                    <% coreFields.forEach(cf => { %>
+                      <option value="<%= cf.key %>" <%= col.guessed === cf.key ? 'selected' : '' %>><%= cf.label %></option>
                     <% }) %>
                   </optgroup>
                   <% if (extraFields.length) { %>
                     <optgroup label="Custom Resident Fields">
-                      <% extraFields.forEach(f => { %>
-                        <option value="<%= f.key %>" <%= col.guessed === f.key ? 'selected' : '' %>><%= f.label %></option>
+                      <% extraFields.forEach(ef => { %>
+                        <option value="<%= ef.key %>" <%= col.guessed === ef.key ? 'selected' : '' %>><%= ef.label %></option>
                       <% }) %>
                     </optgroup>
                   <% } %>
@@ -129,18 +76,45 @@
               </td>
             </tr>
           <% }) %>
-          <% if (!columns.length) { %>
-            <tr><td colspan="3" class="text-center text-muted py-4">No columns found in this worksheet.</td></tr>
-          <% } %>
         </tbody>
       </table>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center">
-      <a class="btn btn-outline-secondary" href="/residents/import">Upload a Different File</a>
-      <button class="btn btn-primary" type="submit" name="action" value="import" <%= !rowCount ? 'disabled' : '' %>>
-        <i class="fa-solid fa-file-import me-1"></i>Import <%= rowCount.toLocaleString('en-PH') %> Row<%= rowCount === 1 ? '' : 's' %>
-      </button>
+    <div class="row g-3 border-top pt-3 mb-3">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Default Sitio (when Sitio column is blank or unmapped)</label>
+        <select class="form-select form-select-sm" name="default_sitio_id">
+          <option value="">— Leave blank —</option>
+          <% sitios.forEach(s => { %>
+            <option value="<%= s.id %>"><%= s.name %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Record Status</label>
+        <select class="form-select form-select-sm" name="default_status">
+          <option value="active">Active (Verified)</option>
+          <option value="pending">Pending Verification</option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex align-items-end">
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" name="skip_duplicates" value="1" id="skipDup" checked>
+          <label class="form-check-label small" for="skipDup">Skip duplicate names with same birthdate</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+      <a class="btn btn-outline-secondary" href="/residents/import">Upload Different File</a>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-primary" type="submit" name="action" value="import_all" data-confirm="Import all <%= rowCount %> row(s) directly without individual review?">
+          <i class="fa-solid fa-forward-fast me-1"></i>Skip Review &amp; Import All Now
+        </button>
+        <button class="btn btn-primary" type="submit" name="action" value="review">
+          <i class="fa-solid fa-user-check me-1"></i>Review Individually Before Adding
+        </button>
+      </div>
     </div>
   </form>
 <% } %>

@@ -1,0 +1,141 @@
+<%- include('../partials/head') %>
+<% const role = r.hh_role || '';
+   const sexSel = ['', 'Male', 'Female'].map(v => `<option value="${v}" ${r.sex === v ? 'selected' : ''}>${v || '—'}</option>`).join('');
+   const civilSel = ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in'].map(v => `<option value="${v}" ${r.civil_status === v ? 'selected' : ''}>${v || '—'}</option>`).join('');
+   const sitioSel = ['<option value="">— Choose —</option>', ...sitios.map(s => `<option value="${s.id}" ${Number(r.sitio_id) === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`)].join('');
+   const hhSel = ['<option value="">— Choose household —</option>', ...households.map(h => `<option value="${h.id}" ${Number(r.household_id) === h.id ? 'selected' : ''}>${escapeHtml(h.household_no)} — ${h.first_name ? escapeHtml(fullName(h)) : 'no head'}${h.sitio ? ' (' + escapeHtml(h.sitio) + ')' : ''}</option>`)].join('');
+   const famSel = ['<option value="">— Choose family —</option>', ...families.map(f => `<option value="${f.id}" ${Number(r.family_id) === f.id ? 'selected' : ''}>${escapeHtml(f.household_no)} · Family ${f.letter} — ${f.first_name ? escapeHtml(fullName(f)) : 'no head'}${f.sitio ? ' (' + escapeHtml(f.sitio) + ')' : ''}</option>`)].join(''); %>
+
+<div class="page-head">
+  <div>
+    <h1 class="mb-1">Review Excel Row #<%= item.rowNum %> <span class="badge text-bg-primary fs-6"><%= index + 1 %> of <%= total %></span></h1>
+    <div class="text-muted small">File: <b><%= fileName %></b> · Added so far: <b><%= importedCount %></b> · Skipped: <b><%= skippedCount %></b></div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (index > 0) { %>
+      <a class="btn btn-outline-secondary" href="/residents/import/review?token=<%= encodeURIComponent(token) %>&goto=<%= index - 1 %>"><i class="fa-solid fa-arrow-left me-1"></i>Previous Row</a>
+    <% } %>
+    <% if (index + 1 < total) { %>
+      <a class="btn btn-outline-secondary" href="/residents/import/review?token=<%= encodeURIComponent(token) %>&goto=<%= index + 1 %>">Next Row<i class="fa-solid fa-arrow-right ms-1"></i></a>
+    <% } %>
+    <form method="post" action="/residents/import/review/skip-all" class="d-inline" data-confirm="Skip individual review for all remaining <%= total - index %> row(s) and import them into Residents immediately?">
+      <input type="hidden" name="token" value="<%= token %>">
+      <button class="btn btn-outline-primary"><i class="fa-solid fa-forward-fast me-1"></i>Skip All Verification &amp; Import Remaining (<%= total - index %>)</button>
+    </form>
+    <a class="btn btn-outline-danger" href="/residents" data-confirm="Stop reviewing? Any rows not yet saved will not be added.">Finish / Exit</a>
+  </div>
+</div>
+
+<!-- Original row values exactly as they appeared in the Excel document -->
+<div class="card p-3 mb-3 bg-light">
+  <div class="small fw-semibold mb-1"><i class="fa-solid fa-file-excel text-success me-1"></i>Original values from Excel (Row #<%= item.rowNum %>):</div>
+  <div class="d-flex flex-wrap gap-2">
+    <% item.rawCells.forEach(cell => { %>
+      <span class="badge text-bg-white border text-dark fw-normal"><span class="text-muted"><%= cell.header %>:</span> <b><%= cell.value %></b></span>
+    <% }) %>
+  </div>
+</div>
+
+<% if (item.duplicateMatch) { %>
+  <div class="alert alert-warning">
+    <strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Existing Match:</strong>
+    A resident named <a href="/residents/<%= item.duplicateMatch.id %>" target="_blank"><b><%= fullName(item.duplicateMatch) %></b></a>
+    <% if (item.duplicateMatch.birthdate) { %>(born <%= fmtDate(item.duplicateMatch.birthdate) %>)<% } %> already exists in the system. You can still save this row or click <b>Skip This Row</b> below.
+  </div>
+<% } %>
+
+<form class="card p-4" method="post" action="/residents/import/review/save" style="max-width:960px">
+  <input type="hidden" name="token" value="<%= token %>">
+  <input type="hidden" name="index" value="<%= index %>">
+
+  <div class="row g-3">
+    <div class="col-md-3"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= r.first_name || '' %>" required></div>
+    <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= r.middle_name || '' %>"></div>
+    <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= r.last_name || '' %>" required></div>
+    <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= r.suffix || '' %>" placeholder="Jr., III"></div>
+
+    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<%= r.birthdate || '' %>"></div>
+    <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- sexSel %></select></div>
+    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- civilSel %></select></div>
+    <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= r.citizenship || 'Filipino' %>"></div>
+
+    <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= r.occupation || '' %>"></div>
+    <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= r.phone || '' %>"></div>
+    <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= r.email || '' %>"></div>
+
+    <div class="col-md-5"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= r.address || '' %>"></div>
+    <div class="col-md-4"><label class="form-label">Sitio</label><select class="form-select" name="sitio_id"><%- sitioSel %></select></div>
+    <div class="col-md-3"><label class="form-label">Verification Status</label>
+      <select class="form-select" name="status">
+        <option value="active" <%= r.status !== 'pending' ? 'selected' : '' %>>Active (Verified)</option>
+        <option value="pending" <%= r.status === 'pending' ? 'selected' : '' %>>Pending Verification</option>
+      </select>
+    </div>
+
+    <div class="col-12">
+      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="voter" value="1" id="rev_voter" <%= r.voter ? 'checked' : '' %>><label class="form-check-label" for="rev_voter">Registered voter</label></div>
+      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="is_pwd" value="1" id="rev_pwd" <%= r.is_pwd ? 'checked' : '' %>><label class="form-check-label" for="rev_pwd">Person with disability (PWD)</label></div>
+      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="is_4ps" value="1" id="rev_4ps" <%= r.is_4ps ? 'checked' : '' %>><label class="form-check-label" for="rev_4ps">4Ps beneficiary</label></div>
+    </div>
+
+    <!-- Assign Household Number & Family Role before adding -->
+    <div class="col-12">
+      <div class="border rounded p-3 bg-light">
+        <h2 class="h6 mb-2"><i class="fa-solid fa-house-user me-1"></i>Assign Household Number &amp; Family Role</h2>
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label class="form-label small mb-0">Role in household</label>
+            <select class="form-select" name="hh_role" id="hh_role">
+              <option value="" <%= role === '' ? 'selected' : '' %>>Not assigned to a household yet</option>
+              <option value="new_head" <%= role === 'new_head' ? 'selected' : '' %>>Head of a NEW household (assign new Household No.)</option>
+              <option value="family_head" <%= role === 'family_head' ? 'selected' : '' %>>Head of a NEW family in an existing household</option>
+              <option value="member" <%= role === 'member' ? 'selected' : '' %>>Member of an existing family</option>
+            </select>
+          </div>
+          <div class="col-md-6" data-role="new_head">
+            <label class="form-label small mb-0">New Household Number *</label>
+            <input class="form-control" name="new_household_no" value="<%= r.new_household_no || nextHh %>">
+          </div>
+          <div class="col-md-6" data-role="family_head">
+            <label class="form-label small mb-0">Existing Household *</label>
+            <select class="form-select" name="household_id"><%- hhSel %></select>
+          </div>
+          <div class="col-md-6" data-role="member">
+            <label class="form-label small mb-0">Existing Family *</label>
+            <select class="form-select" name="family_id"><%- famSel %></select>
+          </div>
+          <div class="col-md-6" data-role="member">
+            <label class="form-label small mb-0">Relationship to family head *</label>
+            <input class="form-control" name="relation_to_head" value="<%= r.relation_to_head || '' %>" placeholder="e.g. Spouse, Son, Daughter, Parent">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <% if (extraFields.length) { %>
+      <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Additional information</h2></div>
+      <%- include('../partials/extra-fields', { fields: extraFields, values: extraValues }) %>
+    <% } %>
+
+    <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= r.remarks || '' %></textarea></div>
+  </div>
+
+  <div class="mt-4 d-flex flex-wrap justify-content-between gap-2">
+    <button class="btn btn-outline-danger" type="submit" name="decision" value="skip" formnovalidate>
+      <i class="fa-solid fa-ban me-1"></i>Skip This Row (Do Not Add)
+    </button>
+    <button class="btn btn-primary" type="submit" name="decision" value="save">
+      <i class="fa-solid fa-check me-1"></i>Approve &amp; Add to Residents (<%= index + 1 < total ? 'Next Row →' : 'Finish' %>)
+    </button>
+  </div>
+</form>
+
+<script>
+  const roleSel = document.getElementById('hh_role');
+  const syncRole = () => document.querySelectorAll('[data-role]').forEach((el) => {
+    el.hidden = !el.dataset.role.split(' ').includes(roleSel.value);
+  });
+  roleSel.addEventListener('change', syncRole);
+  syncRole();
+</script>
+<%- include('../partials/foot') %>

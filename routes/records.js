@@ -334,7 +334,7 @@ router.post('/residents', files.upload, async (req, res) => {
   res.redirect('/residents/' + r.id);
 });
 
-/* ---------- Resident Excel Import ---------- */
+/* ---------- Resident Excel Import & Individual Review Queue ---------- */
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
@@ -342,7 +342,7 @@ const excelUpload = multer({
 }).single('excel_file');
 
 const importStaging = new Map();
-const IMPORT_TTL_MS = 30 * 60 * 1000;
+const IMPORT_TTL_MS = 60 * 60 * 1000;
 
 function cleanupStaging() {
   const now = Date.now();
@@ -385,7 +385,7 @@ const HEADER_ALIASES = {
   occupation: 'occupation', work: 'occupation', job: 'occupation', profession: 'occupation',
   phone: 'phone', mobile: 'phone', contact: 'phone', contactno: 'phone', contactnumber: 'phone', cellphone: 'phone',
   email: 'email', emailaddress: 'email',
-  address: 'address', street: 'address', purok: 'address',
+  address: 'address', street: 'address', purok: 'address', housenostreetaddress: 'address',
   sitio: 'sitio', zone: 'sitio',
   voter: 'voter', registeredvoter: 'voter', isvoter: 'voter',
   pwd: 'is_pwd', ispwd: 'is_pwd',
@@ -540,6 +540,116 @@ async function renderImportMapping(req, res, token, entry, selectedSheet, extra 
   });
 }
 
+async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus, skipDuplicates) {
+  const allSitios = await sitioOptions();
+  const sitioByName = new Map(allSitios.map((s) => [s.name.trim().toLowerCase(), s.id]));
+  const extraFields = await rf.active();
+
+  const items = [];
+  let skipped = 0;
+  const skipReasons = [];
+
+  for (let i = 0; i < entry.rows.length; i++) {
+    const row = entry.rows[i];
+    const rowNum = i + 2;
+    const mapped = {};
+    const rawExtra = {};
+    const rawCells = [];
+
+    entry.headers.forEach((h, idx) => {
+      const val = formatCellPreview(row[idx]);
+      if (val) rawCells.push({ header: h, value: val });
+    });
+
+    mappings.forEach((target, colIdx) => {
+      if (!target) return;
+      const cellVal = row[colIdx];
+      if (cellVal == null || String(cellVal).trim() === '') return;
+
+      if (target.startsWith('x')) {
+        rawExtra[target] = cellVal instanceof Date ? normalizeImportDate(cellVal) : String(cellVal).trim();
+      } else {
+        mapped[target] = cellVal;
+      }
+    });
+
+    if (mapped.full_name && (!mapped.first_name || !mapped.last_name)) {
+      const split = splitFullName(mapped.full_name);
+      if (!mapped.first_name) mapped.first_name = split.first_name;
+      if (!mapped.middle_name) mapped.middle_name = split.middle_name;
+      if (!mapped.last_name) mapped.last_name = split.last_name;
+    }
+
+    const firstName = u.clean(mapped.first_name);
+    const lastName = u.clean(mapped.last_name);
+    if (!firstName || !lastName) {
+      skipped++;
+      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: missing first or last name`);
+      continue;
+    }
+
+    let sitioId = defaultSitioId;
+    if (mapped.sitio) {
+      const matchedId = sitioByName.get(String(mapped.sitio).trim().toLowerCase());
+      if (matchedId) sitioId = matchedId;
+    }
+
+    if (sitioId && !u.canEditSitio(req.user, sitioId)) {
+      skipped++;
+      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
+      continue;
+    }
+
+    const birthdate = normalizeImportDate(mapped.birthdate);
+    const duplicateMatch = birthdate
+      ? await db.one(
+          'SELECT id, first_name, last_name, birthdate FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate=$3 LIMIT 1',
+          [firstName, lastName, birthdate]
+        )
+      : await db.one(
+          'SELECT id, first_name, last_name, birthdate FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate IS NULL LIMIT 1',
+          [firstName, lastName]
+        );
+
+    if (skipDuplicates && duplicateMatch) {
+      skipped++;
+      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: duplicate (${firstName} ${lastName})`);
+      continue;
+    }
+
+    const extraObj = rf.fromForm(extraFields, rawExtra, {});
+
+    items.push({
+      rowNum,
+      rawCells,
+      duplicateMatch,
+      data: {
+        first_name: firstName,
+        middle_name: u.clean(mapped.middle_name),
+        last_name: lastName,
+        suffix: u.clean(mapped.suffix),
+        birthdate,
+        sex: normalizeSex(mapped.sex),
+        civil_status: u.clean(mapped.civil_status),
+        citizenship: u.clean(mapped.citizenship) || 'Filipino',
+        occupation: u.clean(mapped.occupation),
+        phone: u.clean(mapped.phone),
+        email: u.clean(mapped.email),
+        address: u.clean(mapped.address),
+        sitio_id: sitioId,
+        voter: normalizeBool(mapped.voter),
+        is_pwd: normalizeBool(mapped.is_pwd),
+        is_4ps: normalizeBool(mapped.is_4ps),
+        status: defaultStatus,
+        remarks: u.clean(mapped.remarks),
+        extra: JSON.stringify(extraObj),
+      },
+    });
+  }
+
+  return { items, skipped, skipReasons };
+}
+
 router.get('/residents/import', (req, res) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   res.render('residents/import', {
@@ -621,125 +731,174 @@ router.post('/residents/import/commit', async (req, res) => {
   const defaultStatus = ['active', 'pending'].includes(req.body.default_status) ? req.body.default_status : 'active';
   const skipDuplicates = !!req.body.skip_duplicates;
 
-  const allSitios = await sitioOptions();
-  const sitioByName = new Map(allSitios.map((s) => [s.name.trim().toLowerCase(), s.id]));
-  const extraFields = await rf.active();
+  const { items, skipped, skipReasons } = await buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus, skipDuplicates);
 
-  let imported = 0;
-  let skipped = 0;
-  const skipReasons = [];
-
-  for (let i = 0; i < entry.rows.length; i++) {
-    const row = entry.rows[i];
-    const rowNum = i + 2;
-    const mapped = {};
-    const rawExtra = {};
-
-    mappings.forEach((target, colIdx) => {
-      if (!target) return;
-      const cellVal = row[colIdx];
-      if (cellVal == null || String(cellVal).trim() === '') return;
-
-      if (target.startsWith('x')) {
-        rawExtra[target] = cellVal instanceof Date ? normalizeImportDate(cellVal) : String(cellVal).trim();
-      } else {
-        mapped[target] = cellVal;
-      }
-    });
-
-    if (mapped.full_name && (!mapped.first_name || !mapped.last_name)) {
-      const split = splitFullName(mapped.full_name);
-      if (!mapped.first_name) mapped.first_name = split.first_name;
-      if (!mapped.middle_name) mapped.middle_name = split.middle_name;
-      if (!mapped.last_name) mapped.last_name = split.last_name;
-    }
-
-    const firstName = u.clean(mapped.first_name);
-    const lastName = u.clean(mapped.last_name);
-    if (!firstName || !lastName) {
-      skipped++;
-      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: missing first or last name`);
-      continue;
-    }
-
-    let sitioId = defaultSitioId;
-    if (mapped.sitio) {
-      const matchedId = sitioByName.get(String(mapped.sitio).trim().toLowerCase());
-      if (matchedId) sitioId = matchedId;
-    }
-
-    if (sitioId && !u.canEditSitio(req.user, sitioId)) {
-      skipped++;
-      if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
-      continue;
-    }
-
-    const birthdate = normalizeImportDate(mapped.birthdate);
-
-    if (skipDuplicates) {
-      const dup = birthdate
-        ? await db.one(
-            'SELECT id FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate=$3 LIMIT 1',
-            [firstName, lastName, birthdate]
-          )
-        : await db.one(
-            'SELECT id FROM residents WHERE lower(first_name)=lower($1) AND lower(last_name)=lower($2) AND birthdate IS NULL LIMIT 1',
-            [firstName, lastName]
-          );
-      if (dup) {
-        skipped++;
-        if (skipReasons.length < 5) skipReasons.push(`Row ${rowNum}: duplicate (${firstName} ${lastName})`);
-        continue;
-      }
-    }
-
-    const extraObj = rf.fromForm(extraFields, rawExtra, {});
-
-    await db.ins('residents', {
-      first_name: firstName,
-      middle_name: u.clean(mapped.middle_name),
-      last_name: lastName,
-      suffix: u.clean(mapped.suffix),
-      birthdate,
-      sex: normalizeSex(mapped.sex),
-      civil_status: u.clean(mapped.civil_status),
-      citizenship: u.clean(mapped.citizenship) || 'Filipino',
-      occupation: u.clean(mapped.occupation),
-      phone: u.clean(mapped.phone),
-      email: u.clean(mapped.email),
-      address: u.clean(mapped.address),
-      sitio_id: sitioId,
-      voter: normalizeBool(mapped.voter),
-      is_pwd: normalizeBool(mapped.is_pwd),
-      is_4ps: normalizeBool(mapped.is_4ps),
-      status: defaultStatus,
-      remarks: u.clean(mapped.remarks),
-      extra: JSON.stringify(extraObj),
-    });
-
-    imported++;
+  if (!items.length) {
+    importStaging.delete(token);
+    u.flash(req, 'warning', `No valid rows to import.${skipped ? ` Skipped ${skipped} row(s)${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : ''}`);
+    return res.redirect('/residents');
   }
 
+  // Option A: Review each row individually before adding to residents
+  if (req.body.action === 'review') {
+    entry.queue = items;
+    entry.index = 0;
+    entry.importedCount = 0;
+    entry.skippedCount = skipped;
+    entry.defaultStatus = defaultStatus;
+    return res.redirect(`/residents/import/review?token=${encodeURIComponent(token)}`);
+  }
+
+  // Option B: Skip individual review and import all rows immediately
+  for (const item of items) {
+    await db.ins('residents', item.data);
+  }
   importStaging.delete(token);
 
-  if (imported > 0) {
-    await u.audit(req, 'imported', 'resident', null, `${imported} resident(s) from ${entry.fileName}`);
-  }
-
-  const summary = `Imported ${imported} resident${imported === 1 ? '' : 's'}.` +
+  await u.audit(req, 'imported', 'resident', null, `${items.length} resident(s) from ${entry.fileName}`);
+  const summary = `Imported ${items.length} resident${items.length === 1 ? '' : 's'}.` +
     (skipped ? ` Skipped ${skipped} row${skipped === 1 ? '' : 's'}${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : '');
-
-  u.flash(req, imported > 0 ? 'success' : 'warning', summary);
+  u.flash(req, 'success', summary);
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));
 });
 
-/* ---------- Resident View, Edit, Password Reset & Duplicate Merge ---------- */
+async function renderReviewStep(req, res, token, entry, overrideData = null, extra = {}) {
+  while (entry.index < entry.queue.length && entry.queue[entry.index].done) {
+    entry.index++;
+  }
+  if (entry.index >= entry.queue.length) {
+    const imported = entry.importedCount || 0;
+    const skipped = entry.skippedCount || 0;
+    const status = entry.defaultStatus || 'active';
+    importStaging.delete(token);
+    if (imported > 0) await u.audit(req, 'imported', 'resident', null, `${imported} resident(s) reviewed from ${entry.fileName}`);
+    u.flash(req, 'success', `Review complete: added ${imported} resident${imported === 1 ? '' : 's'}${skipped ? `, skipped ${skipped}` : ''}.`);
+    return res.redirect('/residents' + (status === 'pending' ? '?status=pending' : ''));
+  }
+
+  const currentItem = entry.queue[entry.index];
+  const opts = await placementOptions(req.user);
+  const r = overrideData || { ...currentItem.data, hh_role: '' };
+
+  res.status(extra.flash ? 400 : 200).render('residents/import-review', {
+    title: `Review Excel Import (${entry.index + 1} of ${entry.queue.length})`,
+    token,
+    fileName: entry.fileName,
+    index: entry.index,
+    total: entry.queue.length,
+    importedCount: entry.importedCount || 0,
+    skippedCount: entry.skippedCount || 0,
+    item: currentItem,
+    r,
+    sitios: await editableSitios(req.user),
+    ...opts,
+    extraFields: await rf.active(),
+    extraValues: rf.extraOf(r),
+    nextHh: await nextHouseholdNo(),
+    ...extra,
+  });
+}
+
+router.get('/residents/import/review', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
+  const token = String(req.query.token || '');
+  const entry = importStaging.get(token);
+  if (!entry || entry.userId !== req.user.id || !Array.isArray(entry.queue)) {
+    u.flash(req, 'danger', 'Your import review session expired. Please upload the Excel file again.');
+    return res.redirect('/residents/import');
+  }
+  if (req.query.goto !== undefined) {
+    const targetIdx = u.toInt(req.query.goto);
+    if (targetIdx !== null && targetIdx >= 0 && targetIdx < entry.queue.length) {
+      entry.index = targetIdx;
+    }
+  }
+  await renderReviewStep(req, res, token, entry);
+});
+
+router.post('/residents/import/review/save', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
+  const token = String(req.body.token || '');
+  const entry = importStaging.get(token);
+  if (!entry || entry.userId !== req.user.id || !Array.isArray(entry.queue)) {
+    u.flash(req, 'danger', 'Your import review session expired.');
+    return res.redirect('/residents/import');
+  }
+
+  const idx = u.toInt(req.body.index);
+  if (idx !== null && idx >= 0 && idx < entry.queue.length) entry.index = idx;
+  const currentItem = entry.queue[entry.index];
+  if (!currentItem) return res.redirect('/residents');
+
+  if (req.body.decision === 'skip') {
+    currentItem.done = true;
+    entry.skippedCount = (entry.skippedCount || 0) + 1;
+    entry.index++;
+    u.flash(req, 'info', `Skipped Excel Row #${currentItem.rowNum} (${currentItem.data.first_name} ${currentItem.data.last_name}).`);
+    return res.redirect(`/residents/import/review?token=${encodeURIComponent(token)}`);
+  }
+
+  const data = residentFromBody(req.body);
+  data.status = ['active', 'pending'].includes(req.body.status) ? req.body.status : (entry.defaultStatus || 'active');
+
+  const formBack = (message) => renderReviewStep(req, res, token, entry, { ...req.body }, { flash: { type: 'danger', message } });
+  if (!data.first_name || !data.last_name) return formBack('First name and last name are required.');
+
+  const plan = await planPlacement(req, { ...req.body, hh_role: req.body.hh_role || '' });
+  if (plan.error) return formBack(plan.error);
+
+  const sitioAfter = plan.role === 'new_head' ? plan.sitio : plan.h ? plan.h.sitio_id : plan.f ? plan.f.sitio_id : data.sitio_id;
+  if (!u.canEditSitio(req.user, sitioAfter)) return formBack(u.SITIO_DENIED);
+
+  data.extra = JSON.stringify(rf.fromForm(await rf.active(), req.body, rf.extraOf(currentItem.data)));
+  const r = await db.ins('residents', data);
+  await applyPlacement(req, r.id, plan, data.address);
+  await u.audit(req, 'added', 'resident', r.id, `${u.fullName(r)} (Excel Row #${currentItem.rowNum})`);
+
+  currentItem.done = true;
+  entry.importedCount = (entry.importedCount || 0) + 1;
+  entry.index++;
+  u.flash(req, 'success', `Added ${u.fullName(r)} (Excel Row #${currentItem.rowNum}).`);
+  res.redirect(`/residents/import/review?token=${encodeURIComponent(token)}`);
+});
+
+router.post('/residents/import/review/skip-all', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
+  const token = String(req.body.token || '');
+  const entry = importStaging.get(token);
+  if (!entry || entry.userId !== req.user.id || !Array.isArray(entry.queue)) {
+    u.flash(req, 'danger', 'Your import review session expired.');
+    return res.redirect('/residents/import');
+  }
+
+  let bulkAdded = 0;
+  for (const item of entry.queue) {
+    if (item.done) continue;
+    await db.ins('residents', item.data);
+    item.done = true;
+    bulkAdded++;
+  }
+
+  const totalAdded = (entry.importedCount || 0) + bulkAdded;
+  const skipped = entry.skippedCount || 0;
+  const status = entry.defaultStatus || 'active';
+  importStaging.delete(token);
+
+  if (totalAdded > 0) {
+    await u.audit(req, 'imported', 'resident', null, `${totalAdded} resident(s) from ${entry.fileName}`);
+  }
+  u.flash(req, 'success', `Skipped remaining individual checks and imported ${bulkAdded} remaining resident${bulkAdded === 1 ? '' : 's'} (${totalAdded} total added${skipped ? `, ${skipped} skipped` : ''}).`);
+  res.redirect('/residents' + (status === 'pending' ? '?status=pending' : ''));
+});
+
+/* ---------- Resident View (with Forward/Backward Navigation), Edit & Merge ---------- */
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT r.*, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
   if (!r) return next();
-  const [documents, permits, incidents, history, account, duplicates] = await Promise.all([
+
+  const [documents, permits, incidents, history, account, duplicates, orderedIds] = await Promise.all([
     db.q('SELECT id, control_no, template_name, purpose, issued_at FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
@@ -754,11 +913,19 @@ router.get('/residents/:id', async (req, res, next) => {
             AND lower(d.last_name) = lower($3)
             AND d.status <> 'archived'
           ORDER BY (d.birthdate = $4) DESC, d.id ASC LIMIT 10`, [id, r.first_name, r.last_name, r.birthdate || null]),
+    db.q('SELECT id, first_name, last_name FROM residents WHERE status=$1 ORDER BY last_name, first_name, id', [r.status]),
   ]);
+
+  const posIdx = orderedIds.findIndex((x) => x.id === id);
+  const prevResident = posIdx > 0 ? orderedIds[posIdx - 1] : null;
+  const nextResident = posIdx !== -1 && posIdx < orderedIds.length - 1 ? orderedIds[posIdx + 1] : null;
+
   const extras = (await rf.all()).map((f) => [f.label, rf.display(f, rf.extraOf(r)[f.id])]).filter(([, v]) => v);
   res.render('residents/view', {
     title: u.fullName(r), r, extras, placement: await placementOf(r),
     documents, permits, incidents, history, account, duplicates, today: u.today(),
+    prevResident, nextResident,
+    navPosition: posIdx !== -1 ? `${posIdx + 1} of ${orderedIds.length}` : null,
   });
 });
 
