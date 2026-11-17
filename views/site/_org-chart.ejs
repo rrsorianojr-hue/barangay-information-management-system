@@ -1,16 +1,224 @@
-<div class="org-chart">
-  <% if (!chart.levels.length) { %>
-    <p class="text-muted text-center py-4">No one has been added to this chart yet.</p>
-  <% } %>
-  <% chart.levels.forEach((row, i) => { %>
-    <div class="org-row <%= i === 0 ? 'org-top' : '' %>">
-      <% row.forEach(n => { %>
-        <div class="org-card">
-          <span class="org-photo"><% if (n.photo) { %><img src="/files/<%= n.photo %>" alt=""><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
-          <b><%= n.name %></b>
-          <small><%= n.title %></small>
-        </div>
-      <% }) %>
+<style>
+  .bims-tree-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding: 16px 8px 24px;
+  }
+  .bims-tree,
+  .bims-tree ul {
+    position: relative;
+    padding: 22px 0 0 0;
+    margin: 0;
+    list-style: none;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .bims-tree {
+    padding-top: 0;
+    min-width: max-content;
+    margin: 0 auto;
+  }
+  .bims-tree li {
+    position: relative;
+    padding: 22px 8px 0 8px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .bims-tree > li {
+    padding-top: 0;
+  }
+  /* Orthogonal connector lines (┌─┴─┐) */
+  .bims-tree li::before,
+  .bims-tree li::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 50%;
+    border-top: 2px solid #334155;
+    width: 50%;
+    height: 22px;
+  }
+  .bims-tree li::after {
+    right: auto;
+    left: 50%;
+    border-left: 2px solid #334155;
+  }
+  .bims-tree > li::before,
+  .bims-tree > li::after,
+  .bims-tree li:only-child::before,
+  .bims-tree li:only-child::after {
+    display: none;
+  }
+  .bims-tree li:only-child {
+    padding-top: 0;
+  }
+  .bims-tree li:first-child::before,
+  .bims-tree li:last-child::after {
+    border: 0 none;
+  }
+  .bims-tree li:last-child::before {
+    border-right: 2px solid #334155;
+    border-radius: 0 4px 0 0;
+  }
+  .bims-tree li:first-child::after {
+    border-radius: 4px 0 0 0;
+  }
+  /* Downward stem from parent card to children bus */
+  .bims-tree ul::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    border-left: 2px solid #334155;
+    width: 0;
+    height: 22px;
+  }
+  /* Vertical stack mode for top chains or narrow sub-units */
+  .bims-tree ul.layout-vertical {
+    flex-direction: column;
+    align-items: center;
+    padding-top: 20px;
+  }
+  .bims-tree ul.layout-vertical > li {
+    padding: 16px 0 0 0;
+  }
+  .bims-tree ul.layout-vertical > li::before {
+    display: block;
+    left: 50%;
+    right: auto;
+    width: 0;
+    height: 16px;
+    border-top: none;
+    border-left: 2px solid #334155;
+  }
+  .bims-tree ul.layout-vertical > li::after {
+    display: none;
+  }
+  /* Paired / Split 2-column sub-branch */
+  .bims-tree ul.layout-paired {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+    gap: 12px 10px;
+    padding-top: 22px;
+  }
+  /* Node card styling */
+  .bims-node-card {
+    background: #ffffff;
+    border: 1.5px solid #1e293b;
+    border-radius: 6px;
+    padding: 10px 12px;
+    min-width: 135px;
+    max-width: 195px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+  .bims-node-card.has-badge {
+    border-color: #0d6efd;
+    background: #f8fbff;
+  }
+  .bims-node-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: #0d6efd;
+    color: #fff;
+    padding: 1px 6px;
+    border-radius: 999px;
+    margin-bottom: 5px;
+  }
+  .bims-node-card b {
+    font-size: 13px;
+    line-height: 1.25;
+    color: #0f172a;
+  }
+  .bims-node-card small {
+    font-size: 11.5px;
+    line-height: 1.25;
+    color: #475569;
+    margin-top: 3px;
+  }
+  @media print {
+    .bims-tree-wrap {
+      overflow: visible !important;
+      padding: 4px 0 !important;
+    }
+    .bims-node-card {
+      min-width: 105px;
+      max-width: 165px;
+      padding: 6px 8px;
+      box-shadow: none;
+    }
+  }
+</style>
+
+<% if (chart.isTree) { %>
+  <% if (!chart.tree || !chart.tree.length) { %>
+    <p class="text-muted text-center py-4">No units or officials have been added to this chart yet.</p>
+  <% } else { %>
+    <% function renderBranch(nodes, layoutClass) { %>
+      <ul class="<%= layoutClass || '' %>">
+        <% nodes.forEach(n => { %>
+          <li>
+            <div class="bims-node-card <%= n.badge ? 'has-badge' : '' %>">
+              <% if (n.badge) { %><span class="bims-node-badge"><%= n.badge %></span><% } %>
+              <% if (n.photo) { %>
+                <span class="org-photo mb-1"><img src="/files/<%= n.photo %>" alt=""></span>
+              <% } %>
+              <b><%= n.name %></b>
+              <% if (n.title) { %><small><%= n.title %></small><% } %>
+            </div>
+            <% if (n.children && n.children.length) { %>
+              <% renderBranch(n.children, 'layout-' + (n.child_layout || 'horizontal')); %>
+            <% } %>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+
+    <div class="bims-tree-wrap">
+      <ul class="bims-tree">
+        <% chart.tree.forEach(root => { %>
+          <li>
+            <div class="bims-node-card <%= root.badge ? 'has-badge' : '' %>">
+              <% if (root.badge) { %><span class="bims-node-badge"><%= root.badge %></span><% } %>
+              <% if (root.photo) { %>
+                <span class="org-photo mb-1"><img src="/files/<%= root.photo %>" alt=""></span>
+              <% } %>
+              <b><%= root.name %></b>
+              <% if (root.title) { %><small><%= root.title %></small><% } %>
+            </div>
+            <% if (root.children && root.children.length) { %>
+              <% renderBranch(root.children, 'layout-' + (root.child_layout || 'horizontal')); %>
+            <% } %>
+          </li>
+        <% }) %>
+      </ul>
     </div>
-  <% }) %>
-</div>
+  <% } %>
+<% } else { %>
+  <div class="org-chart">
+    <% if (!chart.levels.length) { %>
+      <p class="text-muted text-center py-4">No one has been added to this chart yet.</p>
+    <% } %>
+    <% chart.levels.forEach((row, i) => { %>
+      <div class="org-row <%= i === 0 ? 'org-top' : '' %>">
+        <% row.forEach(n => { %>
+          <div class="org-card">
+            <span class="org-photo"><% if (n.photo) { %><img src="/files/<%= n.photo %>" alt=""><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
+            <b><%= n.name %></b>
+            <small><%= n.title %></small>
+          </div>
+        <% }) %>
+      </div>
+    <% }) %>
+  </div>
+<% } %>

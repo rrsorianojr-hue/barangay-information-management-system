@@ -256,4 +256,169 @@ router.post('/concerns/:id', async (req, res, next) => {
   res.redirect('/concerns/' + f.id);
 });
 
+/* ---------- Flexible Organizational Chart Builder ---------- */
+
+const orgCharts = require('../lib/org-charts');
+
+async function renderOrgBuilder(req, res, chartId) {
+  const charts = await orgCharts.listCharts();
+  let activeId = chartId || (charts[0] && charts[0].id);
+
+  // Create a starter chart if none exists yet
+  if (!activeId) {
+    const created = await db.ins('org_charts', {
+      title: 'Barangay Organizational Chart',
+      subtitle: 'Official hierarchy and partner organizations',
+      is_default: false,
+    });
+    activeId = created.id;
+    charts.push({ ...created, node_count: 0 });
+  }
+
+  const chart = await orgCharts.getChart(activeId);
+  const officials = await content.list('official');
+
+  res.render('admin/org-charts', {
+    title: 'Organizational Chart Builder',
+    charts,
+    chart,
+    officials,
+    layouts: orgCharts.LAYOUTS,
+  });
+}
+
+router.get('/org-charts', (req, res) => renderOrgBuilder(req, res, null));
+router.get('/org-charts/:id', (req, res) => renderOrgBuilder(req, res, u.toInt(req.params.id)));
+
+router.post('/org-charts', async (req, res) => {
+  const title = u.clean(req.body.title);
+  if (!title) {
+    u.flash(req, 'danger', 'Please enter a chart title.');
+    return res.redirect('/org-charts');
+  }
+  const isDefault = Boolean(req.body.is_default);
+  if (isDefault) await db.q('UPDATE org_charts SET is_default = false');
+
+  const c = await db.ins('org_charts', {
+    title: title.slice(0, 140),
+    subtitle: u.clean(req.body.subtitle) || null,
+    is_default: isDefault,
+  });
+  await u.audit(req, 'created', 'org chart', c.id, c.title);
+  u.flash(req, 'success', `Chart "${c.title}" created.`);
+  res.redirect('/org-charts/' + c.id);
+});
+
+router.post('/org-charts/:id', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const title = u.clean(req.body.title);
+  if (!title) {
+    u.flash(req, 'danger', 'Chart title cannot be empty.');
+    return res.redirect('/org-charts/' + id);
+  }
+  const isDefault = Boolean(req.body.is_default);
+  if (isDefault) await db.q('UPDATE org_charts SET is_default = false');
+
+  await db.upd('org_charts', id, {
+    title: title.slice(0, 140),
+    subtitle: u.clean(req.body.subtitle) || null,
+    is_default: isDefault,
+  });
+  u.flash(req, 'success', 'Chart details updated.');
+  res.redirect('/org-charts/' + id);
+});
+
+router.post('/org-charts/:id/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  await db.q('DELETE FROM org_charts WHERE id = $1', [id]);
+  u.flash(req, 'success', 'Organizational chart deleted.');
+  res.redirect('/org-charts');
+});
+
+router.post('/org-charts/:id/seed', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const count = await orgCharts.seedFromOfficials(id);
+  if (!count) {
+    u.flash(req, 'warning', 'No officials found in Website → Officials yet. Add officials first or create custom boxes.');
+  } else {
+    u.flash(req, 'success', `Imported ${count} officials into the chart. You can now rearrange branches or add NGOs.`);
+  }
+  res.redirect('/org-charts/' + id);
+});
+
+router.post('/org-charts/:id/nodes', async (req, res) => {
+  const chartId = u.toInt(req.params.id);
+  const nodeType = ['official', 'custom', 'ngo'].includes(req.body.node_type) ? req.body.node_type : 'official';
+  const officialId = nodeType === 'official' ? u.toInt(req.body.official_id) : null;
+  const customName = u.clean(req.body.custom_name);
+  const customTitle = u.clean(req.body.custom_title);
+
+  if (nodeType === 'official' && !officialId) {
+    u.flash(req, 'danger', 'Please select an existing official or switch to Custom / NGO.');
+    return res.redirect('/org-charts/' + chartId);
+  }
+  if (nodeType !== 'official' && !customName && !customTitle) {
+    u.flash(req, 'danger', 'Please enter a name or unit/NGO title.');
+    return res.redirect('/org-charts/' + chartId);
+  }
+
+  await db.ins('org_chart_nodes', {
+    chart_id: chartId,
+    parent_id: u.toInt(req.body.parent_id) || null,
+    node_type: nodeType,
+    official_id: officialId || null,
+    custom_name: customName || null,
+    custom_title: customTitle || null,
+    org_badge: u.clean(req.body.org_badge) || (nodeType === 'ngo' ? 'NGO' : null),
+    child_layout: orgCharts.LAYOUTS[req.body.child_layout] ? req.body.child_layout : 'horizontal',
+    sort: u.toInt(req.body.sort) || 0,
+  });
+
+  u.flash(req, 'success', 'Box added to chart.');
+  res.redirect('/org-charts/' + chartId);
+});
+
+router.post('/org-charts/:id/nodes/:nid', async (req, res) => {
+  const chartId = u.toInt(req.params.id);
+  const nodeId = u.toInt(req.params.nid);
+  const parentId = u.toInt(req.body.parent_id) || null;
+
+  if (parentId === nodeId) {
+    u.flash(req, 'danger', 'A box cannot be its own parent.');
+    return res.redirect('/org-charts/' + chartId);
+  }
+
+  const nodeType = ['official', 'custom', 'ngo'].includes(req.body.node_type) ? req.body.node_type : 'official';
+  const officialId = nodeType === 'official' ? u.toInt(req.body.official_id) : null;
+
+  await db.q(
+    `UPDATE org_chart_nodes
+     SET parent_id=$1, node_type=$2, official_id=$3, custom_name=$4, custom_title=$5, org_badge=$6, child_layout=$7, sort=$8
+     WHERE id=$9 AND chart_id=$10`,
+    [
+      parentId,
+      nodeType,
+      officialId || null,
+      u.clean(req.body.custom_name) || null,
+      u.clean(req.body.custom_title) || null,
+      u.clean(req.body.org_badge) || null,
+      orgCharts.LAYOUTS[req.body.child_layout] ? req.body.child_layout : 'horizontal',
+      u.toInt(req.body.sort) || 0,
+      nodeId,
+      chartId,
+    ]
+  );
+
+  u.flash(req, 'success', 'Box updated.');
+  res.redirect('/org-charts/' + chartId);
+});
+
+router.post('/org-charts/:id/nodes/:nid/delete', async (req, res) => {
+  const chartId = u.toInt(req.params.id);
+  const nodeId = u.toInt(req.params.nid);
+  await db.q('DELETE FROM org_chart_nodes WHERE id = $1 AND chart_id = $2', [nodeId, chartId]);
+  u.flash(req, 'success', 'Box removed from chart.');
+  res.redirect('/org-charts/' + chartId);
+});
+
 module.exports = router;

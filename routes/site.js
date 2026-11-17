@@ -5,6 +5,7 @@ const u = require('../lib/util');
 const content = require('../lib/content');
 const feedback = require('../lib/feedback');
 const committees = require('../lib/committees');
+const orgCharts = require('../lib/org-charts');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 
@@ -54,7 +55,9 @@ router.get('/about', async (req, res) => {
   stats.adults = Math.max(0, stats.population - stats.minors - stats.seniors);
   const sitios = await db.q(`SELECT s.name, (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
     (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households FROM sitios s ORDER BY s.name`);
-  res.render('site/about', { title: 'About Us', stats, sitios, chart: await committees.chart('all'), pageText });
+  const defaultCustomId = await orgCharts.getDefaultChartId();
+  const chart = (defaultCustomId ? await orgCharts.getChart(defaultCustomId) : null) || await committees.chart('all');
+  res.render('site/about', { title: 'About Us', stats, sitios, chart, pageText });
 });
 
 router.get('/officials', async (req, res) => {
@@ -63,14 +66,47 @@ router.get('/officials', async (req, res) => {
   res.render('site/officials', { title: 'Barangay Officials', groups, officials, roles: await committees.byOfficial(), committeeList: await committees.list() });
 });
 
-// Organizational charts: the whole barangay, one group, or one committee.
+// Organizational charts: custom hierarchical trees, whole barangay, one group, or one committee.
 router.get('/officials/structure', async (req, res) => {
-  const view = req.query.committee ? 'committee' : req.query.group ? 'group' : 'all';
-  const key = view === 'committee' ? req.query.committee : req.query.group;
-  const chart = await committees.chart(view, key) || await committees.chart('all');
+  const customCharts = await orgCharts.listCharts();
+  const defaultCustomId = await orgCharts.getDefaultChartId();
+
+  let view = 'all';
+  let key = '';
+  let chart = null;
+
+  if (req.query.chart) {
+    view = 'custom';
+    key = String(req.query.chart);
+    chart = await orgCharts.getChart(u.toInt(req.query.chart));
+  } else if (req.query.committee) {
+    view = 'committee';
+    key = String(req.query.committee);
+    chart = await committees.chart('committee', key);
+  } else if (req.query.group) {
+    view = 'group';
+    key = String(req.query.group);
+    chart = await committees.chart('group', key);
+  } else if (defaultCustomId && req.query.mode !== 'auto') {
+    view = 'all';
+    chart = await orgCharts.getChart(defaultCustomId);
+  }
+
+  if (!chart) {
+    chart = await committees.chart('all');
+  }
+
   const officials = await content.list('official');
   const groups = content.OFFICIAL_GROUPS.filter((g) => officials.some((o) => o.group === g));
-  res.render('site/structure', { title: 'Organizational Structure', chart, view, key: String(key || ''), groups, committeeList: await committees.list() });
+  res.render('site/structure', {
+    title: 'Organizational Structure',
+    chart,
+    view,
+    key,
+    groups,
+    committeeList: await committees.list(),
+    customCharts,
+  });
 });
 
 router.get('/services', async (req, res) => {

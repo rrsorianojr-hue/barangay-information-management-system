@@ -264,3 +264,27 @@ CREATE TABLE IF NOT EXISTS resident_fields (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS extra TEXT;
+
+CREATE TABLE IF NOT EXISTS org_charts (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  subtitle TEXT,
+  is_default BOOLEAN DEFAULT false,
+  sort INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS org_chart_nodes (
+  id SERIAL PRIMARY KEY,
+  chart_id INT NOT NULL REFERENCES org_charts(id) ON DELETE CASCADE,
+  parent_id INT REFERENCES org_chart_nodes(id) ON DELETE CASCADE,
+  node_type TEXT NOT NULL DEFAULT 'official',
+  official_id INT REFERENCES content(id) ON DELETE SET NULL,
+  custom_name TEXT,
+  custom_title TEXT,
+  org_badge TEXT,
+  child_layout TEXT NOT NULL DEFAULT 'horizontal',
+  sort INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS org_chart_nodes_chart_idx ON org_chart_nodes(chart_id);
