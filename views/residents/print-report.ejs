@@ -440,8 +440,9 @@
 
 <script>
   document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('body > div, body > p, body > footer').forEach(function (el) {
-      if (el.textContent && el.textContent.indexOf('Printed ') !== -1 && el.textContent.indexOf('Information Management System') !== -1) {
+    document.querySelectorAll('div, p, footer, small, span').forEach(function (el) {
+      if (el.querySelector('.custom-print-body') || el.classList.contains('custom-print-body')) return;
+      if (el.children.length === 0 && el.textContent && el.textContent.indexOf('Printed ') !== -1 && el.textContent.indexOf('Information Management System') !== -1) {
         el.remove();
       }
     });
