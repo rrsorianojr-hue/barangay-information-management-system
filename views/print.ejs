@@ -12,6 +12,48 @@
     @page { size: <%= pageSize %>; margin: .6in .75in; }
     .paper { font-size: <%= Number(layout.font_size) || 13 %>pt; font-family: <%- layout.font_css %>; }
     .photo-box { width: <%= layout.photo_w %>; height: <%= layout.photo_h %>; }
+    .paper-with-sidebar {
+      display: flex;
+      align-items: stretch;
+      gap: 18px;
+      margin-top: 8px;
+    }
+    .officials-sidebar {
+      width: 195px;
+      flex-shrink: 0;
+      border-right: 1.5px solid #1e293b;
+      padding-right: 12px;
+      text-align: center;
+      font-size: 8.5pt;
+      line-height: 1.28;
+    }
+    .officials-sidebar-title {
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+      font-size: 9pt;
+    }
+    .officials-sidebar-item {
+      margin-bottom: 9px;
+    }
+    .officials-sidebar-name {
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .officials-sidebar-pos {
+      font-style: italic;
+      color: #334155;
+      font-size: 8pt;
+    }
+    .paper-main-col {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
   </style>
 </head>
 <body class="print-page">
@@ -41,6 +83,22 @@
     </div>
     <div class="logo"><% if (layout.show_logos && settings.logo_municipal) { %><img src="<%= settings.logo_municipal %>" alt="Municipal logo"><% } %></div>
   </div>
+
+  <% const hasLeftOfficials = layout.show_left_officials && Array.isArray(locals.leftOfficials) && locals.leftOfficials.length > 0; %>
+  <% if (hasLeftOfficials) { %>
+    <div class="paper-with-sidebar">
+      <aside class="officials-sidebar">
+        <div class="officials-sidebar-title"><%= layout.left_officials_title || 'BARANGAY OFFICIALS' %></div>
+        <% locals.leftOfficials.forEach(o => { %>
+          <div class="officials-sidebar-item">
+            <div class="officials-sidebar-name"><%= o.name %></div>
+            <% if (o.position) { %><div class="officials-sidebar-pos"><%= o.position %></div><% } %>
+          </div>
+        <% }) %>
+      </aside>
+      <div class="paper-main-col">
+  <% } %>
+
   <div class="paper-title"><%= title %></div>
   <div class="paper-content">
     <% if (layout.show_photo) { %>
@@ -59,6 +117,12 @@
       <% }) %>
     </div>
   </div>
+
+  <% if (hasLeftOfficials) { %>
+      </div>
+    </div>
+  <% } %>
+
   <div class="paper-foot d-flex justify-content-between align-items-end gap-3">
     <div><% meta.forEach(m => { %><%= m[0] %>: <b><%= m[1] %></b><br><% }) %></div>
     <div class="text-end"><i><%= layout.footer_note %></i></div>

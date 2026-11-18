@@ -2,24 +2,61 @@
 <% const chk = k => layout[k] ? 'checked' : ''; %>
 <div class="page-head">
   <h1><%= title %></h1>
-  <% if (t.id) { %><a class="btn btn-outline-primary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye me-1"></i>Preview</a><% } %>
+  <div class="d-flex gap-2">
+    <% if (t.id) { %>
+      <a class="btn btn-outline-primary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye me-1"></i>Preview</a>
+    <% } %>
+    <a class="btn btn-outline-secondary" href="/templates">All templates</a>
+  </div>
 </div>
-<form method="post" action="<%= t.id ? '/templates/' + t.id : '/templates' %>">
+
+<!-- UPLOAD EXISTING BARANGAY TEMPLATE & AUTO-CONVERT -->
+<div class="card p-3 mb-3 border-primary-subtle bg-light" id="import-existing">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <strong class="text-primary"><i class="fa-solid fa-file-import me-1"></i>Have an existing Barangay template (.docx, .html, or .txt)?</strong>
+      <div class="small text-muted">Upload your existing document and AI will automatically convert names, dates, addresses, and control numbers into reusable <code>{{placeholders}}</code>.</div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <input type="file" class="form-control form-control-sm" id="existingTplFile" accept=".docx,.html,.htm,.txt" style="max-width:250px;">
+      <button type="button" class="btn btn-sm btn-primary" id="uploadConvertTplBtn">
+        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Auto-Create Template
+      </button>
+    </div>
+  </div>
+  <div id="aiUploadStatus" class="small mt-2" style="display:none;"></div>
+</div>
+
+<form method="post" action="<%= t.id ? '/templates/' + t.id : '/templates' %>" id="tplMainForm">
   <div class="card p-4 mb-3">
     <div class="row g-3 mb-3">
-      <div class="col-md-5"><label class="form-label">Template name *</label><input class="form-control" id="tplName" name="name" value="<%= t.name || '' %>" required></div>
-      <div class="col-md-3"><label class="form-label">Type</label>
-        <select class="form-select" id="category" name="category">
-          <option value="certificate" <%= t.category === 'certificate' ? 'selected' : '' %>>Certificate / clearance</option>
-          <option value="permit" <%= t.category === 'permit' ? 'selected' : '' %>>Permit</option>
-        </select></div>
+      <div class="col-md-5">
+        <label class="form-label">Template name *</label>
+        <input class="form-control" id="tplName" name="name" value="<%= t.name || '' %>" placeholder="e.g. Barangay Clearance, Certificate of Indigency" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Document Type / Category *</label>
+        <input class="form-control" id="category" name="category" list="categoryPresets" value="<%= t.category || 'Certificate' %>" placeholder="e.g. Certificate, Permit, Summons" required>
+        <datalist id="categoryPresets">
+          <option value="Certificate">
+          <option value="Clearance">
+          <option value="permit">
+          <option value="Indigency">
+          <option value="Residency">
+          <option value="Endorsement">
+          <option value="Summons / KP Notice">
+          <option value="Certification">
+          <option value="Notice / Memo">
+        </datalist>
+        <div class="form-text small">Type any category or pick a suggestion. Use <code>permit</code> for business permits.</div>
+      </div>
       <div class="col-md-2"><label class="form-label">Fee (PHP)</label><input class="form-control" type="number" step="0.01" min="0" name="fee" value="<%= Number(t.fee || 0).toFixed(2) %>"></div>
       <div class="col-md-2 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="active" name="active" value="1" <%= t.active ? 'checked' : '' %>><label class="form-check-label" for="active">Available</label></div></div>
     </div>
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-1 gap-2">
       <label class="form-label mb-0">Content</label>
       <button type="button" class="btn btn-sm btn-outline-primary" id="aiFormatTplBtn">
-        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest Format
+        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest / Format Content
       </button>
     </div>
     <div id="aiTplStatus" class="small text-muted mb-2" style="display:none;"></div>
@@ -36,18 +73,41 @@
   </div>
 
   <div class="card p-4 mb-3">
-    <h2 class="h5 mb-3"><i class="fa-solid fa-table-columns me-2 text-primary"></i>Layout</h2>
+    <h2 class="h5 mb-3"><i class="fa-solid fa-table-columns me-2 text-primary"></i>Layout &amp; Officials</h2>
     <div class="row g-3">
       <div class="col-12"><%- include('../partials/doc-options', { layout, choices }) %><div class="form-text">These are the defaults. Staff can change them for each document when issuing it.</div></div>
       <div class="col-md-7"><label class="form-label">Printed title <span class="text-muted">(leave empty to use the template name)</span></label><input class="form-control" name="layout_title" value="<%= layout.title %>"></div>
       <div class="col-md-6"><label class="form-label">Office line under the barangay name</label><input class="form-control" name="office_line" value="<%= layout.office_line %>"></div>
       <div class="col-md-6"><label class="form-label">Footer note</label><input class="form-control" name="footer_note" value="<%= layout.footer_note %>"></div>
+
+      <!-- LEFT-SIDE OFFICIALS SIDEBAR -->
+      <div class="col-md-6">
+        <div class="border rounded p-3 h-100 bg-light-subtle">
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="show_left_officials" name="show_left_officials" value="1" <%= chk('show_left_officials') %>>
+            <label class="form-check-label fw-semibold" for="show_left_officials">Show Barangay Officials column on the left side</label>
+          </div>
+          <div id="leftOfficialsConfig" style="<%= layout.show_left_officials ? '' : 'opacity:0.65;' %>">
+            <label class="form-label small mb-1">Left column heading</label>
+            <input class="form-control form-control-sm mb-2" name="left_officials_title" value="<%= layout.left_officials_title || 'BARANGAY OFFICIALS' %>">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small mb-0">Officials list <span class="text-muted">(Name | Position, one per line)</span></label>
+              <% if (Array.isArray(locals.sampleOfficials) && locals.sampleOfficials.length) { %>
+                <button type="button" class="btn btn-link btn-sm p-0" id="fillCurrentOfficialsBtn">Load current officials</button>
+              <% } %>
+            </div>
+            <textarea class="form-control form-control-sm font-monospace" id="leftOfficialsTextarea" name="left_officials_list" rows="5" placeholder="Leave blank to automatically list active officials from Barangay Officials & Committees..."><%= layout.left_officials_list || '' %></textarea>
+            <div class="form-text small">Leave empty to auto-load your active officials, or enter custom lines (e.g., <code>{{captain}} | Punong Barangay</code>).</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM SIGNATORIES & METADATA OPTIONS -->
       <div class="col-md-6">
         <label class="form-label">Signatories <span class="text-muted">(one per line: Name | Position)</span></label>
-        <textarea class="form-control font-monospace" name="signatories" rows="4"><%= layout.signatories %></textarea>
-        <div class="form-text">Use {{captain}}, {{secretary}} or {{treasurer}} to take the name from Settings. Example: <code>{{secretary}} | Barangay Secretary</code></div>
-      </div>
-      <div class="col-md-6">
+        <textarea class="form-control font-monospace mb-2" name="signatories" rows="4"><%= layout.signatories %></textarea>
+        <div class="form-text mb-3">Use <code>{{captain}}</code>, <code>{{secretary}}</code> or <code>{{treasurer}}</code>. Example: <code>{{secretary}} | Barangay Secretary</code></div>
+
         <label class="form-label">Show on the printed document</label>
         <div class="row">
           <% [['show_logos', 'Barangay and municipal logos'], ['watermark', 'Faded logo behind the text'], ['show_control', 'Control number'], ['show_or', 'O.R. number'], ['show_ctc', 'CTC (cedula) number'], ['show_amount', 'Amount paid'], ['show_date', 'Date issued']].forEach(([k, l]) => { %>
@@ -56,103 +116,187 @@
         </div>
         <label class="form-label mt-2 small mb-0">Label in the empty photo box <span class="text-muted">(optional)</span></label>
         <input class="form-control form-control-sm" name="photo_label" value="<%= layout.photo_label %>" style="max-width:220px">
-        <div class="form-text">The requester's photo comes from their resident record.</div>
       </div>
     </div>
   </div>
-  <div class="d-flex flex-wrap gap-2">
-    <button class="btn btn-primary">Save template</button>
-    <button class="btn btn-outline-primary" name="after" value="preview">Save and preview</button>
-    <a class="btn btn-link" href="/templates">Cancel</a>
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary">Save template</button>
+      <button class="btn btn-outline-primary" name="after" value="preview">Save and preview</button>
+      <a class="btn btn-link" href="/templates">Cancel</a>
+    </div>
+    <% if (t.id) { %>
+      <button type="submit" form="deleteTemplateForm" class="btn btn-outline-danger"><i class="fa-solid fa-trash me-1"></i>Delete template</button>
+    <% } %>
   </div>
 </form>
 
+<% if (t.id) { %>
+  <form id="deleteTemplateForm" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing issued documents will be kept, but this template will be removed.');"></form>
+<% } %>
+
 <script>
   (function () {
-    const btn = document.getElementById('aiFormatTplBtn');
-    const statusEl = document.getElementById('aiTplStatus');
-    if (!btn) return;
+    const leftToggle = document.getElementById('show_left_officials');
+    const leftConfig = document.getElementById('leftOfficialsConfig');
+    if (leftToggle && leftConfig) {
+      leftToggle.addEventListener('change', () => {
+        leftConfig.style.opacity = leftToggle.checked ? '1' : '0.65';
+      });
+    }
 
-    btn.addEventListener('click', async () => {
+    const fillOfficialsBtn = document.getElementById('fillCurrentOfficialsBtn');
+    const leftOfficialsTextarea = document.getElementById('leftOfficialsTextarea');
+    const currentOfficialsLines = <%- JSON.stringify((locals.sampleOfficials || []).map(o => o.position ? `${o.name} | ${o.position}` : o.name).join('\n')) %>;
+    if (fillOfficialsBtn && leftOfficialsTextarea) {
+      fillOfficialsBtn.addEventListener('click', () => {
+        if (leftOfficialsTextarea.value.trim() && !confirm('Replace the current left-side officials list with active barangay officials?')) return;
+        leftOfficialsTextarea.value = currentOfficialsLines;
+        if (leftToggle) {
+          leftToggle.checked = true;
+          leftConfig.style.opacity = '1';
+        }
+      });
+    }
+
+    function applyAiResultToForm(data) {
       const nameInput = document.getElementById('tplName');
-      const name = (nameInput?.value || '').trim();
-      const category = document.getElementById('category')?.value || 'certificate';
-      if (!name) {
-        alert('Please enter a Template name first (e.g., Barangay Clearance or Certificate of Indigency).');
-        nameInput?.focus();
-        return;
-      }
-
       const editor = document.querySelector('.rich-editor[data-name="body"], [contenteditable="true"]');
       const hiddenField = document.querySelector('textarea[name="body"], input[name="body"]');
-      const currentBody = editor ? editor.innerHTML : (hiddenField ? hiddenField.value : '');
+      const html = data.body || data.html || '';
 
-      if (currentBody.replace(/<[^>]*>/g, '').trim().length > 20) {
-        if (!confirm('Replace or format the current template content using AI?')) return;
+      if (editor) {
+        editor.innerHTML = html;
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
       }
+      if (hiddenField) hiddenField.value = html;
 
-      const origHtml = btn.innerHTML;
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Formatting...';
-      statusEl.style.display = 'block';
-      statusEl.className = 'small text-primary mb-2';
-      statusEl.textContent = 'Generating formal barangay template wording and placeholders...';
-
-      try {
-        const res = await fetch('/templates/ai-suggest', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: JSON.stringify({ name, category, currentBody }),
+      if (data.name && nameInput && !nameInput.value.trim()) nameInput.value = data.name;
+      const layoutTitleInput = document.querySelector('input[name="layout_title"]');
+      if (data.title && layoutTitleInput && !layoutTitleInput.value.trim()) {
+        layoutTitleInput.value = data.title;
+      }
+      if (data.layout && typeof data.layout === 'object') {
+        Object.entries(data.layout).forEach(([key, val]) => {
+          const cb = document.querySelector(`input[type="checkbox"][name="${key}"]`);
+          if (cb && typeof val === 'boolean') cb.checked = val;
         });
-
-        const rawText = await res.text();
-        let data;
-        try {
-          data = JSON.parse(rawText);
-        } catch (parseErr) {
-          if (res.redirected || rawText.trim().startsWith('<')) {
-            throw new Error('Your session expired or the server returned an HTML page (HTTP ' + res.status + '). Refresh the page and log in again.');
-          }
-          throw new Error('Invalid server response: ' + rawText.slice(0, 120));
-        }
-
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || 'Could not generate template.');
-        }
-
-        const html = data.body || data.html || '';
-        if (editor) {
-          editor.innerHTML = html;
-          editor.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        if (hiddenField) hiddenField.value = html;
-
-        if (data.name && nameInput) nameInput.value = data.name;
-        const layoutTitleInput = document.querySelector('input[name="layout_title"]');
-        if (data.title && layoutTitleInput && !layoutTitleInput.value.trim()) {
-          layoutTitleInput.value = data.title;
-        }
-        if (data.layout && typeof data.layout === 'object') {
-          Object.entries(data.layout).forEach(([key, val]) => {
-            const cb = document.querySelector(`input[type="checkbox"][name="${key}"]`);
-            if (cb && typeof val === 'boolean') cb.checked = val;
-          });
-        }
-
-        statusEl.className = 'small text-success mb-2';
-        statusEl.textContent = 'Template formatted! Review the placeholders and adjust any wording before saving.';
-      } catch (err) {
-        statusEl.className = 'small text-danger mb-2';
-        statusEl.textContent = err.message;
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = origHtml;
       }
-    });
+    }
+
+    // 1. AI Suggest / Format button
+    const btn = document.getElementById('aiFormatTplBtn');
+    const statusEl = document.getElementById('aiTplStatus');
+    if (btn) {
+      btn.addEventListener('click', async () => {
+        const nameInput = document.getElementById('tplName');
+        const name = (nameInput?.value || '').trim();
+        const category = document.getElementById('category')?.value || 'Certificate';
+        if (!name) {
+          alert('Please enter a Template name first (e.g., Barangay Clearance or Certificate of Indigency).');
+          nameInput?.focus();
+          return;
+        }
+
+        const editor = document.querySelector('.rich-editor[data-name="body"], [contenteditable="true"]');
+        const hiddenField = document.querySelector('textarea[name="body"], input[name="body"]');
+        const currentBody = editor ? editor.innerHTML : (hiddenField ? hiddenField.value : '');
+
+        if (currentBody.replace(/<[^>]*>/g, '').trim().length > 20) {
+          if (!confirm('Replace or format the current template content using AI?')) return;
+        }
+
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Formatting...';
+        statusEl.style.display = 'block';
+        statusEl.className = 'small text-primary mb-2';
+        statusEl.textContent = 'Generating formal barangay template wording and placeholders...';
+
+        try {
+          const res = await fetch('/templates/ai-suggest', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ name, category, currentBody }),
+          });
+          const rawText = await res.text();
+          let data;
+          try {
+            data = JSON.parse(rawText);
+          } catch (e) {
+            throw new Error(res.redirected || rawText.trim().startsWith('<')
+              ? 'Session expired or HTML returned (HTTP ' + res.status + '). Please refresh and log in again.'
+              : 'Invalid server response.');
+          }
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Could not generate template.');
+
+          applyAiResultToForm(data);
+          statusEl.className = 'small text-success mb-2';
+          statusEl.textContent = 'Template formatted! Review the placeholders and adjust any wording before saving.';
+        } catch (err) {
+          statusEl.className = 'small text-danger mb-2';
+          statusEl.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+        }
+      });
+    }
+
+    // 2. Upload Existing Template (.docx, .html, .txt) & Auto-Convert
+    const uploadBtn = document.getElementById('uploadConvertTplBtn');
+    const fileInput = document.getElementById('existingTplFile');
+    const uploadStatus = document.getElementById('aiUploadStatus');
+    if (uploadBtn && fileInput) {
+      uploadBtn.addEventListener('click', async () => {
+        if (!fileInput.files || !fileInput.files.length) {
+          alert('Please select an existing .docx, .html, or .txt template file first.');
+          fileInput.focus();
+          return;
+        }
+        const fd = new FormData();
+        fd.append('template_file', fileInput.files[0]);
+        fd.append('name', (document.getElementById('tplName')?.value || '').trim());
+        fd.append('category', (document.getElementById('category')?.value || 'Certificate').trim());
+
+        const origHtml = uploadBtn.innerHTML;
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Converting...';
+        uploadStatus.style.display = 'block';
+        uploadStatus.className = 'small text-primary mt-2';
+        uploadStatus.textContent = 'Reading uploaded file and converting sample details into dynamic placeholders...';
+
+        try {
+          const res = await fetch('/templates/ai-import-file', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: fd,
+          });
+          const rawText = await res.text();
+          let data;
+          try {
+            data = JSON.parse(rawText);
+          } catch (e) {
+            throw new Error(res.redirected || rawText.trim().startsWith('<')
+              ? 'Session expired or HTML returned (HTTP ' + res.status + '). Please refresh and log in again.'
+              : 'Invalid server response.');
+          }
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Could not convert uploaded file.');
+
+          applyAiResultToForm(data);
+          uploadStatus.className = 'small text-success mt-2';
+          uploadStatus.textContent = 'Existing template imported and converted! Check the highlighted {{placeholders}} below and click Save template.';
+        } catch (err) {
+          uploadStatus.className = 'small text-danger mt-2';
+          uploadStatus.textContent = err.message;
+        } finally {
+          uploadBtn.disabled = false;
+          uploadBtn.innerHTML = origHtml;
+        }
+      });
+    }
   })();
 </script>
 <%- include('../partials/foot') %>

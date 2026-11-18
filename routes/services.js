@@ -1,6 +1,8 @@
 // Template editor, document issuance, online requests and permits.
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const zlib = require('zlib');
 const QRCode = require('qrcode');
 const db = require('../db');
 const u = require('../lib/util');
@@ -10,6 +12,78 @@ const { placeholders } = require('../lib/defaults');
 
 const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
 router.use((req, res, next) => { res.locals.choices = choices; next(); });
+
+const templateFileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+}).single('template_file');
+
+// Lightweight native .docx XML extractor (reads word/document.xml from ZIP without extra dependencies)
+function extractDocxText(buffer) {
+  const eocdSig = 0x06054b50;
+  let eocdOffset = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i--) {
+    if (buffer.readUInt32LE(i) === eocdSig) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) throw new Error('Invalid .docx file (ZIP directory not found).');
+
+  const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  let pos = cdOffset;
+
+  for (let i = 0; i < totalEntries; i++) {
+    if (buffer.readUInt32LE(pos) !== 0x02014b50) break;
+    const method = buffer.readUInt16LE(pos + 10);
+    const compSize = buffer.readUInt32LE(pos + 20);
+    const nameLen = buffer.readUInt16LE(pos + 28);
+    const extraLen = buffer.readUInt16LE(pos + 30);
+    const commentLen = buffer.readUInt16LE(pos + 32);
+    const localHeaderOffset = buffer.readUInt32LE(pos + 42);
+    const fileName = buffer.toString('utf8', pos + 46, pos + 46 + nameLen);
+
+    if (fileName === 'word/document.xml') {
+      const lNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
+      const lExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+      const compressed = buffer.subarray(dataStart, dataStart + compSize);
+      const xmlBuf = method === 0 ? compressed : zlib.inflateRawSync(compressed);
+      const xml = xmlBuf.toString('utf8');
+
+      return xml
+        .replace(/<\/w:p>/g, '\n')
+        .replace(/<w:br[^>]*\/>/g, '\n')
+        .replace(/<w:tab[^>]*\/>/g, ' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  throw new Error('Could not find document text inside the .docx file.');
+}
+
+function extractUploadedTemplateText(file) {
+  const name = String(file.originalname || '').toLowerCase();
+  if (name.endsWith('.docx')) {
+    return extractDocxText(file.buffer);
+  }
+  if (name.endsWith('.doc')) {
+    throw new Error('Legacy .doc binary files are not supported. Please save the file as .docx or .txt in Word and upload again.');
+  }
+  const raw = file.buffer.toString('utf8');
+  if (name.endsWith('.html') || name.endsWith('.htm')) {
+    return raw.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  return raw.trim();
+}
 
 function requireServicesEdit(req, res, next) {
   if (u.canEditModule(req.user, 'services')) return next();
@@ -50,10 +124,12 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
   const settings = await u.getSettings();
   const qrDataUrl = await buildQrDataUrl(req, verifyMeta);
   const showQr = Boolean(qrDataUrl) && req.query.qr !== '0';
+  const leftOfficials = await docs.leftOfficials(layout, settings);
   res.render('print', {
     title: layout.title || title,
     body, layout, back, editUrl,
     signatories: docs.signatories(layout, settings),
+    leftOfficials,
     photo: photoId ? '/files/' + photoId : null,
     meta: metaRows(layout, values),
     qrDataUrl,
@@ -68,15 +144,17 @@ router.get('/templates', async (req, res) => {
   res.render('templates/list', { title: 'Templates', rows: await db.q('SELECT * FROM templates ORDER BY category, name') });
 });
 
-router.get('/templates/new', u.requireAdmin, (req, res) => {
-  const t = { category: 'certificate', fee: 0, body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>', active: true };
-  res.render('templates/form', { title: 'New template', t, layout: docs.layoutOf(t), placeholders });
+router.get('/templates/new', u.requireAdmin, async (req, res) => {
+  const t = { category: 'Certificate', fee: 0, body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>', active: true };
+  const sampleOfficials = await docs.leftOfficials({ show_left_officials: true }, await u.getSettings());
+  res.render('templates/form', { title: 'New template', t, layout: docs.layoutOf(t), placeholders, sampleOfficials });
 });
 
 router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
   if (!t) return next();
-  res.render('templates/form', { title: 'Edit template', t, layout: docs.layoutOf(t), placeholders });
+  const sampleOfficials = await docs.leftOfficials({ show_left_officials: true }, await u.getSettings());
+  res.render('templates/form', { title: 'Edit template', t, layout: docs.layoutOf(t), placeholders, sampleOfficials });
 });
 
 async function handleAiTemplateSuggest(req, res) {
@@ -105,12 +183,66 @@ async function handleAiTemplateSuggest(req, res) {
 
 router.post(['/templates/ai-suggest', '/templates/ai-format'], u.requireAdmin, express.json(), handleAiTemplateSuggest);
 
+// Upload an existing Barangay template (.docx, .html, .txt) and auto-convert dynamic fields into {{placeholders}}
+router.post('/templates/ai-import-file', u.requireAdmin, (req, res) => {
+  templateFileUpload(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ ok: false, error: err.code === 'LIMIT_FILE_SIZE' ? 'File exceeds the 8 MB limit.' : err.message });
+    }
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: 'Please choose a .docx, .html, or .txt file to upload.' });
+    }
+    try {
+      const extractedText = extractUploadedTemplateText(req.file);
+      if (!extractedText || extractedText.length < 15) {
+        return res.status(400).json({ ok: false, error: 'The uploaded file appears empty or unreadable.' });
+      }
+
+      const flatPlaceholders = Array.isArray(placeholders)
+        ? placeholders.map((p) => (Array.isArray(p) ? p[0] : p))
+        : Object.values(placeholders || {}).flat();
+
+      const baseFileName = String(req.file.originalname || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const conversionInstructions = [
+        'CONVERT THIS UPLOADED EXISTING BARANGAY DOCUMENT INTO A REUSABLE TEMPLATE.',
+        'Instructions:',
+        '1. Preserve the original structure, legal phrasing, paragraphs, and tone of the uploaded document as faithfully as possible.',
+        '2. Identify all sample/specific person details, dates, numbers, and barangay officials inside the uploaded text and replace them with the exact matching placeholders from Allowed Placeholders:',
+        '   - Person full name -> {{full_name}} (or {{applicant_name}} for business permits)',
+        '   - Age -> {{age}}, Sex -> {{sex}}, Civil Status -> {{civil_status}}, Citizenship -> {{citizenship}}, Occupation -> {{occupation}}',
+        '   - Street / Purok / Sitio / Address -> {{address}} (or {{purok}})',
+        '   - Purpose -> {{purpose}}',
+        '   - Day / Month / Year issued -> {{date_issued}}',
+        '   - Control / OR / CTC / Permit numbers -> {{control_no}}, {{or_no}}, {{ctc_no}}, {{permit_no}}',
+        '   - Barangay / Municipality / Province / Punong Barangay / Secretary -> {{barangay}}, {{municipality}}, {{province}}, {{captain}}, {{secretary}}',
+        '3. Remove redundant static header lines (like "Republic of the Philippines / Province of / Municipality of / Barangay") from the body because the system prints the official letterhead automatically.',
+        '4. Remove bottom signature lines for the Punong Barangay from the body because the system prints signatories at the bottom automatically.',
+        '',
+        'UPLOADED DOCUMENT TEXT:',
+        extractedText.slice(0, 12000),
+      ].join('\n');
+
+      const result = await ai.suggestTemplateFormat({
+        name: req.body.name || baseFileName,
+        category: req.body.category || 'Certificate',
+        notes: conversionInstructions,
+        availablePlaceholders: flatPlaceholders,
+      });
+
+      res.json({ ok: true, html: result.body || '', ...result });
+    } catch (e) {
+      res.status(400).json({ ok: false, error: e.message || 'Could not convert uploaded template.' });
+    }
+  });
+});
+
 // Preview with sample details so the layout can be checked before use.
 router.get('/templates/:id/preview', async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
   if (!t) return next();
   const sample = { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
-  const body = t.category === 'permit'
+  const isPermit = String(t.category || '').toLowerCase() === 'permit';
+  const body = isPermit
     ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
     : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000' });
   await renderPrint(req, res, {
@@ -122,9 +254,11 @@ router.get('/templates/:id/preview', async (req, res, next) => {
 
 async function saveTemplate(req, res, id) {
   const b = req.body;
+  const rawCategory = u.clean(b.category) || 'Certificate';
+  const category = rawCategory.toLowerCase() === 'permit' ? 'permit' : rawCategory.slice(0, 60);
   const data = {
     name: u.clean(b.name),
-    category: b.category === 'permit' ? 'permit' : 'certificate',
+    category,
     fee: u.toNum(b.fee),
     body: u.sanitizeHtml(b.body),
     active: !!b.active,
@@ -153,6 +287,27 @@ router.post('/templates/:id', u.requireAdmin, async (req, res, next) => {
   return saveTemplate(req, res, id);
 });
 
+router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const t = await db.one('SELECT * FROM templates WHERE id=$1', [id]);
+  if (!t) return next();
+
+  const pendingReq = await db.one("SELECT count(*)::int n FROM requests WHERE template_id=$1 AND status='pending'", [id]);
+  if (pendingReq && pendingReq.n > 0) {
+    u.flash(req, 'danger', `Cannot delete "${t.name}" because there are ${pendingReq.n} pending online request(s) using it. Process those requests first.`);
+    return res.redirect('/templates');
+  }
+
+  await db.q('UPDATE documents SET template_id=NULL WHERE template_id=$1', [id]);
+  await db.q('UPDATE requests SET template_id=NULL WHERE template_id=$1', [id]);
+  await db.q('UPDATE permits SET template_id=NULL WHERE template_id=$1', [id]);
+  await db.q('DELETE FROM templates WHERE id=$1', [id]);
+
+  await u.audit(req, 'deleted', 'template', id, t.name);
+  u.flash(req, 'success', `Template "${t.name}" deleted.`);
+  res.redirect('/templates');
+});
+
 /* ---------- Documents ---------- */
 
 router.get('/documents', async (req, res) => {
@@ -171,7 +326,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
     residents: await residentOptions(),
-    templates: (await db.q("SELECT * FROM templates WHERE active AND category='certificate' ORDER BY name")).map((t) => {
+    templates: (await db.q("SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) <> 'permit' ORDER BY name")).map((t) => {
       const l = docs.layoutOf(t);
       return { id: t.id, name: t.name, fee: t.fee, options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
@@ -182,7 +337,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
 router.post('/documents', requireServicesEdit, async (req, res) => {
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
-  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND category='certificate'", [u.toInt(b.template_id)]);
+  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) <> 'permit'", [u.toInt(b.template_id)]);
   if (!resident || !template || !u.clean(b.purpose)) {
     u.flash(req, 'danger', 'Please choose a resident and a document, and state the purpose.');
     return res.redirect('/documents/new');
@@ -352,13 +507,13 @@ router.get('/permits/new', requireServicesEdit, async (req, res) => {
   res.render('permits/form', {
     title: 'New permit application',
     residents: await residentOptions(),
-    templates: await db.q("SELECT id, name, fee FROM templates WHERE active AND category='permit' ORDER BY name"),
+    templates: await db.q("SELECT id, name, fee FROM templates WHERE active AND lower(category)='permit' ORDER BY name"),
   });
 });
 
 router.post('/permits', requireServicesEdit, async (req, res) => {
   const b = req.body;
-  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND category='permit'", [u.toInt(b.template_id)]);
+  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(category)='permit'", [u.toInt(b.template_id)]);
   const resident = u.toInt(b.resident_id) ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(b.resident_id)]) : null;
   const applicant = u.clean(b.applicant_name) || (resident ? u.fullName(resident) : null);
   if (!template || !applicant) {
