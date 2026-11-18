@@ -1,11 +1,11 @@
 // Offline-First Service Worker for Barangay Information Management System (Android, iOS & Laptop)
-const CACHE_NAME = 'bims-offline-v2';
+const CACHE_NAME = 'bims-offline-v3';
 const PRECACHE_URLS = [
   '/offline-app',
   '/manifest.json',
   '/icon.svg',
   '/css/style.css',
-  '/js/app.js',
+  '/js/main.js',
   '/js/offline-sync.js',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
@@ -78,7 +78,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
+        // Do not cache redirects (e.g., 302 to /login)
+        if (res && res.status === 200 && !res.redirected && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }

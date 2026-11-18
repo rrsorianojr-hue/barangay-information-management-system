@@ -5,7 +5,7 @@ const cookieSession = require('cookie-session');
 const db = require('./db');
 const u = require('./lib/util');
 
-const prod = process.env.NODE_ENV === 'production';
+const useSecureCookie = process.env.HTTPS === 'true';
 
 async function main() {
   await db.init();
@@ -17,14 +17,16 @@ async function main() {
   app.disable('x-powered-by');
 
   app.use(express.static(path.join(__dirname, 'public')));
+  app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: false, limit: '2mb' }));
+
   app.use(cookieSession({
     name: 'bims',
     keys: [await db.sessionSecret()],
-    maxAge: 8 * 60 * 60 * 1000,
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days for field staff offline durability
     httpOnly: true,
     sameSite: 'lax',
-    secure: prod,
+    secure: useSecureCookie, // Only true when HTTPS=true so LAN IP on Android/iOS keeps cookies
   }));
 
   app.use((req, res, next) => {
@@ -37,7 +39,12 @@ async function main() {
       if (origin) {
         let host = null;
         try { host = new URL(origin).host; } catch (e) { /* invalid origin */ }
-        if (host !== req.get('host')) return res.status(403).send('Request blocked.');
+        if (host && host !== req.get('host')) {
+          if (req.path.startsWith('/api/')) {
+            return res.status(403).json({ ok: false, error: 'Cross-origin request blocked.' });
+          }
+          return res.status(403).send('Request blocked.');
+        }
       }
     }
     next();
@@ -45,8 +52,11 @@ async function main() {
 
   app.use(async (req, res, next) => {
     req.user = null;
-    if (req.session.uid) {
-      req.user = await db.one('SELECT id, username, full_name, role, role_label, resident_id, sitio_ids, permissions FROM users WHERE id=$1 AND active', [req.session.uid]);
+    if (req.session && req.session.uid) {
+      req.user = await db.one(
+        'SELECT id, username, full_name, role, role_label, resident_id, sitio_ids, permissions FROM users WHERE id=$1 AND active',
+        [req.session.uid]
+      );
       if (!req.user) req.session = null;
     }
     res.locals.user = req.user;
@@ -75,6 +85,15 @@ async function main() {
   app.use(require('./routes/site'));
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
+
+  // Ensure API requests return JSON 401 instead of HTML redirect to /login
+  app.use('/api', (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ ok: false, error: 'Session expired. Please sign in while online first.' });
+    }
+    next();
+  });
+
   app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
@@ -86,8 +105,18 @@ async function main() {
   app.use(u.requireStaff, require('./routes/cms'));
   app.use(u.requireStaff, require('./routes/admin'));
 
-  app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'The page you are looking for does not exist.' }));
+  app.use((req, res) => {
+    if (req.path.startsWith('/api/')) {
+      return res.status(404).json({ ok: false, error: 'API endpoint not found.' });
+    }
+    res.status(404).render('error', { title: 'Page not found', message: 'The page you are looking for does not exist.' });
+  });
+
   app.use((err, req, res, next) => {
+    if (req.path.startsWith('/api/')) {
+      console.error('API Error:', err);
+      return res.status(err.status || 500).json({ ok: false, error: err.message || 'Server error occurred.' });
+    }
     if (err instanceof u.UserError) {
       u.flash(req, 'danger', err.message);
       return res.redirect(req.get('referer') || '/');
@@ -100,7 +129,7 @@ async function main() {
   });
 
   const port = process.env.PORT || 3000;
-  app.listen(port, () => console.log(`Barangay system running at http://localhost:${port}`));
+  app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 
 main().catch((e) => {

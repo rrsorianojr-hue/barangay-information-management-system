@@ -80,21 +80,42 @@
 
   const BimsOffline = {
     async downloadResources() {
-      if (!navigator.onLine) throw new Error('You must be online first to download barangay resources.');
-      const res = await fetch('/api/offline/bootstrap', { credentials: 'same-origin' });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) {
-        throw new Error('Session expired or server unavailable. Please sign in while online first.');
+      if (!navigator.onLine) {
+        throw new Error('You must be online first to download barangay resources.');
       }
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Failed to download offline resources.');
 
-      await idbReplaceAll('sitios', data.sitios);
-      await idbReplaceAll('households', data.households);
-      await idbReplaceAll('residents', data.residents);
+      let res;
+      try {
+        res = await fetch('/api/offline/bootstrap', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+      } catch (networkErr) {
+        throw new Error('Cannot reach the Barangay server. Check your Wi-Fi/mobile data or server IP.');
+      }
+
+      const contentType = res.headers.get('content-type') || '';
+
+      if (res.status === 401 || res.status === 403 || res.redirected || !contentType.includes('application/json')) {
+        throw new Error('Your login session expired. Please <a href="/login" class="alert-link">sign in again</a> while online, then click Download Offline Data.');
+      }
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Server error (${res.status}) while downloading offline resources.`);
+      }
+
+      await idbReplaceAll('sitios', data.sitios || []);
+      await idbReplaceAll('households', data.households || []);
+      await idbReplaceAll('residents', data.residents || []);
       await idbPut('meta', {
         key: 'bootstrap_info',
-        downloaded_at: data.downloaded_at,
+        downloaded_at: data.downloaded_at || new Date().toISOString(),
         barangay: data.barangay,
         user: data.user,
         custom_fields: data.custom_fields || [],
@@ -108,7 +129,7 @@
       // Pre-cache the offline app HTML page so opening it offline works immediately
       if ('caches' in window) {
         try {
-          const cache = await caches.open('bims-offline-v2');
+          const cache = await caches.open('bims-offline-v3');
           await cache.add('/offline-app');
         } catch (e) { /* ignore */ }
       }
@@ -195,16 +216,25 @@
       try {
         const res = await fetch('/api/offline/sync', {
           method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
           body: JSON.stringify({ items: outbox }),
         });
+
         const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !contentType.includes('application/json')) {
-          throw new Error('Cannot sync right now (please ensure you are signed in).');
+        if (res.status === 401 || res.status === 403 || res.redirected || !contentType.includes('application/json')) {
+          throw new Error('Session expired. Please sign in again while online to sync your queued records.');
         }
+
         const data = await res.json();
-        if (!data.ok) throw new Error(data.error || 'Sync failed.');
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Sync failed.');
+        }
 
         for (const r of (data.results || [])) {
           if (r.ok) {
