@@ -5,6 +5,16 @@ const db = require('../db');
 const u = require('../lib/util');
 const fields = require('../lib/resident-fields');
 
+// Helper matching lib/util.js canEditSitio rules: null = all sitios, array = restricted
+function getAllowedSitioIds(user) {
+  if (!user || user.role === 'resident') return [];
+  if (user.role === 'admin' || user.sitio_ids == null) return null;
+  const raw = String(user.sitio_ids).trim();
+  if (!raw) return null;
+  const ids = raw.split(',').map(Number).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
 // Ensure idempotency log table exists so retried offline syncs never duplicate records
 async function ensureSyncTable() {
   await db.q(`
@@ -30,7 +40,8 @@ router.get('/offline-app', async (req, res) => {
 // 1. ONLINE BOOTSTRAP: Download Sitios, Resident Fields, Households & Residents for offline use
 router.get('/api/offline/bootstrap', async (req, res) => {
   try {
-    const allowedSitios = u.allowedSitioIds(req.user); // null = all sitios, array = restricted
+    const allowedSitios = getAllowedSitioIds(req.user); // null = all sitios, array = restricted
+
     const sitios = allowedSitios === null
       ? await db.q('SELECT id, name, notes FROM sitios ORDER BY name')
       : (allowedSitios.length
@@ -116,7 +127,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
 
       try {
         if (type === 'resident_create') {
-          if (!u.canEditModule(req.user, 'records')) throw new Error('No permission to add residents.');
+          if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to add residents.');
           const sitioId = u.toInt(payload.sitio_id) || null;
           if (!u.canEditSitio(req.user, sitioId)) throw new Error('Sitio access denied.');
 
@@ -160,7 +171,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'resident_update') {
-          if (!u.canEditModule(req.user, 'records')) throw new Error('No permission to update residents.');
+          if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to update residents.');
           const resId = u.toInt(payload.id);
           const existing = resId ? await db.one('SELECT * FROM residents WHERE id=$1', [resId]) : null;
           if (!existing) throw new Error('Resident record not found on server.');
@@ -195,7 +206,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: resId });
 
         } else if (type === 'household_create') {
-          if (!u.canEditModule(req.user, 'records')) throw new Error('No permission to add households.');
+          if (!u.canEditModule(req.user, 'households')) throw new Error('No permission to add households.');
           const sitioId = u.toInt(payload.sitio_id) || null;
           if (!u.canEditSitio(req.user, sitioId)) throw new Error('Sitio access denied.');
           const hhNo = u.clean(payload.household_no) || `HH-${Date.now().toString().slice(-6)}`;
@@ -216,7 +227,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'incident_create') {
-          if (!u.canEditModule(req.user, 'peace')) throw new Error('No permission to record blotter/incidents.');
+          if (!u.canEditModule(req.user, 'incidents')) throw new Error('No permission to record blotter/incidents.');
           const year = new Date().getFullYear();
           const countRow = await db.one('SELECT count(*)::int n FROM incidents');
           const caseNo = `KP-${year}-${String((countRow ? countRow.n : 0) + 1).padStart(4, '0')}`;
