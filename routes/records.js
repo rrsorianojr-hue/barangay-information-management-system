@@ -443,10 +443,17 @@ router.get('/residents', async (req, res) => {
     );
   }
 
-  const [pendingCount, duplicateCount] = await Promise.all([
+  const [pendingCount, duplicateCount, settings] = await Promise.all([
     count("SELECT count(*)::int n FROM residents WHERE status='pending'"),
     count(`SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${dupClause}`),
+    u.settings(),
   ]);
+
+  let orgCategories = [];
+  try {
+    orgCategories = JSON.parse(settings.org_categories || '[]');
+    if (!Array.isArray(orgCategories)) orgCategories = [];
+  } catch (e) { orgCategories = []; }
 
   res.render('residents/list', {
     title: 'Residents',
@@ -463,10 +470,11 @@ router.get('/residents', async (req, res) => {
     pendingCount,
     duplicateCount,
     extraFields: await rf.all(),
+    orgCategories,
   });
 });
 
-/* ---------- Bulk Resident Actions & One-Click Approve ---------- */
+/* ---------- Bulk Resident Actions, Tagging & One-Click Approve ---------- */
 
 router.post('/residents/bulk', async (req, res) => {
   const back = u.clean(req.body.back) || '/residents';
@@ -491,6 +499,8 @@ router.post('/residents/bulk', async (req, res) => {
   }
 
   let updated = 0;
+  let auditSummary = '';
+
   if (action === 'move_sitio') {
     const targetSitioId = u.toInt(req.body.target_sitio_id);
     if (!targetSitioId || !u.canEditSitio(req.user, targetSitioId)) {
@@ -501,7 +511,7 @@ router.post('/residents/bulk', async (req, res) => {
       await db.upd('residents', r.id, { sitio_id: targetSitioId, updated_at: new Date() });
       updated++;
     }
-    await u.audit(req, 'bulk moved sitio', 'resident', null, `Moved ${updated} resident(s) to Sitio #${targetSitioId}`);
+    auditSummary = `Moved ${updated} resident(s) to Sitio #${targetSitioId}`;
   } else if (['approve', 'active', 'transferred', 'deceased', 'archived'].includes(action)) {
     const nextStatus = action === 'approve' ? 'active' : action;
     const leaving = ['deceased', 'transferred', 'archived'].includes(nextStatus);
@@ -517,9 +527,116 @@ router.post('/residents/bulk', async (req, res) => {
       }
       updated++;
     }
-    await u.audit(req, `bulk ${action}`, 'resident', null, `Updated ${updated} resident(s) to ${nextStatus}`);
+    auditSummary = `Updated ${updated} resident(s) to ${nextStatus}`;
+  } else if (['set_voter', 'set_osy', 'set_pwd', 'set_4ps'].includes(action)) {
+    const boolVal = req.body.tag_bool === '1';
+    for (const r of permitted) {
+      const extraObj = rf.extraOf(r);
+      const patch = { updated_at: new Date() };
+      if (action === 'set_voter') {
+        patch.voter = boolVal;
+      } else if (action === 'set_osy') {
+        if (boolVal) extraObj._is_osy = true;
+        else delete extraObj._is_osy;
+        patch.extra = JSON.stringify(extraObj);
+      } else if (action === 'set_pwd') {
+        patch.is_pwd = boolVal;
+        if (!boolVal) {
+          delete extraObj._pwd_id_no;
+          patch.extra = JSON.stringify(extraObj);
+        }
+      } else if (action === 'set_4ps') {
+        patch.is_4ps = boolVal;
+        if (!boolVal) {
+          delete extraObj._four_ps_hh_no;
+          patch.extra = JSON.stringify(extraObj);
+        }
+      }
+      await db.upd('residents', r.id, patch);
+      updated++;
+    }
+    const labelMap = { set_voter: 'Registered Voter', set_osy: 'OSY', set_pwd: 'PWD', set_4ps: '4Ps' };
+    auditSummary = `Bulk-tagged ${updated} resident(s): ${labelMap[action]} = ${boolVal ? 'Yes' : 'No'}`;
+  } else if (action === 'add_org' || action === 'remove_org') {
+    const chosenOrg = u.clean(req.body.org_name);
+    const customOrg = u.clean(req.body.org_name_custom);
+    const orgName = chosenOrg === '__custom__' ? customOrg : chosenOrg;
+    const orgRole = u.clean(req.body.org_role);
+
+    if (!orgName) {
+      u.flash(req, 'danger', 'Please select or enter an organization name.');
+      return res.redirect(back);
+    }
+
+    for (const r of permitted) {
+      const extraObj = rf.extraOf(r);
+      const currentOrgs = Array.isArray(extraObj._orgs) ? [...extraObj._orgs] : [];
+      const currentRoles = extraObj._org_roles && typeof extraObj._org_roles === 'object' ? { ...extraObj._org_roles } : {};
+
+      if (action === 'add_org') {
+        if (!currentOrgs.includes(orgName)) currentOrgs.push(orgName);
+        if (orgRole) currentRoles[orgName] = orgRole.slice(0, 120);
+      } else {
+        const idx = currentOrgs.indexOf(orgName);
+        if (idx !== -1) currentOrgs.splice(idx, 1);
+        delete currentRoles[orgName];
+      }
+
+      if (currentOrgs.length) extraObj._orgs = currentOrgs;
+      else delete extraObj._orgs;
+
+      if (Object.keys(currentRoles).length) extraObj._org_roles = currentRoles;
+      else delete extraObj._org_roles;
+
+      await db.upd('residents', r.id, { extra: JSON.stringify(extraObj), updated_at: new Date() });
+      updated++;
+    }
+    auditSummary = `${action === 'add_org' ? 'Added' : 'Removed'} ${updated} resident(s) ${action === 'add_org' ? 'to' : 'from'} organization "${orgName}"`;
+  } else if (action === 'set_custom') {
+    const fieldId = u.toInt(req.body.custom_field_id);
+    const allFields = await rf.all();
+    const field = allFields.find((f) => f.id === fieldId);
+    if (!field) {
+      u.flash(req, 'danger', 'Please choose a valid custom field.');
+      return res.redirect(back);
+    }
+
+    const mode = req.body.custom_mode === 'remove' ? 'remove' : (req.body.custom_mode === 'clear' ? 'clear' : 'set');
+    const rawVal = u.clean(req.body.custom_field_value);
+    if (mode !== 'clear' && !rawVal) {
+      u.flash(req, 'danger', `Please provide a value for "${field.label}".`);
+      return res.redirect(back);
+    }
+
+    for (const r of permitted) {
+      const extraObj = rf.extraOf(r);
+      if (mode === 'clear') {
+        delete extraObj[field.id];
+      } else if (field.type === 'multiselect') {
+        const existing = Array.isArray(extraObj[field.id]) ? [...extraObj[field.id]] : (extraObj[field.id] ? [extraObj[field.id]] : []);
+        if (mode === 'remove') {
+          const next = existing.filter((x) => x !== rawVal);
+          if (next.length) extraObj[field.id] = next;
+          else delete extraObj[field.id];
+        } else {
+          if (!existing.includes(rawVal)) existing.push(rawVal);
+          extraObj[field.id] = existing;
+        }
+      } else {
+        extraObj[field.id] = rawVal;
+      }
+
+      const patch = { extra: JSON.stringify(extraObj), updated_at: new Date() };
+      syncLegacyFlagsFromExtra(patch, extraObj);
+      await db.upd('residents', r.id, patch);
+      updated++;
+    }
+    auditSummary = `Bulk-updated custom field "${field.label}" (${mode}) for ${updated} resident(s)`;
   }
 
+  if (updated > 0) {
+    await u.audit(req, `bulk ${action}`, 'resident', null, auditSummary);
+  }
   u.flash(req, 'success', `Updated ${updated} resident${updated === 1 ? '' : 's'}.${deniedCount ? ` (${deniedCount} skipped due to sitio restrictions.)` : ''}`);
   res.redirect(back);
 });

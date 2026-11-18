@@ -56,25 +56,44 @@
   </div>
 </form>
 
-<!-- Bulk Operations + Split-Pane Layout -->
+<!-- Bulk Operations & Tagging + Split-Pane Layout -->
 <form method="post" action="/residents/bulk" id="bulkForm">
   <input type="hidden" name="back" value="/residents?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>&page=<%= page %>">
 
   <div class="card p-2 px-3 mb-3 bg-light border">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
       <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="small fw-semibold text-muted">Bulk actions:</span>
-        <select class="form-select form-select-sm" name="bulk_action" id="bulkActionSelect" style="width:auto;" onchange="document.getElementById('bulkSitioWrap').style.display = this.value === 'move_sitio' ? 'inline-block' : 'none'">
-          <option value="">— Choose action —</option>
-          <% if (status === 'pending') { %>
-            <option value="approve">Approve &amp; Verify Selected</option>
+        <span class="small fw-semibold text-muted"><i class="fa-solid fa-tags me-1"></i>Bulk action / tag:</span>
+        <select class="form-select form-select-sm" name="bulk_action" id="bulkActionSelect" style="width:auto;">
+          <option value="">— Choose action or tag —</option>
+          <optgroup label="Location &amp; Lifecycle">
+            <% if (status === 'pending') { %>
+              <option value="approve">Approve &amp; Verify Selected</option>
+            <% } %>
+            <option value="move_sitio">Move to Sitio…</option>
+            <option value="active">Mark Active</option>
+            <option value="transferred">Mark Transferred</option>
+            <option value="deceased">Mark Deceased</option>
+            <option value="archived">Archive Selected</option>
+          </optgroup>
+          <optgroup label="Sectoral &amp; Welfare Tags">
+            <option value="set_voter">Tag: Registered Voter…</option>
+            <option value="set_osy">Tag: Out of School Youth (OSY)…</option>
+            <option value="set_pwd">Tag: Person with Disability (PWD)…</option>
+            <option value="set_4ps">Tag: Member of 4Ps…</option>
+          </optgroup>
+          <optgroup label="Organizations">
+            <option value="add_org">Add to Organization…</option>
+            <option value="remove_org">Remove from Organization…</option>
+          </optgroup>
+          <% if (extraFields && extraFields.length) { %>
+            <optgroup label="Custom Fields">
+              <option value="set_custom">Tag: Custom Field…</option>
+            </optgroup>
           <% } %>
-          <option value="move_sitio">Move to Sitio…</option>
-          <option value="active">Mark Active</option>
-          <option value="transferred">Mark Transferred</option>
-          <option value="deceased">Mark Deceased</option>
-          <option value="archived">Archive Selected</option>
         </select>
+
+        <!-- Sub-control: Move Sitio -->
         <span id="bulkSitioWrap" style="display:none;">
           <select class="form-select form-select-sm" name="target_sitio_id" style="width:auto; display:inline-block;">
             <option value="">Select target sitio…</option>
@@ -83,7 +102,47 @@
             <% }) %>
           </select>
         </span>
-        <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Apply bulk action to selected residents?')">Apply</button>
+
+        <!-- Sub-control: Boolean Tag (Voter / OSY / PWD / 4Ps) -->
+        <span id="bulkBoolWrap" style="display:none;">
+          <select class="form-select form-select-sm" name="tag_bool" style="width:auto; display:inline-block;">
+            <option value="1">Yes (Apply Tag)</option>
+            <option value="0">No (Remove Tag)</option>
+          </select>
+        </span>
+
+        <!-- Sub-control: Organization Add / Remove -->
+        <span id="bulkOrgWrap" style="display:none;">
+          <select class="form-select form-select-sm" name="org_name" id="bulkOrgSelect" style="width:auto; display:inline-block;">
+            <option value="">— Choose organization —</option>
+            <% (orgCategories || []).forEach(org => { %>
+              <option value="<%= org %>"><%= org %></option>
+            <% }) %>
+            <option value="__custom__">+ Type custom organization…</option>
+          </select>
+          <input class="form-control form-control-sm" name="org_name_custom" id="bulkOrgCustomInput" placeholder="Organization name" style="width:170px; display:none;">
+          <input class="form-control form-control-sm" name="org_role" id="bulkOrgRoleInput" placeholder="Position / role (optional)" style="width:175px; display:none;">
+        </span>
+
+        <!-- Sub-control: Admin Custom Field -->
+        <% if (extraFields && extraFields.length) { %>
+          <span id="bulkCustomWrap" style="display:none;">
+            <select class="form-select form-select-sm" name="custom_field_id" id="bulkCustomFieldSelect" style="width:auto; display:inline-block;">
+              <option value="">— Choose field —</option>
+              <% extraFields.forEach(f => { %>
+                <option value="<%= f.id %>" data-type="<%= f.type %>" data-options="<%= JSON.stringify(f.optionList || []) %>"><%= f.label %></option>
+              <% }) %>
+            </select>
+            <select class="form-select form-select-sm" name="custom_mode" id="bulkCustomModeSelect" style="width:auto; display:inline-block;">
+              <option value="set">Set / Add</option>
+              <option value="remove" id="bulkCustomRemoveOpt" style="display:none;">Remove Tag</option>
+              <option value="clear">Clear Field</option>
+            </select>
+            <span id="bulkCustomValueHost" style="display:inline-block;"></span>
+          </span>
+        <% } %>
+
+        <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Apply this bulk action to all selected residents?')">Apply</button>
       </div>
       <div class="small text-muted">Showing <b><%= rows.length %></b> of <b><%= total.toLocaleString('en-PH') %></b></div>
     </div>
@@ -120,6 +179,9 @@
                   <div class="small text-muted">
                     <% if (r.status === 'pending') { %><span class="badge text-bg-danger me-1">Pending</span><% } %>
                     <% if (r.voter) { %><span class="text-success me-1"><i class="fa-solid fa-check"></i> Voter</span><% } %>
+                    <% if (r.extraObj && r.extraObj._is_osy) { %><span class="badge text-bg-info text-dark me-1">OSY</span><% } %>
+                    <% if (r.is_pwd) { %><span class="badge text-bg-secondary me-1">PWD</span><% } %>
+                    <% if (r.is_4ps) { %><span class="badge text-bg-success me-1">4Ps</span><% } %>
                     <% if (r.dupMatches && r.dupMatches.length) { %>
                       <span class="badge text-bg-warning text-dark" title="Potential duplicate found across sitios"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate</span>
                     <% } %>
@@ -183,6 +245,69 @@
 
 <script>
 (function () {
+  // Dynamic Bulk Action / Tagging Controls
+  const bulkSelect = document.getElementById('bulkActionSelect');
+  const sitioWrap = document.getElementById('bulkSitioWrap');
+  const boolWrap = document.getElementById('bulkBoolWrap');
+  const orgWrap = document.getElementById('bulkOrgWrap');
+  const orgSelect = document.getElementById('bulkOrgSelect');
+  const orgCustomInput = document.getElementById('bulkOrgCustomInput');
+  const orgRoleInput = document.getElementById('bulkOrgRoleInput');
+  const customWrap = document.getElementById('bulkCustomWrap');
+  const customFieldSelect = document.getElementById('bulkCustomFieldSelect');
+  const customModeSelect = document.getElementById('bulkCustomModeSelect');
+  const customRemoveOpt = document.getElementById('bulkCustomRemoveOpt');
+  const customValueHost = document.getElementById('bulkCustomValueHost');
+
+  function syncBulkUI() {
+    const val = bulkSelect.value;
+    sitioWrap.style.display = val === 'move_sitio' ? 'inline-block' : 'none';
+    boolWrap.style.display = ['set_voter', 'set_osy', 'set_pwd', 'set_4ps'].includes(val) ? 'inline-block' : 'none';
+    orgWrap.style.display = (val === 'add_org' || val === 'remove_org') ? 'inline-block' : 'none';
+    if (orgRoleInput) orgRoleInput.style.display = val === 'add_org' ? 'inline-block' : 'none';
+    if (customWrap) customWrap.style.display = val === 'set_custom' ? 'inline-block' : 'none';
+  }
+  bulkSelect.addEventListener('change', syncBulkUI);
+  syncBulkUI();
+
+  if (orgSelect) {
+    orgSelect.addEventListener('change', () => {
+      orgCustomInput.style.display = orgSelect.value === '__custom__' ? 'inline-block' : 'none';
+      if (orgSelect.value === '__custom__') orgCustomInput.focus();
+    });
+  }
+
+  function renderCustomValueInput() {
+    if (!customFieldSelect || !customValueHost) return;
+    const opt = customFieldSelect.options[customFieldSelect.selectedIndex];
+    const fType = opt ? opt.getAttribute('data-type') : '';
+    const mode = customModeSelect.value;
+    if (customRemoveOpt) customRemoveOpt.style.display = fType === 'multiselect' ? '' : 'none';
+    if (fType !== 'multiselect' && mode === 'remove') customModeSelect.value = 'set';
+
+    if (!opt || !opt.value || customModeSelect.value === 'clear') {
+      customValueHost.innerHTML = '';
+      return;
+    }
+
+    if (fType === 'yesno') {
+      customValueHost.innerHTML = '<select class="form-select form-select-sm" name="custom_field_value" style="width:auto; display:inline-block;"><option value="Yes">Yes</option><option value="No">No</option></select>';
+    } else if (fType === 'select' || fType === 'multiselect') {
+      let opts = [];
+      try { opts = JSON.parse(opt.getAttribute('data-options') || '[]'); } catch (e) {}
+      const htmlOpts = opts.map(o => `<option value="${String(o).replace(/"/g, '&quot;')}">${String(o).replace(/</g, '&lt;')}</option>`).join('');
+      customValueHost.innerHTML = `<select class="form-select form-select-sm" name="custom_field_value" style="width:auto; display:inline-block;">${htmlOpts}</select>`;
+    } else {
+      const inputType = fType === 'number' ? 'number' : (fType === 'date' ? 'date' : 'text');
+      customValueHost.innerHTML = `<input class="form-control form-control-sm" type="${inputType}" name="custom_field_value" placeholder="Value..." style="width:160px; display:inline-block;">`;
+    }
+  }
+  if (customFieldSelect) {
+    customFieldSelect.addEventListener('change', renderCustomValueInput);
+    customModeSelect.addEventListener('change', renderCustomValueInput);
+  }
+
+  // Split-Pane Resident Preview Drawer
   const RESIDENT_LIST = <%- JSON.stringify(rows) %>;
   const EXTRA_FIELDS = <%- JSON.stringify(extraFields || []) %>;
 
