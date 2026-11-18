@@ -71,7 +71,7 @@ router.post('/website/home-photos', files.upload, async (req, res) => {
       return res.redirect('/website#home-photos');
     }
     const fileId = await files.save(up, { kind: 'image' });
-    const caption = u.clean(req.body.caption).slice(0, 160);
+    const caption = (u.clean(req.body.caption) || '').slice(0, 160);
     const list = parseJsonSetting(res.locals.settings.home_photos, []);
     list.push({ id: fileId, caption });
     await saveSetting('home_photos', JSON.stringify(list));
@@ -108,7 +108,7 @@ router.post('/website/home-links', async (req, res) => {
   const len = Math.max(labels.length, urls.length);
 
   for (let i = 0; i < len; i++) {
-    const label = u.clean(labels[i]).slice(0, 80);
+    const label = (u.clean(labels[i]) || '').slice(0, 80);
     const rawUrl = String(urls[i] || '').trim();
     if (!label && !rawUrl) continue;
     const url = cleanQuickLinkUrl(rawUrl);

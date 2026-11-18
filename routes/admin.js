@@ -80,7 +80,7 @@ function parsePortalConfigFromBody(b) {
   return {
     layout: ['cards', 'tabs', 'compact'].includes(b.portal_layout) ? b.portal_layout : 'cards',
     accent: ['navy', 'emerald', 'slate'].includes(b.portal_accent) ? b.portal_accent : 'navy',
-    welcome_note: u.clean(b.portal_welcome_note).slice(0, 500),
+    welcome_note: (u.clean(b.portal_welcome_note) || '').slice(0, 500),
     show_stats_link: String(b.portal_show_stats_link || '') === '1',
     allow_requests: String(b.portal_allow_requests || '') === '1',
     allow_complaints: String(b.portal_allow_complaints || '') === '1',
