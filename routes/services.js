@@ -140,14 +140,52 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
 
 /* ---------- Templates ---------- */
 
+const isLuponTemplate = (t) => /^(lupon|kp|katarungang)/i.test(String((t && t.category) || '').trim());
+
 router.get('/templates', async (req, res) => {
-  res.render('templates/list', { title: 'Templates', rows: await db.q('SELECT * FROM templates ORDER BY category, name') });
+  const tab = req.query.tab === 'lupon' ? 'lupon' : 'general';
+  res.render('templates/list', {
+    title: 'Templates',
+    rows: await db.q('SELECT * FROM templates ORDER BY category, name'),
+    tab,
+  });
 });
 
 router.get('/templates/new', u.requireAdmin, async (req, res) => {
-  const t = { category: 'Certificate', fee: 0, body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>', active: true };
+  const presetCat = req.query.category === 'lupon' ? 'lupon' : 'Certificate';
+  const t = {
+    category: presetCat,
+    fee: 0,
+    body: presetCat === 'lupon'
+      ? '<p><b>TO: {{respondent}}</b></p><p>You are hereby summoned to appear before me on <b>{{hearing_date}}</b> at <b>{{hearing_time}}</b>...</p>'
+      : '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>',
+    active: true,
+  };
   const sampleOfficials = await docs.leftOfficials({ show_left_officials: true }, await u.getSettings());
   res.render('templates/form', { title: 'New template', t, layout: docs.layoutOf(t), placeholders, sampleOfficials });
+});
+
+router.post('/templates/seed-kp', u.requireAdmin, async (req, res) => {
+  const { kpTemplates } = require('../lib/defaults');
+  let added = 0;
+  for (const tpl of kpTemplates) {
+    const exists = await db.one('SELECT id FROM templates WHERE lower(name)=lower($1)', [tpl.name]);
+    if (!exists) {
+      await db.ins('templates', {
+        name: tpl.name,
+        category: tpl.category,
+        fee: tpl.fee || 0,
+        body: tpl.body,
+        active: true,
+        layout: tpl.layout || null,
+        updated_at: new Date(),
+      });
+      added++;
+    }
+  }
+  await u.audit(req, 'seeded', 'kp templates', null, `${added} default KP form template(s) added`);
+  u.flash(req, 'success', added ? `Added ${added} default English & Bisaya KP form template(s).` : 'All default English & Bisaya KP form templates are already in your list.');
+  res.redirect('/templates?tab=lupon');
 });
 
 router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
@@ -292,10 +330,11 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [id]);
   if (!t) return next();
 
+  const tabRedirect = isLuponTemplate(t) ? '/templates?tab=lupon' : '/templates?tab=general';
   const pendingReq = await db.one("SELECT count(*)::int n FROM requests WHERE template_id=$1 AND status='pending'", [id]);
   if (pendingReq && pendingReq.n > 0) {
     u.flash(req, 'danger', `Cannot delete "${t.name}" because there are ${pendingReq.n} pending online request(s) using it. Process those requests first.`);
-    return res.redirect('/templates');
+    return res.redirect(tabRedirect);
   }
 
   await db.q('UPDATE documents SET template_id=NULL WHERE template_id=$1', [id]);
@@ -305,7 +344,7 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
 
   await u.audit(req, 'deleted', 'template', id, t.name);
   u.flash(req, 'success', `Template "${t.name}" deleted.`);
-  res.redirect('/templates');
+  res.redirect(tabRedirect);
 });
 
 /* ---------- Documents ---------- */
@@ -326,7 +365,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
     residents: await residentOptions(),
-    templates: (await db.q("SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) <> 'permit' ORDER BY name")).map((t) => {
+    templates: (await db.q("SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay') ORDER BY name")).map((t) => {
       const l = docs.layoutOf(t);
       return { id: t.id, name: t.name, fee: t.fee, options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
@@ -337,7 +376,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
 router.post('/documents', requireServicesEdit, async (req, res) => {
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
-  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) <> 'permit'", [u.toInt(b.template_id)]);
+  const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay')", [u.toInt(b.template_id)]);
   if (!resident || !template || !u.clean(b.purpose)) {
     u.flash(req, 'danger', 'Please choose a resident and a document, and state the purpose.');
     return res.redirect('/documents/new');

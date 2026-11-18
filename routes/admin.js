@@ -292,7 +292,7 @@ router.post('/users/:id/password', async (req, res) => {
   res.redirect('/users?tab=' + tab);
 });
 
-const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'contact',
+const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'lupon_chairman', 'lupon_secretary', 'contact',
   'tagline', 'address', 'hotline', 'email', 'office_hours', 'dpo_name', 'dpo_contact'];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 

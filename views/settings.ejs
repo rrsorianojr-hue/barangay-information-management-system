@@ -9,6 +9,14 @@
     <div class="col-md-4"><label class="form-label">Punong Barangay</label><input class="form-control" name="captain" value="<%= settings.captain %>" required></div>
     <div class="col-md-4"><label class="form-label">Barangay Secretary</label><input class="form-control" name="secretary" value="<%= settings.secretary %>"></div>
     <div class="col-md-4"><label class="form-label">Barangay Treasurer</label><input class="form-control" name="treasurer" value="<%= settings.treasurer %>"></div>
+    <div class="col-md-6">
+      <label class="form-label">Lupon Chairman / Presiding Officer <span class="text-muted">(Katarungang Pambarangay)</span></label>
+      <input class="form-control" name="lupon_chairman" value="<%= settings.lupon_chairman || '' %>" placeholder="Leave blank if same as Punong Barangay, or enter designated Lupon Chairman">
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Lupon Secretary <span class="text-muted">(leave blank to use Barangay Secretary)</span></label>
+      <input class="form-control" name="lupon_secretary" value="<%= settings.lupon_secretary || '' %>" placeholder="Designated Lupon / Pangkat Secretary">
+    </div>
     <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
 
     <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website</h2><p class="text-muted small mb-0">Shown on the landing page. Empty fields are hidden.</p></div>

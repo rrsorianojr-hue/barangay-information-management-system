@@ -1,38 +1,96 @@
 <%- include('../partials/head') %>
+<%
+  const isLupon = (t) => /^(lupon|kp|katarungang)/i.test(String(t.category || '').trim());
+  const generalRows = rows.filter(t => !isLupon(t));
+  const luponRows = rows.filter(t => isLupon(t));
+  const activeTab = (locals.tab === 'lupon') ? 'lupon' : 'general';
+%>
 <div class="page-head">
-  <h1>Document templates</h1>
+  <h1>Document &amp; Lupon templates</h1>
   <% if (user.role === 'admin') { %>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-outline-primary" href="/templates/new#import-existing"><i class="fa-solid fa-file-arrow-up me-1"></i>Upload existing template</a>
-      <a class="btn btn-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
+      <a class="btn btn-primary" href="/templates/new<%= activeTab === 'lupon' ? '?category=lupon' : '' %>"><i class="fa-solid fa-plus me-1"></i>New template</a>
     </div>
   <% } %>
 </div>
-<% if (user.role !== 'admin') { %><p class="text-muted">Only administrators can edit or delete templates.</p><% } %>
+
+<% if (user.role !== 'admin') { %>
+  <p class="text-muted">Only administrators can edit or delete templates.</p>
+<% } %>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation">
+    <a class="nav-link <%= activeTab === 'general' ? 'active fw-semibold' : '' %>" href="/templates?tab=general">
+      <i class="fa-solid fa-file-signature me-1"></i>Certificates, Permits &amp; Others
+      <span class="badge text-bg-secondary ms-1"><%= generalRows.length %></span>
+    </a>
+  </li>
+  <li class="nav-item" role="presentation">
+    <a class="nav-link <%= activeTab === 'lupon' ? 'active fw-semibold' : '' %>" href="/templates?tab=lupon">
+      <i class="fa-solid fa-gavel me-1"></i>Lupon / KP Forms (English &amp; Bisaya)
+      <span class="badge text-bg-secondary ms-1"><%= luponRows.length %></span>
+    </a>
+  </li>
+</ul>
+
+<% if (activeTab === 'lupon') { %>
+  <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+    <div class="small">
+      <strong>Katarungang Pambarangay Templates:</strong> Customize the wording, Bisaya translations, or signatories of your KP notices here. When generating a KP Form inside any incident case, the system uses your matching template automatically.
+    </div>
+    <% if (user.role === 'admin') { %>
+      <form method="post" action="/templates/seed-kp" class="m-0">
+        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+          <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Add Default English &amp; Bisaya KP Forms
+        </button>
+      </form>
+    <% } %>
+  </div>
+<% } %>
+
+<% const visibleRows = activeTab === 'lupon' ? luponRows : generalRows; %>
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Name</th><th>Type</th><th>Fee</th><th>Status</th><th>Last updated</th><th></th></tr></thead>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Type</th>
+        <% if (activeTab !== 'lupon') { %><th>Fee</th><% } %>
+        <th>Status</th>
+        <th>Last updated</th>
+        <th></th>
+      </tr>
+    </thead>
     <tbody>
-      <% rows.forEach(t => { %>
+      <% visibleRows.forEach(t => { %>
         <tr>
           <td class="fw-medium"><%= t.name %></td>
           <td><span class="badge text-bg-light border text-capitalize"><%= t.category || 'Certificate' %></span></td>
-          <td>PHP <%= Number(t.fee).toFixed(2) %></td>
+          <% if (activeTab !== 'lupon') { %><td>PHP <%= Number(t.fee).toFixed(2) %></td><% } %>
           <td><%- badge(t.active ? 'active' : 'archived') %></td>
           <td class="text-nowrap"><%= fmtDate(t.updated_at, true) %></td>
           <td class="text-end text-nowrap">
             <a class="btn btn-sm btn-outline-secondary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye"></i> Preview</a>
             <% if (user.role === 'admin') { %>
               <a class="btn btn-sm btn-outline-primary" href="/templates/<%= t.id %>/edit"><i class="fa-solid fa-pen-nib"></i> Edit</a>
-              <form method="post" action="/templates/<%= t.id %>/delete" class="d-inline" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing issued documents will be kept, but this template will be removed.');">
+              <form method="post" action="/templates/<%= t.id %>/delete" class="d-inline" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing records will be kept, but this template will be removed.');">
                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete template"><i class="fa-solid fa-trash"></i> Delete</button>
               </form>
             <% } %>
           </td>
         </tr>
       <% }) %>
-      <% if (!rows.length) { %>
-        <tr><td colspan="6" class="text-center text-muted py-4">No templates yet. Click <strong>New template</strong> or upload an existing Word/text template to get started.</td></tr>
+      <% if (!visibleRows.length) { %>
+        <tr>
+          <td colspan="<%= activeTab === 'lupon' ? 5 : 6 %>" class="text-center text-muted py-4">
+            <% if (activeTab === 'lupon') { %>
+              No Lupon / KP templates yet. Click <strong>Add Default English &amp; Bisaya KP Forms</strong> above or create a new template with type <code>lupon</code>.
+            <% } else { %>
+              No templates yet. Click <strong>New template</strong> or upload an existing Word/text template to get started.
+            <% } %>
+          </td>
+        </tr>
       <% } %>
     </tbody>
   </table>
