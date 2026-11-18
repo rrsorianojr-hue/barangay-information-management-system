@@ -54,11 +54,12 @@
 
     <% [['logo_barangay', 'Barangay logo'], ['logo_municipal', 'Municipal logo']].forEach(([key, label]) => { %>
       <div class="col-md-6">
-        <label class="form-label"><%= label %> <span class="text-muted">(PNG or JPG, under 400 KB)</span></label>
+        <label class="form-label"><%= label %> <span class="text-muted">(PNG, JPG, or WebP)</span></label>
         <input class="form-control" type="file" accept="image/png,image/jpeg,image/webp" data-logo="<%= key %>">
         <input type="hidden" name="<%= key %>" id="<%= key %>" value="">
-        <div class="mt-2 d-flex align-items-center gap-3">
+        <div class="mt-2 d-flex align-items-center gap-3 flex-wrap">
           <img id="<%= key %>_preview" src="<%= settings[key] %>" alt="" style="max-height:80px;<%= settings[key] ? '' : 'display:none' %>">
+          <span id="<%= key %>_status" class="small text-success fw-semibold" style="display:none;"><i class="fa-solid fa-circle-check me-1"></i>Ready — click Save settings below</span>
           <% if (settings[key]) { %><button class="btn btn-sm btn-outline-danger" name="<%= key %>" value="remove">Remove logo</button><% } %>
         </div>
       </div>
@@ -421,6 +422,64 @@
     const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
     const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
 
+    function prepareLogoDataUrl(file, callback) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rawUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 360;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w <= maxDim && h <= maxDim && rawUrl.length < 380000) {
+            return callback(rawUrl);
+          }
+          if (w > maxDim || h > maxDim) {
+            const scale = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL('image/png');
+          if (out.length >= 380000) out = canvas.toDataURL('image/webp', 0.88);
+          if (out.length >= 380000) out = canvas.toDataURL('image/jpeg', 0.85);
+          callback(out);
+        };
+        img.onerror = () => callback(rawUrl);
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    document.querySelectorAll('input[type="file"][data-logo]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const key = input.getAttribute('data-logo');
+        const file = input.files && input.files[0];
+        if (!file || !key) return;
+        prepareLogoDataUrl(file, (dataUrl) => {
+          if (!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl) || dataUrl.length >= 680000) {
+            alert('Please choose a smaller PNG, JPG, or WebP logo image.');
+            input.value = '';
+            return;
+          }
+          const hidden = document.getElementById(key);
+          const preview = document.getElementById(key + '_preview');
+          const status = document.getElementById(key + '_status');
+          if (hidden) hidden.value = dataUrl;
+          if (preview) {
+            preview.src = dataUrl;
+            preview.style.display = '';
+          }
+          if (status) status.style.display = '';
+          renderLivePreview();
+        });
+      });
+    });
+
     const allTplCheck = document.getElementById('portalAllTemplates');
     const tplWrap = document.getElementById('portalTemplatesChecklist');
     if (allTplCheck && tplWrap) {
@@ -622,18 +681,11 @@
         const fileInput = e.target;
         const f = fileInput.files && fileInput.files[0];
         if (!f) return;
-        if (f.size > 450000) {
-          alert('Please select a logo image under 400 KB.');
-          fileInput.value = '';
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
+        prepareLogoDataUrl(f, (dataUrl) => {
           const hidden = fileInput.closest('.logo-custom-wrap')?.querySelector('.logo-url-hidden');
-          if (hidden) hidden.value = reader.result;
+          if (hidden) hidden.value = dataUrl;
           renderLivePreview();
-        };
-        reader.readAsDataURL(f);
+        });
         return;
       }
       renderLivePreview();
