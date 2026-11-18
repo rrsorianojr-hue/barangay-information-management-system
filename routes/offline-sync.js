@@ -1,11 +1,13 @@
-// Offline-First Field App: Bootstrap resource download & batch sync API
+// Offline-First Field App: Bootstrap resource download (with templates & letterhead) & batch sync API
 const express = require('express');
+const path = require('path');
+const fs = require('fs');
 const router = express.Router();
 const db = require('../db');
 const u = require('../lib/util');
 const fields = require('../lib/resident-fields');
+const letterhead = require('../lib/letterhead');
 
-// Helper matching lib/util.js canEditSitio rules: null = all sitios, array = restricted
 function getAllowedSitioIds(user) {
   if (!user || user.role === 'resident') return [];
   if (user.role === 'admin' || user.sitio_ids == null) return null;
@@ -15,7 +17,43 @@ function getAllowedSitioIds(user) {
   return ids.length ? ids : null;
 }
 
-// Ensure idempotency log table exists so retried offline syncs never duplicate records
+// Convert local /files/:id or /public image URLs into Base64 data URIs so logos render 100% offline
+async function inlineLogoSrc(src) {
+  if (!src) return '';
+  if (String(src).startsWith('data:image/')) return src;
+  try {
+    const fileMatch = String(src).match(/^\/files\/(\d+)/);
+    if (fileMatch) {
+      const fileRow = await db.one('SELECT path, mime FROM files WHERE id=$1', [Number(fileMatch[1])]);
+      if (fileRow && fileRow.path) {
+        const absPath = path.isAbsolute(fileRow.path) ? fileRow.path : path.join(process.cwd(), fileRow.path);
+        if (fs.existsSync(absPath)) {
+          const mime = fileRow.mime || 'image/png';
+          return `data:${mime};base64,${fs.readFileSync(absPath).toString('base64')}`;
+        }
+      }
+    }
+    const publicPath = path.join(process.cwd(), 'public', String(src).replace(/^\/+/, ''));
+    if (fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
+      const ext = path.extname(publicPath).toLowerCase();
+      const mime = ext === '.png' ? 'image/png' : ext === '.svg' ? 'image/svg+xml' : 'image/jpeg';
+      return `data:${mime};base64,${fs.readFileSync(publicPath).toString('base64')}`;
+    }
+  } catch (e) { /* fall back to original src */ }
+  return src;
+}
+
+async function resolveOfflineLetterhead(s) {
+  const raw = await letterhead.getGlobal();
+  const lh = letterhead.resolveConfig(raw, s, 'auto');
+  const mapLogos = async (list) =>
+    Promise.all((list || []).map(async (item) => ({ ...item, src: await inlineLogoSrc(item.src) })));
+  lh.leftLogos = await mapLogos(lh.leftLogos);
+  lh.rightLogos = await mapLogos(lh.rightLogos);
+  lh.centerLogos = await mapLogos(lh.centerLogos);
+  return lh;
+}
+
 async function ensureSyncTable() {
   await db.q(`
     CREATE TABLE IF NOT EXISTS offline_sync_receipts (
@@ -28,7 +66,6 @@ async function ensureSyncTable() {
   `);
 }
 
-// Render the dedicated Offline Field App workspace (cached by Service Worker for offline boot)
 router.get('/offline-app', async (req, res) => {
   const settings = await u.getSettings();
   res.render('offline-app', {
@@ -37,10 +74,10 @@ router.get('/offline-app', async (req, res) => {
   });
 });
 
-// 1. ONLINE BOOTSTRAP: Download Sitios, Resident Fields, Households & Residents for offline use
+// 1. ONLINE BOOTSTRAP: Download Sitios, Households, Residents, Templates & Letterhead for offline use
 router.get('/api/offline/bootstrap', async (req, res) => {
   try {
-    const allowedSitios = getAllowedSitioIds(req.user); // null = all sitios, array = restricted
+    const allowedSitios = getAllowedSitioIds(req.user);
 
     const sitios = allowedSitios === null
       ? await db.q('SELECT id, name, notes FROM sitios ORDER BY name')
@@ -70,17 +107,36 @@ router.get('/api/offline/bootstrap', async (req, res) => {
             `)
           : []);
 
+    // Fetch saved document templates if table exists, otherwise fallback to built-in templates
+    let templates = [];
+    try {
+      templates = await db.q('SELECT id, name, body, fee FROM document_templates ORDER BY name');
+    } catch (e) {
+      try {
+        templates = await db.q('SELECT id, name, body, fee FROM templates ORDER BY name');
+      } catch (e2) {
+        templates = [];
+      }
+    }
+
     const customFields = await fields.active();
     const settings = await u.getSettings();
+    const offlineLetterhead = await resolveOfflineLetterhead(settings);
 
     res.json({
       ok: true,
       downloaded_at: new Date().toISOString(),
       barangay: {
-        name: settings.barangay,
-        municipality: settings.municipality,
-        province: settings.province,
+        name: settings.barangay || '',
+        municipality: settings.municipality || '',
+        province: settings.province || '',
+        captain: settings.punong_barangay || settings.captain || '',
+        secretary: settings.secretary || '',
+        treasurer: settings.treasurer || '',
+        address: settings.address || '',
       },
+      letterhead: offlineLetterhead,
+      templates,
       user: {
         id: req.user.id,
         username: req.user.username,
@@ -99,7 +155,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
   }
 });
 
-// 2. BATCH SYNC: Receive queued offline creations/updates when back online
+// 2. BATCH SYNC: Receive queued offline creations/updates/issued certificates when back online
 router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res) => {
   try {
     await ensureSyncTable();
@@ -118,7 +174,6 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         continue;
       }
 
-      // Check if this UUID was already synced earlier (prevents duplicates on flaky connections)
       const existingReceipt = await db.one('SELECT * FROM offline_sync_receipts WHERE client_uuid=$1', [uuid]);
       if (existingReceipt) {
         results.push({ client_uuid: uuid, ok: true, duplicate: true, server_id: existingReceipt.server_id });
@@ -257,6 +312,27 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             username: req.user.username,
           });
           await u.audit(req, 'synced offline', 'incident', row.id, `${caseNo} — ${row.complainant}`);
+          results.push({ client_uuid: uuid, ok: true, server_id: row.id });
+
+        } else if (type === 'document_log') {
+          if (!u.canEditModule(req.user, 'services')) throw new Error('No permission to issue documents.');
+          const row = await db.ins('documents', {
+            resident_id: u.toInt(payload.resident_id) || null,
+            type: u.clean(payload.doc_type) || 'Barangay Certificate (Offline)',
+            purpose: u.clean(payload.purpose),
+            control_no: u.clean(payload.control_no),
+            or_no: u.clean(payload.or_no),
+            fee: parseFloat(payload.fee) || 0,
+            status: 'released',
+            issued_by: req.user.id,
+          });
+          await db.ins('offline_sync_receipts', {
+            client_uuid: uuid,
+            entity_type: type,
+            server_id: row.id,
+            username: req.user.username,
+          });
+          await u.audit(req, 'synced offline certificate', 'document', row.id, `${payload.doc_type} — ${payload.resident_name}`);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else {

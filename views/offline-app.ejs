@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1 class="mb-0"><i class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Offline Field App</h1>
-    <div class="text-muted small">Download resources while online → Encode residents, households &amp; incidents offline → Auto-sync when back online</div>
+    <div class="text-muted small">Download resources while online → Encode, print certificates &amp; export offline → Auto-sync when back online</div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     <button type="button" id="installAppBtn" class="btn btn-outline-dark" style="display:none;">
@@ -44,12 +44,13 @@
 
 <div id="offlineAlertBox"></div>
 
-<!-- Tabs: Encode Resident | Search & Edit Offline | Household | Incident | Sync Queue -->
+<!-- Tabs: Encode Resident | Offline Directory | Household | Incident | Print & Export | Sync Queue -->
 <ul class="nav nav-pills mb-3 gap-1" id="fieldAppTabs" role="tablist">
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-new-resident" type="button"><i class="fa-solid fa-user-plus me-1"></i>Encode Resident</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-search-residents" type="button"><i class="fa-solid fa-magnifying-glass me-1"></i>Offline Residents (<span id="localResCount">0</span>)</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-household" type="button"><i class="fa-solid fa-house-chimney me-1"></i>Encode Household</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-incident" type="button"><i class="fa-solid fa-scale-balanced me-1"></i>Field Incident / Blotter</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-print-export" id="tabPrintExportBtn" type="button"><i class="fa-solid fa-print me-1"></i>Print Certificates &amp; Export</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-outbox" type="button"><i class="fa-solid fa-list-check me-1"></i>Sync Queue (<span id="tabOutboxCount">0</span>)</button></li>
 </ul>
 
@@ -153,17 +154,25 @@
     </form>
   </div>
 
-  <!-- TAB 2: OFFLINE RESIDENT DIRECTORY & QUICK EDIT -->
+  <!-- TAB 2: OFFLINE RESIDENT DIRECTORY & QUICK EDIT / PRINT -->
   <div class="tab-pane fade" id="tab-search-residents">
     <div class="card p-3">
       <div class="row g-2 mb-3">
-        <div class="col-md-6">
+        <div class="col-md-5">
           <input class="form-control" id="offlineResSearch" placeholder="Search downloaded residents by name or address...">
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <select class="form-select" id="offlineResSitioFilter">
             <option value="">All Sitios</option>
           </select>
+        </div>
+        <div class="col-md-4 d-flex gap-2 justify-content-md-end">
+          <button type="button" class="btn btn-outline-primary btn-sm" id="quickPrintFilteredBtn">
+            <i class="fa-solid fa-print me-1"></i>Print List
+          </button>
+          <button type="button" class="btn btn-outline-success btn-sm" id="quickExportFilteredBtn">
+            <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+          </button>
         </div>
       </div>
       <div class="table-responsive">
@@ -174,7 +183,7 @@
               <th>Sex / Birthdate</th>
               <th>Sitio / Address</th>
               <th>Status</th>
-              <th></th>
+              <th class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody id="offlineResidentsTbody">
@@ -257,7 +266,80 @@
     </form>
   </div>
 
-  <!-- TAB 5: SYNC QUEUE (OUTBOX) -->
+  <!-- TAB 5: OFFLINE CERTIFICATE PRINTING & DATA EXPORT -->
+  <div class="tab-pane fade" id="tab-print-export">
+    <div class="row g-3">
+      <!-- Issue & Print Barangay Certificate Offline -->
+      <div class="col-lg-7">
+        <form class="card p-3 h-100" id="offlineCertPrintForm">
+          <h2 class="h6 mb-1"><i class="fa-solid fa-file-signature me-1 text-primary"></i>Issue &amp; Print Certificate (100% Offline)</h2>
+          <div class="small text-muted mb-3">Uses your Barangay letterhead &amp; templates cached on this device. Automatically logs to sync queue.</div>
+          <div class="row g-2">
+            <div class="col-12">
+              <label class="form-label small mb-0">Search / Filter Resident</label>
+              <input class="form-control form-control-sm mb-1" id="certResFilterInput" placeholder="Type resident last or first name...">
+              <select class="form-select" id="certResidentSelect" required>
+                <option value="">-- Download offline data first --</option>
+              </select>
+            </div>
+            <div class="col-md-7">
+              <label class="form-label small mb-0">Certificate / Document Type *</label>
+              <select class="form-select" id="certTemplateSelect" required></select>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small mb-0">Purpose *</label>
+              <input class="form-control" id="certPurposeInput" required placeholder="e.g. Employment, Scholarship, Medical">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-0">OR Number (Optional)</label>
+              <input class="form-control" id="certOrInput" placeholder="e.g. OR-123456">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-0">Fee (₱)</label>
+              <input class="form-control" type="number" step="0.01" id="certFeeInput" value="50">
+            </div>
+          </div>
+          <div class="mt-3">
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-print me-1"></i>Generate &amp; Print Certificate
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Offline Reports & CSV/Excel Exports -->
+      <div class="col-lg-5">
+        <div class="card p-3 h-100">
+          <h2 class="h6 mb-1"><i class="fa-solid fa-file-export me-1 text-success"></i>Offline Reports &amp; Data Export</h2>
+          <div class="small text-muted mb-3">Print masterlists or export spreadsheets directly on your phone or laptop without internet.</div>
+
+          <div class="mb-2">
+            <label class="form-label small mb-0">Filter by Sitio (Optional)</label>
+            <select class="form-select form-select-sm" id="exportSitioSelect">
+              <option value="">All Sitios</option>
+            </select>
+          </div>
+
+          <div class="d-grid gap-2 mt-3">
+            <button type="button" class="btn btn-outline-primary text-start" id="printMasterlistBtn">
+              <i class="fa-solid fa-print me-2"></i>Print Resident Masterlist / Save PDF
+            </button>
+            <button type="button" class="btn btn-outline-success text-start" id="exportResidentsCsvBtn">
+              <i class="fa-solid fa-file-excel me-2"></i>Export Residents Spreadsheet (.csv)
+            </button>
+            <button type="button" class="btn btn-outline-success text-start" id="exportHouseholdsCsvBtn">
+              <i class="fa-solid fa-house-chimney me-2"></i>Export Households Spreadsheet (.csv)
+            </button>
+            <button type="button" class="btn btn-outline-secondary text-start" id="exportOutboxCsvBtn">
+              <i class="fa-solid fa-clock-rotate-left me-2"></i>Backup Pending Sync Queue (.csv)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 6: SYNC QUEUE (OUTBOX) -->
   <div class="tab-pane fade" id="tab-outbox">
     <div class="card p-3">
       <div class="d-flex justify-content-between align-items-center mb-2">
@@ -333,6 +415,7 @@
 (function () {
   let cachedSitios = [];
   let cachedResidents = [];
+  let cachedTemplates = [];
   let deferredInstallPrompt = null;
 
   function showAlert(type, msg) {
@@ -340,7 +423,6 @@
     box.innerHTML = `<div class="alert alert-${type} alert-dismissible fade show py-2">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
   }
 
-  // Handle Android / Desktop Chrome / Edge native Install App prompt
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
@@ -364,6 +446,19 @@
       : '<span class="text-warning"><i class="fa-solid fa-wifi-slash me-1"></i>Offline Mode (Field Encoding)</span>';
   }
 
+  function populateCertResidentSelect(filterQuery = '') {
+    const sel = document.getElementById('certResidentSelect');
+    if (!sel) return;
+    const q = filterQuery.trim().toLowerCase();
+    const matches = cachedResidents
+      .filter((r) => !q || `${r.last_name || ''} ${r.first_name || ''} ${r.middle_name || ''}`.toLowerCase().includes(q))
+      .slice(0, 200);
+
+    sel.innerHTML = matches.length
+      ? matches.map((r) => `<option value="${r.id}">${r.last_name}, ${r.first_name} ${r.middle_name || ''}</option>`).join('')
+      : '<option value="">-- No matching residents --</option>';
+  }
+
   async function refreshUI() {
     updateOnlineCards();
     if (!window.BimsOffline) return;
@@ -372,6 +467,7 @@
     cachedSitios = await BimsOffline.getSitios();
     const households = await BimsOffline.getHouseholds();
     cachedResidents = await BimsOffline.getResidents();
+    cachedTemplates = await BimsOffline.getTemplates();
     const outbox = await BimsOffline.getOutbox();
 
     document.getElementById('outboxCountBadge').textContent = outbox.length;
@@ -386,20 +482,27 @@
         `Last downloaded: ${new Date(info.downloaded_at).toLocaleString()}`;
     }
 
-    // Populate Sitio dropdowns
     const sitioOpts = cachedSitios.length
       ? cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('')
       : '<option value="">-- Download offline data first --</option>';
+    const allSitioOpts = '<option value="">All Sitios</option>' + cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+
     document.getElementById('resSitioSelect').innerHTML = sitioOpts;
     document.getElementById('hhSitioSelect').innerHTML = sitioOpts;
-    document.getElementById('offlineResSitioFilter').innerHTML =
-      '<option value="">All Sitios</option>' + cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+    document.getElementById('offlineResSitioFilter').innerHTML = allSitioOpts;
+    document.getElementById('exportSitioSelect').innerHTML = allSitioOpts;
 
-    // Populate Household dropdown
     document.getElementById('resHouseholdSelect').innerHTML =
       '<option value="">-- None / Unassigned --</option>' +
       households.map((h) => `<option value="${h.id}">${h.household_no}${h.address ? ' — ' + h.address : ''}</option>`).join('');
 
+    const tplSel = document.getElementById('certTemplateSelect');
+    if (tplSel && cachedTemplates.length) {
+      tplSel.innerHTML = cachedTemplates.map((t) => `<option value="${t.id}" data-fee="${t.fee || 0}">${t.name}</option>`).join('');
+      document.getElementById('certFeeInput').value = cachedTemplates[0].fee || 0;
+    }
+
+    populateCertResidentSelect(document.getElementById('certResFilterInput')?.value || '');
     renderResidentsTable();
     renderOutboxTable(outbox);
   }
@@ -426,10 +529,15 @@
       const canEditServer = typeof r.id === 'number';
       return `<tr>
         <td class="fw-semibold">${r.last_name}, ${r.first_name} ${r.middle_name || ''}</td>
-        <td class="small">${r.sex || '—'} · ${r.birthdate || '—'}</td>
+        <td class="small">${r.sex || '—'} · ${r.birthdate ? String(r.birthdate).slice(0, 10) : '—'}</td>
         <td class="small">${sitioMap[String(r.sitio_id)] || '—'}<br><span class="text-muted">${r.address || ''}</span></td>
         <td>${r._pending_sync ? '<span class="badge text-bg-warning">Pending Sync</span>' : '<span class="badge text-bg-success">Synced</span>'}</td>
-        <td class="text-end">${canEditServer ? `<button type="button" class="btn btn-sm btn-outline-primary edit-local-res-btn" data-id="${r.id}">Edit</button>` : ''}</td>
+        <td class="text-end text-nowrap">
+          <button type="button" class="btn btn-sm btn-outline-secondary print-local-cert-btn me-1" data-id="${r.id}" title="Print Certificate">
+            <i class="fa-solid fa-print"></i>
+          </button>
+          ${canEditServer ? `<button type="button" class="btn btn-sm btn-outline-primary edit-local-res-btn" data-id="${r.id}">Edit</button>` : ''}
+        </td>
       </tr>`;
     }).join('');
   }
@@ -461,7 +569,7 @@
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Downloading...';
     try {
       const data = await BimsOffline.downloadResources();
-      showAlert('success', `Offline resources updated: ${data.residents.length} residents, ${data.households.length} households, and ${data.sitios.length} sitios cached on this device.`);
+      showAlert('success', `Offline resources updated: ${data.residents.length} residents, ${data.households.length} households, ${data.sitios.length} sitios, and letterhead/templates cached on this device.`);
     } catch (err) {
       showAlert('danger', err.message);
     } finally {
@@ -505,7 +613,7 @@
     e.target.reset();
     showAlert('success', navigator.onLine
       ? 'Resident saved and syncing to server...'
-      : 'Resident saved offline! It will automatically sync once internet returns.');
+      : 'Resident saved offline! You can already print a certificate for them or auto-sync later.');
   });
 
   document.getElementById('offlineHouseholdForm').addEventListener('submit', async (e) => {
@@ -526,10 +634,85 @@
     showAlert('success', 'Incident report saved to sync queue.');
   });
 
+  // Print Certificate Form Handler
+  document.getElementById('certResFilterInput')?.addEventListener('input', (e) => {
+    populateCertResidentSelect(e.target.value);
+  });
+
+  document.getElementById('certTemplateSelect')?.addEventListener('change', (e) => {
+    const opt = e.target.selectedOptions[0];
+    if (opt) document.getElementById('certFeeInput').value = opt.dataset.fee || 0;
+  });
+
+  document.getElementById('offlineCertPrintForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await BimsOffline.printOfflineCertificate({
+        residentId: document.getElementById('certResidentSelect').value,
+        templateId: document.getElementById('certTemplateSelect').value,
+        purpose: document.getElementById('certPurposeInput').value,
+        orNo: document.getElementById('certOrInput').value,
+        fee: document.getElementById('certFeeInput').value,
+      });
+      showAlert('success', 'Certificate opened for printing and logged to the sync queue.');
+    } catch (err) {
+      showAlert('danger', err.message);
+    }
+  });
+
+  // Masterlist Print & CSV Export Buttons
+  document.getElementById('printMasterlistBtn')?.addEventListener('click', () => {
+    BimsOffline.printOfflineMasterlist({
+      sitioId: document.getElementById('exportSitioSelect').value,
+    }).catch((err) => showAlert('danger', err.message));
+  });
+
+  document.getElementById('quickPrintFilteredBtn')?.addEventListener('click', () => {
+    BimsOffline.printOfflineMasterlist({
+      sitioId: document.getElementById('offlineResSitioFilter').value,
+      query: document.getElementById('offlineResSearch').value,
+    }).catch((err) => showAlert('danger', err.message));
+  });
+
+  document.getElementById('quickExportFilteredBtn')?.addEventListener('click', async () => {
+    const count = await BimsOffline.exportOfflineCSV('residents', {
+      sitioId: document.getElementById('offlineResSitioFilter').value,
+      query: document.getElementById('offlineResSearch').value,
+    });
+    showAlert('success', `Exported ${count} resident record(s) to CSV.`);
+  });
+
+  document.getElementById('exportResidentsCsvBtn')?.addEventListener('click', async () => {
+    const count = await BimsOffline.exportOfflineCSV('residents', {
+      sitioId: document.getElementById('exportSitioSelect').value,
+    });
+    showAlert('success', `Exported ${count} resident record(s) to CSV.`);
+  });
+
+  document.getElementById('exportHouseholdsCsvBtn')?.addEventListener('click', async () => {
+    const count = await BimsOffline.exportOfflineCSV('households');
+    showAlert('success', `Exported ${count} household record(s) to CSV.`);
+  });
+
+  document.getElementById('exportOutboxCsvBtn')?.addEventListener('click', async () => {
+    const count = await BimsOffline.exportOfflineCSV('outbox');
+    showAlert('success', `Exported ${count} pending sync item(s) to CSV.`);
+  });
+
   document.getElementById('offlineResSearch')?.addEventListener('input', renderResidentsTable);
   document.getElementById('offlineResSitioFilter')?.addEventListener('change', renderResidentsTable);
 
   document.addEventListener('click', async (e) => {
+    const printCertBtn = e.target.closest('.print-local-cert-btn');
+    if (printCertBtn) {
+      const id = printCertBtn.dataset.id;
+      document.getElementById('tabPrintExportBtn')?.click();
+      populateCertResidentSelect('');
+      const sel = document.getElementById('certResidentSelect');
+      if (sel) sel.value = id;
+      return;
+    }
+
     const editBtn = e.target.closest('.edit-local-res-btn');
     if (editBtn) {
       const id = Number(editBtn.dataset.id);
