@@ -443,11 +443,11 @@ router.get('/residents', async (req, res) => {
     );
   }
 
-  const [pendingCount, duplicateCount, settings] = await Promise.all([
+  const [pendingCount, duplicateCount] = await Promise.all([
     count("SELECT count(*)::int n FROM residents WHERE status='pending'"),
     count(`SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${dupClause}`),
-    u.settings(),
   ]);
+  const settings = res.locals.settings || {};
 
   let orgCategories = [];
   try {
@@ -660,11 +660,11 @@ router.post('/residents/:id/approve', async (req, res, next) => {
 
 router.get('/residents/export/template.xlsx', async (req, res) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
-  const [extraFields, sitios, settings] = await Promise.all([
+  const [extraFields, sitios] = await Promise.all([
     rf.active(),
     sitioOptions(),
-    u.settings(),
   ]);
+  const settings = res.locals.settings || {};
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Residents Template');
