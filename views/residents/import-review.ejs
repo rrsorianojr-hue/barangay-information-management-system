@@ -1,141 +1,365 @@
 <%- include('../partials/head') %>
-<% const role = r.hh_role || '';
-   const sexSel = ['', 'Male', 'Female'].map(v => `<option value="${v}" ${r.sex === v ? 'selected' : ''}>${v || '—'}</option>`).join('');
-   const civilSel = ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in'].map(v => `<option value="${v}" ${r.civil_status === v ? 'selected' : ''}>${v || '—'}</option>`).join('');
-   const sitioSel = ['<option value="">— Choose —</option>', ...sitios.map(s => `<option value="${s.id}" ${Number(r.sitio_id) === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`)].join('');
-   const hhSel = ['<option value="">— Choose household —</option>', ...households.map(h => `<option value="${h.id}" ${Number(r.household_id) === h.id ? 'selected' : ''}>${escapeHtml(h.household_no)} — ${h.first_name ? escapeHtml(fullName(h)) : 'no head'}${h.sitio ? ' (' + escapeHtml(h.sitio) + ')' : ''}</option>`)].join('');
-   const famSel = ['<option value="">— Choose family —</option>', ...families.map(f => `<option value="${f.id}" ${Number(r.family_id) === f.id ? 'selected' : ''}>${escapeHtml(f.household_no)} · Family ${f.letter} — ${f.first_name ? escapeHtml(fullName(f)) : 'no head'}${f.sitio ? ' (' + escapeHtml(f.sitio) + ')' : ''}</option>`)].join(''); %>
+<% const v = k => r[k] == null ? '' : r[k];
+   const opts = (name, list) => list.map(o => `<option${v(name) === o ? ' selected' : ''}>${o}</option>`).join('');
+   const role = r.hh_role || '';
+   const headName = x => x.first_name ? fullName(x) : 'no head yet';
+
+   const voterVal = r.voter === true || r.voter === '1' || r.voter === 'true' ? '1' : '0';
+   const pwdVal = r.is_pwd === true || r.is_pwd === '1' || r.is_pwd === 'true' ? '1' : '0';
+   const fourPsVal = r.is_4ps === true || r.is_4ps === '1' || r.is_4ps === 'true' ? '1' : '0';
+   const osyRaw = r.is_osy !== undefined ? r.is_osy : extraValues._is_osy;
+   const osyVal = osyRaw === true || osyRaw === '1' || osyRaw === 'true' || osyRaw === 'Yes' ? '1' : '0';
+
+   const pwdIdNo = r.pwd_id_no !== undefined ? r.pwd_id_no : (extraValues._pwd_id_no || '');
+   const fourPsHhNo = r.four_ps_hh_no !== undefined ? r.four_ps_hh_no : (extraValues._four_ps_hh_no || '');
+   const seniorIdNo = r.senior_id_no !== undefined ? r.senior_id_no : (extraValues._senior_id_no || '');
+
+   const savedOrgs = Array.isArray(r.org_memberships)
+     ? r.org_memberships
+     : (r.org_memberships ? [r.org_memberships] : (Array.isArray(extraValues._orgs) ? extraValues._orgs : []));
+   const savedOrgRoles = (r.org_roles && typeof r.org_roles === 'object')
+     ? r.org_roles
+     : (extraValues._org_roles && typeof extraValues._org_roles === 'object' ? extraValues._org_roles : {});
+   const orgOtherSpecify = r.org_other_specify !== undefined ? r.org_other_specify : (extraValues._org_other || '');
+   let adminOrgs = [];
+   try {
+     adminOrgs = settings.org_categories ? JSON.parse(settings.org_categories) : [];
+     if (!Array.isArray(adminOrgs)) adminOrgs = [];
+   } catch (e) { adminOrgs = []; }
+   const allDisplayOrgs = [...new Set([...adminOrgs, ...savedOrgs.filter(o => o && o !== 'Other')])];
+%>
 
 <div class="page-head">
   <div>
-    <h1 class="mb-1">Review Excel Row #<%= item.rowNum %> <span class="badge text-bg-primary fs-6"><%= index + 1 %> of <%= total %></span></h1>
-    <div class="text-muted small">File: <b><%= fileName %></b> · Added so far: <b><%= importedCount %></b> · Skipped: <b><%= skippedCount %></b></div>
+    <h1><%= title %></h1>
+    <div class="small text-muted">
+      File: <b><%= fileName %></b> · Spreadsheet Row <b>#<%= item.rowNum %></b> · Added so far: <b><%= importedCount %></b> · Skipped: <b><%= skippedCount %></b>
+    </div>
   </div>
-  <div class="d-flex flex-wrap gap-2">
-    <% if (index > 0) { %>
-      <a class="btn btn-outline-secondary" href="/residents/import/review?token=<%= encodeURIComponent(token) %>&goto=<%= index - 1 %>"><i class="fa-solid fa-arrow-left me-1"></i>Previous Row</a>
-    <% } %>
-    <% if (index + 1 < total) { %>
-      <a class="btn btn-outline-secondary" href="/residents/import/review?token=<%= encodeURIComponent(token) %>&goto=<%= index + 1 %>">Next Row<i class="fa-solid fa-arrow-right ms-1"></i></a>
-    <% } %>
-    <form method="post" action="/residents/import/review/skip-all" class="d-inline" data-confirm="Skip individual review for all remaining <%= total - index %> row(s) and import them into Residents immediately?">
-      <input type="hidden" name="token" value="<%= token %>">
-      <button class="btn btn-outline-primary"><i class="fa-solid fa-forward-fast me-1"></i>Skip All Verification &amp; Import Remaining (<%= total - index %>)</button>
-    </form>
-    <a class="btn btn-outline-danger" href="/residents" data-confirm="Stop reviewing? Any rows not yet saved will not be added.">Finish / Exit</a>
-  </div>
-</div>
-
-<!-- Original row values exactly as they appeared in the Excel document -->
-<div class="card p-3 mb-3 bg-light">
-  <div class="small fw-semibold mb-1"><i class="fa-solid fa-file-excel text-success me-1"></i>Original values from Excel (Row #<%= item.rowNum %>):</div>
-  <div class="d-flex flex-wrap gap-2">
-    <% item.rawCells.forEach(cell => { %>
-      <span class="badge text-bg-white border text-dark fw-normal"><span class="text-muted"><%= cell.header %>:</span> <b><%= cell.value %></b></span>
-    <% }) %>
-  </div>
+  <form method="post" action="/residents/import/review/skip-all" onsubmit="return confirm('Import all remaining unreviewed rows directly without individual checks?')">
+    <input type="hidden" name="token" value="<%= token %>">
+    <button class="btn btn-outline-secondary btn-sm">Import Remaining Without Review</button>
+  </form>
 </div>
 
 <% if (item.duplicateMatch) { %>
   <div class="alert alert-warning">
-    <strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Existing Match:</strong>
-    A resident named <a href="/residents/<%= item.duplicateMatch.id %>" target="_blank"><b><%= fullName(item.duplicateMatch) %></b></a>
-    <% if (item.duplicateMatch.birthdate) { %>(born <%= fmtDate(item.duplicateMatch.birthdate) %>)<% } %> already exists in the system. You can still save this row or click <b>Skip This Row</b> below.
+    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+    <b>Possible Existing Match:</b>
+    <a href="/residents/<%= item.duplicateMatch.id %>" target="_blank">
+      #<%= item.duplicateMatch.id %> <%= item.duplicateMatch.first_name %> <%= item.duplicateMatch.middle_name || '' %> <%= item.duplicateMatch.last_name %>
+    </a>
+    (<%= item.duplicateMatch.sitio || 'No sitio' %>, DOB: <%= item.duplicateMatch.birthdate || 'unknown' %>, Address: <%= item.duplicateMatch.address || '—' %>).
   </div>
 <% } %>
 
-<form class="card p-4" method="post" action="/residents/import/review/save" style="max-width:960px">
+<% if (item.rawCells && item.rawCells.length) { %>
+  <details class="card p-3 mb-3 bg-light">
+    <summary class="small fw-semibold" style="cursor:pointer;">View Raw Spreadsheet Row #<%= item.rowNum %> Values</summary>
+    <div class="row g-2 mt-2 small">
+      <% item.rawCells.forEach(c => { %>
+        <div class="col-md-4"><span class="text-muted"><%= c.header %>:</span> <b><%= c.value %></b></div>
+      <% }) %>
+    </div>
+  </details>
+<% } %>
+
+<form class="card p-4" method="post" action="/residents/import/review/save">
   <input type="hidden" name="token" value="<%= token %>">
   <input type="hidden" name="index" value="<%= index %>">
 
+  <% if (locals.flash) { %>
+    <div class="alert alert-<%= flash.type %>"><%= flash.message %></div>
+  <% } %>
+
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 text-navy mb-0">Personal information</h2>
+    <div style="width: 220px;">
+      <select class="form-select form-select-sm" name="status">
+        <option value="active" <%= (r.status || 'active') === 'active' ? 'selected' : '' %>>Save as Active</option>
+        <option value="pending" <%= r.status === 'pending' ? 'selected' : '' %>>Save as Pending Verification</option>
+      </select>
+    </div>
+  </div>
+
   <div class="row g-3">
-    <div class="col-md-3"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= r.first_name || '' %>" required></div>
-    <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= r.middle_name || '' %>"></div>
-    <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= r.last_name || '' %>" required></div>
-    <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= r.suffix || '' %>" placeholder="Jr., III"></div>
+    <div class="col-md-3"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= v('first_name') %>" required></div>
+    <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
+    <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
+    <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
+    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" id="birthdateInput" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
+    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
+    <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
+    <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= v('occupation') %>"></div>
+    <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= v('phone') %>"></div>
+    <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= v('email') %>"></div>
+    <div class="col-md-8"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= v('address') %>"></div>
+    <div class="col-md-4"><label class="form-label">Sitio *</label>
+      <select class="form-select" name="sitio_id" id="sitioSelect">
+        <option value="">— Choose —</option>
+        <% sitios.forEach(s => { %>
+          <option value="<%= s.id %>" <%= Number(r.sitio_id) === s.id ? 'selected' : '' %>><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
+        <% }) %>
+      </select>
+    </div>
+  </div>
 
-    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<%= r.birthdate || '' %>"></div>
-    <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- sexSel %></select></div>
-    <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- civilSel %></select></div>
-    <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= r.citizenship || 'Filipino' %>"></div>
+  <h2 class="h6 text-navy mt-4 mb-2">Household</h2>
+  <div class="role-choices mb-3">
+    <% const choices = [
+      ['new_head', 'Household head', 'Starts a new household (Family A)'],
+      ['family_head', 'Head of another family', 'A second family in an existing household (Family B, C…)'],
+      ['member', 'Family member', 'Spouse, child, parent or other relative of a family head'],
+      ['', 'Not yet assigned', 'Place in a household later'],
+    ]; %>
+    <% choices.forEach(([val, label, help]) => { %>
+      <label class="role-choice">
+        <input type="radio" name="hh_role" value="<%= val %>" <%= role === val ? 'checked' : '' %>>
+        <span><b><%= label %></b><small><%= help %></small></span>
+      </label>
+    <% }) %>
+  </div>
 
-    <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= r.occupation || '' %>"></div>
-    <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= r.phone || '' %>"></div>
-    <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= r.email || '' %>"></div>
+  <div class="row g-3" data-role-show="new_head" hidden>
+    <div class="col-md-4"><label class="form-label">New household number *</label><input class="form-control font-monospace" name="new_household_no" id="newHouseholdNoInput" value="<%= r.new_household_no || nextHh %>"></div>
+  </div>
+  <div class="row g-3" data-role-show="family_head" hidden>
+    <div class="col-md-4"><label class="form-label">Find household</label><input class="form-control" data-filter="#hhSelect" placeholder="HH no. or head's name"></div>
+    <div class="col-md-8"><label class="form-label">Household where this family lives *</label>
+      <select class="form-select" name="household_id" id="hhSelect">
+        <option value="">— Choose household —</option>
+        <% households.forEach(h => { %><option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>><%= h.household_no %> · <%= h.sitio_no ? `[${h.sitio_no}] ` : '' %><%= h.sitio || 'no sitio' %> — <%= headName(h) %> (<%= h.families %> famil<%= h.families === 1 ? 'y' : 'ies' %>)</option><% }) %>
+      </select>
+    </div>
+  </div>
+  <div class="row g-3" data-role-show="member" hidden>
+    <div class="col-md-4"><label class="form-label">Find family</label><input class="form-control" data-filter="#famSelect" placeholder="HH no. or head's name"></div>
+    <div class="col-md-5"><label class="form-label">Family *</label>
+      <select class="form-select" name="family_id" id="famSelect">
+        <option value="">— Choose family —</option>
+        <% families.forEach(f => { %><option value="<%= f.id %>" <%= Number(r.family_id) === f.id && role === 'member' ? 'selected' : '' %>><%= f.household_no %> · Family <%= f.letter %> — <%= headName(f) %> (<%= f.sitio_no ? `[${f.sitio_no}] ` : '' %><%= f.sitio || 'no sitio' %>)</option><% }) %>
+      </select></div>
+    <div class="col-md-3"><label class="form-label">Relationship to family head *</label>
+      <input class="form-control" name="relation_to_head" list="relations" value="<%= role === 'member' ? v('relation_to_head') : '' %>" placeholder="Spouse, Son..."></div>
+  </div>
 
-    <div class="col-md-5"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= r.address || '' %>"></div>
-    <div class="col-md-4"><label class="form-label">Sitio</label><select class="form-select" name="sitio_id"><%- sitioSel %></select></div>
-    <div class="col-md-3"><label class="form-label">Verification Status</label>
-      <select class="form-select" name="status">
-        <option value="active" <%= r.status !== 'pending' ? 'selected' : '' %>>Active (Verified)</option>
-        <option value="pending" <%= r.status === 'pending' ? 'selected' : '' %>>Pending Verification</option>
+  <h2 class="h6 text-navy mt-4 mb-2">Sectoral Classifications &amp; Organizations</h2>
+  <div class="row g-3">
+    <div class="col-md-3">
+      <label class="form-label">Registered Voter</label>
+      <select class="form-select" name="voter">
+        <option value="0" <%= voterVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= voterVal === '1' ? 'selected' : '' %>>Yes</option>
       </select>
     </div>
 
-    <div class="col-12">
-      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="voter" value="1" id="rev_voter" <%= r.voter ? 'checked' : '' %>><label class="form-check-label" for="rev_voter">Registered voter</label></div>
-      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="is_pwd" value="1" id="rev_pwd" <%= r.is_pwd ? 'checked' : '' %>><label class="form-check-label" for="rev_pwd">Person with disability (PWD)</label></div>
-      <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="is_4ps" value="1" id="rev_4ps" <%= r.is_4ps ? 'checked' : '' %>><label class="form-check-label" for="rev_4ps">4Ps beneficiary</label></div>
+    <div class="col-md-3">
+      <label class="form-label">Out of School Youth (OSY)</label>
+      <select class="form-select" name="is_osy">
+        <option value="0" <%= osyVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= osyVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
     </div>
 
-    <!-- Assign Household Number & Family Role before adding -->
-    <div class="col-12">
-      <div class="border rounded p-3 bg-light">
-        <h2 class="h6 mb-2"><i class="fa-solid fa-house-user me-1"></i>Assign Household Number &amp; Family Role</h2>
-        <div class="row g-2">
-          <div class="col-md-6">
-            <label class="form-label small mb-0">Role in household</label>
-            <select class="form-select" name="hh_role" id="hh_role">
-              <option value="" <%= role === '' ? 'selected' : '' %>>Not assigned to a household yet</option>
-              <option value="new_head" <%= role === 'new_head' ? 'selected' : '' %>>Head of a NEW household (assign new Household No.)</option>
-              <option value="family_head" <%= role === 'family_head' ? 'selected' : '' %>>Head of a NEW family in an existing household</option>
-              <option value="member" <%= role === 'member' ? 'selected' : '' %>>Member of an existing family</option>
-            </select>
-          </div>
-          <div class="col-md-6" data-role="new_head">
-            <label class="form-label small mb-0">New Household Number *</label>
-            <input class="form-control" name="new_household_no" value="<%= r.new_household_no || nextHh %>">
-          </div>
-          <div class="col-md-6" data-role="family_head">
-            <label class="form-label small mb-0">Existing Household *</label>
-            <select class="form-select" name="household_id"><%- hhSel %></select>
-          </div>
-          <div class="col-md-6" data-role="member">
-            <label class="form-label small mb-0">Existing Family *</label>
-            <select class="form-select" name="family_id"><%- famSel %></select>
-          </div>
-          <div class="col-md-6" data-role="member">
-            <label class="form-label small mb-0">Relationship to family head *</label>
-            <input class="form-control" name="relation_to_head" value="<%= r.relation_to_head || '' %>" placeholder="e.g. Spouse, Son, Daughter, Parent">
-          </div>
-        </div>
+    <div class="col-md-3">
+      <label class="form-label">Member of 4Ps</label>
+      <select class="form-select" name="is_4ps" id="is4psSelect">
+        <option value="0" <%= fourPsVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= fourPsVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
+      <div class="mt-2" id="fourPsIdWrap" style="<%= fourPsVal === '1' ? '' : 'display:none;' %>">
+        <label class="form-label small mb-1 text-primary">4Ps Household Number</label>
+        <input class="form-control form-control-sm" name="four_ps_hh_no" value="<%= fourPsHhNo %>" placeholder="Enter 4Ps Household ID / No.">
       </div>
     </div>
 
-    <% if (extraFields.length) { %>
-      <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Additional information</h2></div>
-      <%- include('../partials/extra-fields', { fields: extraFields, values: extraValues }) %>
-    <% } %>
+    <div class="col-md-3">
+      <label class="form-label">Person with Disability (PWD)</label>
+      <select class="form-select" name="is_pwd" id="isPwdSelect">
+        <option value="0" <%= pwdVal === '0' ? 'selected' : '' %>>No</option>
+        <option value="1" <%= pwdVal === '1' ? 'selected' : '' %>>Yes</option>
+      </select>
+      <div class="mt-2" id="pwdIdWrap" style="<%= pwdVal === '1' ? '' : 'display:none;' %>">
+        <label class="form-label small mb-1 text-primary">PWD ID Number</label>
+        <input class="form-control form-control-sm" name="pwd_id_no" value="<%= pwdIdNo %>" placeholder="Enter PWD ID No.">
+      </div>
+    </div>
 
-    <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= r.remarks || '' %></textarea></div>
+    <div class="col-md-4" id="seniorIdWrap" style="display:none;">
+      <div class="border rounded p-2 bg-light">
+        <label class="form-label small fw-semibold text-navy mb-1">Senior Citizen ID Number <span class="text-muted fw-normal">(Auto-detected 60+)</span></label>
+        <input class="form-control form-control-sm" name="senior_id_no" value="<%= seniorIdNo %>" placeholder="Enter OSCA / Senior Citizen ID No.">
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label mb-0">Members of Organization &amp; Specific Involvement</label>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="addCustomOrgBtn">+ Add separate category</button>
+      </div>
+      <div class="border rounded p-3 bg-light">
+        <div class="row g-2" id="orgCheckboxList">
+          <% allDisplayOrgs.forEach((org, idx) => { const isChecked = savedOrgs.includes(org); %>
+            <div class="col-md-6 org-item-row">
+              <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
+                <div class="form-check mb-0 text-nowrap">
+                  <input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cat_<%= idx %>" <%= isChecked ? 'checked' : '' %>>
+                  <label class="form-check-label" for="org_cat_<%= idx %>"><%= org %></label>
+                </div>
+                <input class="form-control form-control-sm org-role-input" name="org_roles[<%= org %>]" value="<%= savedOrgRoles[org] || '' %>" placeholder="Position / involvement" style="<%= isChecked ? '' : 'display:none;' %>">
+              </div>
+            </div>
+          <% }) %>
+          <div class="col-md-6 org-item-row">
+            <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
+              <div class="form-check mb-0 text-nowrap">
+                <input class="form-check-input" type="checkbox" name="org_memberships" value="Other" id="orgOtherCheck" <%= savedOrgs.includes('Other') || orgOtherSpecify ? 'checked' : '' %>>
+                <label class="form-check-label" for="orgOtherCheck">Other (specify)</label>
+              </div>
+              <input class="form-control form-control-sm org-role-input" name="org_roles[Other]" value="<%= savedOrgRoles['Other'] || '' %>" placeholder="Position / involvement" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
+            </div>
+          </div>
+        </div>
+        <div class="mt-2" id="orgOtherWrap" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
+          <input class="form-control form-control-sm" style="max-width: 420px;" name="org_other_specify" value="<%= orgOtherSpecify %>" placeholder="Specify organization name...">
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="mt-4 d-flex flex-wrap justify-content-between gap-2">
-    <button class="btn btn-outline-danger" type="submit" name="decision" value="skip" formnovalidate>
-      <i class="fa-solid fa-ban me-1"></i>Skip This Row (Do Not Add)
-    </button>
-    <button class="btn btn-primary" type="submit" name="decision" value="save">
-      <i class="fa-solid fa-check me-1"></i>Approve &amp; Add to Residents (<%= index + 1 < total ? 'Next Row →' : 'Finish' %>)
-    </button>
+  <% if (extraFields.length) { %>
+    <h2 class="h6 text-navy mt-4 mb-2">Custom Fields</h2>
+    <div class="row g-3 mb-2">
+      <% extraFields.forEach(f => { const val = r[f.key] !== undefined ? r[f.key] : (extraValues[f.id] || ''); %>
+        <% if (f.type === 'multiselect') {
+             const selectedArr = Array.isArray(val) ? val : (val ? [val] : []); %>
+          <div class="col-12">
+            <label class="form-label d-block mb-1"><%= f.label %></label>
+            <div class="d-flex flex-wrap gap-3 border rounded p-2 bg-light">
+              <% f.optionList.forEach((o, idx) => { %>
+                <div class="form-check mb-0">
+                  <input class="form-check-input" type="checkbox" name="<%= f.key %>" value="<%= o %>" id="<%= f.key %>_<%= idx %>" <%= selectedArr.includes(o) ? 'checked' : '' %>>
+                  <label class="form-check-label" for="<%= f.key %>_<%= idx %>"><%= o %></label>
+                </div>
+              <% }) %>
+            </div>
+          </div>
+        <% } else { %>
+          <div class="col-md-4"><label class="form-label"><%= f.label %><%= f.unit ? ' (' + f.unit + ')' : '' %></label>
+            <% if (f.type === 'select') { %>
+              <select class="form-select" name="<%= f.key %>"><option value="">—</option><% f.optionList.forEach(o => { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% }) %></select>
+            <% } else if (f.type === 'yesno') { %>
+              <select class="form-select" name="<%= f.key %>"><option value="">—</option><option <%= val === 'Yes' ? 'selected' : '' %>>Yes</option><option <%= val === 'No' ? 'selected' : '' %>>No</option></select>
+            <% } else { %>
+              <input class="form-control" name="<%= f.key %>" value="<%= val %>" type="<%= f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text' %>" <%= f.type === 'number' ? 'step=any' : '' %>>
+            <% } %>
+          </div>
+        <% } %>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <div class="mt-3">
+    <label class="form-label">Remarks</label>
+    <textarea class="form-control" name="remarks" rows="2"><%= v('remarks') %></textarea>
+  </div>
+
+  <div class="mt-4 d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" name="decision" value="save"><i class="fa-solid fa-check me-1"></i>Save &amp; Next</button>
+    <button class="btn btn-outline-danger" name="decision" value="skip" formnovalidate>Skip This Row</button>
+    <a class="btn btn-link" href="/residents">Cancel Import</a>
   </div>
 </form>
 
+<datalist id="relations">
+  <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(x => { %><option value="<%= x %>"><% }) %>
+</datalist>
+
 <script>
-  const roleSel = document.getElementById('hh_role');
-  const syncRole = () => document.querySelectorAll('[data-role]').forEach((el) => {
-    el.hidden = !el.dataset.role.split(' ').includes(roleSel.value);
+(function () {
+  const sitioEl = document.getElementById('sitioSelect');
+  const hhNoEl = document.getElementById('newHouseholdNoInput');
+  if (sitioEl && hhNoEl) {
+    sitioEl.addEventListener('change', async () => {
+      const sid = sitioEl.value;
+      if (!sid) return;
+      try {
+        const res = await fetch('/sitios/' + encodeURIComponent(sid) + '/next-hh');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.nextHh) hhNoEl.value = data.nextHh;
+        }
+      } catch (e) {}
+    });
+  }
+
+  const is4psEl = document.getElementById('is4psSelect');
+  const fourPsWrap = document.getElementById('fourPsIdWrap');
+  const sync4ps = () => { fourPsWrap.style.display = is4psEl.value === '1' ? '' : 'none'; };
+  is4psEl.addEventListener('change', sync4ps);
+  sync4ps();
+
+  const isPwdEl = document.getElementById('isPwdSelect');
+  const pwdWrap = document.getElementById('pwdIdWrap');
+  const syncPwd = () => { pwdWrap.style.display = isPwdEl.value === '1' ? '' : 'none'; };
+  isPwdEl.addEventListener('change', syncPwd);
+  syncPwd();
+
+  const bdayEl = document.getElementById('birthdateInput');
+  const seniorWrap = document.getElementById('seniorIdWrap');
+  function syncSeniorFromBirthdate() {
+    const val = bdayEl.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) { seniorWrap.style.display = 'none'; return; }
+    const [y, m, d] = val.split('-').map(Number);
+    const today = new Date();
+    let age = today.getFullYear() - y;
+    const mDiff = (today.getMonth() + 1) - m;
+    if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
+    seniorWrap.style.display = age >= 60 ? '' : 'none';
+  }
+  bdayEl.addEventListener('change', syncSeniorFromBirthdate);
+  bdayEl.addEventListener('input', syncSeniorFromBirthdate);
+  syncSeniorFromBirthdate();
+
+  const orgListEl = document.getElementById('orgCheckboxList');
+  const otherCb = document.getElementById('orgOtherCheck');
+  const otherWrap = document.getElementById('orgOtherWrap');
+  orgListEl.addEventListener('change', (e) => {
+    const cb = e.target;
+    if (!cb.matches('input[type="checkbox"]')) return;
+    const roleInput = cb.closest('.org-item-row')?.querySelector('.org-role-input');
+    if (roleInput) {
+      roleInput.style.display = cb.checked ? '' : 'none';
+      if (cb.checked) roleInput.focus();
+    }
+    if (cb === otherCb) {
+      otherWrap.style.display = otherCb.checked ? '' : 'none';
+      if (otherCb.checked) otherWrap.querySelector('input')?.focus();
+    }
   });
-  roleSel.addEventListener('change', syncRole);
-  syncRole();
+
+  document.getElementById('addCustomOrgBtn').addEventListener('click', () => {
+    const name = prompt('Enter organization category name:');
+    const clean = (name || '').trim();
+    if (!clean) return;
+    const id = 'org_dyn_' + Date.now();
+    const col = document.createElement('div');
+    col.className = 'col-md-6 org-item-row';
+    col.innerHTML =
+      '<div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">' +
+        '<div class="form-check mb-0 text-nowrap">' +
+          '<input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" id="' + id + '" checked>' +
+          '<label class="form-check-label" for="' + id + '"></label>' +
+        '</div>' +
+        '<input class="form-control form-control-sm org-role-input" placeholder="Position / involvement (optional)">' +
+      '</div>';
+    col.querySelector('input[type="checkbox"]').value = clean;
+    col.querySelector('label').textContent = clean;
+    col.querySelector('.org-role-input').name = 'org_roles[' + clean + ']';
+    orgListEl.insertBefore(col, otherCb.closest('.org-item-row'));
+    col.querySelector('.org-role-input').focus();
+  });
+})();
 </script>
 <%- include('../partials/foot') %>
