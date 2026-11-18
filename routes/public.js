@@ -142,14 +142,18 @@ router.post('/register', async (req, res) => {
   const lastName = u.clean(b.last_name);
   const suffix = u.clean(b.suffix);
   const birthdate = u.clean(b.birthdate);
-  const address = u.clean(b.address);
+  const sitioId = u.toInt(b.sitio_id) || 0;
+  const sitioRow = sitioId ? await db.one('SELECT id, name FROM sitios WHERE id=$1', [sitioId]) : null;
+  const privacyConsent = String(b.privacy_consent || '') === '1';
 
   let error = null;
-  if (!firstName || !lastName || !birthdate || !address) error = 'Please fill in all required fields.';
+  if (!firstName || !lastName || !birthdate) error = 'Please fill in all required personal information fields.';
+  else if (!sitioRow) error = 'Please select your Sitio.';
   else if (!/^[a-z0-9._]{4,30}$/.test(username)) error = 'Username must be 4-30 characters: letters, numbers, dot or underscore.';
   else if (password.length < 8) error = 'Password must be at least 8 characters.';
   else if (password !== b.password2) error = 'The two passwords do not match.';
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) error = 'That username is already taken.';
+  else if (!privacyConsent) error = 'You must read and accept the Data Privacy Disclosure & Consent notice before creating your account.';
 
   // Check for existing resident record with same name & birthdate
   let existingMatch = null;
@@ -182,9 +186,10 @@ router.post('/register', async (req, res) => {
     });
   }
 
+  const consentTag = `Self-registered online (RA 10173 Data Privacy Consent accepted on ${u.today()})`;
   const remarks = existingMatch
-    ? `Self-registered online (RA 10173 consent given) — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
-    : 'Self-registered online (RA 10173 consent given)';
+    ? `${consentTag} — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
+    : consentTag;
 
   const resident = await db.ins('residents', {
     first_name: firstName,
@@ -196,8 +201,8 @@ router.post('/register', async (req, res) => {
     civil_status: u.clean(b.civil_status),
     citizenship: 'Filipino',
     phone: u.clean(b.phone),
-    address,
-    sitio_id: (await db.one('SELECT id FROM sitios WHERE id=$1', [u.toInt(b.sitio_id) || 0]) || {}).id || null,
+    address: u.clean(b.address) || `Sitio ${sitioRow.name}`,
+    sitio_id: sitioRow.id,
     status: 'pending',
     remarks,
   });
@@ -215,7 +220,9 @@ router.post('/register', async (req, res) => {
     action: 'registered',
     entity: 'resident',
     entity_id: resident.id,
-    detail: existingMatch ? `${u.fullName(resident)} (possible match with #${existingMatch.id})` : u.fullName(resident),
+    detail: existingMatch
+      ? `${u.fullName(resident)} [Sitio ${sitioRow.name}] (possible match with #${existingMatch.id})`
+      : `${u.fullName(resident)} [Sitio ${sitioRow.name}]`,
   });
 
   req.session.uid = user.id;

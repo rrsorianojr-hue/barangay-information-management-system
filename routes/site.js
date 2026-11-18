@@ -11,6 +11,16 @@ const ai = require('../lib/ai');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 
+function parseJsonSetting(raw, fallback = []) {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
 router.use((req, res, next) => {
   res.locals.site = true;
   next();
@@ -20,11 +30,58 @@ router.use((req, res, next) => {
 const pageText = (html, s) => String(html || '').replace(/\{\{\s*(barangay|municipality|province|captain)\s*\}\}/g, (m, k) => u.esc(s[k] || ''));
 
 router.get('/', async (req, res) => {
-  const [posts, hotlines, photos, services, projects, officials] = await Promise.all(
-    ['post', 'hotline', 'photo', 'service', 'project', 'official'].map((t) => content.list(t))
-  );
   const today = u.today();
+  const yr = Number(today.slice(0, 4));
+  const md = today.slice(4);
+  const cutoff = (age) => `${yr - age}${md}`;
+
+  const [posts, hotlines, photos, services, projects, officials, demoSummary, sitioStats, hhTotal, famTotal] = await Promise.all([
+    content.list('post'),
+    content.list('hotline'),
+    content.list('photo'),
+    content.list('service'),
+    content.list('project'),
+    content.list('official'),
+    db.one(
+      `SELECT
+        count(*)::int AS total,
+        count(*) FILTER (WHERE sex='Male')::int AS male,
+        count(*) FILTER (WHERE sex='Female')::int AS female,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate > $1)::int AS children,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $1 AND birthdate > $2)::int AS youth,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $2 AND birthdate > $3)::int AS adults,
+        count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $3)::int AS seniors,
+        count(*) FILTER (WHERE voter)::int AS voters,
+        count(*) FILTER (WHERE is_pwd)::int AS pwd,
+        count(*) FILTER (WHERE is_4ps)::int AS four_ps
+      FROM residents
+      WHERE status='active'`,
+      [cutoff(15), cutoff(30), cutoff(60)]
+    ),
+    db.q(
+      `SELECT s.id, s.name,
+        (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS population,
+        (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households
+      FROM sitios s ORDER BY s.name`
+    ),
+    count('SELECT count(*)::int n FROM households'),
+    count('SELECT count(*)::int n FROM families'),
+  ]);
+
   const featured = hotlines.filter((h) => h.featured);
+  const homePhotos = parseJsonSetting(res.locals.settings.home_photos, []);
+  const homeQuickLinks = parseJsonSetting(res.locals.settings.home_quick_links, []);
+
+  const demographics = {
+    ...(demoSummary || {
+      total: 0, male: 0, female: 0, children: 0, youth: 0, adults: 0, seniors: 0, voters: 0, pwd: 0, four_ps: 0,
+    }),
+    households: hhTotal,
+    families: famTotal,
+    sitiosCount: sitioStats.length,
+    sitios: sitioStats,
+  };
+
   res.render('site/home', {
     title: null,
     notices: posts.filter((p) => p.pinned).slice(0, 3),
@@ -36,6 +93,9 @@ router.get('/', async (req, res) => {
     projects: projects.filter((p) => p.status === 'Ongoing').slice(0, 3),
     captain: officials.find((o) => o.group === 'Punong Barangay'),
     welcome: pageText(res.locals.settings.welcome_message, res.locals.settings),
+    homePhotos,
+    homeQuickLinks,
+    demographics,
   });
 });
 

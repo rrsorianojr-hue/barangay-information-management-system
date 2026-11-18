@@ -10,6 +10,38 @@ const ai = require('../lib/ai');
 const { COLLECTIONS, SITE_PAGES } = content;
 const def = (req) => COLLECTIONS[req.params.type];
 
+function parseJsonSetting(raw, fallback = []) {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+async function saveSetting(key, value) {
+  await db.q(
+    'INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2',
+    [key, value]
+  );
+  u.clearSettingsCache();
+}
+
+function cleanQuickLinkUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\/(?!\/)[^\s"'<>]*$/.test(s)) return s.slice(0, 300);
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s.slice(0, 300);
+  return '';
+}
+
+function cleanFaIcon(raw) {
+  const cleaned = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9 -]/g, '').trim();
+  if (!cleaned) return 'fa-link';
+  return cleaned.startsWith('fa-') ? cleaned.slice(0, 60) : 'fa-' + cleaned.slice(0, 56);
+}
+
 router.use(async (req, res, next) => {
   res.locals.aiConfigured = await ai.hasApiKey();
   next();
@@ -18,7 +50,88 @@ router.use(async (req, res, next) => {
 router.get('/website', async (req, res) => {
   const counts = {};
   for (const r of await db.q('SELECT type, count(*)::int n FROM content GROUP BY type')) counts[r.type] = r.n;
-  res.render('admin/website', { title: 'Website', collections: COLLECTIONS, counts });
+  const homePhotos = parseJsonSetting(res.locals.settings.home_photos, []);
+  const homeQuickLinks = parseJsonSetting(res.locals.settings.home_quick_links, []);
+  res.render('admin/website', {
+    title: 'Website',
+    collections: COLLECTIONS,
+    counts,
+    homePhotos,
+    homeQuickLinks,
+  });
+});
+
+/* ---------- Homepage Visual Showcase & Custom Quick Links ---------- */
+
+router.post('/website/home-photos', files.upload, async (req, res) => {
+  try {
+    const up = (req.files || []).find((x) => x.fieldname === 'photo');
+    if (!up) {
+      u.flash(req, 'danger', 'Please choose an image file to upload.');
+      return res.redirect('/website#home-photos');
+    }
+    const fileId = await files.save(up, { kind: 'image' });
+    const caption = u.clean(req.body.caption).slice(0, 160);
+    const list = parseJsonSetting(res.locals.settings.home_photos, []);
+    list.push({ id: fileId, caption });
+    await saveSetting('home_photos', JSON.stringify(list));
+    await u.audit(req, 'added', 'website homepage photo', fileId, caption || `Photo #${fileId}`);
+    u.flash(req, 'success', 'Homepage photo uploaded.');
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect('/website#home-photos');
+});
+
+router.post('/website/home-photos/:id/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const list = parseJsonSetting(res.locals.settings.home_photos, []);
+  const nextList = list.filter((p) => Number(p.id) !== id);
+  if (nextList.length !== list.length) {
+    await saveSetting('home_photos', JSON.stringify(nextList));
+    await files.remove(id);
+    await u.audit(req, 'deleted', 'website homepage photo', id, `Photo #${id}`);
+    u.flash(req, 'success', 'Homepage photo removed.');
+  }
+  res.redirect('/website#home-photos');
+});
+
+router.post('/website/home-links', async (req, res) => {
+  const labels = [].concat(req.body.link_label || []);
+  const urls = [].concat(req.body.link_url || []);
+  const icons = [].concat(req.body.link_icon || []);
+  const newTabs = [].concat(req.body.link_new_tab || []);
+
+  const links = [];
+  const invalidRows = [];
+  const len = Math.max(labels.length, urls.length);
+
+  for (let i = 0; i < len; i++) {
+    const label = u.clean(labels[i]).slice(0, 80);
+    const rawUrl = String(urls[i] || '').trim();
+    if (!label && !rawUrl) continue;
+    const url = cleanQuickLinkUrl(rawUrl);
+    if (!label || !url) {
+      invalidRows.push(label || rawUrl || `Row ${i + 1}`);
+      continue;
+    }
+    links.push({
+      label,
+      url,
+      icon: cleanFaIcon(icons[i]),
+      new_tab: String(newTabs[i] || '') === '1',
+    });
+  }
+
+  await saveSetting('home_quick_links', JSON.stringify(links));
+  await u.audit(req, 'updated', 'website quick links', null, `${links.length} link(s)`);
+  if (invalidRows.length) {
+    u.flash(req, 'warning', `Saved ${links.length} quick link(s). Skipped invalid entries (use /path or https://...): ${invalidRows.join(', ')}`);
+  } else {
+    u.flash(req, 'success', 'Homepage quick links saved.');
+  }
+  res.redirect('/website#home-links');
 });
 
 /* ---------- AI Writing & Grammar Assistant Endpoints ---------- */
@@ -65,25 +178,25 @@ router.get('/website/pages', (req, res) => {
 });
 
 router.post('/website/pages', files.upload, async (req, res) => {
-  const saveSetting = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
+  const persist = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
   const current = await u.getSettings();
   try {
     for (const group of SITE_PAGES) {
       for (const f of group.fields) {
         const v = req.body[f.key];
-        if (f.type === 'richtext') await saveSetting(f.key, u.sanitizeHtml(v).trim());
-        else if (f.type === 'url') await saveSetting(f.key, /^https:\/\/[^\s"'<>]+$/i.test(String(v || '').trim()) ? String(v).trim() : '');
-        else if (f.type === 'map') await saveSetting(f.key, content.cleanMapEmbed(v));
+        if (f.type === 'richtext') await persist(f.key, u.sanitizeHtml(v).trim());
+        else if (f.type === 'url') await persist(f.key, /^https:\/\/[^\s"'<>]+$/i.test(String(v || '').trim()) ? String(v).trim() : '');
+        else if (f.type === 'map') await persist(f.key, content.cleanMapEmbed(v));
         else if (f.type === 'image') {
           const up = req.files.find((x) => x.fieldname === f.key);
           if (up) {
-            await saveSetting(f.key, String(await files.save(up, { kind: 'image' })));
+            await persist(f.key, String(await files.save(up, { kind: 'image' })));
             await files.remove(current[f.key]);
           } else if (req.body[f.key + '_remove']) {
-            await saveSetting(f.key, '');
+            await persist(f.key, '');
             await files.remove(current[f.key]);
           }
-        } else await saveSetting(f.key, String(v || '').trim());
+        } else await persist(f.key, String(v || '').trim());
       }
     }
     if (req.body.map_embed && !content.cleanMapEmbed(req.body.map_embed)) u.flash(req, 'warning', 'Saved, but the map was not recognized. Paste the embed code from Google Maps (Share → Embed a map).');

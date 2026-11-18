@@ -11,6 +11,87 @@ router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs
 
 const fields = require('../lib/resident-fields');
 
+const PORTAL_STANDARD_FIELDS = [
+  { key: 'birthdate', label: 'Birthdate & Age' },
+  { key: 'sex', label: 'Sex' },
+  { key: 'civil_status', label: 'Civil Status' },
+  { key: 'citizenship', label: 'Citizenship' },
+  { key: 'occupation', label: 'Occupation' },
+  { key: 'sitio', label: 'Sitio / Purok' },
+  { key: 'address', label: 'Address / Landmark' },
+  { key: 'household_no', label: 'Permanent Household No.' },
+  { key: 'family_head', label: 'Family Head & Relationship' },
+  { key: 'phone', label: 'Mobile Number' },
+  { key: 'email', label: 'Email Address' },
+  { key: 'voter', label: 'Registered Voter Status' },
+  { key: 'sectors', label: 'Sectoral Tags (Senior, PWD, 4Ps)' },
+];
+
+const DEFAULT_PORTAL_CONFIG = {
+  layout: 'cards',
+  accent: 'navy',
+  welcome_note: '',
+  show_stats_link: true,
+  allow_requests: true,
+  allow_complaints: true,
+  allow_incidents: true,
+  allowed_template_ids: null,
+  visible_fields: [
+    'birthdate', 'sex', 'civil_status', 'citizenship', 'occupation',
+    'sitio', 'address', 'household_no', 'family_head', 'phone', 'email',
+  ],
+  show_custom_fields: true,
+  show_doc_history: true,
+};
+
+function parsePortalConfig(raw) {
+  if (!raw) return { ...DEFAULT_PORTAL_CONFIG };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PORTAL_CONFIG };
+    return {
+      ...DEFAULT_PORTAL_CONFIG,
+      ...parsed,
+      visible_fields: Array.isArray(parsed.visible_fields)
+        ? parsed.visible_fields.map((x) => String(x))
+        : [...DEFAULT_PORTAL_CONFIG.visible_fields],
+      allowed_template_ids: Array.isArray(parsed.allowed_template_ids)
+        ? parsed.allowed_template_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+        : null,
+    };
+  } catch (e) {
+    return { ...DEFAULT_PORTAL_CONFIG };
+  }
+}
+
+function parsePortalConfigFromBody(b) {
+  const validFieldKeys = new Set(PORTAL_STANDARD_FIELDS.map((f) => f.key));
+  const visibleFields = [].concat(b.portal_visible_fields || [])
+    .map((k) => String(k).trim())
+    .filter((k) => validFieldKeys.has(k));
+
+  const allowAllTemplates = String(b.portal_all_templates || '') === '1';
+  const allowedTemplateIds = allowAllTemplates
+    ? null
+    : [].concat(b.portal_template_ids || [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+  return {
+    layout: ['cards', 'tabs', 'compact'].includes(b.portal_layout) ? b.portal_layout : 'cards',
+    accent: ['navy', 'emerald', 'slate'].includes(b.portal_accent) ? b.portal_accent : 'navy',
+    welcome_note: u.clean(b.portal_welcome_note).slice(0, 500),
+    show_stats_link: String(b.portal_show_stats_link || '') === '1',
+    allow_requests: String(b.portal_allow_requests || '') === '1',
+    allow_complaints: String(b.portal_allow_complaints || '') === '1',
+    allow_incidents: String(b.portal_allow_incidents || '') === '1',
+    allowed_template_ids: allowedTemplateIds,
+    visible_fields: visibleFields,
+    show_custom_fields: String(b.portal_show_custom_fields || '') === '1',
+    show_doc_history: String(b.portal_show_doc_history || '') === '1',
+  };
+}
+
 function fieldFromBody(b) {
   const type = Object.keys(fields.TYPES).includes(b.type) ? b.type : 'text';
   const group_name = Object.keys(fields.GROUPS).includes(b.group_name) ? b.group_name : 'general';
@@ -301,6 +382,9 @@ router.get('/settings', async (req, res) => {
   const { formatControl } = require('../lib/docs');
   const rawLh = await letterhead.getGlobal();
   const lh = letterhead.resolveConfig(rawLh, res.locals.settings, 'auto');
+  const portalTemplates = await db.q('SELECT id, name, category, fee, active FROM templates ORDER BY category, name');
+  const portalConfig = parsePortalConfig(res.locals.settings.portal_config);
+
   res.render('settings', {
     title: 'Barangay settings',
     controlNext: next,
@@ -308,6 +392,9 @@ router.get('/settings', async (req, res) => {
     lh,
     lhFonts: letterhead.FONT_OPTIONS,
     lhSizes: letterhead.SIZE_OPTIONS,
+    portalConfig,
+    portalTemplates,
+    portalStandardFields: PORTAL_STANDARD_FIELDS,
   });
 });
 
@@ -326,9 +413,10 @@ router.post('/settings', async (req, res) => {
   }
 
   await letterhead.saveGlobal(letterhead.parseFromBody(req.body));
+  await save('portal_config', JSON.stringify(parsePortalConfigFromBody(req.body)));
 
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Barangay settings');
+  await u.audit(req, 'updated', 'settings', null, 'Barangay settings & resident portal configuration');
   if (!req.session.flash) u.flash(req, 'success', 'Settings saved.');
   res.redirect('/settings');
 });

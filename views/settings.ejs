@@ -1,4 +1,23 @@
 <%- include('partials/head') %>
+<% const pCfg = locals.portalConfig || {
+     layout: 'cards',
+     accent: 'navy',
+     welcome_note: '',
+     show_stats_link: true,
+     allow_requests: true,
+     allow_complaints: true,
+     allow_incidents: true,
+     allowed_template_ids: null,
+     visible_fields: ['birthdate', 'sex', 'civil_status', 'citizenship', 'occupation', 'sitio', 'address', 'household_no', 'family_head', 'phone', 'email'],
+     show_custom_fields: true,
+     show_doc_history: true,
+   };
+   const pTemplates = Array.isArray(locals.portalTemplates) ? portalTemplates : [];
+   const pFields = Array.isArray(locals.portalStandardFields) ? portalStandardFields : [];
+   const allTemplatesAllowed = pCfg.allowed_template_ids === null;
+   const allowedSet = new Set((pCfg.allowed_template_ids || []).map(Number));
+   const visibleSet = new Set(pCfg.visible_fields || []); %>
+
 <div class="page-head"><h1>Barangay settings</h1></div>
 <form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
   <p class="text-muted">These details appear on the website and on every printed certificate, clearance, permit, and report.</p>
@@ -262,6 +281,107 @@
       <div class="small text-muted mb-1">Live Auto Header Preview:</div>
       <div class="border rounded p-3 bg-white" id="lhLivePreview"></div>
     </div>
+
+    <!-- RESIDENT PORTAL CUSTOMIZATION -->
+    <div class="col-12" id="resident-portal">
+      <hr class="my-2">
+      <h2 class="h6 mt-1 mb-0"><i class="fa-solid fa-user-gear text-primary me-1"></i>Resident Portal Customization</h2>
+      <p class="text-muted small mb-0">Customize the layout, formatting, available services, and resident record fields shown when residents sign in to <code>/portal</code>.</p>
+    </div>
+
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Dashboard layout style</label>
+      <select class="form-select form-select-sm" name="portal_layout">
+        <option value="cards" <%= pCfg.layout === 'cards' ? 'selected' : '' %>>Clean Dashboard Cards (Recommended)</option>
+        <option value="tabs" <%= pCfg.layout === 'tabs' ? 'selected' : '' %>>Tabbed Workspace</option>
+        <option value="compact" <%= pCfg.layout === 'compact' ? 'selected' : '' %>>Compact Single-Column</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Banner color theme</label>
+      <select class="form-select form-select-sm" name="portal_accent">
+        <option value="navy" <%= pCfg.accent === 'navy' ? 'selected' : '' %>>Civic Navy Blue</option>
+        <option value="emerald" <%= pCfg.accent === 'emerald' ? 'selected' : '' %>>Barangay Emerald Green</option>
+        <option value="slate" <%= pCfg.accent === 'slate' ? 'selected' : '' %>>Modern Slate Gray</option>
+      </select>
+    </div>
+    <div class="col-md-4 d-flex align-items-end">
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="portal_show_stats_link" value="1" id="portalShowStatsLink" <%= pCfg.show_stats_link ? 'checked' : '' %>>
+        <label class="form-check-label small" for="portalShowStatsLink">Show Population Statistics button</label>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <label class="form-label small fw-semibold mb-1">Portal welcome banner / instructions <span class="text-muted fw-normal">(optional, shown at the top of the resident portal)</span></label>
+      <textarea class="form-control form-control-sm" name="portal_welcome_note" rows="2" maxlength="500" placeholder="e.g. Office processing hours: Mon–Fri, 8:00 AM – 5:00 PM. Bring one valid ID when claiming approved certificates."><%= pCfg.welcome_note || '' %></textarea>
+    </div>
+
+    <div class="col-md-6">
+      <div class="border rounded p-3 bg-light h-100">
+        <div class="fw-semibold small mb-2">Enabled Resident Portal Services</div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="portal_allow_requests" value="1" id="portalAllowRequests" <%= pCfg.allow_requests ? 'checked' : '' %>>
+          <label class="form-check-label small" for="portalAllowRequests"><b>Document &amp; Permit Requests</b> — residents can request clearances, certificates, and permits online</label>
+        </div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="portal_allow_complaints" value="1" id="portalAllowComplaints" <%= pCfg.allow_complaints ? 'checked' : '' %>>
+          <label class="form-check-label small" for="portalAllowComplaints"><b>Community Concerns &amp; Complaints</b> — residents can submit feedback or concerns (with optional anonymity)</label>
+        </div>
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" name="portal_allow_incidents" value="1" id="portalAllowIncidents" <%= pCfg.allow_incidents ? 'checked' : '' %>>
+          <label class="form-check-label small" for="portalAllowIncidents"><b>Online Blotter / Incident Reports</b> — verified residents can report incidents</label>
+        </div>
+
+        <hr class="my-2">
+        <div class="fw-semibold small mb-1">Requestable Documents &amp; Permits</div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="portal_all_templates" value="1" id="portalAllTemplates" <%= allTemplatesAllowed ? 'checked' : '' %>>
+          <label class="form-check-label small fw-semibold" for="portalAllTemplates">Allow all active certificates &amp; permits</label>
+        </div>
+        <div id="portalTemplatesChecklist" class="border rounded bg-white p-2" style="max-height:175px; overflow-y:auto; <%= allTemplatesAllowed ? 'opacity:0.55;' : '' %>">
+          <% if (pTemplates.length) { %>
+            <% pTemplates.forEach(t => { %>
+              <div class="form-check small mb-1">
+                <input class="form-check-input portal-tpl-box" type="checkbox" name="portal_template_ids" value="<%= t.id %>" id="ptpl_<%= t.id %>"
+                  <%= (allTemplatesAllowed || allowedSet.has(Number(t.id))) ? 'checked' : '' %>
+                  <%= allTemplatesAllowed ? 'disabled' : '' %>>
+                <label class="form-check-label" for="ptpl_<%= t.id %>">
+                  <%= t.name %> <span class="text-muted">(<%= t.category %><%= Number(t.fee) > 0 ? ' · ₱' + Number(t.fee).toFixed(2) : ' · Free' %>)</span>
+                </label>
+              </div>
+            <% }) %>
+          <% } else { %>
+            <div class="text-muted small">No document templates configured yet.</div>
+          <% } %>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-6">
+      <div class="border rounded p-3 bg-light h-100">
+        <div class="fw-semibold small mb-1">Visible Resident Record Fields</div>
+        <p class="text-muted small mb-2">Choose which profile details residents can view in their portal (Full Name &amp; Verification Status are always shown).</p>
+        <div class="row g-1 bg-white border rounded p-2 mb-2">
+          <% pFields.forEach(f => { %>
+            <div class="col-sm-6">
+              <div class="form-check small">
+                <input class="form-check-input" type="checkbox" name="portal_visible_fields" value="<%= f.key %>" id="pvf_<%= f.key %>" <%= visibleSet.has(f.key) ? 'checked' : '' %>>
+                <label class="form-check-label" for="pvf_<%= f.key %>"><%= f.label %></label>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+        <div class="form-check small mb-1">
+          <input class="form-check-input" type="checkbox" name="portal_show_custom_fields" value="1" id="portalShowCustomFields" <%= pCfg.show_custom_fields ? 'checked' : '' %>>
+          <label class="form-check-label" for="portalShowCustomFields">Show custom &amp; sectoral resident fields (configured in Resident Fields)</label>
+        </div>
+        <div class="form-check small mb-0">
+          <input class="form-check-input" type="checkbox" name="portal_show_doc_history" value="1" id="portalShowDocHistory" <%= pCfg.show_doc_history ? 'checked' : '' %>>
+          <label class="form-check-label" for="portalShowDocHistory">Show previously issued certificates &amp; documents history</label>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="mt-4"><button class="btn btn-primary">Save settings</button></div>
@@ -300,6 +420,19 @@
 
     const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
     const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
+
+    const allTplCheck = document.getElementById('portalAllTemplates');
+    const tplWrap = document.getElementById('portalTemplatesChecklist');
+    if (allTplCheck && tplWrap) {
+      allTplCheck.addEventListener('change', () => {
+        const disabled = allTplCheck.checked;
+        tplWrap.style.opacity = disabled ? '0.55' : '1';
+        tplWrap.querySelectorAll('.portal-tpl-box').forEach((cb) => {
+          cb.disabled = disabled;
+          if (disabled) cb.checked = true;
+        });
+      });
+    }
 
     function syncLogoLayoutUI() {
       const layout = document.querySelector('input[name="lh_logo_layout"]:checked')?.value || 'sides';

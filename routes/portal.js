@@ -4,10 +4,49 @@ const router = require('express').Router();
 const db = require('../db');
 const u = require('../lib/util');
 const feedback = require('../lib/feedback');
+const fields = require('../lib/resident-fields');
 const { FEEDBACK_TYPES } = require('../lib/content');
 const { pad, year } = require('../lib/docs');
 
 const INCIDENT_TYPES = ['Complaint', 'Dispute', 'Noise / disturbance', 'Theft', 'Physical injury', 'Property damage', 'Domestic', 'Other'];
+
+const DEFAULT_PORTAL_CONFIG = {
+  layout: 'cards',
+  accent: 'navy',
+  welcome_note: '',
+  show_stats_link: true,
+  allow_requests: true,
+  allow_complaints: true,
+  allow_incidents: true,
+  allowed_template_ids: null,
+  visible_fields: [
+    'birthdate', 'sex', 'civil_status', 'citizenship', 'occupation',
+    'sitio', 'address', 'household_no', 'family_head', 'phone', 'email',
+  ],
+  show_custom_fields: true,
+  show_doc_history: true,
+};
+
+function getPortalConfig(settingsObj) {
+  const raw = settingsObj && settingsObj.portal_config;
+  if (!raw) return { ...DEFAULT_PORTAL_CONFIG };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PORTAL_CONFIG };
+    return {
+      ...DEFAULT_PORTAL_CONFIG,
+      ...parsed,
+      visible_fields: Array.isArray(parsed.visible_fields)
+        ? parsed.visible_fields.map((x) => String(x))
+        : [...DEFAULT_PORTAL_CONFIG.visible_fields],
+      allowed_template_ids: Array.isArray(parsed.allowed_template_ids)
+        ? parsed.allowed_template_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+        : null,
+    };
+  } catch (e) {
+    return { ...DEFAULT_PORTAL_CONFIG };
+  }
+}
 
 async function myResident(req) {
   if (!req.user.resident_id) return null;
@@ -23,30 +62,87 @@ const notVerified = (req, resident) => {
 };
 
 router.get('/', async (req, res) => {
+  const portalConfig = getPortalConfig(res.locals.settings);
   const resident = await myResident(req);
   const rid = resident ? resident.id : 0;
-  const [requests, permits, notifications, templates, concerns, incidents] = await Promise.all([
+
+  const [requests, permits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs] = await Promise.all([
     db.q('SELECT r.*, t.name AS template_name, t.fee FROM requests r JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC', [rid]),
     db.q('SELECT * FROM permits WHERE resident_id=$1 ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
     db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY category, name'),
     db.q('SELECT tracking_no, type, subject, status, anonymous, created_at FROM feedback WHERE user_id=$1 ORDER BY id DESC', [req.user.id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE reported_by=$1 ORDER BY id DESC', [req.user.id]),
+    portalConfig.show_doc_history
+      ? db.q('SELECT id, control_no, template_name, purpose, issued_at FROM documents WHERE resident_id=$1 ORDER BY id DESC LIMIT 30', [rid])
+      : Promise.resolve([]),
+    portalConfig.show_custom_fields
+      ? db.q('SELECT id, label, type, unit FROM resident_fields WHERE active=true ORDER BY group_name, sort, id')
+      : Promise.resolve([]),
   ]);
-  const familyHead = resident && resident.fh_first ? u.fullName({ first_name: resident.fh_first, middle_name: resident.fh_middle, last_name: resident.fh_last, suffix: resident.fh_suffix }) : null;
+
+  const templates = Array.isArray(portalConfig.allowed_template_ids)
+    ? allTemplates.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
+    : allTemplates;
+
+  const customRecordFields = [];
+  if (resident && portalConfig.show_custom_fields) {
+    const extra = fields.extraOf(resident);
+    for (const def of activeFieldDefs) {
+      const val = extra[def.id];
+      if (val === undefined || val === null || val === '' || (Array.isArray(val) && !val.length)) continue;
+      const formatted = Array.isArray(val)
+        ? val.join(', ')
+        : (def.unit ? `${val} ${def.unit}` : String(val));
+      customRecordFields.push({ label: def.label, value: formatted });
+    }
+    if (Array.isArray(extra._orgs) && extra._orgs.length) {
+      const roles = extra._org_roles || {};
+      const orgList = extra._orgs.map((org) => (roles[org] ? `${org} (${roles[org]})` : org)).join(', ');
+      customRecordFields.push({ label: 'Organizations', value: orgList });
+    }
+  }
+
+  const familyHead = resident && resident.fh_first
+    ? u.fullName({ first_name: resident.fh_first, middle_name: resident.fh_middle, last_name: resident.fh_last, suffix: resident.fh_suffix })
+    : null;
+
   res.render('portal', {
-    title: 'Resident portal', resident, familyHead, requests, permits, notifications, templates, concerns, incidents,
-    types: FEEDBACK_TYPES, incidentTypes: INCIDENT_TYPES, today: u.today(), tab: String(req.query.tab || ''),
+    title: 'Resident portal',
+    resident,
+    familyHead,
+    requests,
+    permits,
+    notifications,
+    templates,
+    concerns,
+    incidents,
+    issuedDocuments,
+    customRecordFields,
+    portalConfig,
+    types: FEEDBACK_TYPES,
+    incidentTypes: INCIDENT_TYPES,
+    today: u.today(),
+    tab: String(req.query.tab || ''),
   });
 });
 
 // One form for both certificates and permits.
 router.post('/requests', async (req, res) => {
+  const portalConfig = getPortalConfig(res.locals.settings);
+  if (!portalConfig.allow_requests) {
+    u.flash(req, 'danger', 'Online document and permit requests are currently disabled by the barangay.');
+    return res.redirect('/portal');
+  }
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
   const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(req.body.template_id)]);
   if (!template) {
     u.flash(req, 'danger', 'Please choose a document or permit.');
+    return res.redirect('/portal?tab=request');
+  }
+  if (Array.isArray(portalConfig.allowed_template_ids) && !portalConfig.allowed_template_ids.includes(Number(template.id))) {
+    u.flash(req, 'danger', 'That document or permit is not available for online portal requests.');
     return res.redirect('/portal?tab=request');
   }
   if (template.category === 'certificate') {
@@ -75,6 +171,11 @@ router.post('/requests', async (req, res) => {
 });
 
 router.post('/complaints', async (req, res) => {
+  const portalConfig = getPortalConfig(res.locals.settings);
+  if (!portalConfig.allow_complaints) {
+    u.flash(req, 'danger', 'Online complaint submissions are currently disabled by the barangay.');
+    return res.redirect('/portal');
+  }
   try {
     const no = await feedback.create(req, req.body, { userId: req.user.id });
     u.flash(req, 'success', `Submitted. Your tracking number is ${no}.` + (req.body.anonymous ? ' Barangay staff will not see your name.' : ''));
@@ -86,6 +187,11 @@ router.post('/complaints', async (req, res) => {
 });
 
 router.post('/incidents', async (req, res) => {
+  const portalConfig = getPortalConfig(res.locals.settings);
+  if (!portalConfig.allow_incidents) {
+    u.flash(req, 'danger', 'Online incident reporting is currently disabled by the barangay.');
+    return res.redirect('/portal');
+  }
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal?tab=incident');
   const b = req.body;

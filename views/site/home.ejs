@@ -1,6 +1,13 @@
 <%- include('_head') %>
 <% const portal = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register';
-   const tel = n => String(n).split(/[\/,;]/)[0].replace(/[^0-9+]/g, ''); %>
+   const tel = n => String(n).split(/[\/,;]/)[0].replace(/[^0-9+]/g, '');
+   const showcasePhotos = Array.isArray(locals.homePhotos) ? homePhotos : [];
+   const customLinks = Array.isArray(locals.homeQuickLinks) ? homeQuickLinks : [];
+   const demo = locals.demographics || {
+     total: 0, male: 0, female: 0, children: 0, youth: 0, adults: 0, seniors: 0,
+     voters: 0, pwd: 0, four_ps: 0, households: 0, families: 0, sitiosCount: 0, sitios: []
+   }; %>
+
 <section class="gov-hero">
   <div class="container">
     <p class="gov-kicker">Official Website of Barangay <%= settings.barangay %></p>
@@ -20,6 +27,67 @@
     <% notices.forEach(n => { %>
       <a class="notice" href="/news/<%= n.id %>"><span class="badge text-bg-danger me-2">Notice</span><b><%= n.title %></b><span class="d-none d-md-inline text-muted ms-2"><%= fmtDate(n.date) %></span><i class="fa-solid fa-chevron-right ms-auto"></i></a>
     <% }) %>
+  </div>
+</section>
+<% } %>
+
+<% if (customLinks.length) { %>
+<section class="py-4 bg-white border-bottom" aria-label="Quick links">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <span class="text-uppercase small fw-bold text-muted" style="letter-spacing:.06em;"><i class="fa-solid fa-bolt text-warning me-1"></i>Quick Access Shortcuts</span>
+    </div>
+    <div class="row g-2">
+      <% customLinks.forEach(link => { %>
+        <div class="col-6 col-md-4 col-lg-3">
+          <a class="quick-link h-100" href="<%= link.url %>" <%- link.new_tab ? 'target="_blank" rel="noopener noreferrer"' : '' %>>
+            <i class="fa-solid <%= link.icon || 'fa-link' %>"></i>
+            <span>
+              <b><%= link.label %></b>
+              <% if (link.new_tab) { %><small>Opens in new tab <i class="fa-solid fa-arrow-up-right-from-square ms-1" style="font-size:.7rem;"></i></small><% } %>
+            </span>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>
+
+<% if (showcasePhotos.length) { %>
+<section class="gov-section gov-alt py-4" aria-label="Featured barangay photos">
+  <div class="container">
+    <div id="homeShowcaseCarousel" class="carousel slide shadow-sm rounded overflow-hidden bg-dark" data-bs-ride="carousel">
+      <% if (showcasePhotos.length > 1) { %>
+        <div class="carousel-indicators">
+          <% showcasePhotos.forEach((ph, idx) => { %>
+            <button type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide-to="<%= idx %>" class="<%= idx === 0 ? 'active' : '' %>" aria-current="<%= idx === 0 ? 'true' : 'false' %>" aria-label="Slide <%= idx + 1 %>"></button>
+          <% }) %>
+        </div>
+      <% } %>
+      <div class="carousel-inner">
+        <% showcasePhotos.forEach((ph, idx) => { %>
+          <div class="carousel-item <%= idx === 0 ? 'active' : '' %>">
+            <img src="/files/<%= ph.id %>" class="d-block w-100" alt="<%= ph.caption || ('Barangay ' + settings.barangay) %>" style="max-height:430px; object-fit:cover;">
+            <% if (ph.caption) { %>
+              <div class="carousel-caption d-block bg-dark bg-opacity-75 rounded px-3 py-2">
+                <p class="mb-0 small fw-semibold"><%= ph.caption %></p>
+              </div>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+      <% if (showcasePhotos.length > 1) { %>
+        <button class="carousel-control-prev" type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide="prev">
+          <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+          <span class="visually-hidden">Previous</span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide="next">
+          <span class="carousel-control-next-icon" aria-hidden="true"></span>
+          <span class="visually-hidden">Next</span>
+        </button>
+      <% } %>
+    </div>
   </div>
 </section>
 <% } %>
@@ -46,7 +114,92 @@
   </div>
 </section>
 
-<section class="gov-section gov-alt">
+<!-- BARANGAY DEMOGRAPHIC SNAPSHOT & INTERACTIVE CHARTS -->
+<section class="gov-section gov-alt" aria-label="Barangay demographic profile">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
+      <div>
+        <h2 class="gov-title mb-1">Barangay Demographic Snapshot</h2>
+        <p class="text-muted small mb-0">Live aggregated community profile of Barangay <%= settings.barangay %></p>
+      </div>
+      <a class="more-link" href="/population">Detailed population profile <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-primary mb-1"><i class="fa-solid fa-users fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.total || 0).toLocaleString() %></div>
+          <div class="small text-muted">Active Residents</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-success mb-1"><i class="fa-solid fa-house-chimney fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.households || 0).toLocaleString() %></div>
+          <div class="small text-muted">Households</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-info mb-1"><i class="fa-solid fa-people-roof fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.families || 0).toLocaleString() %></div>
+          <div class="small text-muted">Families</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-warning mb-1"><i class="fa-solid fa-check-to-slot fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.voters || 0).toLocaleString() %></div>
+          <div class="small text-muted">Registered Voters</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-danger mb-1"><i class="fa-solid fa-person-cane fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.seniors || 0).toLocaleString() %></div>
+          <div class="small text-muted">Senior Citizens</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-4 col-lg-2">
+        <div class="card border-0 shadow-sm h-100 p-3 text-center">
+          <div class="text-secondary mb-1"><i class="fa-solid fa-map-location-dot fs-4"></i></div>
+          <div class="fs-3 fw-bold text-navy"><%= Number(demo.sitiosCount || 0).toLocaleString() %></div>
+          <div class="small text-muted">Sitios / Puroks</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="card border-0 shadow-sm p-3 h-100">
+          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-chart-bar me-2 text-primary"></i>Residents &amp; Households by Sitio</h3>
+          <div style="position:relative; height:260px;">
+            <canvas id="homeSitioChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="card border-0 shadow-sm p-3 h-100">
+          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-chart-pie me-2 text-success"></i>Age Group Distribution</h3>
+          <div style="position:relative; height:260px;">
+            <canvas id="homeAgeChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="card border-0 shadow-sm p-3 h-100">
+          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-venus-mars me-2 text-warning"></i>Gender &amp; Sectoral Composition</h3>
+          <div style="position:relative; height:260px;">
+            <canvas id="homeSectorChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="gov-section">
   <div class="container">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
       <h2 class="gov-title mb-0">Latest announcements</h2>
@@ -60,7 +213,7 @@
   </div>
 </section>
 
-<section class="gov-section">
+<section class="gov-section gov-alt">
   <div class="container">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
       <h2 class="gov-title mb-0">Commonly requested services</h2>
@@ -136,4 +289,100 @@
     </div>
   </div>
 </section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    if (typeof Chart === 'undefined') return;
+    const demo = <%- JSON.stringify(demo) %>;
+
+    const sitioCtx = document.getElementById('homeSitioChart');
+    if (sitioCtx) {
+      const sitios = Array.isArray(demo.sitios) ? demo.sitios : [];
+      new Chart(sitioCtx, {
+        type: 'bar',
+        data: {
+          labels: sitios.length ? sitios.map(s => s.name) : ['No Sitios'],
+          datasets: [
+            {
+              label: 'Residents',
+              data: sitios.length ? sitios.map(s => Number(s.population) || 0) : [0],
+              backgroundColor: '#1e3a8a',
+              borderRadius: 6,
+            },
+            {
+              label: 'Households',
+              data: sitios.length ? sitios.map(s => Number(s.households) || 0) : [0],
+              backgroundColor: '#eab308',
+              borderRadius: 6,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    const ageCtx = document.getElementById('homeAgeChart');
+    if (ageCtx) {
+      new Chart(ageCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Children (0–14)', 'Youth (15–30)', 'Adults (31–59)', 'Seniors (60+)'],
+          datasets: [{
+            data: [
+              Number(demo.children) || 0,
+              Number(demo.youth) || 0,
+              Number(demo.adults) || 0,
+              Number(demo.seniors) || 0
+            ],
+            backgroundColor: ['#38bdf8', '#22c55e', '#1d4ed8', '#f59e0b'],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '58%',
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+        }
+      });
+    }
+
+    const sectorCtx = document.getElementById('homeSectorChart');
+    if (sectorCtx) {
+      new Chart(sectorCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Male', 'Female', 'Registered Voters', 'Senior Citizens', 'PWD', '4Ps'],
+          datasets: [{
+            label: 'Count',
+            data: [
+              Number(demo.male) || 0,
+              Number(demo.female) || 0,
+              Number(demo.voters) || 0,
+              Number(demo.seniors) || 0,
+              Number(demo.pwd) || 0,
+              Number(demo.four_ps) || 0
+            ],
+            backgroundColor: ['#2563eb', '#ec4899', '#16a34a', '#d97706', '#7c3aed', '#0d9488'],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+  })();
+</script>
 <%- include('_foot') %>

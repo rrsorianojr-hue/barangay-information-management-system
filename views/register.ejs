@@ -1,34 +1,123 @@
 <%- include('partials/head') %>
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <div class="card p-4">
+    <div class="card p-4 shadow-sm">
       <h1 class="h4 mb-1">Resident registration</h1>
       <p class="text-muted">Create an account to request barangay documents online. Your record will be verified by barangay staff before requests are processed.</p>
-      <form method="post" action="/register" class="row g-3">
-        <div class="col-md-4"><label class="form-label">First name *</label><input class="form-control" name="first_name" value="<%= form.first_name || '' %>" required></div>
-        <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= form.middle_name || '' %>"></div>
-        <div class="col-md-3"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= form.last_name || '' %>" required></div>
-        <div class="col-md-2"><label class="form-label">Suffix</label>
+
+      <form method="post" action="/register" class="row g-3" id="registerForm">
+        <div class="col-12">
+          <h2 class="h6 text-uppercase text-muted mb-0" style="letter-spacing:.04em;">1. Personal &amp; Residence Information</h2>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">First name *</label>
+          <input class="form-control" name="first_name" value="<%= form.first_name || '' %>" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Middle name</label>
+          <input class="form-control" name="middle_name" value="<%= form.middle_name || '' %>">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Last name *</label>
+          <input class="form-control" name="last_name" value="<%= form.last_name || '' %>" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Suffix</label>
           <select class="form-select" name="suffix">
             <% ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].forEach(o => { %>
               <option value="<%= o %>" <%= (form.suffix || '') === o ? 'selected' : '' %>><%= o || 'None' %></option>
             <% }) %>
           </select>
         </div>
-        <div class="col-md-4"><label class="form-label">Birthdate *</label><input class="form-control" type="date" name="birthdate" value="<%= form.birthdate || '' %>" required></div>
-        <div class="col-md-4"><label class="form-label">Sex</label>
-          <select class="form-select" name="sex"><% ['', 'Male', 'Female'].forEach(o => { %><option <%= form.sex === o ? 'selected' : '' %>><%= o %></option><% }) %></select></div>
-        <div class="col-md-4"><label class="form-label">Civil status</label>
-          <select class="form-select" name="civil_status"><% ['', 'Single', 'Married', 'Widowed', 'Separated'].forEach(o => { %><option <%= form.civil_status === o ? 'selected' : '' %>><%= o %></option><% }) %></select></div>
-        <div class="col-md-6"><label class="form-label">House no. / street address *</label><input class="form-control" name="address" value="<%= form.address || '' %>" required></div>
-        <div class="col-md-3"><label class="form-label">Sitio</label>
-          <select class="form-select" name="sitio_id"><option value="">— Choose —</option><% sitios.forEach(s => { %><option value="<%= s.id %>" <%= String(form.sitio_id) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
-        <div class="col-md-3"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= form.phone || '' %>"></div>
+
+        <div class="col-md-4">
+          <label class="form-label">Birthdate *</label>
+          <input class="form-control" type="date" name="birthdate" value="<%= form.birthdate || '' %>" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Sex</label>
+          <select class="form-select" name="sex">
+            <% ['', 'Male', 'Female'].forEach(o => { %>
+              <option value="<%= o %>" <%= form.sex === o ? 'selected' : '' %>><%= o || '— Choose —' %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Civil status</label>
+          <select class="form-select" name="civil_status">
+            <% ['', 'Single', 'Married', 'Widowed', 'Separated'].forEach(o => { %>
+              <option value="<%= o %>" <%= form.civil_status === o ? 'selected' : '' %>><%= o || '— Choose —' %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Sitio *</label>
+          <select class="form-select" name="sitio_id" required>
+            <option value="">— Select your Sitio —</option>
+            <% sitios.forEach(s => { %>
+              <option value="<%= s.id %>" <%= String(form.sitio_id) === String(s.id) ? 'selected' : '' %>><%= s.name %></option>
+            <% }) %>
+          </select>
+          <div class="form-text">Your permanent household number will be assigned by barangay staff upon verification.</div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Street / Landmark <span class="text-muted">(optional)</span></label>
+          <input class="form-control" name="address" value="<%= form.address || '' %>" placeholder="e.g. Near Sitio Chapel">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Mobile number</label>
+          <input class="form-control" name="phone" value="<%= form.phone || '' %>" placeholder="09XX-XXX-XXXX">
+        </div>
+
         <div class="col-12"><hr class="my-1"></div>
-        <div class="col-md-4"><label class="form-label">Username *</label><input class="form-control" name="username" value="<%= form.username || '' %>" autocomplete="username" required></div>
-        <div class="col-md-4"><label class="form-label">Password * <small class="text-muted">(8+ characters)</small></label><input class="form-control" type="password" name="password" autocomplete="new-password" minlength="8" required></div>
-        <div class="col-md-4"><label class="form-label">Repeat password *</label><input class="form-control" type="password" name="password2" autocomplete="new-password" required></div>
-        <div class="col-12"><button class="btn btn-primary">Create account</button> <a class="btn btn-link" href="/login">I already have an account</a></div>
+        <div class="col-12">
+          <h2 class="h6 text-uppercase text-muted mb-0" style="letter-spacing:.04em;">2. Portal Account Credentials</h2>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Username *</label>
+          <input class="form-control" name="username" value="<%= form.username || '' %>" autocomplete="username" minlength="4" maxlength="30" required>
+          <div class="form-text">4–30 chars: letters, numbers, <code>.</code> or <code>_</code></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Password * <small class="text-muted">(8+ characters)</small></label>
+          <input class="form-control" type="password" name="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Repeat password *</label>
+          <input class="form-control" type="password" name="password2" autocomplete="new-password" minlength="8" required>
+        </div>
+
+        <div class="col-12"><hr class="my-1"></div>
+        <div class="col-12">
+          <h2 class="h6 text-uppercase text-muted mb-2" style="letter-spacing:.04em;">3. Data Privacy Disclosure &amp; Consent (RA 10173)</h2>
+          <div class="border rounded bg-light p-3 small" style="max-height:220px; overflow-y:auto; line-height:1.55;">
+            <p class="fw-bold mb-1">Republic Act No. 10173 — Data Privacy Act of 2012 Notice</p>
+            <p class="mb-2">
+              <strong>Barangay <%= settings.barangay %></strong> (<%= settings.municipality %>, <%= settings.province %>) collects and processes the personal information you provide in this registration form in accordance with the <strong>Data Privacy Act of 2012 (RA 10173)</strong> and its Implementing Rules and Regulations.
+            </p>
+            <ul class="mb-2 ps-3">
+              <li><strong>Purpose of Collection:</strong> Your name, birthdate, sex, civil status, Sitio, and contact details are collected solely to verify your residency, maintain the official Registry of Barangay Inhabitants (RBI), and process online requests for barangay clearances, certifications, permits, and official communications.</li>
+              <li><strong>Storage &amp; Protection:</strong> Your records are stored in the Barangay Information Management System with role-based access controls restricted to authorized barangay officials and staff assigned to your Sitio. Personal data is never sold or disclosed to unauthorized third parties except as required by law or lawful government order.</li>
+              <li><strong>Your Rights as a Data Subject:</strong> You have the right to be informed, to access your resident profile through your portal, to request rectification of inaccurate entries, and to lodge privacy concerns with our Barangay Data Protection Officer<% if (settings.dpo_name) { %> (<strong><%= settings.dpo_name %></strong><% if (settings.dpo_contact) { %>, <%= settings.dpo_contact %><% } %>)<% } %> or visit <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>.</li>
+            </ul>
+            <p class="mb-0 text-muted">By checking the consent box below, you affirm that the information submitted is true and accurate, and you freely give your explicit consent to Barangay <%= settings.barangay %> to collect, verify, and process your personal data for official barangay governance and service delivery.</p>
+          </div>
+
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" name="privacy_consent" value="1" id="privacyConsentCheck" <%= String(form.privacy_consent || '') === '1' ? 'checked' : '' %> required>
+            <label class="form-check-label fw-semibold" for="privacyConsentCheck">
+              I have read and understood the Data Privacy Disclosure above, and I explicitly consent to the collection and processing of my personal information under RA 10173. *
+            </label>
+          </div>
+        </div>
+
+        <div class="col-12 pt-2 d-flex flex-wrap align-items-center gap-2">
+          <button class="btn btn-primary" type="submit"><i class="fa-solid fa-user-check me-1"></i>Confirm &amp; Create Account</button>
+          <a class="btn btn-link" href="/login">I already have an account</a>
+        </div>
       </form>
     </div>
   </div>

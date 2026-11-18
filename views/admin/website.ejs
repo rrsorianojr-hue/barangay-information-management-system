@@ -4,7 +4,8 @@
   <a class="btn btn-outline-primary" href="/" target="_blank"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>View website</a>
 </div>
 <p class="text-muted">Everything residents see on the public website. Changes appear right away after saving.</p>
-<div class="row g-3">
+
+<div class="row g-3 mb-4">
   <div class="col-md-6 col-xl-4">
     <a class="card p-3 h-100 d-block admin-tile" href="/website/pages">
       <div class="d-flex gap-3"><i class="fa-solid fa-file-pen"></i><div><b>Page content</b><div class="small text-muted">Welcome message, history, vision and mission, profile, map, organizational chart, emergency procedures, social media and policies</div></div></div>
@@ -23,4 +24,181 @@
     </a>
   </div>
 </div>
+
+<!-- HOMEPAGE PHOTO SHOWCASE -->
+<div class="card p-4 mb-4" id="home-photos">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+      <h2 class="h5 mb-0"><i class="fa-solid fa-images text-primary me-2"></i>Homepage Photo Showcase</h2>
+      <p class="text-muted small mb-0">Upload featured photos displayed directly on the public landing page.</p>
+    </div>
+    <span class="badge text-bg-light border"><%= (homePhotos || []).length %> photo<%= (homePhotos || []).length === 1 ? '' : 's' %></span>
+  </div>
+
+  <form method="post" action="/website/home-photos" enctype="multipart/form-data" class="row g-2 align-items-end border rounded p-3 bg-light mb-3">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1">Select image (JPG, PNG, WebP)</label>
+      <input class="form-control form-control-sm" type="file" name="photo" accept="image/png,image/jpeg,image/webp" required>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1">Caption / description (optional)</label>
+      <input class="form-control form-control-sm" type="text" name="caption" maxlength="160" placeholder="e.g. Barangay Hall facade, Medical Mission, Clean-up Drive">
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-upload me-1"></i>Upload Photo</button>
+    </div>
+  </form>
+
+  <% if (homePhotos && homePhotos.length) { %>
+    <div class="row g-3">
+      <% homePhotos.forEach(ph => { %>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="border rounded overflow-hidden bg-white h-100 d-flex flex-column">
+            <div style="height:145px; overflow:hidden; background:#f1f5f9;">
+              <img src="/files/<%= ph.id %>" alt="<%= ph.caption || 'Homepage photo' %>" style="width:100%; height:100%; object-fit:cover;">
+            </div>
+            <div class="p-2 d-flex justify-content-between align-items-start gap-2 mt-auto">
+              <div class="small text-muted text-truncate" title="<%= ph.caption || '' %>"><%= ph.caption || 'No caption' %></div>
+              <form method="post" action="/website/home-photos/<%= ph.id %>/delete" data-confirm="Remove this photo from the homepage?">
+                <button class="btn btn-sm btn-outline-danger py-0 px-2" type="submit" title="Delete photo"><i class="fa-solid fa-trash"></i></button>
+              </form>
+            </div>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <div class="text-muted small">No homepage showcase photos uploaded yet. Upload photos above to feature them on the home page.</div>
+  <% } %>
+</div>
+
+<!-- HOMEPAGE CUSTOM QUICK LINKS -->
+<div class="card p-4" id="home-links">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+      <h2 class="h5 mb-0"><i class="fa-solid fa-up-right-from-square text-primary me-2"></i>Homepage Custom Quick Links</h2>
+      <p class="text-muted small mb-0">Configure custom clickable shortcut buttons shown on the homepage (internal paths like <code>/services</code> or external URLs like <code>https://...</code>).</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary" id="addQuickLinkBtn"><i class="fa-solid fa-plus me-1"></i>Add Quick Link</button>
+  </div>
+
+  <form method="post" action="/website/home-links" id="quickLinksForm">
+    <div id="quickLinksList">
+      <% const linksToRender = (homeQuickLinks && homeQuickLinks.length) ? homeQuickLinks : []; %>
+      <% linksToRender.forEach(link => { %>
+        <div class="border rounded p-2 mb-2 bg-light quick-link-row">
+          <div class="row g-2 align-items-center">
+            <div class="col-md-3">
+              <label class="form-label small mb-0 text-muted">Label *</label>
+              <input class="form-control form-control-sm" name="link_label" value="<%= link.label %>" maxlength="80" placeholder="e.g. Barangay Clearance" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small mb-0 text-muted">URL / Path *</label>
+              <input class="form-control form-control-sm font-monospace" name="link_url" value="<%= link.url %>" maxlength="300" placeholder="/services or https://..." required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-0 text-muted">FontAwesome Icon</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa-solid <%= link.icon || 'fa-link' %> icon-preview"></i></span>
+                <input class="form-control form-control-sm link-icon-input" name="link_icon" value="<%= link.icon || 'fa-link' %>" placeholder="fa-file-lines">
+              </div>
+            </div>
+            <div class="col-md-2 d-flex align-items-end justify-content-between gap-2 pt-3">
+              <div class="form-check mb-0">
+                <input type="hidden" name="link_new_tab" value="<%= link.new_tab ? '1' : '0' %>">
+                <input class="form-check-input new-tab-check" type="checkbox" <%= link.new_tab ? 'checked' : '' %>>
+                <label class="form-check-label small">New tab</label>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 remove-quick-link-btn" title="Remove link"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+
+    <div id="noLinksHint" class="text-muted small mb-3" style="<%= (homeQuickLinks && homeQuickLinks.length) ? 'display:none;' : '' %>">
+      No custom quick links configured yet. Click <b>+ Add Quick Link</b> to create shortcuts for residents.
+    </div>
+
+    <div class="mt-3 d-flex gap-2">
+      <button class="btn btn-primary btn-sm" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Save Quick Links</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  (function () {
+    const list = document.getElementById('quickLinksList');
+    const hint = document.getElementById('noLinksHint');
+    const addBtn = document.getElementById('addQuickLinkBtn');
+
+    function syncHint() {
+      if (!hint) return;
+      hint.style.display = list.querySelectorAll('.quick-link-row').length ? 'none' : '';
+    }
+
+    function createRow() {
+      const div = document.createElement('div');
+      div.className = 'border rounded p-2 mb-2 bg-light quick-link-row';
+      div.innerHTML =
+        '<div class="row g-2 align-items-center">' +
+          '<div class="col-md-3">' +
+            '<label class="form-label small mb-0 text-muted">Label *</label>' +
+            '<input class="form-control form-control-sm" name="link_label" maxlength="80" placeholder="e.g. Track Request" required>' +
+          '</div>' +
+          '<div class="col-md-4">' +
+            '<label class="form-label small mb-0 text-muted">URL / Path *</label>' +
+            '<input class="form-control form-control-sm font-monospace" name="link_url" maxlength="300" placeholder="/track or https://..." required>' +
+          '</div>' +
+          '<div class="col-md-3">' +
+            '<label class="form-label small mb-0 text-muted">FontAwesome Icon</label>' +
+            '<div class="input-group input-group-sm">' +
+              '<span class="input-group-text"><i class="fa-solid fa-link icon-preview"></i></span>' +
+              '<input class="form-control form-control-sm link-icon-input" name="link_icon" value="fa-link" placeholder="fa-link">' +
+            '</div>' +
+          '</div>' +
+          '<div class="col-md-2 d-flex align-items-end justify-content-between gap-2 pt-3">' +
+            '<div class="form-check mb-0">' +
+              '<input type="hidden" name="link_new_tab" value="0">' +
+              '<input class="form-check-input new-tab-check" type="checkbox">' +
+              '<label class="form-check-label small">New tab</label>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 remove-quick-link-btn" title="Remove link"><i class="fa-solid fa-xmark"></i></button>' +
+          '</div>' +
+        '</div>';
+      return div;
+    }
+
+    addBtn.addEventListener('click', () => {
+      const row = createRow();
+      list.appendChild(row);
+      syncHint();
+      row.querySelector('input[name="link_label"]').focus();
+    });
+
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.remove-quick-link-btn');
+      if (btn) {
+        btn.closest('.quick-link-row')?.remove();
+        syncHint();
+      }
+    });
+
+    list.addEventListener('change', (e) => {
+      if (e.target.classList.contains('new-tab-check')) {
+        const hidden = e.target.previousElementSibling;
+        if (hidden) hidden.value = e.target.checked ? '1' : '0';
+      }
+    });
+
+    list.addEventListener('input', (e) => {
+      if (e.target.classList.contains('link-icon-input')) {
+        const val = e.target.value.trim().toLowerCase().replace(/[^a-z0-9 -]/g, '');
+        const cls = val ? (val.startsWith('fa-') ? val : 'fa-' + val) : 'fa-link';
+        const iconEl = e.target.closest('.input-group')?.querySelector('.icon-preview');
+        if (iconEl) iconEl.className = 'fa-solid ' + cls + ' icon-preview';
+      }
+    });
+  })();
+</script>
 <%- include('../partials/foot') %>
