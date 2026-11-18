@@ -1,5 +1,28 @@
 <%- include('partials/head') %>
-<div class="page-head"><h1>Dashboard</h1><span class="text-muted">Welcome, <%= user.full_name || user.username %> · <%= fmtDate(new Date()) %></span></div>
+<%
+  const roleTitle = user.role === 'admin' ? 'Administrator' : (user.role_label || 'Staff');
+  const canHealth = user.role === 'admin'
+    || user.permissions == null
+    || (Array.isArray(user.permissions)
+      ? user.permissions.includes('health')
+      : String(user.permissions).includes('health'));
+%>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Dashboard</h1>
+    <span class="text-muted">
+      Welcome, <%= user.full_name || user.username %>
+      <span class="badge text-bg-light text-dark border ms-1"><%= roleTitle %></span>
+      · <%= fmtDate(new Date()) %>
+    </span>
+  </div>
+  <% if (canHealth) { %>
+    <a href="/health" class="btn btn-sm btn-outline-danger">
+      <i class="fa-solid fa-heart-pulse me-1"></i> Confidential Health Registry
+    </a>
+  <% } %>
+</div>
+
 <% const cards = [
   ['/residents', 'fa-users', stats.residents, 'Active residents', 'primary'],
   ['/households', 'fa-house-user', stats.households, 'Households', 'primary'],
@@ -9,24 +32,32 @@
   ['/incidents', 'fa-scale-balanced', stats.openIncidents, 'Unsettled incidents', 'danger'],
   ['/residents?status=pending', 'fa-user-clock', stats.pendingResidents, 'Residents awaiting verification', 'warning'],
   ['/concerns?status=received', 'fa-comments', stats.newConcerns, 'New community concerns', 'info'],
-]; %>
+];
+if (canHealth && typeof stats.activeHealthCases === 'number') {
+  cards.push(['/health?status=monitoring', 'fa-heart-pulse', stats.activeHealthCases, 'Active health cases', 'danger']);
+} %>
+
 <div class="row g-3 mb-4">
   <% cards.forEach(([href, icon, num, label, tone]) => { %>
     <div class="col-6 col-lg-3">
       <a href="<%= href %>" class="card stat stat-<%= tone %> d-block h-100">
-        <div class="d-flex justify-content-between align-items-start"><div class="num"><%= num.toLocaleString('en-PH') %></div><span class="stat-icon"><i class="fa-solid <%= icon %>"></i></span></div>
+        <div class="d-flex justify-content-between align-items-start">
+          <div class="num"><%= Number(num || 0).toLocaleString('en-PH') %></div>
+          <span class="stat-icon"><i class="fa-solid <%= icon %>"></i></span>
+        </div>
         <div class="lbl"><%= label %></div>
       </a>
     </div>
   <% }) %>
 </div>
+
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="card p-3 h-100">
       <h2 class="h6">Population profile</h2>
       <table class="table table-sm mb-0">
         <% [['Male', stats.male], ['Female', stats.female], ['Registered voters', stats.voters], ['Senior citizens (60+)', stats.seniors], ['Persons with disability', stats.pwd], ['4Ps beneficiaries', stats.fourPs]].forEach(([l, n]) => { %>
-          <tr><td><%= l %></td><td class="text-end fw-bold"><%= n %></td></tr>
+          <tr><td><%= l %></td><td class="text-end fw-bold"><%= Number(n || 0).toLocaleString('en-PH') %></td></tr>
         <% }) %>
       </table>
     </div>
@@ -39,8 +70,19 @@
       </div>
       <table class="table table-sm mb-0">
         <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Families</th><th class="text-end">Residents</th></tr></thead>
-        <% sitios.forEach(s => { %><tr><td><a href="/sitios/<%= s.id %>"><%= s.name %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=heads"><%= s.households %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=families"><%= s.families %></a></td><td class="text-end"><a href="/sitios/<%= s.id %>?view=residents"><%= s.residents %></a></td></tr><% }) %>
-        <% if (!sitios.length) { %><tr><td colspan="3" class="text-muted">No sitios yet. <a href="/sitios">Add sitios</a> to group households.</td></tr><% } %>
+        <tbody>
+          <% sitios.forEach(s => { %>
+            <tr>
+              <td><a href="/sitios/<%= s.id %>"><%= s.name %></a></td>
+              <td class="text-end"><a href="/sitios/<%= s.id %>?view=heads"><%= s.households %></a></td>
+              <td class="text-end"><a href="/sitios/<%= s.id %>?view=families"><%= s.families %></a></td>
+              <td class="text-end"><a href="/sitios/<%= s.id %>?view=residents"><%= s.residents %></a></td>
+            </tr>
+          <% }) %>
+          <% if (!sitios.length) { %>
+            <tr><td colspan="4" class="text-muted">No sitios yet. <a href="/sitios">Add sitios</a> to group households.</td></tr>
+          <% } %>
+        </tbody>
       </table>
     </div>
   </div>

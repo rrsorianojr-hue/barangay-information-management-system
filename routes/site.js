@@ -21,6 +21,16 @@ function parseJsonSetting(raw, fallback = []) {
   }
 }
 
+function parseOrgCategories(raw) {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  } catch (e) {
+    return String(raw).split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+  }
+}
+
 router.use((req, res, next) => {
   res.locals.site = true;
   next();
@@ -166,23 +176,53 @@ router.get('/population', async (req, res) => {
   const hhCount = await count('SELECT count(*)::int n FROM households WHERE ($1=0 OR sitio_id=$1)', [activeSitioId]);
   const famCount = await count('SELECT count(*)::int n FROM families f JOIN households h ON h.id=f.household_id WHERE ($1=0 OR h.sitio_id=$1)', [activeSitioId]);
 
+  const parsedExtras = residentsExtra.map((row) => {
+    try {
+      const obj = JSON.parse(row.extra || '{}');
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
   // Aggregate sectoral & affiliation counts without exposing any resident identities
   const sectoralStats = fieldDefs.map((f) => {
     const opts = String(f.options || '').split('\n').map((x) => x.trim()).filter(Boolean);
     const counts = Object.fromEntries(opts.map((o) => [o, 0]));
-    for (const row of residentsExtra) {
-      try {
-        const obj = JSON.parse(row.extra || '{}');
-        const val = obj[f.id];
-        if (Array.isArray(val)) {
-          for (const v of val) if (counts[v] !== undefined) counts[v]++;
-        } else if (typeof val === 'string' && counts[val] !== undefined) {
-          counts[val]++;
-        }
-      } catch (e) {}
+    for (const obj of parsedExtras) {
+      const val = obj[f.id];
+      if (Array.isArray(val)) {
+        for (const v of val) if (counts[v] !== undefined) counts[v]++;
+      } else if (typeof val === 'string' && counts[val] !== undefined) {
+        counts[val]++;
+      }
     }
     return { label: f.label, group_name: f.group_name, counts };
   });
+
+  // Aggregate community organization memberships anonymously (RA 10173 compliant)
+  const configuredOrgs = parseOrgCategories(res.locals.settings.org_categories);
+  const orgCounts = Object.fromEntries(configuredOrgs.map((name) => [name, 0]));
+  for (const obj of parsedExtras) {
+    if (Array.isArray(obj._orgs)) {
+      for (const orgName of obj._orgs) {
+        const cleanOrg = String(orgName || '').trim();
+        if (!cleanOrg) continue;
+        orgCounts[cleanOrg] = (orgCounts[cleanOrg] || 0) + 1;
+      }
+    }
+  }
+  const orgStats = Object.entries(orgCounts)
+    .map(([name, members]) => ({ name, count: members }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  if (orgStats.length) {
+    sectoralStats.push({
+      label: 'Community Organizations & Associations',
+      group_name: 'affiliation',
+      counts: Object.fromEntries(orgStats.map((o) => [o.name, o.count])),
+    });
+  }
 
   res.render('site/population', {
     title: selectedSitio ? `Population Profile — Sitio ${selectedSitio.name}` : 'Barangay Population Profile',
@@ -192,6 +232,7 @@ router.get('/population', async (req, res) => {
     civilRows,
     sitioBreakdown,
     sectoralStats,
+    orgStats,
   });
 });
 

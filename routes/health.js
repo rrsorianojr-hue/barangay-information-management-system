@@ -99,6 +99,7 @@ router.get('/health', async (req, res) => {
     sitioId,
     search,
     today: u.today(),
+    canDelete: req.user.role === 'admin',
   });
 });
 
@@ -106,18 +107,24 @@ router.post('/health', async (req, res) => {
   const b = req.body;
   const residentId = u.toInt(b.resident_id) || null;
   const resident = residentId ? await db.one('SELECT * FROM residents WHERE id=$1', [residentId]) : null;
-  const patientName = resident ? u.fullName(resident) : u.clean(b.patient_name);
-  const diseaseType = CASE_TYPES.includes(b.disease_type) ? b.disease_type : u.clean(b.disease_type);
+  const patientName = resident ? u.fullName(resident) : (u.clean(b.patient_name) || '').slice(0, 140);
+  const rawDisease = CASE_TYPES.includes(b.disease_type) ? b.disease_type : u.clean(b.disease_type);
+  const diseaseType = rawDisease ? rawDisease.slice(0, 120) : '';
+  const targetSitioId = u.toInt(b.sitio_id) || (resident && resident.sitio_id) || null;
 
   if (!patientName || !diseaseType) {
     u.flash(req, 'danger', 'Please select a resident (or enter a patient name) and choose the disease/health condition.');
+    return res.redirect('/health');
+  }
+  if (targetSitioId && !u.canEditSitio(req.user, targetSitioId)) {
+    u.flash(req, 'danger', u.SITIO_DENIED);
     return res.redirect('/health');
   }
 
   const row = await db.ins('health_cases', {
     resident_id: resident ? resident.id : null,
     patient_name: patientName,
-    sitio_id: u.toInt(b.sitio_id) || (resident && resident.sitio_id) || null,
+    sitio_id: targetSitioId,
     disease_type: diseaseType,
     date_reported: /^\d{4}-\d{2}-\d{2}$/.test(b.date_reported || '') ? b.date_reported : u.today(),
     status: CASE_STATUSES.includes(b.status) ? b.status : 'monitoring',
@@ -139,6 +146,11 @@ router.post('/health/:id/update', async (req, res) => {
     u.flash(req, 'danger', 'Health case not found.');
     return res.redirect('/health');
   }
+  if (existing.sitio_id && !u.canEditSitio(req.user, existing.sitio_id)) {
+    u.flash(req, 'danger', u.SITIO_DENIED);
+    return res.redirect('/health');
+  }
+
   const status = CASE_STATUSES.includes(req.body.status) ? req.body.status : existing.status;
   await db.upd('health_cases', id, {
     status,
@@ -154,9 +166,12 @@ router.post('/health/:id/update', async (req, res) => {
 
 router.post('/health/:id/delete', u.requireAdmin, async (req, res) => {
   const id = u.toInt(req.params.id);
-  await db.q('DELETE FROM health_cases WHERE id=$1', [id]);
-  await u.audit(req, 'deleted', 'health case', id, 'Deleted confidential health case');
-  u.flash(req, 'success', 'Health case deleted.');
+  const existing = await db.one('SELECT id, disease_type FROM health_cases WHERE id=$1', [id]);
+  if (existing) {
+    await db.q('DELETE FROM health_cases WHERE id=$1', [id]);
+    await u.audit(req, 'deleted', 'health case', id, `Deleted confidential ${existing.disease_type} case #${id}`);
+    u.flash(req, 'success', 'Health case deleted.');
+  }
   res.redirect('/health');
 });
 

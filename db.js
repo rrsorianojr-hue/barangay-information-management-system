@@ -64,11 +64,27 @@ async function upd(table, id, obj) {
 }
 
 async function ensureMigrations() {
-  // Run each ALTER TABLE individually so one failure never blocks the next
+  // Run each statement individually so one failure never blocks the next
   const statements = [
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT',
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT',
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS suffix TEXT',
+    `CREATE TABLE IF NOT EXISTS health_cases (
+      id SERIAL PRIMARY KEY,
+      resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
+      patient_name TEXT NOT NULL,
+      sitio_id INTEGER REFERENCES sitios(id) ON DELETE SET NULL,
+      disease_type TEXT NOT NULL,
+      date_reported TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'monitoring',
+      symptoms_notes TEXT,
+      action_taken TEXT,
+      referred_to TEXT,
+      recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_health_cases_status ON health_cases(status)',
   ];
   for (const sql of statements) {
     try {

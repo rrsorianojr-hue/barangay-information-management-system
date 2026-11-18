@@ -9,8 +9,8 @@
      const modStr = m === null ? 'All sections' : (!m.length ? 'View only (no edits)' : permissionModules.filter(pm => m.includes(pm.key)).map(pm => pm.key).join(', '));
      return `${sitioStr} · Edit: ${modStr}`;
    };
-   const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join('');
-   const modBoxes = (prefix, chosen) => permissionModules.map(pm => `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="permissions" value="${pm.key}" id="${prefix}m_${pm.key}" ${chosen && chosen.includes(pm.key) ? 'checked' : ''}><label class="form-check-label" for="${prefix}m_${pm.key}">${escapeHtml(pm.label)}</label></div>`).join(''); %>
+   const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input access-item" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join('');
+   const modBoxes = (prefix, chosen) => permissionModules.map(pm => `<div class="form-check form-check-inline"><input class="form-check-input access-item" type="checkbox" name="permissions" value="${pm.key}" id="${prefix}m_${pm.key}" ${chosen && chosen.includes(pm.key) ? 'checked' : ''}><label class="form-check-label" for="${prefix}m_${pm.key}">${escapeHtml(pm.label)}</label></div>`).join(''); %>
 
 <div class="page-head">
   <h1>User accounts</h1>
@@ -32,29 +32,39 @@
 <% if (tab === 'staff') { %>
   <div class="card p-3 mb-3">
     <h2 class="h6">Add a staff / custom role account</h2>
-    <form class="row g-2" method="post" action="/users" autocomplete="off">
+    <form class="row g-2" method="post" action="/users" autocomplete="off" id="addUserForm">
       <div class="col-md-3"><label class="form-label small mb-0">Full name</label><input class="form-control" name="full_name"></div>
       <div class="col-md-2"><label class="form-label small mb-0">Username</label><input class="form-control" name="username" required></div>
       <div class="col-md-2"><label class="form-label small mb-0">Password (8+ chars)</label><input class="form-control" type="password" name="password" minlength="8" autocomplete="new-password" required></div>
-      <div class="col-md-2"><label class="form-label small mb-0">System Level</label><select class="form-select" name="role"><option value="staff">Staff / Custom Role</option><option value="admin">Administrator</option></select></div>
-      <div class="col-md-3"><label class="form-label small mb-0">Role Title (New or Existing)</label>
-        <input class="form-control" name="role_label" list="role_list" placeholder="e.g. Secretary, Clerk, BHW">
+      <div class="col-md-2">
+        <label class="form-label small mb-0">System Level</label>
+        <select class="form-select" name="role" id="newUserRole">
+          <option value="staff">Staff / Custom Role</option>
+          <option value="admin">Administrator</option>
+        </select>
+      </div>
+      <div class="col-md-3" id="newUserRoleLabelWrap">
+        <label class="form-label small mb-0">Role Title (New or Existing)</label>
+        <input class="form-control" name="role_label" maxlength="60" list="role_list" placeholder="e.g. Secretary, Clerk, BHW">
         <datalist id="role_list">
           <% existingRoles.forEach(rl => { %><option value="<%= rl %>"><% }) %>
         </datalist>
       </div>
-      <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sections this role may edit (uncheck all for View-Only)</label>
+      <div class="col-12 mt-2 staff-only-perm">
+        <label class="form-label small mb-0 fw-semibold">Sections this role may access &amp; edit (uncheck all for View-Only)</label>
         <div class="sitio-access" data-access>
-          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
           <%- modBoxes('new_', []) %>
         </div>
       </div>
-      <div class="col-12 mt-2"><label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
+      <div class="col-12 mt-2 staff-only-perm">
+        <label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
         <div class="sitio-access" data-access>
-          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
           <%- boxes('new_', []) %>
         </div>
-        <div class="form-text">Everyone can view records; only checked sections and sitios can be edited. Administrators can edit everything.</div></div>
+        <div class="form-text">Staff can view general records; only checked sections and sitios can be edited. Confidential health cases require the Health permission. Administrators can edit everything.</div>
+      </div>
       <div class="col-12"><button class="btn btn-primary">Add account</button></div>
     </form>
   </div>
@@ -66,7 +76,13 @@
         <% rows.forEach(r => { %>
           <tr>
             <td><b><%= r.username %></b><br><small class="text-muted"><%= r.full_name %></small></td>
-            <td><%= r.role === 'admin' ? 'Administrator' : (r.role_label || 'Staff') %></td>
+            <td>
+              <% if (r.role === 'admin') { %>
+                <span class="badge text-bg-primary">Administrator</span>
+              <% } else { %>
+                <span class="badge text-bg-light text-dark border"><%= r.role_label || 'Staff' %></span>
+              <% } %>
+            </td>
             <td style="min-width:300px">
               <%= accessText(r) %>
               <% if (r.role === 'staff') { %>
@@ -74,19 +90,19 @@
                   <form method="post" action="/users/<%= r.id %>/sitios" class="mt-2 p-2 border rounded bg-light">
                     <div class="mb-2">
                       <label class="form-label small mb-0 fw-semibold">Role Title</label>
-                      <input class="form-control form-control-sm" name="role_label" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
+                      <input class="form-control form-control-sm" name="role_label" maxlength="60" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
                     </div>
                     <div class="mb-2">
-                      <div class="small fw-semibold">Allowed to edit sections:</div>
+                      <div class="small fw-semibold">Allowed to access &amp; edit sections:</div>
                       <div class="sitio-access" data-access>
-                        <div class="form-check"><input class="form-check-input" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
+                        <div class="form-check"><input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
                         <%- modBoxes('u' + r.id + '_', modAccess(r) || []) %>
                       </div>
                     </div>
                     <div class="mb-2">
                       <div class="small fw-semibold">Allowed to edit sitios:</div>
                       <div class="sitio-access" data-access>
-                        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
+                        <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
                         <%- boxes('u' + r.id + '_', access(r) || []) %>
                       </div>
                     </div>
@@ -176,5 +192,36 @@
     </table>
   </div>
 <% } %>
+
+<script>
+  (function () {
+    const roleSel = document.getElementById('newUserRole');
+    const roleWrap = document.getElementById('newUserRoleLabelWrap');
+    const staffPerms = document.querySelectorAll('.staff-only-perm');
+    if (roleSel) {
+      const syncRoleFields = () => {
+        const isAdmin = roleSel.value === 'admin';
+        if (roleWrap) roleWrap.style.display = isAdmin ? 'none' : '';
+        staffPerms.forEach((el) => { el.style.display = isAdmin ? 'none' : ''; });
+      };
+      roleSel.addEventListener('change', syncRoleFields);
+      syncRoleFields();
+    }
+
+    document.querySelectorAll('[data-access]').forEach((group) => {
+      const allBox = group.querySelector('.access-all');
+      const items = group.querySelectorAll('.access-item');
+      if (!allBox) return;
+      allBox.addEventListener('change', () => {
+        if (allBox.checked) items.forEach((cb) => { cb.checked = false; });
+      });
+      items.forEach((cb) => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) allBox.checked = false;
+        });
+      });
+    });
+  })();
+</script>
 
 <%- include('partials/foot') %>

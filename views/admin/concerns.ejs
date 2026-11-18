@@ -1,26 +1,118 @@
 <%- include('../partials/head') %>
-<div class="page-head"><h1>Community concerns</h1></div>
-<form class="row g-2 mb-3" method="get">
-  <div class="col-auto"><select class="form-select" name="status"><option value="">All statuses</option><% statuses.forEach(s => { %><option <%= status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
-  <div class="col-auto"><select class="form-select" name="type"><option value="">All types</option><% types.forEach(t => { %><option <%= type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
-  <div class="col-auto"><button class="btn btn-outline-primary">Filter</button></div>
+<%
+  const searchVal = String(locals.q || '').trim();
+  const receivedCount = rows.filter(f => f.status === 'received').length;
+  const inProgressCount = rows.filter(f => f.status === 'in progress').length;
+%>
+
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Community concerns</h1>
+    <span class="text-muted small">
+      <%= rows.length %> record<%= rows.length === 1 ? '' : 's' %> shown
+      <% if (receivedCount) { %> · <span class="text-warning fw-semibold"><%= receivedCount %> newly received</span><% } %>
+      <% if (inProgressCount) { %> · <span class="text-info fw-semibold"><%= inProgressCount %> in progress</span><% } %>
+    </span>
+  </div>
+</div>
+
+<form class="row g-2 mb-3 align-items-center" method="get" id="concernsFilterForm">
+  <div class="col-md-4">
+    <input class="form-control" type="search" name="q" id="concernQuickSearch" value="<%= searchVal %>" placeholder="Search tracking no., subject, or sender...">
+  </div>
+  <div class="col-auto">
+    <select class="form-select" name="status">
+      <option value="">All statuses</option>
+      <% statuses.forEach(s => { %>
+        <option value="<%= s %>" <%= status === s ? 'selected' : '' %>><%= s %></option>
+      <% }) %>
+    </select>
+  </div>
+  <div class="col-auto">
+    <select class="form-select" name="type">
+      <option value="">All types</option>
+      <% types.forEach(t => { %>
+        <option value="<%= t %>" <%= type === t ? 'selected' : '' %>><%= t %></option>
+      <% }) %>
+    </select>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-outline-primary">Filter</button>
+    <% if (status || type || searchVal) { %>
+      <a class="btn btn-link btn-sm text-decoration-none" href="/concerns">Reset</a>
+    <% } %>
+  </div>
 </form>
+
 <div class="card table-responsive">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Tracking no.</th><th>Type</th><th>Subject</th><th>From</th><th>Received</th><th>Status</th></tr></thead>
+  <table class="table table-hover align-middle mb-0" id="concernsTable">
+    <thead>
+      <tr>
+        <th>Tracking no.</th>
+        <th>Type</th>
+        <th>Subject</th>
+        <th>From</th>
+        <th>Received</th>
+        <th>Status</th>
+      </tr>
+    </thead>
     <tbody>
-      <% rows.forEach(f => { %>
-        <tr>
-          <td><a href="/concerns/<%= f.id %>"><b><%= f.tracking_no %></b></a></td>
-          <td><%= f.type %></td>
-          <td><%= f.subject || f.message.slice(0, 60) %></td>
-          <td><%= f.anonymous ? 'Anonymous' : (f.name || '—') %></td>
-          <td class="text-nowrap"><%= fmtDate(f.created_at, true) %></td>
-          <td><%- badge(f.status) %></td>
+      <% rows.forEach(f => {
+           const preview = f.subject || String(f.message || '').slice(0, 60);
+           const senderLabel = f.anonymous ? 'Anonymous' : (f.name || '—');
+           const hay = [f.tracking_no, f.type, f.subject, f.message, f.anonymous ? 'anonymous' : f.name, f.status].filter(Boolean).join(' ').toLowerCase();
+      %>
+        <tr data-search="<%= hay %>">
+          <td class="text-nowrap">
+            <a href="/concerns/<%= f.id %>"><b><%= f.tracking_no %></b></a>
+          </td>
+          <td class="text-nowrap"><span class="badge text-bg-light text-dark border"><%= f.type %></span></td>
+          <td>
+            <a href="/concerns/<%= f.id %>" class="text-decoration-none text-dark"><%= preview || '(No subject)' %></a>
+            <% if (f.response) { %>
+              <span class="badge text-bg-success ms-1" title="Staff reply sent"><i class="fa-solid fa-reply me-1"></i>Replied</span>
+            <% } %>
+          </td>
+          <td>
+            <% if (f.anonymous) { %>
+              <span class="text-muted"><i class="fa-solid fa-user-secret me-1"></i>Anonymous</span>
+            <% } else { %>
+              <%= senderLabel %>
+            <% } %>
+          </td>
+          <td class="text-nowrap small text-muted"><%= fmtDate(f.created_at, true) %></td>
+          <td class="text-nowrap"><%- badge(f.status) %></td>
         </tr>
       <% }) %>
-      <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No concerns found.</td></tr><% } %>
+      <tr id="concernsEmptyRow" style="<%= rows.length ? 'display:none;' : '' %>">
+        <td colspan="6" class="text-center text-muted py-4">No concerns found.</td>
+      </tr>
     </tbody>
   </table>
 </div>
+
+<script>
+  (function () {
+    const input = document.getElementById('concernQuickSearch');
+    const tbody = document.querySelector('#concernsTable tbody');
+    const emptyRow = document.getElementById('concernsEmptyRow');
+    if (!input || !tbody) return;
+
+    const dataRows = Array.from(tbody.querySelectorAll('tr[data-search]'));
+    function filterRows() {
+      const q = input.value.trim().toLowerCase();
+      let visible = 0;
+      dataRows.forEach((tr) => {
+        const match = !q || (tr.getAttribute('data-search') || '').includes(q);
+        tr.style.display = match ? '' : 'none';
+        if (match) visible++;
+      });
+      if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
+    }
+
+    input.addEventListener('input', filterRows);
+    if (input.value.trim()) filterRows();
+  })();
+</script>
+
 <%- include('../partials/foot') %>

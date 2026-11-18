@@ -293,7 +293,7 @@ router.post('/users/:id/sitios', async (req, res) => {
   else {
     const access = await sitioAccess(req.body);
     const permsJson = modulePermissionsJson(req.body);
-    const roleLabel = u.clean(req.body.role_label);
+    const roleLabel = (u.clean(req.body.role_label) || '').slice(0, 60) || null;
     await db.upd('users', id, { sitio_ids: access, permissions: permsJson, role_label: roleLabel });
     const parsed = u.parsePermissions(permsJson);
     await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}, edit=${parsed === null ? 'all' : parsed.join(',') || 'view-only'}`);
@@ -306,7 +306,8 @@ router.post('/users', async (req, res) => {
   const username = String(req.body.username || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   const role = req.body.role === 'admin' ? 'admin' : 'staff';
-  const roleLabel = role === 'admin' ? null : (u.clean(req.body.role_label) || u.clean(req.body.existing_role));
+  const rawRoleLabel = u.clean(req.body.role_label) || u.clean(req.body.existing_role);
+  const roleLabel = role === 'admin' ? null : (rawRoleLabel ? rawRoleLabel.slice(0, 60) : null);
   if (!/^[a-z0-9._]{4,30}$/.test(username)) u.flash(req, 'danger', 'Username must be 4-30 characters: letters, numbers, dot or underscore.');
   else if (password.length < 8) u.flash(req, 'danger', 'Password must be at least 8 characters.');
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) u.flash(req, 'danger', 'That username is already taken.');
@@ -331,7 +332,9 @@ router.post('/users/:id/toggle', async (req, res) => {
   const tab = req.body.tab === 'residents' ? 'residents' : 'staff';
   const row = await db.one('SELECT * FROM users WHERE id=$1', [id]);
   if (!row || row.id === req.user.id) u.flash(req, 'danger', 'You cannot disable your own account.');
-  else {
+  else if (row.active && row.role === 'admin' && (await db.one("SELECT count(*)::int n FROM users WHERE role='admin' AND active")).n <= 1) {
+    u.flash(req, 'danger', 'The last active administrator account cannot be disabled.');
+  } else {
     await db.upd('users', id, { active: !row.active });
     await u.audit(req, row.active ? 'disabled' : 'enabled', 'user', id, row.username);
     u.flash(req, 'success', `Account ${row.active ? 'disabled' : 'enabled'}.`);
