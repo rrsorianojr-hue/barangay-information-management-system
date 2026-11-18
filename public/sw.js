@@ -1,7 +1,12 @@
-// Offline Resilience Service Worker for Barangay Information Management System
-const CACHE_NAME = 'bims-offline-v1';
-const STATIC_ASSETS = [
+// Offline-First Service Worker for Barangay Information Management System (Android, iOS & Laptop)
+const CACHE_NAME = 'bims-offline-v2';
+const PRECACHE_URLS = [
+  '/offline-app',
+  '/manifest.json',
+  '/icon.svg',
   '/css/style.css',
+  '/js/app.js',
+  '/js/offline-sync.js',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css',
@@ -9,7 +14,9 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)))
+    )
   );
   self.skipWaiting();
 });
@@ -28,12 +35,46 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache login, logout, or sensitive health pages
-  if (url.pathname.startsWith('/login') || url.pathname.startsWith('/logout') || url.pathname.startsWith('/health')) {
+
+  // Never intercept auth, health, or live JSON API calls
+  if (
+    url.pathname.startsWith('/login') ||
+    url.pathname.startsWith('/logout') ||
+    url.pathname.startsWith('/health') ||
+    url.pathname.startsWith('/api/')
+  ) {
     return;
   }
 
-  // Network-first with cache fallback for HTML pages & static assets
+  // Cache-first for static assets (CSS, JS, fonts, icons)
+  if (
+    url.pathname.startsWith('/css/') ||
+    url.pathname.startsWith('/js/') ||
+    url.pathname === '/manifest.json' ||
+    url.pathname === '/icon.svg' ||
+    url.hostname.includes('jsdelivr.net') ||
+    url.hostname.includes('cloudflare.com') ||
+    url.hostname.includes('googleapis.com') ||
+    url.hostname.includes('gstatic.com')
+  ) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkFetch;
+      })
+    );
+    return;
+  }
+
+  // Network-first with cache fallback for HTML pages (always caches /offline-app)
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -43,14 +84,15 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() =>
-        caches.match(req).then((cached) => {
-          if (cached) return cached;
-          return new Response(
-            '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h2>You are currently offline</h2><p>Internet connection at the Barangay Hall was interrupted. Previously viewed pages are available from cache, and changes will resume once reconnected.</p><button onclick="location.reload()">Retry Connection</button></body></html>',
-            { headers: { 'Content-Type': 'text/html' } }
-          );
-        })
-      )
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        const offlineApp = await caches.match('/offline-app');
+        if (offlineApp) return offlineApp;
+        return new Response(
+          '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h2>Offline Mode</h2><p>Open the Offline Field App while connected once so it caches on this device.</p><button onclick="location.reload()">Retry</button></body></html>',
+          { headers: { 'Content-Type': 'text/html' } }
+        );
+      })
   );
 });

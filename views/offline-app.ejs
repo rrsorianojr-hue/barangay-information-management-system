@@ -1,0 +1,570 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0"><i class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Offline Field App</h1>
+    <div class="text-muted small">Download resources while online → Encode residents, households &amp; incidents offline → Auto-sync when back online</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" id="installAppBtn" class="btn btn-outline-dark" style="display:none;">
+      <i class="fa-solid fa-download me-1"></i>Install App on Device
+    </button>
+    <button type="button" id="downloadOfflineBtn" class="btn btn-primary">
+      <i class="fa-solid fa-cloud-arrow-down me-1"></i>1. Download Offline Data
+    </button>
+    <button type="button" id="syncNowBtn" class="btn btn-success">
+      <i class="fa-solid fa-rotate me-1"></i>Sync Now (<span id="outboxCountBadge">0</span>)
+    </button>
+  </div>
+</div>
+
+<!-- Connection & Local Cache Status Cards -->
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <div class="small text-muted">Connection Status</div>
+      <div class="fs-5 fw-bold mt-1" id="connStatusText">Checking...</div>
+      <div class="small text-muted mt-1" id="connSubText">Auto-sync triggers automatically once signal returns.</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <div class="small text-muted">Downloaded Offline Resources</div>
+      <div class="fw-bold mt-1" id="cacheSummaryText">Not yet downloaded</div>
+      <div class="small text-muted mt-1" id="cacheDateText">Tap "Download Offline Data" while online at the Barangay Hall.</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <div class="small text-muted">Pending Sync Queue (Outbox)</div>
+      <div class="fs-5 fw-bold mt-1"><span id="pendingQueueCount">0</span> record(s) waiting</div>
+      <div class="small text-muted mt-1">Stored safely on this phone/laptop until uploaded.</div>
+    </div>
+  </div>
+</div>
+
+<div id="offlineAlertBox"></div>
+
+<!-- Tabs: Encode Resident | Search & Edit Offline | Household | Incident | Sync Queue -->
+<ul class="nav nav-pills mb-3 gap-1" id="fieldAppTabs" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-new-resident" type="button"><i class="fa-solid fa-user-plus me-1"></i>Encode Resident</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-search-residents" type="button"><i class="fa-solid fa-magnifying-glass me-1"></i>Offline Residents (<span id="localResCount">0</span>)</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-household" type="button"><i class="fa-solid fa-house-chimney me-1"></i>Encode Household</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-incident" type="button"><i class="fa-solid fa-scale-balanced me-1"></i>Field Incident / Blotter</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-outbox" type="button"><i class="fa-solid fa-list-check me-1"></i>Sync Queue (<span id="tabOutboxCount">0</span>)</button></li>
+</ul>
+
+<div class="tab-content">
+  <!-- TAB 1: ENCODE NEW RESIDENT -->
+  <div class="tab-pane fade show active" id="tab-new-resident">
+    <form class="card p-3" id="offlineResidentForm">
+      <h2 class="h6 mb-3">Encode New Resident (Works Offline &amp; Online)</h2>
+      <div class="row g-2">
+        <div class="col-md-3">
+          <label class="form-label small mb-0">First Name *</label>
+          <input class="form-control" name="first_name" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Middle Name</label>
+          <input class="form-control" name="middle_name">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Last Name *</label>
+          <input class="form-control" name="last_name" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Suffix</label>
+          <input class="form-control" name="suffix" placeholder="Jr., Sr., III">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Birthdate</label>
+          <input class="form-control" type="date" name="birthdate">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Sex</label>
+          <select class="form-select" name="sex">
+            <option value="">-- Select --</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Civil Status</label>
+          <select class="form-select" name="civil_status">
+            <option value="Single">Single</option>
+            <option value="Married">Married</option>
+            <option value="Widowed">Widowed</option>
+            <option value="Separated">Separated</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Occupation</label>
+          <input class="form-control" name="occupation">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Sitio / Purok *</label>
+          <select class="form-select" name="sitio_id" id="resSitioSelect">
+            <option value="">-- Download offline data first --</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Household (Optional)</label>
+          <select class="form-select" name="household_id" id="resHouseholdSelect">
+            <option value="">-- None / Unassigned --</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Contact Number</label>
+          <input class="form-control" name="phone" placeholder="09XXXXXXXXX">
+        </div>
+
+        <div class="col-12">
+          <label class="form-label small mb-0">Street / House Address</label>
+          <input class="form-control" name="address" placeholder="House No., Street, Purok">
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-4 pt-2">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="voter" id="chkVoter">
+            <label class="form-check-label" for="chkVoter">Registered Voter</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_pwd" id="chkPwd">
+            <label class="form-check-label" for="chkPwd">Person with Disability (PWD)</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_4ps" id="chk4ps">
+            <label class="form-check-label" for="chk4ps">4Ps Beneficiary</label>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label small mb-0">Remarks / Notes</label>
+          <input class="form-control" name="remarks">
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-floppy-disk me-1"></i>Save Resident (Queue for Sync)
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- TAB 2: OFFLINE RESIDENT DIRECTORY & QUICK EDIT -->
+  <div class="tab-pane fade" id="tab-search-residents">
+    <div class="card p-3">
+      <div class="row g-2 mb-3">
+        <div class="col-md-6">
+          <input class="form-control" id="offlineResSearch" placeholder="Search downloaded residents by name or address...">
+        </div>
+        <div class="col-md-4">
+          <select class="form-select" id="offlineResSitioFilter">
+            <option value="">All Sitios</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Sex / Birthdate</th>
+              <th>Sitio / Address</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="offlineResidentsTbody">
+            <tr><td colspan="5" class="text-center text-muted py-3">No downloaded residents yet. Click <b>Download Offline Data</b> while online.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: ENCODE HOUSEHOLD -->
+  <div class="tab-pane fade" id="tab-new-household">
+    <form class="card p-3" id="offlineHouseholdForm">
+      <h2 class="h6 mb-3">Encode New Household</h2>
+      <div class="row g-2">
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Household Number *</label>
+          <input class="form-control" name="household_no" required placeholder="e.g. HH-2026-0145">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Sitio *</label>
+          <select class="form-select" name="sitio_id" id="hhSitioSelect"></select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Purok / Zone</label>
+          <input class="form-control" name="purok">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Address</label>
+          <input class="form-control" name="address">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Notes</label>
+          <input class="form-control" name="notes">
+        </div>
+      </div>
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save Household</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- TAB 4: FIELD INCIDENT / BLOTTER -->
+  <div class="tab-pane fade" id="tab-new-incident">
+    <form class="card p-3" id="offlineIncidentForm">
+      <h2 class="h6 mb-3">Record Field Incident / Complaint</h2>
+      <div class="row g-2">
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Incident Type *</label>
+          <input class="form-control" name="type" required placeholder="e.g. Boundary Dispute, Noise, Altercation">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Complainant *</label>
+          <input class="form-control" name="complainant" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Respondent</label>
+          <input class="form-control" name="respondent">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Incident Date</label>
+          <input class="form-control" type="date" name="incident_date" value="<%= new Date().toISOString().slice(0,10) %>">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Incident Time</label>
+          <input class="form-control" name="incident_time" placeholder="e.g. 2:30 PM">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Location</label>
+          <input class="form-control" name="location">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Details *</label>
+          <textarea class="form-control" name="details" rows="3" required></textarea>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save Incident Report</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- TAB 5: SYNC QUEUE (OUTBOX) -->
+  <div class="tab-pane fade" id="tab-outbox">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Queued Records Waiting for Upload</h2>
+        <button type="button" class="btn btn-sm btn-success" onclick="window.BimsOffline && window.BimsOffline.syncNow()">
+          <i class="fa-solid fa-rotate me-1"></i>Upload All Now
+        </button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Record Summary</th>
+              <th>Encoded At</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="outboxTbody">
+            <tr><td colspan="5" class="text-center text-muted py-3">All offline records are synced.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Edit Modal for Downloaded Offline Residents -->
+<div class="modal fade" id="editOfflineResModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="editOfflineResForm">
+      <div class="modal-header">
+        <h5 class="modal-title">Update Resident (Offline Capable)</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-2">
+        <input type="hidden" name="id" id="editResId">
+        <div class="col-6">
+          <label class="form-label small mb-0">First Name</label>
+          <input class="form-control form-control-sm" name="first_name" id="editResFirst" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-0">Last Name</label>
+          <input class="form-control form-control-sm" name="last_name" id="editResLast" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-0">Phone</label>
+          <input class="form-control form-control-sm" name="phone" id="editResPhone">
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-0">Occupation</label>
+          <input class="form-control form-control-sm" name="occupation" id="editResOcc">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Address</label>
+          <input class="form-control form-control-sm" name="address" id="editResAddr">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Remarks</label>
+          <input class="form-control form-control-sm" name="remarks" id="editResRemarks">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary">Save Update to Sync Queue</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  let cachedSitios = [];
+  let cachedResidents = [];
+  let deferredInstallPrompt = null;
+
+  function showAlert(type, msg) {
+    const box = document.getElementById('offlineAlertBox');
+    box.innerHTML = `<div class="alert alert-${type} alert-dismissible fade show py-2">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+  }
+
+  // Handle Android / Desktop Chrome / Edge native Install App prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = document.getElementById('installAppBtn');
+    if (btn) btn.style.display = '';
+  });
+
+  document.getElementById('installAppBtn')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('installAppBtn').style.display = 'none';
+  });
+
+  function updateOnlineCards() {
+    const online = navigator.onLine;
+    const statusEl = document.getElementById('connStatusText');
+    statusEl.innerHTML = online
+      ? '<span class="text-success"><i class="fa-solid fa-wifi me-1"></i>Online (Connected)</span>'
+      : '<span class="text-warning"><i class="fa-solid fa-wifi-slash me-1"></i>Offline Mode (Field Encoding)</span>';
+  }
+
+  async function refreshUI() {
+    updateOnlineCards();
+    if (!window.BimsOffline) return;
+
+    const info = await BimsOffline.getBootstrapInfo();
+    cachedSitios = await BimsOffline.getSitios();
+    const households = await BimsOffline.getHouseholds();
+    cachedResidents = await BimsOffline.getResidents();
+    const outbox = await BimsOffline.getOutbox();
+
+    document.getElementById('outboxCountBadge').textContent = outbox.length;
+    document.getElementById('pendingQueueCount').textContent = outbox.length;
+    document.getElementById('tabOutboxCount').textContent = outbox.length;
+    document.getElementById('localResCount').textContent = cachedResidents.length;
+
+    if (info && info.counts) {
+      document.getElementById('cacheSummaryText').textContent =
+        `${info.counts.residents} Residents · ${info.counts.households} Households · ${info.counts.sitios} Sitios`;
+      document.getElementById('cacheDateText').textContent =
+        `Last downloaded: ${new Date(info.downloaded_at).toLocaleString()}`;
+    }
+
+    // Populate Sitio dropdowns
+    const sitioOpts = cachedSitios.length
+      ? cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('')
+      : '<option value="">-- Download offline data first --</option>';
+    document.getElementById('resSitioSelect').innerHTML = sitioOpts;
+    document.getElementById('hhSitioSelect').innerHTML = sitioOpts;
+    document.getElementById('offlineResSitioFilter').innerHTML =
+      '<option value="">All Sitios</option>' + cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+
+    // Populate Household dropdown
+    document.getElementById('resHouseholdSelect').innerHTML =
+      '<option value="">-- None / Unassigned --</option>' +
+      households.map((h) => `<option value="${h.id}">${h.household_no}${h.address ? ' — ' + h.address : ''}</option>`).join('');
+
+    renderResidentsTable();
+    renderOutboxTable(outbox);
+  }
+
+  function renderResidentsTable() {
+    const q = (document.getElementById('offlineResSearch')?.value || '').trim().toLowerCase();
+    const sitioId = document.getElementById('offlineResSitioFilter')?.value || '';
+    const sitioMap = Object.fromEntries(cachedSitios.map((s) => [String(s.id), s.name]));
+
+    const filtered = cachedResidents.filter((r) => {
+      if (sitioId && String(r.sitio_id) !== sitioId) return false;
+      if (!q) return true;
+      const hay = `${r.first_name || ''} ${r.middle_name || ''} ${r.last_name || ''} ${r.address || ''}`.toLowerCase();
+      return hay.includes(q);
+    }).slice(0, 150);
+
+    const tbody = document.getElementById('offlineResidentsTbody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No matching offline residents found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((r) => {
+      const canEditServer = typeof r.id === 'number';
+      return `<tr>
+        <td class="fw-semibold">${r.last_name}, ${r.first_name} ${r.middle_name || ''}</td>
+        <td class="small">${r.sex || '—'} · ${r.birthdate || '—'}</td>
+        <td class="small">${sitioMap[String(r.sitio_id)] || '—'}<br><span class="text-muted">${r.address || ''}</span></td>
+        <td>${r._pending_sync ? '<span class="badge text-bg-warning">Pending Sync</span>' : '<span class="badge text-bg-success">Synced</span>'}</td>
+        <td class="text-end">${canEditServer ? `<button type="button" class="btn btn-sm btn-outline-primary edit-local-res-btn" data-id="${r.id}">Edit</button>` : ''}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderOutboxTable(outbox) {
+    const tbody = document.getElementById('outboxTbody');
+    if (!outbox.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">All offline records are synced.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = outbox.map((item) => `
+      <tr>
+        <td><span class="badge text-bg-light border">${item.type}</span></td>
+        <td class="fw-medium">${item.label}</td>
+        <td class="small text-muted">${new Date(item.created_at).toLocaleString()}</td>
+        <td>${item.status === 'error'
+          ? `<span class="badge text-bg-danger" title="${item.error || ''}">Error: ${item.error || 'Failed'}</span>`
+          : '<span class="badge text-bg-warning">Queued</span>'}</td>
+        <td class="text-end">
+          <button type="button" class="btn btn-sm btn-outline-danger remove-outbox-btn" data-uuid="${item.client_uuid}">Discard</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('downloadOfflineBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('downloadOfflineBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Downloading...';
+    try {
+      const data = await BimsOffline.downloadResources();
+      showAlert('success', `Offline resources updated: ${data.residents.length} residents, ${data.households.length} households, and ${data.sitios.length} sitios cached on this device.`);
+    } catch (err) {
+      showAlert('danger', err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down me-1"></i>1. Download Offline Data';
+      refreshUI();
+    }
+  });
+
+  document.getElementById('syncNowBtn').addEventListener('click', async () => {
+    if (!navigator.onLine) {
+      showAlert('warning', 'You are currently offline. Connect to Wi-Fi or mobile data and try again.');
+      return;
+    }
+    const res = await BimsOffline.syncNow();
+    showAlert(res.failed ? 'warning' : 'success', `Sync complete: ${res.synced} uploaded, ${res.failed} failed.`);
+  });
+
+  document.getElementById('offlineResidentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      first_name: fd.get('first_name'),
+      middle_name: fd.get('middle_name'),
+      last_name: fd.get('last_name'),
+      suffix: fd.get('suffix'),
+      birthdate: fd.get('birthdate'),
+      sex: fd.get('sex'),
+      civil_status: fd.get('civil_status'),
+      occupation: fd.get('occupation'),
+      sitio_id: fd.get('sitio_id'),
+      household_id: fd.get('household_id'),
+      phone: fd.get('phone'),
+      address: fd.get('address'),
+      voter: !!fd.get('voter'),
+      is_pwd: !!fd.get('is_pwd'),
+      is_4ps: !!fd.get('is_4ps'),
+      remarks: fd.get('remarks'),
+    };
+    await BimsOffline.enqueue('resident_create', `${payload.last_name}, ${payload.first_name}`, payload);
+    e.target.reset();
+    showAlert('success', navigator.onLine
+      ? 'Resident saved and syncing to server...'
+      : 'Resident saved offline! It will automatically sync once internet returns.');
+  });
+
+  document.getElementById('offlineHouseholdForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    await BimsOffline.enqueue('household_create', `Household ${payload.household_no}`, payload);
+    e.target.reset();
+    showAlert('success', 'Household saved to sync queue.');
+  });
+
+  document.getElementById('offlineIncidentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    await BimsOffline.enqueue('incident_create', `${payload.type} (${payload.complainant})`, payload);
+    e.target.reset();
+    showAlert('success', 'Incident report saved to sync queue.');
+  });
+
+  document.getElementById('offlineResSearch')?.addEventListener('input', renderResidentsTable);
+  document.getElementById('offlineResSitioFilter')?.addEventListener('change', renderResidentsTable);
+
+  document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('.edit-local-res-btn');
+    if (editBtn) {
+      const id = Number(editBtn.dataset.id);
+      const r = cachedResidents.find((x) => x.id === id);
+      if (!r) return;
+      document.getElementById('editResId').value = r.id;
+      document.getElementById('editResFirst').value = r.first_name || '';
+      document.getElementById('editResLast').value = r.last_name || '';
+      document.getElementById('editResPhone').value = r.phone || '';
+      document.getElementById('editResOcc').value = r.occupation || '';
+      document.getElementById('editResAddr').value = r.address || '';
+      document.getElementById('editResRemarks').value = r.remarks || '';
+      new bootstrap.Modal(document.getElementById('editOfflineResModal')).show();
+    }
+
+    const discBtn = e.target.closest('.remove-outbox-btn');
+    if (discBtn && confirm('Discard this queued offline record?')) {
+      await BimsOffline.removeOutboxItem(discBtn.dataset.uuid);
+    }
+  });
+
+  document.getElementById('editOfflineResForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    await BimsOffline.enqueue('resident_update', `Update: ${payload.last_name}, ${payload.first_name}`, payload);
+    bootstrap.Modal.getInstance(document.getElementById('editOfflineResModal'))?.hide();
+    showAlert('success', 'Resident update queued for sync.');
+  });
+
+  window.addEventListener('online', refreshUI);
+  window.addEventListener('offline', refreshUI);
+  window.addEventListener('bims-offline-updated', refreshUI);
+  document.addEventListener('DOMContentLoaded', refreshUI);
+  refreshUI();
+})();
+</script>
+<%- include('partials/foot') %>
