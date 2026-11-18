@@ -8,13 +8,15 @@ const rf = require('../lib/resident-fields');
 const crypto = require('crypto');
 const multer = require('multer');
 const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const bcrypt = require('bcryptjs');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
+const SITIO_ORDER = "coalesce(nullif(regexp_replace(s.sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, s.sitio_no NULLS LAST, s.name";
 const HH_ORDER = "coalesce(nullif(regexp_replace(h.household_no, '\\D', '', 'g'), ''), '0')::numeric, h.household_no";
 const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
 const LIVING = "('active','pending')";
-const sitioOptions = () => db.q('SELECT id, name FROM sitios ORDER BY name');
+const sitioOptions = () => db.q(`SELECT s.id, s.name, s.sitio_no FROM sitios s ORDER BY ${SITIO_ORDER}`);
 const editableSitios = async (user) => (await sitioOptions()).filter((s) => u.canEditSitio(user, s.id));
 
 function deny(req, res, back) {
@@ -45,11 +47,11 @@ router.get('/dashboard', async (req, res) => {
     pwd: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_pwd"),
     fourPs: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_4ps"),
   };
-  const sitios = await db.q(`SELECT s.id, s.name,
+  const sitios = await db.q(`SELECT s.id, s.name, s.sitio_no,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
       (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
       (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families
-    FROM sitios s ORDER BY s.name`);
+    FROM sitios s ORDER BY ${SITIO_ORDER}`);
   res.render('dashboard', { title: 'Dashboard', stats, sitios });
 });
 
@@ -60,8 +62,14 @@ router.get('/sitios', async (req, res) => {
       (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
       (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents
-    FROM sitios s ORDER BY s.name`);
+    FROM sitios s ORDER BY ${SITIO_ORDER}`);
   res.render('sitios', { title: 'Sitios', rows });
+});
+
+router.get('/sitios/:id/next-hh', async (req, res) => {
+  const sitioId = u.toInt(req.params.id) || 0;
+  const nextHh = await nextHouseholdNo(sitioId);
+  res.json({ nextHh });
 });
 
 router.get('/sitios/:id', async (req, res, next) => {
@@ -74,36 +82,42 @@ router.get('/sitios/:id', async (req, res, next) => {
   const nameMatch = (a) => `($2='' OR (${a}.first_name||' '||coalesce(${a}.middle_name,'')||' '||${a}.last_name) ILIKE '%'||$2||'%' OR (${a}.first_name||' '||${a}.last_name) ILIKE '%'||$2||'%')`;
   let rows;
   if (view === 'heads') {
-    rows = await db.q(`SELECT h.*, s.name AS sitio, r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex,
+    rows = await db.q(`SELECT h.*, s.name AS sitio, s.sitio_no, r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex,
         (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families,
         (SELECT count(*)::int FROM residents m WHERE m.household_id=h.id AND m.status IN ${LIVING}) AS members
       FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
       WHERE ($1=0 OR h.sitio_id=$1) AND ($2='' OR h.household_no ILIKE '%'||$2||'%' OR ${nameMatch('r')})
-      ORDER BY s.name NULLS LAST, ${HH_ORDER} LIMIT 3000`, [sid, search]);
+      ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER} LIMIT 3000`, [sid, search]);
   } else if (view === 'families') {
-    rows = await db.q(`SELECT f.id, h.id AS hid, h.household_no, s.name AS sitio, ${FAMILY_LETTER} AS letter,
+    rows = await db.q(`SELECT f.id, h.id AS hid, h.household_no, s.name AS sitio, s.sitio_no, ${FAMILY_LETTER} AS letter,
         r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, (r.id = h.head_resident_id) AS is_hh_head,
         (SELECT count(*)::int FROM residents m WHERE m.family_id=f.id AND m.status IN ${LIVING}) AS members
       FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
       WHERE ($1=0 OR h.sitio_id=$1) AND ($2='' OR h.household_no ILIKE '%'||$2||'%' OR ${nameMatch('r')})
-      ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id LIMIT 5000`, [sid, search]);
+      ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id LIMIT 5000`, [sid, search]);
   } else {
-    rows = await db.q(`SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head, s.name AS sitio,
+    rows = await db.q(`SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head, s.name AS sitio, s.sitio_no,
         CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter
       FROM residents r LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id LEFT JOIN sitios s ON s.id=r.sitio_id
       WHERE r.status='active' AND ($1=0 OR r.sitio_id=$1) AND ${nameMatch('r')}
-      ORDER BY s.name NULLS LAST, h.household_no IS NULL, ${HH_ORDER.replace(/h\.household_no/g, "coalesce(h.household_no,'')")}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST LIMIT 5000`, [sid, search]);
+      ORDER BY ${SITIO_ORDER} NULLS LAST, h.household_no IS NULL, ${HH_ORDER.replace(/h\.household_no/g, "coalesce(h.household_no,'')")}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST LIMIT 5000`, [sid, search]);
   }
   res.render('sitio', { title: sitio ? 'Sitio ' + sitio.name : 'All sitios', sitio, all, view, rows, search, sitios: await sitioOptions() });
 });
 
 router.post('/sitios', u.requireAdmin, async (req, res) => {
   const name = u.clean(req.body.name);
+  const sitioNo = u.clean(req.body.sitio_no);
   if (!name) u.flash(req, 'danger', 'Please enter the sitio name.');
   else if (await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1)', [name])) u.flash(req, 'danger', `Sitio ${name} already exists.`);
+  else if (sitioNo && await db.one('SELECT id FROM sitios WHERE lower(sitio_no)=lower($1)', [sitioNo])) u.flash(req, 'danger', `Sitio number ${sitioNo} is already assigned.`);
   else {
-    const s = await db.ins('sitios', { name: name.slice(0, 60), notes: u.clean(req.body.notes) });
-    await u.audit(req, 'added', 'sitio', s.id, s.name);
+    const s = await db.ins('sitios', {
+      name: name.slice(0, 60),
+      sitio_no: sitioNo ? sitioNo.slice(0, 20) : null,
+      notes: u.clean(req.body.notes),
+    });
+    await u.audit(req, 'added', 'sitio', s.id, `${s.sitio_no ? `[${s.sitio_no}] ` : ''}${s.name}`);
     u.flash(req, 'success', `Sitio ${s.name} added. Remember to give staff access to it under Users.`);
   }
   res.redirect('/sitios');
@@ -113,12 +127,21 @@ router.post('/sitios/:id', u.requireAdmin, async (req, res) => {
   const id = u.toInt(req.params.id);
   const s = await db.one('SELECT * FROM sitios WHERE id=$1', [id]);
   const name = u.clean(req.body.name) || (s && s.name);
+  const sitioNo = u.clean(req.body.sitio_no);
   if (!s) return res.redirect('/sitios');
   if (await db.one('SELECT id FROM sitios WHERE lower(name)=lower($1) AND id<>$2', [name, id])) {
     u.flash(req, 'danger', `Another sitio is already named ${name}.`);
     return res.redirect('/sitios');
   }
-  await db.upd('sitios', id, { name: name.slice(0, 60), notes: u.clean(req.body.notes) });
+  if (sitioNo && await db.one('SELECT id FROM sitios WHERE lower(sitio_no)=lower($1) AND id<>$2', [sitioNo, id])) {
+    u.flash(req, 'danger', `Sitio number ${sitioNo} is already assigned to another sitio.`);
+    return res.redirect('/sitios');
+  }
+  await db.upd('sitios', id, {
+    name: name.slice(0, 60),
+    sitio_no: sitioNo ? sitioNo.slice(0, 20) : null,
+    notes: u.clean(req.body.notes),
+  });
   await u.audit(req, 'updated', 'sitio', id, s.name === name ? name : `${s.name} → ${name}`);
   u.flash(req, 'success', 'Sitio saved.');
   res.redirect('/sitios');
@@ -229,18 +252,31 @@ function residentFromBody(b) {
 }
 
 async function placementOptions(user) {
-  const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix,
+  const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, s.sitio_no, r.first_name, r.middle_name, r.last_name, r.suffix,
       (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families
-    FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id ORDER BY s.name NULLS LAST, ${HH_ORDER}`))
+    FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}`))
     .filter((h) => u.canEditSitio(user, h.sitio_id));
-  const families = (await db.q(`SELECT f.id, h.id AS hid, h.household_no, h.sitio_id, s.name AS sitio, ${FAMILY_LETTER} AS letter,
+  const families = (await db.q(`SELECT f.id, h.id AS hid, h.household_no, h.sitio_id, s.name AS sitio, s.sitio_no, ${FAMILY_LETTER} AS letter,
       r.first_name, r.middle_name, r.last_name, r.suffix
     FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
-    ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`)).filter((f) => u.canEditSitio(user, f.sitio_id));
+    ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id`)).filter((f) => u.canEditSitio(user, f.sitio_id));
   return { households, families };
 }
 
-async function nextHouseholdNo() {
+async function nextHouseholdNo(sitioId = 0) {
+  if (sitioId) {
+    const sitio = await db.one('SELECT sitio_no FROM sitios WHERE id=$1', [sitioId]);
+    if (sitio && sitio.sitio_no) {
+      const prefix = String(sitio.sitio_no).trim();
+      const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const row = await db.one(
+        `SELECT coalesce(max(nullif(regexp_replace(regexp_replace(household_no, '^' || $1 || '-?', ''), '\\D', '', 'g'), '')::numeric), 0)::int + 1 AS n
+         FROM households WHERE sitio_id=$2 OR household_no ILIKE $3`,
+        [escaped, sitioId, `${prefix}-%`]
+      );
+      return `${prefix}-${String(row.n).padStart(4, '0')}`;
+    }
+  }
   const n = await count("SELECT coalesce(max(nullif(regexp_replace(household_no, '\\D', '', 'g'), '')::numeric), 0)::int + 1 n FROM households");
   return `HH-${String(n).padStart(4, '0')}`;
 }
@@ -343,26 +379,387 @@ async function placementOf(r) {
 router.get('/residents', async (req, res) => {
   const search = String(req.query.q || '').trim();
   const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
+  const dupOnly = req.query.dupes === '1';
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
-  const where = `r.status=$1 AND ($3=0 OR r.sitio_id=$3) AND ($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
+
+  const dupClause = `EXISTS (
+    SELECT 1 FROM residents d
+    WHERE d.id <> r.id AND d.status <> 'archived'
+      AND lower(trim(d.first_name)) = lower(trim(r.first_name))
+      AND lower(trim(d.last_name)) = lower(trim(r.last_name))
+      AND (r.birthdate IS NULL OR d.birthdate IS NULL OR d.birthdate = r.birthdate)
+  )`;
+
+  const searchClause = `($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
     OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%' OR (r.last_name||', '||r.first_name) ILIKE '%'||$2||'%'
-    OR coalesce(r.address,'') ILIKE '%'||$2||'%')`;
-  const total = await count(`SELECT count(*)::int n FROM residents r WHERE ${where}`, [status, search, sitio]);
+    OR coalesce(r.address,'') ILIKE '%'||$2||'%' OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')`;
+
+  let total;
+  let rows;
+  if (dupOnly) {
+    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupClause} AND ${searchClause.replace(/\$2/g, '$1')}`;
+    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, [search, sitio]);
+    rows = await db.q(
+      `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
+         CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter,
+         s.name AS sitio, s.sitio_no
+       FROM residents r
+       LEFT JOIN households h ON h.id=r.household_id
+       LEFT JOIN families f ON f.id=r.family_id
+       LEFT JOIN sitios s ON s.id=r.sitio_id
+       WHERE ${where}
+       ORDER BY lower(r.last_name), lower(r.first_name), r.id LIMIT ${PER_PAGE} OFFSET $3`,
+      [search, sitio, (page - 1) * PER_PAGE]
+    );
+  } else {
+    const where = `r.status=$1 AND ($3=0 OR r.sitio_id=$3) AND ${searchClause}`;
+    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, [status, search, sitio]);
+    rows = await db.q(
+      `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
+         CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter,
+         s.name AS sitio, s.sitio_no
+       FROM residents r
+       LEFT JOIN households h ON h.id=r.household_id
+       LEFT JOIN families f ON f.id=r.family_id
+       LEFT JOIN sitios s ON s.id=r.sitio_id
+       WHERE ${where}
+       ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET $4`,
+      [status, search, sitio, (page - 1) * PER_PAGE]
+    );
+  }
+
+  for (const r of rows) {
+    r.extraObj = rf.extraOf(r);
+    r.dupMatches = await db.q(
+      `SELECT d.id, d.first_name, d.middle_name, d.last_name, d.birthdate, d.status, s.name AS sitio, s.sitio_no
+       FROM residents d LEFT JOIN sitios s ON s.id = d.sitio_id
+       WHERE d.id <> $1 AND d.status <> 'archived'
+         AND lower(trim(d.first_name)) = lower(trim($2))
+         AND lower(trim(d.last_name)) = lower(trim($3))
+         AND ($4::text IS NULL OR d.birthdate IS NULL OR d.birthdate = $4)
+       LIMIT 5`,
+      [r.id, r.first_name, r.last_name, r.birthdate || null]
+    );
+  }
+
+  const [pendingCount, duplicateCount] = await Promise.all([
+    count("SELECT count(*)::int n FROM residents WHERE status='pending'"),
+    count(`SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${dupClause}`),
+  ]);
+
+  res.render('residents/list', {
+    title: 'Residents',
+    rows,
+    search,
+    status,
+    statuses: RESIDENT_STATUSES,
+    sitio,
+    sitios: await sitioOptions(),
+    page,
+    pages: Math.max(1, Math.ceil(total / PER_PAGE)),
+    total,
+    dupOnly,
+    pendingCount,
+    duplicateCount,
+    extraFields: await rf.all(),
+  });
+});
+
+/* ---------- Bulk Resident Actions & One-Click Approve ---------- */
+
+router.post('/residents/bulk', async (req, res) => {
+  const back = u.clean(req.body.back) || '/residents';
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, back);
+
+  const action = u.clean(req.body.bulk_action);
+  const rawIds = Array.isArray(req.body.ids) ? req.body.ids : req.body.ids ? [req.body.ids] : [];
+  const ids = [...new Set(rawIds.map((x) => u.toInt(x)).filter(Boolean))];
+
+  if (!action || !ids.length) {
+    u.flash(req, 'warning', 'Please select at least one resident and choose a bulk action.');
+    return res.redirect(back);
+  }
+
+  const targets = await db.q('SELECT * FROM residents WHERE id = ANY($1::int[])', [ids]);
+  const permitted = targets.filter((r) => u.canEditSitio(req.user, r.sitio_id));
+  const deniedCount = targets.length - permitted.length;
+
+  if (!permitted.length) {
+    u.flash(req, 'danger', u.SITIO_DENIED);
+    return res.redirect(back);
+  }
+
+  let updated = 0;
+  if (action === 'move_sitio') {
+    const targetSitioId = u.toInt(req.body.target_sitio_id);
+    if (!targetSitioId || !u.canEditSitio(req.user, targetSitioId)) {
+      u.flash(req, 'danger', 'Please choose a valid target sitio you have permission to manage.');
+      return res.redirect(back);
+    }
+    for (const r of permitted) {
+      await db.upd('residents', r.id, { sitio_id: targetSitioId, updated_at: new Date() });
+      updated++;
+    }
+    await u.audit(req, 'bulk moved sitio', 'resident', null, `Moved ${updated} resident(s) to Sitio #${targetSitioId}`);
+  } else if (['approve', 'active', 'transferred', 'deceased', 'archived'].includes(action)) {
+    const nextStatus = action === 'approve' ? 'active' : action;
+    const leaving = ['deceased', 'transferred', 'archived'].includes(nextStatus);
+    for (const r of permitted) {
+      await db.upd('residents', r.id, {
+        status: nextStatus,
+        updated_at: new Date(),
+        status_date: leaving ? u.today() : null,
+      });
+      if (leaving) await releaseHeadship(r.id);
+      if (action === 'approve' && r.status === 'pending') {
+        await u.notifyResident(r.id, 'Your resident record has been verified. You can now request documents and apply for permits.');
+      }
+      updated++;
+    }
+    await u.audit(req, `bulk ${action}`, 'resident', null, `Updated ${updated} resident(s) to ${nextStatus}`);
+  }
+
+  u.flash(req, 'success', `Updated ${updated} resident${updated === 1 ? '' : 's'}.${deniedCount ? ` (${deniedCount} skipped due to sitio restrictions.)` : ''}`);
+  res.redirect(back);
+});
+
+router.post('/residents/:id/approve', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const back = u.clean(req.body.back) || `/residents/${id}`;
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, back);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditSitio(req.user, r.sitio_id)) return deny(req, res, back);
+
+  await db.upd('residents', id, { status: 'active', updated_at: new Date(), status_date: null, status_note: null });
+  await u.audit(req, 'verified', 'resident', id, u.fullName(r));
+  await u.notifyResident(id, 'Your resident record has been verified. You can now request documents and apply for permits.');
+  u.flash(req, 'success', `${u.fullName(r)} has been approved and verified.`);
+  res.redirect(back);
+});
+
+/* ---------- Dynamic Excel Export & Import Template (.xlsx) ---------- */
+
+router.get('/residents/export/template.xlsx', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
+  const [extraFields, sitios, settings] = await Promise.all([
+    rf.active(),
+    sitioOptions(),
+    u.settings(),
+  ]);
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Residents Template');
+  const refWs = wb.addWorksheet('Reference Lists');
+
+  let orgCats = [];
+  try {
+    orgCats = JSON.parse(settings.org_categories || '[]');
+    if (!Array.isArray(orgCats)) orgCats = [];
+  } catch (e) { orgCats = []; }
+
+  const columns = [
+    { header: 'First Name *', key: 'first_name', width: 18 },
+    { header: 'Middle Name', key: 'middle_name', width: 16 },
+    { header: 'Last Name *', key: 'last_name', width: 18 },
+    { header: 'Suffix', key: 'suffix', width: 10 },
+    { header: 'Birthdate (YYYY-MM-DD)', key: 'birthdate', width: 22 },
+    { header: 'Sex (Male/Female)', key: 'sex', width: 18 },
+    { header: 'Civil Status', key: 'civil_status', width: 16 },
+    { header: 'Citizenship', key: 'citizenship', width: 15 },
+    { header: 'Occupation', key: 'occupation', width: 18 },
+    { header: 'Phone', key: 'phone', width: 16 },
+    { header: 'Email', key: 'email', width: 22 },
+    { header: 'Address', key: 'address', width: 26 },
+    { header: 'Sitio', key: 'sitio', width: 20 },
+    { header: 'Voter (Yes/No)', key: 'voter', width: 15 },
+    { header: 'OSY (Yes/No)', key: 'is_osy', width: 14 },
+    { header: 'PWD (Yes/No)', key: 'is_pwd', width: 14 },
+    { header: 'PWD ID No.', key: 'pwd_id_no', width: 16 },
+    { header: '4Ps (Yes/No)', key: 'is_4ps', width: 14 },
+    { header: '4Ps Household No.', key: 'four_ps_hh_no', width: 18 },
+    { header: 'Senior Citizen ID No.', key: 'senior_id_no', width: 20 },
+    { header: 'Organizations (comma-separated)', key: 'orgs', width: 28 },
+    { header: 'Remarks', key: 'remarks', width: 24 },
+  ];
+
+  for (const f of extraFields) {
+    columns.push({
+      header: `${f.label}${f.unit ? ` (${f.unit})` : ''}`,
+      key: f.key,
+      width: 22,
+    });
+  }
+
+  ws.columns = columns;
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+
+  // Sample row
+  ws.addRow({
+    first_name: 'Juan',
+    middle_name: 'Santos',
+    last_name: 'Dela Cruz',
+    suffix: '',
+    birthdate: '1990-05-15',
+    sex: 'Male',
+    civil_status: 'Married',
+    citizenship: 'Filipino',
+    occupation: 'Farmer',
+    phone: '09171234567',
+    email: '',
+    address: 'Purok 1, Main Road',
+    sitio: sitios[0] ? sitios[0].name : '',
+    voter: 'Yes',
+    is_osy: 'No',
+    is_pwd: 'No',
+    pwd_id_no: '',
+    is_4ps: 'Yes',
+    four_ps_hh_no: '4PS-001234',
+    senior_id_no: '',
+    orgs: orgCats.slice(0, 2).join(', '),
+    remarks: 'Sample row — overwrite or delete before importing',
+  });
+
+  // Populate Reference Lists sheet
+  refWs.columns = [
+    { header: 'Sitios', width: 24 },
+    { header: 'Sitio No.', width: 14 },
+    { header: 'Organization Categories', width: 30 },
+  ];
+  refWs.getRow(1).font = { bold: true };
+  const maxRef = Math.max(sitios.length, orgCats.length);
+  for (let i = 0; i < maxRef; i++) {
+    refWs.addRow([
+      sitios[i] ? sitios[i].name : '',
+      sitios[i] && sitios[i].sitio_no ? sitios[i].sitio_no : '',
+      orgCats[i] || '',
+    ]);
+  }
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="barangay-residents-import-template.xlsx"');
+  await wb.xlsx.write(res);
+  res.end();
+});
+
+router.get('/residents/export.xlsx', async (req, res) => {
+  const search = String(req.query.q || '').trim();
+  const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
+  const dupOnly = req.query.dupes === '1';
+  const sitio = u.toInt(req.query.sitio) || 0;
+
+  const extraFields = await rf.all();
   const rows = await db.q(
-    `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head, s.name AS sitio FROM residents r
-     LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id LEFT JOIN sitios s ON s.id=r.sitio_id
-     WHERE ${where} ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET $4`,
-    [status, search, sitio, (page - 1) * PER_PAGE]
+    `SELECT r.*, h.household_no, s.name AS sitio, s.sitio_no
+     FROM residents r
+     LEFT JOIN households h ON h.id=r.household_id
+     LEFT JOIN sitios s ON s.id=r.sitio_id
+     WHERE ($5::boolean OR r.status=$1)
+       AND ($3=0 OR r.sitio_id=$3)
+       AND ($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
+            OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%'
+            OR coalesce(r.address,'') ILIKE '%'||$2||'%'
+            OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')
+     ORDER BY ${SITIO_ORDER} NULLS LAST, r.last_name, r.first_name`,
+    [status, search, sitio, null, dupOnly]
   );
-  res.render('residents/list', { title: 'Residents', rows, search, status, statuses: RESIDENT_STATUSES, sitio, sitios: await sitioOptions(), page, pages: Math.max(1, Math.ceil(total / PER_PAGE)), total });
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Residents');
+
+  const cols = [
+    { header: 'ID', key: 'id', width: 8 },
+    { header: 'Status', key: 'status', width: 12 },
+    { header: 'Sitio No.', key: 'sitio_no', width: 12 },
+    { header: 'Sitio', key: 'sitio', width: 18 },
+    { header: 'Household No.', key: 'household_no', width: 16 },
+    { header: 'Last Name', key: 'last_name', width: 18 },
+    { header: 'First Name', key: 'first_name', width: 18 },
+    { header: 'Middle Name', key: 'middle_name', width: 16 },
+    { header: 'Suffix', key: 'suffix', width: 10 },
+    { header: 'Birthdate', key: 'birthdate', width: 14 },
+    { header: 'Age', key: 'age', width: 8 },
+    { header: 'Sex', key: 'sex', width: 10 },
+    { header: 'Civil Status', key: 'civil_status', width: 14 },
+    { header: 'Citizenship', key: 'citizenship', width: 14 },
+    { header: 'Occupation', key: 'occupation', width: 18 },
+    { header: 'Phone', key: 'phone', width: 16 },
+    { header: 'Email', key: 'email', width: 22 },
+    { header: 'Address', key: 'address', width: 26 },
+    { header: 'Voter', key: 'voter', width: 10 },
+    { header: 'OSY', key: 'is_osy', width: 10 },
+    { header: 'PWD', key: 'is_pwd', width: 10 },
+    { header: 'PWD ID No.', key: 'pwd_id_no', width: 16 },
+    { header: '4Ps', key: 'is_4ps', width: 10 },
+    { header: '4Ps Household No.', key: 'four_ps_hh_no', width: 18 },
+    { header: 'Senior Citizen ID No.', key: 'senior_id_no', width: 18 },
+    { header: 'Organizations', key: 'orgs', width: 28 },
+    { header: 'Remarks', key: 'remarks', width: 24 },
+  ];
+  for (const f of extraFields) {
+    cols.push({ header: f.label, key: f.key, width: 20 });
+  }
+  ws.columns = cols;
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+
+  for (const r of rows) {
+    const ex = rf.extraOf(r);
+    const roleMap = ex._org_roles && typeof ex._org_roles === 'object' ? ex._org_roles : {};
+    const orgList = Array.isArray(ex._orgs)
+      ? ex._orgs.map((o) => (roleMap[o] ? `${o} (${roleMap[o]})` : o))
+      : [];
+    const rowObj = {
+      id: r.id,
+      status: r.status,
+      sitio_no: r.sitio_no || '',
+      sitio: r.sitio || '',
+      household_no: r.household_no || '',
+      last_name: r.last_name,
+      first_name: r.first_name,
+      middle_name: r.middle_name || '',
+      suffix: r.suffix || '',
+      birthdate: r.birthdate || '',
+      age: r.birthdate ? u.age(r.birthdate) : '',
+      sex: r.sex || '',
+      civil_status: r.civil_status || '',
+      citizenship: r.citizenship || '',
+      occupation: r.occupation || '',
+      phone: r.phone || '',
+      email: r.email || '',
+      address: r.address || '',
+      voter: r.voter ? 'Yes' : 'No',
+      is_osy: ex._is_osy ? 'Yes' : 'No',
+      is_pwd: r.is_pwd ? 'Yes' : 'No',
+      pwd_id_no: ex._pwd_id_no || '',
+      is_4ps: r.is_4ps ? 'Yes' : 'No',
+      four_ps_hh_no: ex._four_ps_hh_no || '',
+      senior_id_no: ex._senior_id_no || '',
+      orgs: orgList.join(', '),
+      remarks: r.remarks || '',
+    };
+    for (const f of extraFields) {
+      rowObj[f.key] = rf.display(f, ex[f.id]) || '';
+    }
+    ws.addRow(rowObj);
+  }
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="barangay-residents-${status}-${u.today()}.xlsx"`);
+  await wb.xlsx.write(res);
+  res.end();
 });
 
 async function renderForm(req, res, r, title, extra = {}) {
   const opts = await placementOptions(req.user);
   res.status(extra.flash ? 400 : 200).render('residents/form', {
     title, r, sitios: await editableSitios(req.user), ...opts, extraFields: await rf.active(), extraValues: rf.extraOf(r),
-    nextHh: await nextHouseholdNo(), current: r.id ? await placementOf(r) : null, ...extra,
+    nextHh: await nextHouseholdNo(u.toInt(r.sitio_id) || 0), current: r.id ? await placementOf(r) : null, ...extra,
   });
 }
 
@@ -430,11 +827,15 @@ const CORE_IMPORT_FIELDS = [
   { key: 'phone', label: 'Phone / Mobile Number' },
   { key: 'email', label: 'Email Address' },
   { key: 'address', label: 'Address / Street / Purok' },
-  { key: 'sitio', label: 'Sitio (Matches by Sitio name)' },
+  { key: 'sitio', label: 'Sitio (Matches by Sitio name or Sitio No.)' },
   { key: 'voter', label: 'Registered Voter (Yes / No)' },
   { key: 'is_osy', label: 'Out of School Youth / OSY (Yes / No)' },
   { key: 'is_pwd', label: 'PWD (Yes / No)' },
+  { key: 'pwd_id_no', label: 'PWD ID Number' },
   { key: 'is_4ps', label: '4Ps Beneficiary (Yes / No)' },
+  { key: 'four_ps_hh_no', label: '4Ps Household Number' },
+  { key: 'senior_id_no', label: 'Senior Citizen ID Number' },
+  { key: 'orgs', label: 'Organizations (Comma-separated)' },
   { key: 'remarks', label: 'Remarks / Notes' },
 ];
 
@@ -452,11 +853,15 @@ const HEADER_ALIASES = {
   phone: 'phone', mobile: 'phone', contact: 'phone', contactno: 'phone', contactnumber: 'phone', cellphone: 'phone',
   email: 'email', emailaddress: 'email',
   address: 'address', street: 'address', purok: 'address', housenostreetaddress: 'address',
-  sitio: 'sitio', zone: 'sitio',
+  sitio: 'sitio', zone: 'sitio', sitioname: 'sitio', sitiono: 'sitio',
   voter: 'voter', registeredvoter: 'voter', isvoter: 'voter',
   osy: 'is_osy', isosy: 'is_osy', outofschool: 'is_osy', outofschoolyouth: 'is_osy',
   pwd: 'is_pwd', ispwd: 'is_pwd',
+  pwdid: 'pwd_id_no', pwdidno: 'pwd_id_no', pwdidnumber: 'pwd_id_no',
   '4ps': 'is_4ps', is4ps: 'is_4ps', pantawid: 'is_4ps',
+  '4pshhno': 'four_ps_hh_no', '4pshouseholdno': 'four_ps_hh_no', '4psid': 'four_ps_hh_no',
+  seniorid: 'senior_id_no', senioridno: 'senior_id_no', seniorcitizenid: 'senior_id_no', oscaid: 'senior_id_no',
+  orgs: 'orgs', organizations: 'orgs', organization: 'orgs',
   remarks: 'remarks', notes: 'remarks',
 };
 
@@ -609,7 +1014,14 @@ async function renderImportMapping(req, res, token, entry, selectedSheet, extra 
 
 async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus, skipDuplicates) {
   const allSitios = await sitioOptions();
-  const sitioByName = new Map(allSitios.map((s) => [s.name.trim().toLowerCase(), s.id]));
+  const sitioLookup = new Map();
+  for (const s of allSitios) {
+    sitioLookup.set(s.name.trim().toLowerCase(), s.id);
+    if (s.sitio_no) {
+      sitioLookup.set(String(s.sitio_no).trim().toLowerCase(), s.id);
+      sitioLookup.set(`${s.sitio_no} - ${s.name}`.trim().toLowerCase(), s.id);
+    }
+  }
   const extraFields = await rf.active();
   const fieldByKey = new Map(extraFields.map((f) => [f.key, f]));
 
@@ -667,7 +1079,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
 
     let sitioId = defaultSitioId;
     if (mapped.sitio) {
-      const matchedId = sitioByName.get(String(mapped.sitio).trim().toLowerCase());
+      const matchedId = sitioLookup.get(String(mapped.sitio).trim().toLowerCase());
       if (matchedId) sitioId = matchedId;
     }
 
@@ -706,6 +1118,13 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
 
     const extraObj = rf.fromForm(extraFields, rawExtra, {});
     if (normalizeBool(mapped.is_osy)) extraObj._is_osy = true;
+    if (u.clean(mapped.pwd_id_no)) extraObj._pwd_id_no = u.clean(mapped.pwd_id_no);
+    if (u.clean(mapped.four_ps_hh_no)) extraObj._four_ps_hh_no = u.clean(mapped.four_ps_hh_no);
+    if (u.clean(mapped.senior_id_no)) extraObj._senior_id_no = u.clean(mapped.senior_id_no);
+    if (mapped.orgs) {
+      const orgItems = String(mapped.orgs).split(/[,;|]+/).map((x) => u.clean(x)).filter(Boolean);
+      if (orgItems.length) extraObj._orgs = [...new Set(orgItems)];
+    }
 
     const rowData = {
       first_name: firstName,
@@ -722,8 +1141,8 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       address: u.clean(mapped.address),
       sitio_id: sitioId,
       voter: normalizeBool(mapped.voter),
-      is_pwd: normalizeBool(mapped.is_pwd),
-      is_4ps: normalizeBool(mapped.is_4ps),
+      is_pwd: normalizeBool(mapped.is_pwd) || !!extraObj._pwd_id_no,
+      is_4ps: normalizeBool(mapped.is_4ps) || !!extraObj._four_ps_hh_no,
       status: defaultStatus,
       remarks: u.clean(mapped.remarks),
       extra: '',
@@ -884,7 +1303,7 @@ async function renderReviewStep(req, res, token, entry, overrideData = null, ext
     ...opts,
     extraFields: await rf.active(),
     extraValues: rf.extraOf(r),
-    nextHh: await nextHouseholdNo(),
+    nextHh: await nextHouseholdNo(u.toInt(r.sitio_id) || 0),
     ...extra,
   });
 }
@@ -988,7 +1407,7 @@ router.post('/residents/import/review/skip-all', async (req, res) => {
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
-  const r = await db.one('SELECT r.*, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
+  const r = await db.one('SELECT r.*, s.name AS sitio, s.sitio_no FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
   if (!r) return next();
 
   const [documents, permits, incidents, history, account, duplicates, orderedIds] = await Promise.all([
@@ -997,7 +1416,7 @@ router.get('/residents/:id', async (req, res, next) => {
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
     db.one("SELECT id, username, active FROM users WHERE resident_id=$1 AND role='resident'", [id]),
-    db.q(`SELECT d.*, s.name AS sitio, u.username AS account_username
+    db.q(`SELECT d.*, s.name AS sitio, s.sitio_no, u.username AS account_username
           FROM residents d
           LEFT JOIN sitios s ON s.id = d.sitio_id
           LEFT JOIN users u ON u.resident_id = d.id AND u.role = 'resident'
@@ -1237,14 +1656,14 @@ router.get('/households/print', async (req, res) => {
   const sitio = u.toInt(req.query.sitio) || 0;
   const scope = ['heads', 'families', 'members', 'all'].includes(req.query.scope) ? req.query.scope : 'all';
   const rows = await db.q(
-    `SELECT h.id AS hid, h.household_no, h.head_resident_id, s.name AS sitio,
+    `SELECT h.id AS hid, h.household_no, h.head_resident_id, s.name AS sitio, s.sitio_no,
        r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex, r.civil_status, r.relation_to_head,
        r.family_id, f.head_resident_id AS family_head, CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter
      FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id
      JOIN residents r ON r.household_id=h.id AND r.status='active'
      LEFT JOIN families f ON f.id=r.family_id
      WHERE ($1=0 OR h.sitio_id=$1)
-     ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST`,
+     ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id NULLS LAST, (r.id=f.head_resident_id) DESC, r.birthdate NULLS LAST`,
     [sitio]
   );
   for (const r of rows) {
@@ -1263,7 +1682,7 @@ router.get('/households/print', async (req, res) => {
 
 router.get('/households/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
-  const h = await db.one('SELECT h.*, s.name AS sitio FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id WHERE h.id=$1', [id]);
+  const h = await db.one('SELECT h.*, s.name AS sitio, s.sitio_no FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id WHERE h.id=$1', [id]);
   if (!h) return next();
   const members = await db.q(`SELECT * FROM residents WHERE household_id=$1 AND status IN ${LIVING} ORDER BY birthdate NULLS LAST`, [id]);
   const families = await db.q('SELECT * FROM families WHERE household_id=$1 ORDER BY id', [id]);

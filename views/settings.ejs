@@ -14,11 +14,21 @@
    };
    const pTemplates = Array.isArray(locals.portalTemplates) ? portalTemplates : [];
    const pFields = Array.isArray(locals.portalStandardFields) ? portalStandardFields : [];
+   const sitioList = Array.isArray(locals.sitios) ? sitios : [];
    const allTemplatesAllowed = pCfg.allowed_template_ids === null;
    const allowedSet = new Set((pCfg.allowed_template_ids || []).map(Number));
    const visibleSet = new Set(pCfg.visible_fields || []); %>
 
-<div class="page-head"><h1>Barangay settings</h1></div>
+<div class="page-head">
+  <h1>Barangay settings</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="#sitio-numbers"><i class="fa-solid fa-hashtag me-1"></i>Sitio Numbers</a>
+    <a class="btn btn-sm btn-outline-secondary" href="#control"><i class="fa-solid fa-list-ol me-1"></i>Control Numbers</a>
+    <a class="btn btn-sm btn-outline-secondary" href="#auto-header"><i class="fa-solid fa-file-lines me-1"></i>Auto Header</a>
+    <a class="btn btn-sm btn-outline-secondary" href="#resident-portal"><i class="fa-solid fa-user-gear me-1"></i>Resident Portal</a>
+  </div>
+</div>
+
 <form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
   <p class="text-muted">These details appear on the website and on every printed certificate, clearance, permit, and report.</p>
   <div class="row g-3">
@@ -38,12 +48,76 @@
     </div>
     <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
 
-    <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website</h2><p class="text-muted small mb-0">Shown on the landing page. Empty fields are hidden.</p></div>
+    <!-- PERMANENT SITIO NUMBERING -->
+    <div class="col-12" id="sitio-numbers">
+      <hr class="my-1">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+        <div>
+          <h2 class="h6 mb-0"><i class="fa-solid fa-hashtag text-primary me-1"></i>Permanent Sitio Numbering</h2>
+          <p class="text-muted small mb-0">Assign a permanent number to each sitio. New households in a numbered sitio automatically inherit its prefix (e.g. Sitio <b>01</b> &rarr; <code>01-0001</code>).</p>
+        </div>
+        <% if (sitioList.length) { %>
+          <div class="btn-group btn-group-sm">
+            <button type="button" class="btn btn-outline-secondary" id="autoSitioPad2Btn" title="Fill blank sitio numbers as 01, 02, 03...">Auto-fill (01, 02…)</button>
+            <button type="button" class="btn btn-outline-secondary" id="autoSitioPad1Btn" title="Fill blank sitio numbers as 1, 2, 3...">Auto-fill (1, 2…)</button>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <% if (!sitioList.length) { %>
+        <div class="alert alert-light border small mb-0 d-flex justify-content-between align-items-center">
+          <span class="text-muted">No sitios added yet. Add sitios first to assign permanent numbers.</span>
+          <a class="btn btn-sm btn-outline-primary" href="/sitios">Manage Sitios</a>
+        </div>
+      <% } else { %>
+        <div class="table-responsive border rounded">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th style="width:170px">Permanent Sitio No.</th>
+                <th>Sitio Name</th>
+                <th>Next Household Format</th>
+                <th class="text-muted">Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% sitioList.forEach(s => { %>
+                <tr>
+                  <td>
+                    <input
+                      class="form-control form-control-sm font-monospace sitio-no-input"
+                      name="sitio_no_<%= s.id %>"
+                      data-sitio-id="<%= s.id %>"
+                      value="<%= s.sitio_no || '' %>"
+                      maxlength="30"
+                      placeholder="e.g. 01">
+                  </td>
+                  <td class="fw-semibold"><%= s.name %></td>
+                  <td>
+                    <span class="badge text-bg-light border font-monospace" id="sitio_sample_<%= s.id %>">
+                      <%= s.sitio_no ? `${s.sitio_no}-0001` : 'HH-0001 (unnumbered)' %>
+                    </span>
+                  </td>
+                  <td class="small text-muted"><%= s.notes || '—' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+        <div class="form-text">Each permanent sitio number must be unique. Existing household numbers stay unchanged unless edited.</div>
+      <% } %>
+    </div>
+
+    <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website &amp; Data Privacy Officer (DPO)</h2><p class="text-muted small mb-0">Shown on the landing page and privacy notices. Empty fields are hidden.</p></div>
     <div class="col-12"><label class="form-label">Motto / tagline</label><input class="form-control" name="tagline" value="<%= settings.tagline %>"></div>
     <div class="col-md-8"><label class="form-label">Barangay hall address</label><input class="form-control" name="address" value="<%= settings.address %>"></div>
     <div class="col-md-4"><label class="form-label">Office hours</label><input class="form-control" name="office_hours" value="<%= settings.office_hours %>"></div>
     <div class="col-md-6"><label class="form-label">Hotline</label><input class="form-control" name="hotline" value="<%= settings.hotline %>"></div>
     <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= settings.email %>"></div>
+    <div class="col-md-6"><label class="form-label">Data Protection Officer (DPO) Name</label><input class="form-control" name="dpo_name" value="<%= settings.dpo_name || '' %>" placeholder="Designated Barangay DPO (RA 10173)"></div>
+    <div class="col-md-6"><label class="form-label">DPO Contact / Email</label><input class="form-control" name="dpo_contact" value="<%= settings.dpo_contact || '' %>" placeholder="dpo@barangay.gov.ph / Tel. no."></div>
     <div class="col-12"><div class="form-text">Officials with photos, news, services and other pages are managed under <a href="/website">Website</a>.</div></div>
 
     <div class="col-12" id="control"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Control numbers</h2></div>
@@ -421,6 +495,39 @@
 
     const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
     const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
+
+    function updateSitioSample(input) {
+      const id = input.getAttribute('data-sitio-id');
+      const badge = document.getElementById('sitio_sample_' + id);
+      if (!badge) return;
+      const val = input.value.trim();
+      badge.textContent = val ? (val + '-0001') : 'HH-0001 (unnumbered)';
+    }
+
+    document.querySelectorAll('.sitio-no-input').forEach((inp) => {
+      inp.addEventListener('input', () => updateSitioSample(inp));
+    });
+
+    function autoNumberSitios(padLen) {
+      const inputs = Array.from(document.querySelectorAll('.sitio-no-input'));
+      const used = new Set(inputs.map((el) => el.value.trim().toLowerCase()).filter(Boolean));
+      let counter = 1;
+      inputs.forEach((el) => {
+        if (!el.value.trim()) {
+          let candidate;
+          do {
+            candidate = padLen > 1 ? String(counter).padStart(padLen, '0') : String(counter);
+            counter++;
+          } while (used.has(candidate.toLowerCase()));
+          el.value = candidate;
+          used.add(candidate.toLowerCase());
+          updateSitioSample(el);
+        }
+      });
+    }
+
+    document.getElementById('autoSitioPad2Btn')?.addEventListener('click', () => autoNumberSitios(2));
+    document.getElementById('autoSitioPad1Btn')?.addEventListener('click', () => autoNumberSitios(1));
 
     function prepareLogoDataUrl(file, callback) {
       const reader = new FileReader();

@@ -5,49 +5,288 @@
   <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-outline-primary" href="/sitios/all?view=heads"><i class="fa-solid fa-house-user me-1"></i>Household heads</a>
     <a class="btn btn-outline-primary" href="/residents/print<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-print me-1"></i>Print</a>
+    <a class="btn btn-outline-secondary" href="/residents/export.xlsx?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>"><i class="fa-solid fa-download me-1"></i>Export Excel</a>
     <a class="btn btn-outline-success" href="/residents/import"><i class="fa-solid fa-file-excel me-1"></i>Import Excel</a>
     <a class="btn btn-primary" href="/residents/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
   </div>
 </div>
-<form class="row g-2 mb-3" method="get">
-  <div class="col-sm-6 col-lg-4"><input class="form-control" name="q" value="<%= search %>" placeholder="Search name or address"></div>
+
+<!-- Status & Duplicate Tabs -->
+<ul class="nav nav-tabs mb-3">
+  <% statuses.forEach(s => { %>
+    <li class="nav-item">
+      <a class="nav-link <%= status === s && !dupOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
+        <%= statusLabel[s] %>
+        <% if (s === 'pending' && pendingCount > 0) { %>
+          <span class="badge text-bg-danger ms-1"><%= pendingCount %></span>
+        <% } %>
+      </a>
+    </li>
+  <% }) %>
+  <li class="nav-item">
+    <a class="nav-link <%= dupOnly ? 'active' : '' %>" href="/residents?dupes=1<%= sitio ? '&sitio=' + sitio : '' %>">
+      <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>Duplicates
+      <% if (duplicateCount > 0) { %>
+        <span class="badge text-bg-warning text-dark ms-1"><%= duplicateCount %></span>
+      <% } %>
+    </a>
+  </li>
+</ul>
+
+<!-- Search & Sitio Filter -->
+<form class="row g-2 mb-3" method="get" action="/residents">
+  <input type="hidden" name="status" value="<%= status %>">
+  <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %>
+  <div class="col-sm-6 col-lg-4">
+    <input class="form-control" name="q" value="<%= search %>" placeholder="Search name, address, or household no.">
+  </div>
   <div class="col-auto">
-    <select class="form-select" name="sitio">
+    <select class="form-select" name="sitio" onchange="this.form.submit()">
       <option value="">All sitios</option>
-      <% sitios.forEach(s => { %><option value="<%= s.id %>" <%= sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
-    </select>
-  </div>
-  <div class="col-auto">
-    <select class="form-select" name="status">
-      <% statuses.forEach(s => { %><option value="<%= s %>" <%= status === s ? 'selected' : '' %>><%= statusLabel[s] %></option><% }) %>
-    </select>
-  </div>
-  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
-</form>
-<div class="card table-responsive">
-  <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Name</th><th>Age</th><th>Sex</th><th>Sitio</th><th>Household</th><th>Role</th><th></th></tr></thead>
-    <tbody>
-      <% rows.forEach(r => { %>
-        <tr class="row-link" data-href="/residents/<%= r.id %>">
-          <td><a href="/residents/<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></a></td>
-          <td><%= age(r.birthdate) %></td>
-          <td><%= r.sex %></td>
-          <td><%= r.sitio || '—' %></td>
-          <td><% if (r.household_id) { %><a href="/households/<%= r.household_id %>"><%= r.household_no %></a><% } else { %>—<% } %></td>
-          <td><%= r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || '') %></td>
-          <td class="text-end"><% if (canEdit(r.sitio_id)) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a><% } %></td>
-        </tr>
+      <% sitios.forEach(s => { %>
+        <option value="<%= s.id %>" <%= sitio === s.id ? 'selected' : '' %>><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
       <% }) %>
-      <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No residents found.</td></tr><% } %>
-    </tbody>
-  </table>
-</div>
-<% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&page=${p}`; %>
-  <div class="d-flex justify-content-between align-items-center mt-3">
-    <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
-    <span class="text-muted">Page <%= page %> of <%= pages %></span>
-    <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="<%= link(page + 1) %>">Next</a>
+    </select>
   </div>
-<% } %>
+  <div class="col-auto d-flex gap-2">
+    <button class="btn btn-outline-primary">Search</button>
+    <% if (search || sitio || dupOnly) { %>
+      <a class="btn btn-outline-secondary" href="/residents?status=<%= status %>">Reset</a>
+    <% } %>
+  </div>
+</form>
+
+<!-- Bulk Operations + Split-Pane Layout -->
+<form method="post" action="/residents/bulk" id="bulkForm">
+  <input type="hidden" name="back" value="/residents?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>&page=<%= page %>">
+
+  <div class="card p-2 px-3 mb-3 bg-light border">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="small fw-semibold text-muted">Bulk actions:</span>
+        <select class="form-select form-select-sm" name="bulk_action" id="bulkActionSelect" style="width:auto;" onchange="document.getElementById('bulkSitioWrap').style.display = this.value === 'move_sitio' ? 'inline-block' : 'none'">
+          <option value="">— Choose action —</option>
+          <% if (status === 'pending') { %>
+            <option value="approve">Approve &amp; Verify Selected</option>
+          <% } %>
+          <option value="move_sitio">Move to Sitio…</option>
+          <option value="active">Mark Active</option>
+          <option value="transferred">Mark Transferred</option>
+          <option value="deceased">Mark Deceased</option>
+          <option value="archived">Archive Selected</option>
+        </select>
+        <span id="bulkSitioWrap" style="display:none;">
+          <select class="form-select form-select-sm" name="target_sitio_id" style="width:auto; display:inline-block;">
+            <option value="">Select target sitio…</option>
+            <% sitios.forEach(s => { %>
+              <option value="<%= s.id %>"><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
+            <% }) %>
+          </select>
+        </span>
+        <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Apply bulk action to selected residents?')">Apply</button>
+      </div>
+      <div class="small text-muted">Showing <b><%= rows.length %></b> of <b><%= total.toLocaleString('en-PH') %></b></div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <!-- Left Pane: Resident Directory Table -->
+    <div class="col-lg-7">
+      <div class="card table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th style="width:36px;">
+                <input class="form-check-input" type="checkbox" onclick="document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked)">
+              </th>
+              <th>Name</th>
+              <th>Age / Sex</th>
+              <th>Sitio &amp; Household</th>
+              <th>Role</th>
+              <th class="text-end"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rows.forEach(r => { %>
+              <tr class="resident-preview-row" style="cursor:pointer;" data-id="<%= r.id %>" onclick="openResidentPreview(this)">
+                <td onclick="event.stopPropagation()">
+                  <input class="form-check-input row-cb" type="checkbox" name="ids" value="<%= r.id %>">
+                </td>
+                <td>
+                  <div class="fw-semibold">
+                    <% if (r.sitio_no) { %><span class="badge text-bg-secondary font-monospace me-1" title="Sitio #<%= r.sitio_no %>"><%= r.sitio_no %></span><% } %>
+                    <a href="/residents/<%= r.id %>" onclick="event.stopPropagation()"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></a>
+                  </div>
+                  <div class="small text-muted">
+                    <% if (r.status === 'pending') { %><span class="badge text-bg-danger me-1">Pending</span><% } %>
+                    <% if (r.voter) { %><span class="text-success me-1"><i class="fa-solid fa-check"></i> Voter</span><% } %>
+                    <% if (r.dupMatches && r.dupMatches.length) { %>
+                      <span class="badge text-bg-warning text-dark" title="Potential duplicate found across sitios"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate</span>
+                    <% } %>
+                  </div>
+                </td>
+                <td>
+                  <div><%= r.birthdate ? age(r.birthdate) : '—' %></div>
+                  <div class="small text-muted"><%= r.sex || '' %></div>
+                </td>
+                <td>
+                  <div><%= r.sitio || '—' %></div>
+                  <div class="small">
+                    <% if (r.household_id) { %>
+                      <a href="/households/<%= r.household_id %>" onclick="event.stopPropagation()"><%= r.household_no %></a><%= r.family_letter ? ` · Fam ${r.family_letter}` : '' %>
+                    <% } else { %>
+                      <span class="text-muted">No household</span>
+                    <% } %>
+                  </div>
+                </td>
+                <td class="small"><%= r.id === r.hh_head ? 'Household head' : r.id === r.fam_head ? 'Family head' : (r.relation_to_head || '') %></td>
+                <td class="text-end text-nowrap" onclick="event.stopPropagation()">
+                  <div class="btn-group btn-group-sm">
+                    <% if (r.status === 'pending' && canEdit(r.sitio_id)) { %>
+                      <form method="post" action="/residents/<%= r.id %>/approve" class="d-inline">
+                        <input type="hidden" name="back" value="/residents?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&page=<%= page %>">
+                        <button class="btn btn-outline-success" title="Approve & Verify"><i class="fa-solid fa-check"></i></button>
+                      </form>
+                    <% } %>
+                    <% if (canEdit(r.sitio_id)) { %>
+                      <a class="btn btn-outline-secondary" href="/residents/<%= r.id %>/edit">Edit</a>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+            <% if (!rows.length) { %><tr><td colspan="6" class="text-center text-muted py-4">No residents found.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&page=${p}`; %>
+        <div class="d-flex justify-content-between align-items-center mt-3">
+          <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
+          <span class="text-muted">Page <%= page %> of <%= pages %></span>
+          <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="<%= link(page + 1) %>">Next</a>
+        </div>
+      <% } %>
+    </div>
+
+    <!-- Right Pane: Split-Pane Resident Quick Preview Drawer -->
+    <div class="col-lg-5">
+      <div class="card sticky-top" style="top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto;" id="residentPreviewPane">
+        <div class="card-body text-center text-muted py-5">
+          <i class="fa-solid fa-address-card fa-3x mb-3 opacity-50"></i>
+          <p class="small mb-0">Click any resident row on the left to preview their profile, sectoral classifications, organizations, or cross-sitio duplicates.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+
+<script>
+(function () {
+  const RESIDENT_LIST = <%- JSON.stringify(rows) %>;
+  const EXTRA_FIELDS = <%- JSON.stringify(extraFields || []) %>;
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  window.openResidentPreview = function (tr) {
+    document.querySelectorAll('.resident-preview-row').forEach(row => row.classList.remove('table-active'));
+    tr.classList.add('table-active');
+    const id = tr.getAttribute('data-id');
+    const r = RESIDENT_LIST.find(item => String(item.id) === String(id));
+    if (!r) return;
+
+    const pane = document.getElementById('residentPreviewPane');
+    const ex = r.extraObj || {};
+
+    let dupHtml = '';
+    if (Array.isArray(r.dupMatches) && r.dupMatches.length) {
+      dupHtml = `
+        <div class="alert alert-warning py-2 px-3 small mb-3">
+          <div class="fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>Cross-Sitio Duplicate Match Detected:</div>
+          <ul class="mb-0 ps-3">
+            ${r.dupMatches.map(m => `
+              <li>
+                <b>#${esc(m.id)} ${esc(m.first_name)} ${esc(m.last_name)}</b>
+                (${m.sitio_no ? '[' + esc(m.sitio_no) + '] ' : ''}${esc(m.sitio || 'No sitio')}, DOB: ${esc(m.birthdate || 'unknown')})
+                — <a href="/residents/${esc(m.id)}" target="_blank">View / Merge</a>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    const tags = [];
+    if (r.voter) tags.push('<span class="badge text-bg-primary">Registered Voter</span>');
+    if (ex._is_osy) tags.push('<span class="badge text-bg-info text-dark">Out of School Youth (OSY)</span>');
+    if (r.is_pwd) tags.push(`<span class="badge text-bg-secondary">PWD${ex._pwd_id_no ? ' (' + esc(ex._pwd_id_no) + ')' : ''}</span>`);
+    if (r.is_4ps) tags.push(`<span class="badge text-bg-success">4Ps${ex._four_ps_hh_no ? ' (' + esc(ex._four_ps_hh_no) + ')' : ''}</span>`);
+    if (ex._senior_id_no) tags.push(`<span class="badge text-bg-dark">Senior ID: ${esc(ex._senior_id_no)}</span>`);
+
+    let orgHtml = '';
+    if (Array.isArray(ex._orgs) && ex._orgs.length) {
+      const roles = ex._org_roles || {};
+      const items = ex._orgs.map(o => roles[o] ? `${esc(o)} (${esc(roles[o])})` : esc(o));
+      orgHtml = `<div class="mt-2 pt-2 border-top small"><span class="text-muted">Organizations:</span> <b>${items.join(', ')}</b></div>`;
+    }
+
+    let customHtml = '';
+    const customPairs = EXTRA_FIELDS
+      .map(f => {
+        const val = ex[f.id];
+        if (val == null || val === '' || (Array.isArray(val) && !val.length)) return null;
+        return `<div class="col-6 small"><span class="text-muted">${esc(f.label)}:</span> <b>${esc(Array.isArray(val) ? val.join(', ') : val)}</b></div>`;
+      })
+      .filter(Boolean);
+    if (customPairs.length) {
+      customHtml = `<div class="mt-2 pt-2 border-top"><div class="small fw-semibold text-muted mb-1">Custom Fields</div><div class="row g-1">${customPairs.join('')}</div></div>`;
+    }
+
+    pane.innerHTML = `
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-navy">Resident Preview</span>
+        <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
+      </div>
+      <div class="card-body">
+        ${dupHtml}
+        <div class="mb-3 pb-2 border-bottom">
+          <h2 class="h5 mb-1">${esc(r.last_name)}, ${esc(r.first_name)} ${esc(r.middle_name || '')} ${esc(r.suffix || '')}</h2>
+          <div class="small text-muted">
+            Record #${esc(r.id)} · Status: <span class="badge text-bg-${r.status === 'active' ? 'success' : (r.status === 'pending' ? 'danger' : 'secondary')}">${esc(r.status)}</span>
+          </div>
+          ${tags.length ? `<div class="d-flex flex-wrap gap-1 mt-2">${tags.join('')}</div>` : ''}
+        </div>
+
+        <div class="row g-2 small">
+          <div class="col-6"><span class="text-muted">Birthdate:</span> <b>${esc(r.birthdate || '—')}</b></div>
+          <div class="col-6"><span class="text-muted">Sex / Civil:</span> <b>${esc(r.sex || '—')} · ${esc(r.civil_status || '—')}</b></div>
+          <div class="col-6"><span class="text-muted">Occupation:</span> <b>${esc(r.occupation || '—')}</b></div>
+          <div class="col-6"><span class="text-muted">Phone:</span> <b>${esc(r.phone || '—')}</b></div>
+          <div class="col-12"><span class="text-muted">Sitio:</span> <b>${r.sitio_no ? '[' + esc(r.sitio_no) + '] ' : ''}${esc(r.sitio || '—')}</b></div>
+          <div class="col-12"><span class="text-muted">Address:</span> <b>${esc(r.address || '—')}</b></div>
+          <div class="col-12"><span class="text-muted">Household:</span> <b>${esc(r.household_no || 'Unassigned')}${r.family_letter ? ' · Family ' + esc(r.family_letter) : ''}</b></div>
+        </div>
+
+        ${orgHtml}
+        ${customHtml}
+
+        <div class="d-flex gap-2 mt-3 pt-3 border-top">
+          <a href="/residents/${esc(r.id)}/edit" class="btn btn-sm btn-outline-secondary w-100">Edit Record</a>
+          ${r.status === 'pending' ? `
+            <form method="post" action="/residents/${esc(r.id)}/approve" class="w-100">
+              <button class="btn btn-sm btn-success w-100"><i class="fa-solid fa-check me-1"></i>Approve &amp; Verify</button>
+            </form>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  };
+})();
+</script>
 <%- include('../partials/foot') %>

@@ -69,6 +69,7 @@ async function ensureMigrations() {
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT',
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT',
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS suffix TEXT',
+    'ALTER TABLE sitios ADD COLUMN IF NOT EXISTS sitio_no TEXT',
     `CREATE TABLE IF NOT EXISTS health_cases (
       id SERIAL PRIMARY KEY,
       resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,

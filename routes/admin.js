@@ -269,7 +269,7 @@ router.get('/users', async (req, res) => {
     permissionModules: u.PERMISSION_MODULES,
     parsePermissions: u.parsePermissions,
     residentAccounts: (await db.one("SELECT count(*)::int n FROM users WHERE role='resident'")).n,
-    sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
+    sitios: await db.q('SELECT id, name FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, \'\\D\', \'\', \'g\'), \'\'), \'999999\')::numeric, sitio_no NULLS LAST, name'),
   });
 });
 
@@ -387,6 +387,7 @@ router.get('/settings', async (req, res) => {
   const lh = letterhead.resolveConfig(rawLh, res.locals.settings, 'auto');
   const portalTemplates = await db.q('SELECT id, name, category, fee, active FROM templates ORDER BY category, name');
   const portalConfig = parsePortalConfig(res.locals.settings.portal_config);
+  const sitios = await db.q("SELECT id, name, sitio_no, notes FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, sitio_no NULLS LAST, name");
 
   res.render('settings', {
     title: 'Barangay settings',
@@ -398,6 +399,7 @@ router.get('/settings', async (req, res) => {
     portalConfig,
     portalTemplates,
     portalStandardFields: PORTAL_STANDARD_FIELDS,
+    sitios,
   });
 });
 
@@ -415,11 +417,38 @@ router.post('/settings', async (req, res) => {
     else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
   }
 
+  // Save Permanent Sitio Numbers
+  const allSitios = await db.q('SELECT id, name, sitio_no FROM sitios');
+  const seenSitioNos = new Map();
+  let dupSitioNo = null;
+  const pendingSitioUpdates = [];
+  for (const s of allSitios) {
+    const fieldKey = `sitio_no_${s.id}`;
+    if (Object.prototype.hasOwnProperty.call(req.body, fieldKey)) {
+      const val = (u.clean(req.body[fieldKey]) || '').slice(0, 30) || null;
+      if (val) {
+        const norm = val.toLowerCase();
+        if (seenSitioNos.has(norm)) dupSitioNo = val;
+        else seenSitioNos.set(norm, s.id);
+      }
+      if (val !== (s.sitio_no || null)) {
+        pendingSitioUpdates.push({ id: s.id, sitio_no: val });
+      }
+    }
+  }
+  if (dupSitioNo) {
+    u.flash(req, 'warning', `Duplicate permanent sitio number "${dupSitioNo}" was not saved. Each sitio must have a unique number.`);
+  } else {
+    for (const item of pendingSitioUpdates) {
+      await db.upd('sitios', item.id, { sitio_no: item.sitio_no });
+    }
+  }
+
   await letterhead.saveGlobal(letterhead.parseFromBody(req.body));
   await save('portal_config', JSON.stringify(parsePortalConfigFromBody(req.body)));
 
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Barangay settings & resident portal configuration');
+  await u.audit(req, 'updated', 'settings', null, 'Barangay settings, sitio numbers & resident portal configuration');
   if (!req.session.flash) u.flash(req, 'success', 'Settings saved.');
   res.redirect('/settings');
 });
