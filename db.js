@@ -43,12 +43,9 @@ async function upd(table, id, data) {
   );
 }
 
-// Run schema.sql on an empty database, bring older databases up to date, and seed defaults.
+// Run schema.sql (uses CREATE TABLE/INDEX IF NOT EXISTS), bring older databases up to date, and seed defaults.
 async function init() {
-  const exists = await one("SELECT to_regclass('public.users') AS t");
-  if (!exists || !exists.t) {
-    await pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-  }
+  await pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
   // Upgrade older databases created before these columns and tables existed.
   await pool.query(`
