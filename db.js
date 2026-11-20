@@ -99,19 +99,19 @@ async function init() {
   await pool.query(rawSchema);
 
   const defaults = require('./lib/defaults');
-  for (const [key, value] of Object.entries(defaults.settings)) {
+  for (const [key, value] of Object.entries(defaults.settings || {})) {
     await pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
   }
   const tplCount = await one('SELECT count(*)::int n FROM templates');
-  if (tplCount.n === 0) {
+  if (tplCount.n === 0 && Array.isArray(defaults.templates)) {
     for (const t of defaults.templates) await ins('templates', t);
   }
   const itemCount = await one('SELECT count(*)::int n FROM items');
-  if (itemCount.n === 0) {
+  if (itemCount.n === 0 && Array.isArray(defaults.items)) {
     for (const i of defaults.items) await ins('items', i);
   }
   const siteCount = await one('SELECT count(*)::int n FROM content');
-  if (siteCount.n === 0) {
+  if (siteCount.n === 0 && Array.isArray(defaults.content)) {
     for (const c of defaults.content) await ins('content', c);
   }
 
