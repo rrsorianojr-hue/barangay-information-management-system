@@ -41,7 +41,6 @@ router.get('/dashboard', async (req, res) => {
   const hasSitioScope = assignedSitios !== null;
   const scopeList = assignedSitios && assignedSitios.length ? assignedSitios : [0];
 
-  // Operational pending counts respect staff's assigned sitios
   const pendingResidentsSql = hasSitioScope
     ? "SELECT count(*)::int n FROM residents WHERE status='pending' AND sitio_id = ANY($1::int[])"
     : "SELECT count(*)::int n FROM residents WHERE status='pending'";
@@ -70,7 +69,6 @@ router.get('/dashboard', async (req, res) => {
     fourPs: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_4ps"),
   };
 
-  // Staff can view non-sensitive demographic overview across all sitios
   const sitios = await db.q(`SELECT s.id, s.name, s.sitio_no,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
       (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
@@ -271,50 +269,58 @@ function residentFromBody(b) {
 }
 
 async function placementOptions(user) {
-  const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, s.sitio_no, r.first_name, r.middle_name, r.last_name, r.suffix,
+  const households = (await db.q(`SELECT h.id, h.household_no, h.sitio_id, h.head_resident_id,
+      s.name AS sitio, s.sitio_no, r.first_name, r.middle_name, r.last_name, r.suffix,
       (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families
-    FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}`))
+    FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
+    ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}`))
     .filter((h) => u.canEditSitio(user, h.sitio_id));
-  const families = (await db.q(`SELECT f.id, h.id AS hid, h.household_no, h.sitio_id, s.name AS sitio, s.sitio_no, ${FAMILY_LETTER} AS letter,
+
+  const families = (await db.q(`SELECT f.id, f.head_resident_id, h.id AS hid, h.household_no, h.sitio_id,
+      s.name AS sitio, s.sitio_no, ${FAMILY_LETTER} AS letter,
       r.first_name, r.middle_name, r.last_name, r.suffix
     FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
-    ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id`)).filter((f) => u.canEditSitio(user, f.sitio_id));
+    ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id`))
+    .filter((f) => u.canEditSitio(user, f.sitio_id));
+
   return { households, families };
 }
 
 async function nextHouseholdNo(sitioId = 0) {
   const settings = await u.getSettings();
   const fmt = settings.hh_control_format || 'HH-{SITIO}-{NNNN}';
-  let sitioCode = '00';
   if (sitioId) {
     const sitio = await db.one('SELECT sitio_no, name FROM sitios WHERE id=$1', [sitioId]);
+    let sitioCode = '00';
     if (sitio) {
-      sitioCode = (sitio.sitio_no || sitio.name.slice(0, 4).toUpperCase()).trim();
+      sitioCode = (sitio.sitio_no || sitio.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || '00').trim();
     }
-    const prefix = sitioCode;
-    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Extract trailing sequence digits for households belonging to this Sitio
     const row = await db.one(
-      `SELECT coalesce(max(nullif(regexp_replace(regexp_replace(household_no, '^' || $1 || '-?', ''), '\\D', '', 'g'), '')::numeric), 0)::int + 1 AS n
-       FROM households WHERE sitio_id=$2 OR household_no ILIKE $3`,
-      [escaped, sitioId, `%${prefix}-%`]
+      `SELECT coalesce(max(nullif(substring(household_no FROM '(\\d+)$'), '')::numeric), 0)::int + 1 AS n
+       FROM households WHERE sitio_id=$1`,
+      [sitioId]
     );
     return fmt
       .replace(/\{SITIO\}/gi, sitioCode)
       .replace(/\{YYYY\}/gi, String(year()))
       .replace(/\{N+\}/g, (m) => String(row.n).padStart(m.length - 2, '0'));
   }
-  const n = await count("SELECT coalesce(max(nullif(regexp_replace(household_no, '\\D', '', 'g'), '')::numeric), 0)::int + 1 n FROM households");
+  const n = await count("SELECT coalesce(max(nullif(substring(household_no FROM '(\\d+)$'), '')::numeric), 0)::int + 1 n FROM households");
   return `HH-${String(n).padStart(4, '0')}`;
 }
 
 // Re-syncs family_letter and family_hh_no across all families in a household.
-// Single family -> letter is NULL, family_hh_no = household_no.
-// 2+ families -> primary head gets 'A' (e.g. 01-0001-A), subsequent heads get 'B', 'C', 'D'...
+// Single family -> letter is NULL, family_hh_no = household_no (no 'A').
+// 2+ families -> primary head gets 'A' (e.g. HH-01-0001-A), subsequent heads get 'B', 'C', 'D'...
 async function syncHouseholdFamilyLabels(householdId) {
   if (!householdId) return;
   const h = await db.one('SELECT id, household_no, head_resident_id FROM households WHERE id=$1', [householdId]);
   if (!h) return;
-  const fams = await db.q('SELECT id, head_resident_id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id ASC', [householdId, h.head_resident_id || 0]);
+  const fams = await db.q(
+    'SELECT id, head_resident_id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id ASC',
+    [householdId, h.head_resident_id || 0]
+  );
   if (fams.length <= 1) {
     for (const f of fams) {
       await db.upd('families', f.id, { family_letter: null, family_hh_no: h.household_no });
@@ -331,33 +337,43 @@ async function syncHouseholdFamilyLabels(householdId) {
 }
 
 async function planPlacement(req, b) {
-  const role = b.hh_role == null ? 'keep' : b.hh_role;
-  if (role === 'keep') return { role, relation: u.clean(b.relation_to_head) };
-  if (role === '') return { role: 'none' };
+  const role = String(b.hh_role ?? '').trim();
+  if (role === 'keep') {
+    const rel = Array.isArray(b.relation_to_head) ? b.relation_to_head.find(Boolean) : b.relation_to_head;
+    return { role: 'keep', relation: u.clean(rel) };
+  }
+  if (role === '' || role === 'none') return { role: 'none' };
   if (role === 'new_head') {
     const no = u.clean(b.new_household_no);
     const sitio = u.toInt(b.sitio_id);
     if (!no) return { error: 'Enter the permanent household number for the new household.' };
     if (!sitio) return { error: 'Sitio is required for the new household.' };
     if (!u.canEditSitio(req.user, sitio)) return { error: u.SITIO_DENIED };
-    if (await db.one('SELECT id FROM households WHERE household_no=$1', [no])) return { error: `Household number ${no} is already used.` };
-    return { role, no, sitio };
+    if (await db.one('SELECT id FROM households WHERE household_no=$1', [no])) {
+      return { error: `Household number ${no} is already used.` };
+    }
+    return { role: 'new_head', no, sitio };
   }
   if (role === 'family_head') {
-    const h = await db.one('SELECT * FROM households WHERE id=$1', [u.toInt(b.household_id)]);
+    const hhId = u.toInt(b.household_id);
+    const h = hhId ? await db.one('SELECT * FROM households WHERE id=$1', [hhId]) : null;
     if (!h) return { error: 'Choose the main household head to connect this second family to.' };
     if (!u.canEditSitio(req.user, h.sitio_id)) return { error: u.SITIO_DENIED };
-    return { role, h };
+    return { role: 'family_head', h };
   }
   if (role === 'member') {
-    const f = await db.one('SELECT f.*, h.sitio_id FROM families f JOIN households h ON h.id=f.household_id WHERE f.id=$1', [u.toInt(b.family_id)]);
-    const relation = u.clean(b.relation_to_head);
-    if (!f) return { error: 'Choose the family this resident belongs to.' };
-    if (!relation) return { error: 'Choose or enter the relationship to the family head.' };
+    const famId = u.toInt(b.family_id);
+    const f = famId
+      ? await db.one('SELECT f.*, h.sitio_id FROM families f JOIN households h ON h.id=f.household_id WHERE f.id=$1', [famId])
+      : null;
+    const rawRel = Array.isArray(b.relation_to_head) ? b.relation_to_head.find(Boolean) : b.relation_to_head;
+    const relation = u.clean(rawRel);
+    if (!f) return { error: 'Choose the family head this resident is a member of.' };
+    if (!relation) return { error: 'Select the relationship to the family head.' };
     if (!u.canEditSitio(req.user, f.sitio_id)) return { error: u.SITIO_DENIED };
-    return { role, f, relation };
+    return { role: 'member', f, relation };
   }
-  return { error: 'Please choose the household role.' };
+  return { error: 'Please choose a valid household option.' };
 }
 
 async function releaseHeadship(rid) {
@@ -374,7 +390,9 @@ async function releaseHeadship(rid) {
 async function applyPlacement(req, rid, plan, address) {
   if (plan.role === 'keep') {
     const r = await db.one('SELECT r.family_id, f.head_resident_id FROM residents r LEFT JOIN families f ON f.id=r.family_id WHERE r.id=$1', [rid]);
-    if (r && r.family_id && r.head_resident_id !== rid && plan.relation) await db.upd('residents', rid, { relation_to_head: plan.relation });
+    if (r && r.family_id && r.head_resident_id !== rid && plan.relation) {
+      await db.upd('residents', rid, { relation_to_head: plan.relation });
+    }
     return;
   }
   await releaseHeadship(rid);
@@ -417,17 +435,51 @@ async function savePhoto(req, residentId) {
 
 async function placementOf(r) {
   if (!r.household_id) return null;
-  const row = await db.one(`SELECT h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
+  const row = await db.one(`SELECT h.id AS hid, h.household_no, h.head_resident_id AS hh_head, f.id AS fid, f.head_resident_id AS fam_head,
       CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS letter,
-      fh.first_name, fh.middle_name, fh.last_name, fh.suffix
-    FROM households h LEFT JOIN families f ON f.id=$2 LEFT JOIN residents fh ON fh.id=f.head_resident_id WHERE h.id=$1`, [r.household_id, r.family_id || 0]);
+      fh.first_name, fh.middle_name, fh.last_name, fh.suffix,
+      hh.first_name AS hh_first, hh.middle_name AS hh_middle, hh.last_name AS hh_last, hh.suffix AS hh_suffix
+    FROM households h
+    LEFT JOIN families f ON f.id=$2
+    LEFT JOIN residents fh ON fh.id=f.head_resident_id
+    LEFT JOIN residents hh ON hh.id=h.head_resident_id
+    WHERE h.id=$1`, [r.household_id, r.family_id || 0]);
   if (!row) return null;
   const hhDisplay = row.letter ? `${row.household_no}-${row.letter}` : row.household_no;
   const fam = row.letter ? ` (Family ${row.letter})` : '';
-  if (row.hh_head === r.id) return { text: `Household head of ${hhDisplay}${fam}`, isHead: true, household_no: hhDisplay };
-  if (row.fam_head === r.id) return { text: `Head of Family ${row.letter} in ${hhDisplay}`, isHead: true, household_no: hhDisplay };
+  const mainHeadName = row.hh_first ? u.fullName({ first_name: row.hh_first, middle_name: row.hh_middle, last_name: row.hh_last, suffix: row.hh_suffix }) : 'Unassigned';
+  if (row.hh_head === r.id) {
+    return {
+      text: `Household head of ${hhDisplay}${fam}`,
+      isHead: true,
+      roleType: 'new_head',
+      household_no: hhDisplay,
+      base_household_no: row.household_no,
+      letter: row.letter,
+      mainHeadName,
+    };
+  }
+  if (row.fam_head === r.id) {
+    return {
+      text: `Head of Family ${row.letter || 'B'} in ${hhDisplay} (Main Household Head: ${mainHeadName})`,
+      isHead: true,
+      roleType: 'family_head',
+      household_no: hhDisplay,
+      base_household_no: row.household_no,
+      letter: row.letter,
+      mainHeadName,
+    };
+  }
   const head = row.first_name ? u.fullName(row) : 'no head set';
-  return { text: `${r.relation_to_head || 'Member'} of ${head} — ${hhDisplay}${fam}`, isHead: false, household_no: hhDisplay };
+  return {
+    text: `${r.relation_to_head || 'Member'} of ${head} — ${hhDisplay}${fam}`,
+    isHead: false,
+    roleType: 'member',
+    household_no: hhDisplay,
+    base_household_no: row.household_no,
+    letter: row.letter,
+    mainHeadName,
+  };
 }
 
 router.get('/residents', async (req, res) => {
@@ -438,7 +490,7 @@ router.get('/residents', async (req, res) => {
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
 
-  const assignedSitios = u.getUserSitioIds(req.user); // null = all sitios
+  const assignedSitios = u.getUserSitioIds(req.user);
   const hasSitioScope = assignedSitios !== null && !crossSearch;
   const scopeList = assignedSitios && assignedSitios.length ? assignedSitios : [0];
 
@@ -566,7 +618,6 @@ router.post('/residents/:id/flag-transfer', async (req, res, next) => {
   if (!r) return next();
   const note = u.clean(req.body.note) || 'Resident belongs to my assigned sitio; requesting Admin transfer/edit.';
   await u.audit(req, 'requested sitio transfer', 'resident', id, `${u.fullName(r)} (currently in ${r.sitio || 'Unassigned'}): ${note}`);
-  // Log an internal admin concern/ticket so Admin sees it immediately
   await db.ins('feedback', {
     tracking_no: `TRN-${year()}-${pad(id)}`,
     type: 'Sitio Transfer Request',
@@ -862,7 +913,6 @@ router.get('/residents/export/template.xlsx', async (req, res) => {
     { header: 'Remarks', key: 'remarks', width: 24 },
   ];
 
-  // Dynamically appends all active custom fields added by the Admin
   for (const f of extraFields) {
     columns.push({
       header: `${f.label}${f.unit ? ` (${f.unit})` : ''}`,
@@ -1039,16 +1089,30 @@ router.get('/residents/export.xlsx', async (req, res) => {
 
 async function renderForm(req, res, r, title, extra = {}) {
   const opts = await placementOptions(req.user);
+  const current = r.id ? await placementOf(r) : null;
   res.status(extra.flash ? 400 : 200).render('residents/form', {
-    title, r, sitios: await editableSitios(req.user), ...opts, extraFields: await rf.active(), extraValues: rf.extraOf(r),
-    nextHh: await nextHouseholdNo(u.toInt(r.sitio_id) || 0), current: r.id ? await placementOf(r) : null, ...extra,
+    title,
+    r,
+    sitios: await editableSitios(req.user),
+    ...opts,
+    extraFields: await rf.active(),
+    extraValues: rf.extraOf(r),
+    nextHh: await nextHouseholdNo(u.toInt(r.sitio_id) || 0),
+    current,
+    ...extra,
   });
 }
 
 router.get('/residents/new', async (req, res) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents');
   const role = ['new_head', 'family_head', 'member'].includes(req.query.role) ? req.query.role : '';
-  const r = { citizenship: 'Filipino', sitio_id: u.toInt(req.query.sitio), hh_role: role, household_id: u.toInt(req.query.household), family_id: u.toInt(req.query.family) };
+  const r = {
+    citizenship: 'Filipino',
+    sitio_id: u.toInt(req.query.sitio),
+    hh_role: role,
+    household_id: u.toInt(req.query.household),
+    family_id: u.toInt(req.query.family),
+  };
   if (r.family_id) r.hh_role = 'member';
   await renderForm(req, res, r, 'Add resident');
 });
@@ -1776,8 +1840,6 @@ router.post('/residents/:id/merge', async (req, res, next) => {
   const source = await db.one('SELECT * FROM residents WHERE id=$1', [sourceId]);
   if (!target || !source || targetId === sourceId) return next();
 
-  // Cross-sitio duplicates can ONLY be merged by an Administrator.
-  // Staff may merge duplicates ONLY when both records are in the same assigned sitio.
   const sameSitio = Number(target.sitio_id) === Number(source.sitio_id);
   if (req.user.role !== 'admin') {
     if (!sameSitio || !u.canEditSitio(req.user, target.sitio_id)) {
@@ -2232,7 +2294,6 @@ router.get('/incidents/:id', async (req, res, next) => {
   res.render('incidents/view', { title: inc.case_no, inc, logs, statuses: INCIDENT_STATUSES });
 });
 
-// Printing a blotter entry checks Print permission and logs an audit/incident log only when authorized user clicks Log/Print
 router.get('/incidents/:id/print', async (req, res, next) => {
   if (!u.canPrintModule(req.user, 'incidents') && !u.canPrintModule(req.user, 'printing')) {
     return denyModule(req, res, '/incidents/' + req.params.id);

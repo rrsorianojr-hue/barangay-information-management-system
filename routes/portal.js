@@ -69,12 +69,55 @@ const notVerified = (req, resident) => {
   return true;
 };
 
+async function buildPortalEidCard(resident, settings, baseUrl) {
+  if (!resident) return null;
+  const idCode = resident.barangay_id_no || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+  const sig = u.signVerifyCode('resident', resident.id, idCode);
+  const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(idCode)}&sig=${encodeURIComponent(sig)}`;
+  const qrSrc = await u.qrDataUrl(verifyUrl, { width: 240, margin: 1 });
+  const extra = fields.extraOf(resident);
+
+  const issuedDate = u.today();
+  const validUntil = `${Number(issuedDate.slice(0, 4)) + 3}${issuedDate.slice(4)}`;
+
+  return {
+    idCode,
+    verifyUrl,
+    qrSrc,
+    isActivated: Boolean(resident.barangay_id_no || resident.barangay_id_token),
+    physicalRequested: Boolean(resident.e_id_requested),
+    photoId: resident.photo_id || null,
+    lastName: (resident.last_name || '').toUpperCase(),
+    firstName: (resident.first_name || '').toUpperCase(),
+    middleName: (resident.middle_name || '').toUpperCase(),
+    suffix: (resident.suffix || '').toUpperCase(),
+    fullName: u.fullName(resident).toUpperCase(),
+    birthdate: u.fmtDate(resident.birthdate).toUpperCase() || 'N/A',
+    sex: (resident.sex || 'N/A').toUpperCase(),
+    civilStatus: (resident.civil_status || 'N/A').toUpperCase(),
+    citizenship: (resident.citizenship || 'FILIPINO').toUpperCase(),
+    address: [
+      resident.address,
+      resident.sitio ? `Sitio ${resident.sitio}` : '',
+      settings && settings.barangay ? `Brgy. ${settings.barangay}` : '',
+      settings && settings.municipality,
+      settings && settings.province,
+    ].filter(Boolean).join(', ').toUpperCase(),
+    householdNo: (resident.family_hh_no || resident.household_no || 'N/A').toUpperCase(),
+    bloodType: (extra._blood_type || extra.blood_type || 'N/A').toUpperCase(),
+    emergencyContact: extra._emergency_contact || extra.emergency_contact || resident.phone || 'Barangay Hall Hotline',
+    issuedDate: u.fmtDate(issuedDate).toUpperCase(),
+    validUntil: u.fmtDate(validUntil).toUpperCase(),
+  };
+}
+
 router.get('/', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   const resident = await myResident(req);
   const rid = resident ? resident.id : 0;
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-  const [requests, permits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs] = await Promise.all([
+  const [requests, permits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs, eidCard] = await Promise.all([
     db.q('SELECT r.*, t.name AS template_name, t.fee FROM requests r JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC', [rid]),
     db.q('SELECT * FROM permits WHERE resident_id=$1 ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
@@ -87,6 +130,7 @@ router.get('/', async (req, res) => {
     portalConfig.show_custom_fields
       ? db.q('SELECT id, label, type, unit FROM resident_fields WHERE active=true ORDER BY group_name, sort, id')
       : Promise.resolve([]),
+    buildPortalEidCard(resident, res.locals.settings, baseUrl),
   ]);
 
   const templates = Array.isArray(portalConfig.allowed_template_ids)
@@ -119,6 +163,7 @@ router.get('/', async (req, res) => {
     title: 'Resident portal',
     resident,
     familyHead,
+    eidCard,
     requests,
     permits,
     notifications,
@@ -135,7 +180,7 @@ router.get('/', async (req, res) => {
   });
 });
 
-// Request digital e-Copy of Barangay ID with verification QR token
+// Generate digital e-Copy of Barangay ID with QR code OR request printed PVC/laminated card pickup
 router.post('/request-eid', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_eid_request) {
@@ -145,18 +190,38 @@ router.post('/request-eid', async (req, res) => {
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
 
-  const sitioCode = (resident.sitio_no || String(resident.sitio_id || '00')).padStart(2, '0');
-  const idNo = resident.barangay_id_no || `BRGY-${year()}-${sitioCode}-${pad(resident.id, 4)}`;
+  const mode = req.body.mode === 'physical' ? 'physical' : 'digital';
+  const idNo = resident.barangay_id_no || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
   const token = resident.barangay_id_token || crypto.randomBytes(16).toString('hex');
 
   await db.upd('residents', resident.id, {
     barangay_id_no: idNo,
     barangay_id_token: token,
-    e_id_requested: true,
+    e_id_requested: mode === 'physical' ? true : Boolean(resident.e_id_requested),
   });
 
-  await u.audit(req, 'requested e-ID', 'resident', resident.id, idNo);
-  u.flash(req, 'success', `Your e-Barangay ID (${idNo}) with QR verification code is ready.`);
+  if (mode === 'physical') {
+    const idTpl = await db.one("SELECT id FROM templates WHERE active AND lower(name) LIKE '%id%' ORDER BY id LIMIT 1");
+    if (idTpl) {
+      const existingReq = await db.one(
+        "SELECT id FROM requests WHERE resident_id=$1 AND template_id=$2 AND status='pending'",
+        [resident.id, idTpl.id]
+      );
+      if (!existingReq) {
+        await db.ins('requests', {
+          resident_id: resident.id,
+          template_id: idTpl.id,
+          purpose: `Official Printed Barangay ID Card (${idNo})`,
+        });
+      }
+    }
+    await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
+    u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted. You can also use or print your digital e-ID below right now.`);
+  } else {
+    await u.audit(req, 'generated e-ID', 'resident', resident.id, idNo);
+    u.flash(req, 'success', `Your e-Barangay ID (${idNo}) with QR verification code is ready.`);
+  }
+
   res.redirect('/portal?tab=id');
 });
 

@@ -26,20 +26,27 @@
 </div>
 <% if (!head && editable && families.some(f => f.head)) { %><div class="alert alert-warning">This household has no head. Use "Make household head" on one of the family heads below.</div><% } %>
 
-<% families.forEach(f => { %>
+<% families.forEach(f => {
+     const famTitle = f.letter ? `Family ${f.letter}` : 'Primary Family';
+     const famHhCode = f.letter ? `${h.household_no}-${f.letter}` : h.household_no;
+%>
   <div class="card mb-3 family-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div class="d-flex align-items-center"><span class="family-letter"><%= f.letter %></span>
-        <div><b>Family <%= f.letter %></b> — <%= f.head ? fullName(f.head) : 'no head set' %>
-          <% if (f.head && f.head.id === h.head_resident_id) { %><span class="badge text-bg-primary ms-1">Household head</span><% } %></div></div>
+      <div class="d-flex align-items-center">
+        <span class="family-letter"><%= f.letter || '1' %></span>
+        <div>
+          <b><%= famTitle %></b> (<span class="font-monospace"><%= famHhCode %></span>) — <%= f.head ? fullName(f.head) : 'no head set' %>
+          <% if (f.head && f.head.id === h.head_resident_id) { %><span class="badge text-bg-primary ms-1">Household head</span><% } %>
+        </div>
+      </div>
       <% if (editable) { %>
       <div class="d-flex flex-wrap gap-1">
         <a class="btn btn-sm btn-primary" href="/residents/new?family=<%= f.id %>&sitio=<%= h.sitio_id || '' %>"><i class="fa-solid fa-user-plus me-1"></i>New member</a>
         <% if (f.head && f.head.id !== h.head_resident_id) { %>
           <form method="post" action="/households/<%= h.id %>/head"><input type="hidden" name="resident_id" value="<%= f.head.id %>"><button class="btn btn-sm btn-outline-primary">Make household head</button></form>
         <% } %>
-        <% if (f.letter !== 'A' || families.length > 1) { %>
-          <form method="post" action="/households/<%= h.id %>/families/<%= f.id %>/delete" data-confirm="Remove Family <%= f.letter %> as a separate family? Its members stay in the household."><button class="btn btn-sm btn-outline-danger">Remove family</button></form>
+        <% if (families.length > 1) { %>
+          <form method="post" action="/households/<%= h.id %>/families/<%= f.id %>/delete" data-confirm="Remove <%= famTitle %> as a separate family? Its members stay in the household."><button class="btn btn-sm btn-outline-danger">Remove family</button></form>
         <% } %>
       </div>
       <% } %>
@@ -69,7 +76,7 @@
     </div>
     <% if (editable) { %>
     <details class="p-3 border-top bg-light">
-      <summary class="small text-primary">Add an existing resident to Family <%= f.letter %></summary>
+      <summary class="small text-primary">Add an existing resident to <%= famTitle %></summary>
       <form class="row g-2 align-items-end mt-1" method="post" action="/households/<%= h.id %>/families/<%= f.id %>/members">
         <div class="col-md-5"><%- pick('fm' + f.id) %>
           <select class="form-select form-select-sm" id="fm<%= f.id %>" name="resident_id" required>
@@ -77,7 +84,14 @@
             <% others.forEach(o => { %><option value="<%= o.id %>"><%= fullName(o) %> (in this household)</option><% }) %>
             <%- options %>
           </select></div>
-        <div class="col-md-4"><input class="form-control form-control-sm" name="relation_to_head" list="relations" placeholder="Relationship to family head" required></div>
+        <div class="col-md-4">
+          <select class="form-select form-select-sm" name="relation_to_head" required>
+            <option value="">— Select Relationship —</option>
+            <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(rel => { %>
+              <option value="<%= rel %>"><%= rel %></option>
+            <% }) %>
+          </select>
+        </div>
         <div class="col-md-3"><button class="btn btn-sm btn-primary w-100">Add to family</button></div>
       </form>
     </details>
@@ -107,7 +121,7 @@
 <% if (editable) { %>
 <div class="card p-3">
   <h2 class="h6"><span class="family-letter"><%= nextLetter %></span>Add another family to this household</h2>
-  <p class="small text-muted"><%= families.length ? `Another family living in this house becomes Family ${nextLetter}, with its own head.` : 'Set up Family A. Its head becomes the household head.' %> The head needs no relationship.</p>
+  <p class="small text-muted"><%= families.length ? `Another family living in this house becomes Family ${nextLetter} (${h.household_no}-${nextLetter}), and the main household head becomes Family A (${h.household_no}-A).` : 'Set up the primary family. Its head becomes the household head.' %> The head needs no relationship.</p>
   <div class="row g-3">
     <div class="col-lg-6">
       <a class="btn btn-primary" href="/residents/new?role=family_head&household=<%= h.id %>&sitio=<%= h.sitio_id || '' %>"><i class="fa-solid fa-user-plus me-1"></i>Register new head of Family <%= nextLetter %></a>
@@ -129,7 +143,4 @@
   </div>
 </div>
 <% } %>
-<datalist id="relations">
-  <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(x => { %><option value="<%= x %>"><% }) %>
-</datalist>
 <%- include('../partials/foot') %>

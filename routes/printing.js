@@ -384,7 +384,7 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}, allowedSitios = nul
 
 const RESIDENT_SELECT = `
   SELECT r.*, s.name AS sitio, h.household_no, h.head_resident_id AS hh_head,
-    f.head_resident_id AS fam_head,
+    f.head_resident_id AS fam_head, f.family_hh_no,
     CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter
   FROM residents r
   LEFT JOIN sitios s ON s.id=r.sitio_id
@@ -803,13 +803,13 @@ async function renderPrintReport(req, res) {
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
 
-/* ---------- National ID-Style Barangay ID Card Generator ---------- */
+/* ---------- National ID-Style Barangay ID Card Generator (Offline QR Code + Auto-Sized Single ID) ---------- */
 
-function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
-  const idCode = `BRGY-ID-${String(r.id).padStart(6, '0')}`;
+async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
+  const idCode = r.barangay_id_no || `BRGY-ID-${String(r.id).padStart(6, '0')}`;
   const sig = typeof u.signVerifyCode === 'function' ? u.signVerifyCode('resident', r.id, idCode) : '';
   const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(idCode)}${sig ? `&sig=${encodeURIComponent(sig)}` : ''}`;
-  const qrSrc = `[https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=$](https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=$){encodeURIComponent(verifyUrl)}`;
+  const qrSrc = await u.qrDataUrl(verifyUrl, { width: 240, margin: 1 });
   const ex = rf.extraOf(r);
   const emergencyContact = ex._emergency_contact || ex.emergency_contact || r.phone || 'Barangay Hall Hotline';
 
@@ -833,7 +833,7 @@ function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
       .join(', ')
       .toUpperCase(),
     sitio: r.sitio || '',
-    householdNo: r.household_no || 'N/A',
+    householdNo: (r.family_hh_no || r.household_no || 'N/A').toUpperCase(),
     bloodType: ex._blood_type || ex.blood_type || 'N/A',
     emergencyContact,
     issuedDate: formatBirthdate(issuedDate, 'short').toUpperCase(),
@@ -860,12 +860,19 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(req.query.valid_until || '') ? req.query.valid_until : `${expYear}${issuedDate.slice(4)}`;
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-  const cards = rows.slice(0, 200).map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil));
+  const cards = await Promise.all(
+    rows.slice(0, 200).map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil))
+  );
+  const isSingle = cards.length === 1;
+  const pageMode = ['auto', 'cr80', 'letter'].includes(req.query.page_mode) ? req.query.page_mode : 'auto';
+
   await u.audit(req, 'printed', 'barangay id', explicitResidentId || null, `Generated ${cards.length} National ID-style Barangay ID card(s)`);
 
   res.render('residents/barangay-id-print', {
-    title: cards.length === 1 ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
+    title: isSingle ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
     cards,
+    isSingle,
+    pageMode,
     issuedDate,
     validUntil,
     sideMode: ['both', 'front', 'back'].includes(req.query.side) ? req.query.side : 'both',
@@ -875,7 +882,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
 router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
 router.get('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
 
-/* ---------- Household Door / Wall Stickers Generator ---------- */
+/* ---------- Household Door / Wall Stickers Generator (Offline QR Code) ---------- */
 
 router.get('/residents/print/household-stickers', async (req, res) => {
   const s = res.locals.settings || {};
@@ -914,16 +921,18 @@ router.get('/residents/print/household-stickers', async (req, res) => {
   );
 
   const baseUrl = `${req.protocol}://${req.get('host')}`;
-  const stickers = households.map((h) => {
-    const code = h.household_no || `HH-${String(h.id).padStart(4, '0')}`;
-    const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(code)}`;
-    return {
-      ...h,
-      code,
-      headName: h.first_name ? u.fullName(h) : 'Unassigned Head',
-      qrSrc: `[https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=$](https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=$){encodeURIComponent(verifyUrl)}`,
-    };
-  });
+  const stickers = await Promise.all(
+    households.map(async (h) => {
+      const code = h.household_no || `HH-${String(h.id).padStart(4, '0')}`;
+      const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(code)}`;
+      return {
+        ...h,
+        code,
+        headName: h.first_name ? u.fullName(h) : 'Unassigned Head',
+        qrSrc: await u.qrDataUrl(verifyUrl, { width: 180, margin: 1 }),
+      };
+    })
+  );
 
   await u.audit(req, 'printed', 'household stickers', null, `Generated ${stickers.length} Household Sticker(s)`);
   res.render('residents/household-stickers-print', {
