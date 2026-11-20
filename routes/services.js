@@ -140,52 +140,22 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
 
 /* ---------- Templates ---------- */
 
-const isLuponTemplate = (t) => /^(lupon|kp|katarungang)/i.test(String((t && t.category) || '').trim());
-
 router.get('/templates', async (req, res) => {
-  const tab = req.query.tab === 'lupon' ? 'lupon' : 'general';
   res.render('templates/list', {
     title: 'Templates',
-    rows: await db.q('SELECT * FROM templates ORDER BY category, name'),
-    tab,
+    rows: await db.q("SELECT * FROM templates WHERE lower(coalesce(category,'')) NOT IN ('lupon','kp','katarungang pambarangay') ORDER BY category, name"),
   });
 });
 
 router.get('/templates/new', u.requireAdmin, async (req, res) => {
-  const presetCat = req.query.category === 'lupon' ? 'lupon' : 'Certificate';
   const t = {
-    category: presetCat,
+    category: 'Certificate',
     fee: 0,
-    body: presetCat === 'lupon'
-      ? '<p><b>TO: {{respondent}}</b></p><p>You are hereby summoned to appear before me on <b>{{hearing_date}}</b> at <b>{{hearing_time}}</b>...</p>'
-      : '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>',
+    body: '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>This is to certify that <b>{{full_name}}</b> ...</p>',
     active: true,
   };
   const sampleOfficials = await docs.leftOfficials({ show_left_officials: true }, await u.getSettings());
   res.render('templates/form', { title: 'New template', t, layout: docs.layoutOf(t), placeholders, sampleOfficials });
-});
-
-router.post('/templates/seed-kp', u.requireAdmin, async (req, res) => {
-  const { kpTemplates } = require('../lib/defaults');
-  let added = 0;
-  for (const tpl of kpTemplates) {
-    const exists = await db.one('SELECT id FROM templates WHERE lower(name)=lower($1)', [tpl.name]);
-    if (!exists) {
-      await db.ins('templates', {
-        name: tpl.name,
-        category: tpl.category,
-        fee: tpl.fee || 0,
-        body: tpl.body,
-        active: true,
-        layout: tpl.layout || null,
-        updated_at: new Date(),
-      });
-      added++;
-    }
-  }
-  await u.audit(req, 'seeded', 'kp templates', null, `${added} default KP form template(s) added`);
-  u.flash(req, 'success', added ? `Added ${added} default English & Bisaya KP form template(s).` : 'All default English & Bisaya KP form templates are already in your list.');
-  res.redirect('/templates?tab=lupon');
 });
 
 router.get('/templates/:id/edit', u.requireAdmin, async (req, res, next) => {
@@ -330,11 +300,10 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [id]);
   if (!t) return next();
 
-  const tabRedirect = isLuponTemplate(t) ? '/templates?tab=lupon' : '/templates?tab=general';
   const pendingReq = await db.one("SELECT count(*)::int n FROM requests WHERE template_id=$1 AND status='pending'", [id]);
   if (pendingReq && pendingReq.n > 0) {
     u.flash(req, 'danger', `Cannot delete "${t.name}" because there are ${pendingReq.n} pending online request(s) using it. Process those requests first.`);
-    return res.redirect(tabRedirect);
+    return res.redirect('/templates');
   }
 
   await db.q('UPDATE documents SET template_id=NULL WHERE template_id=$1', [id]);
@@ -344,7 +313,7 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
 
   await u.audit(req, 'deleted', 'template', id, t.name);
   u.flash(req, 'success', `Template "${t.name}" deleted.`);
-  res.redirect(tabRedirect);
+  res.redirect('/templates');
 });
 
 /* ---------- Documents ---------- */
@@ -410,7 +379,11 @@ router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) =>
   if (!d) return next();
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
   const t = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
-  res.render('documents/edit', { title: 'Edit document', d, r, layout: docs.layoutOf(t, d.layout) });
+  const layout = docs.layoutOf(t, d.layout);
+  const settings = await u.getSettings();
+  const signatories = docs.signatories(layout, settings);
+  const leftOfficials = await docs.leftOfficials(layout, settings);
+  res.render('documents/edit', { title: 'Edit document', d, r, layout, signatories, leftOfficials });
 });
 
 router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {

@@ -2,6 +2,7 @@
 <div class="page-head">
   <h1>Blotter and incidents</h1>
   <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="/barangay-forms"><i class="fa-solid fa-folder-open me-1"></i>Barangay Forms (KP 1–6)</a>
     <a class="btn btn-outline-secondary" href="/print-report/incidents"><i class="fa-solid fa-print me-1"></i>Custom Print</a>
     <a class="btn btn-primary" href="/incidents/new"><i class="fa-solid fa-plus me-1"></i>New blotter entry</a>
   </div>
@@ -35,7 +36,10 @@
           <td><%= i.respondent %></td>
           <td class="text-nowrap"><%= fmtDate(i.incident_date) %></td>
           <td><%- badge(i.status) %></td>
-          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/incidents/<%= i.id %>/print" target="_blank" title="Print"><i class="fa-solid fa-print"></i></a></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary" href="/incidents/<%= i.id %>/edit" title="Edit blotter entry"><i class="fa-solid fa-pen-to-square"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="/incidents/<%= i.id %>/print" target="_blank" title="Print"><i class="fa-solid fa-print"></i></a>
+          </td>
         </tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No incidents found.</td></tr><% } %>

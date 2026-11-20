@@ -1,194 +1,127 @@
-// Database layer. Uses a cloud Postgres database when DATABASE_URL is set,
-// otherwise an embedded Postgres (PGlite) stored in ./data for local use.
+const { Pool, types } = require('pg');
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcryptjs');
 
-let impl;
+// Return DATE and TIMESTAMP columns as strings so Node never shifts dates across time zones.
+types.setTypeParser(1082, (v) => v);
+types.setTypeParser(1114, (v) => v);
+types.setTypeParser(1184, (v) => v);
 
-async function connect() {
-  const raw = (process.env.DATABASE_URL || '').trim();
-  if (raw) {
-    const { Pool } = require('pg');
-    const found = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
-    if (!found) throw new Error('DATABASE_URL does not contain a postgresql:// connection string. Copy it again from the database dashboard.');
-    const url = found[0];
-    let host = '?';
-    try { host = new URL(url).hostname; } catch (e) { throw new Error('DATABASE_URL is not a valid connection string. Copy it again from the database dashboard.'); }
-    const local = /^(localhost|127\.0\.0\.1)$/.test(host);
-    const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
-    const pool = new Pool({
-      connectionString: cleanUrl,
-      ssl: local ? false : { rejectUnauthorized: false },
-      connectionTimeoutMillis: 20000,
-      max: 5,
-    });
-    pool.on('error', (e) => console.error('Database connection error: ' + e.message));
-    impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
-    console.log('Database: cloud Postgres at ' + host + ', connecting...');
-    try {
-      await pool.query('SELECT 1');
-    } catch (e) {
-      throw new Error(`Could not reach the database at ${host}: ${e.message}`);
-    }
-    console.log('Database: connected');
-  } else if (process.env.NODE_ENV === 'production') {
-    throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
-  } else {
-    const { PGlite } = await import('@electric-sql/pglite');
-    const dir = path.join(__dirname, 'data', 'pglite');
-    fs.mkdirSync(dir, { recursive: true });
-    const pg = new PGlite(dir);
-    impl = { query: (t, p) => pg.query(t, p), exec: (t) => pg.exec(t) };
-    console.log('Database: local file storage (' + dir + ')');
-  }
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
+});
+
+const state = { needsSetup: false, error: null };
+
+const q = (text, params) => pool.query(text, params).then((r) => r.rows);
+const one = (text, params) => q(text, params).then((r) => r[0] || null);
+
+// Safe column identifier: lowercase letters, digits and underscore only.
+const col = (k) => {
+  if (!/^[a-z_][a-z0-9_]*$/.test(k)) throw new Error('Invalid column: ' + k);
+  return k;
+};
+
+async function ins(table, data) {
+  const keys = Object.keys(data).filter((k) => data[k] !== undefined);
+  const cols = keys.map(col).join(', ');
+  const vals = keys.map((_, i) => '$' + (i + 1)).join(', ');
+  return one(
+    `INSERT INTO ${col(table)} (${cols}) VALUES (${vals}) RETURNING *`,
+    keys.map((k) => data[k])
+  );
 }
 
-const q = async (text, params = []) => (await impl.query(text, params)).rows;
-const one = async (text, params = []) => (await q(text, params))[0] || null;
-
-async function ins(table, obj) {
-  const keys = Object.keys(obj);
-  const sql = `INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING *`;
-  return one(sql, keys.map((k) => obj[k]));
+async function upd(table, id, data) {
+  const keys = Object.keys(data).filter((k) => data[k] !== undefined);
+  if (!keys.length) return null;
+  const set = keys.map((k, i) => `${col(k)}=$${i + 1}`).join(', ');
+  return one(
+    `UPDATE ${col(table)} SET ${set} WHERE id=$${keys.length + 1} RETURNING *`,
+    [...keys.map((k) => data[k]), id]
+  );
 }
 
-async function upd(table, id, obj) {
-  const keys = Object.keys(obj);
-  const sql = `UPDATE ${table} SET ${keys.map((k, i) => `${k}=$${i + 1}`).join(',')} WHERE id=$${keys.length + 1} RETURNING *`;
-  return one(sql, [...keys.map((k) => obj[k]), id]);
-}
-
-async function ensureMigrations() {
-  const statements = [
-    'ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT',
-    'ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT',
-    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS suffix TEXT',
-    'ALTER TABLE sitios ADD COLUMN IF NOT EXISTS sitio_no TEXT',
-    'ALTER TABLE sitios ADD COLUMN IF NOT EXISTS hh_next INT DEFAULT 1',
-    // Multi-family household suffixes (NULL if single family; A, B, C, D... when multiple families share HH)
-    'ALTER TABLE families ADD COLUMN IF NOT EXISTS family_letter TEXT',
-    'ALTER TABLE families ADD COLUMN IF NOT EXISTS family_hh_no TEXT',
-    // Cross-sitio duplicate tracking & Barangay ID / QR verification
-    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS duplicate_of_id INT REFERENCES residents(id) ON DELETE SET NULL',
-    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_no TEXT',
-    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_token TEXT',
-    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS e_id_requested BOOLEAN DEFAULT false',
-    'CREATE UNIQUE INDEX IF NOT EXISTS idx_residents_brgy_id_token ON residents(barangay_id_token) WHERE barangay_id_token IS NOT NULL',
-    // Community concerns vs. Admin-approved public feedback
-    'ALTER TABLE feedback ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT false',
-    // Admin-configurable Blotter Statutes & KP Case fields
-    `CREATE TABLE IF NOT EXISTS blotter_statutes (
-      id SERIAL PRIMARY KEY,
-      code TEXT,
-      title TEXT NOT NULL,
-      description TEXT,
-      active BOOLEAN DEFAULT true,
-      created_at TIMESTAMPTZ DEFAULT now()
-    )`,
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS statute_id INT REFERENCES blotter_statutes(id) ON DELETE SET NULL',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_address TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_address TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS relief_sought TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_date TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_time TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS pangkat_members TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS settlement_terms TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS award_amount TEXT',
-    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS party_obliged TEXT',
-    // Confidential Health Registry
-    `CREATE TABLE IF NOT EXISTS health_cases (
-      id SERIAL PRIMARY KEY,
-      resident_id INTEGER REFERENCES residents(id) ON DELETE SET NULL,
-      patient_name TEXT NOT NULL,
-      sitio_id INTEGER REFERENCES sitios(id) ON DELETE SET NULL,
-      disease_type TEXT NOT NULL,
-      date_reported TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'monitoring',
-      symptoms_notes TEXT,
-      action_taken TEXT,
-      referred_to TEXT,
-      recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`,
-    'CREATE INDEX IF NOT EXISTS idx_health_cases_status ON health_cases(status)',
-  ];
-  for (const sql of statements) {
-    try {
-      await q(sql);
-    } catch (e) {
-      console.error('Migration notice (' + sql + '): ' + e.message);
-    }
-  }
-}
-
+// Run schema.sql on an empty database, bring older databases up to date, and seed defaults.
 async function init() {
-  await connect();
-  await impl.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-  await ensureMigrations();
+  const exists = await one("SELECT to_regclass('public.users') AS t");
+  if (!exists || !exists.t) {
+    await pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+  }
+
+  // Upgrade older databases created before these columns and tables existed.
+  await pool.query(`
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS sitio_id INT;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS is_solo_parent BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_no TEXT;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_token TEXT;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS e_id_requested BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE templates ADD COLUMN IF NOT EXISTS layout TEXT;
+    ALTER TABLE documents ADD COLUMN IF NOT EXISTS layout TEXT;
+    ALTER TABLE incidents ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'walkin';
+    ALTER TABLE incidents ADD COLUMN IF NOT EXISTS reported_by INT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE sitios ADD COLUMN IF NOT EXISTS sitio_no TEXT;
+    ALTER TABLE households ADD COLUMN IF NOT EXISTS head_name TEXT;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS family_id INT;
+    CREATE TABLE IF NOT EXISTS sitios (
+      id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, sitio_no TEXT, leader TEXT, description TEXT
+    );
+    CREATE TABLE IF NOT EXISTS families (
+      id SERIAL PRIMARY KEY,
+      household_id INT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      family_letter TEXT NOT NULL DEFAULT 'A',
+      family_hh_no TEXT NOT NULL UNIQUE,
+      head_resident_id INT,
+      notes TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS resident_fields (
+      id TEXT PRIMARY KEY, label TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('text','number','date','select','checkbox')),
+      group_name TEXT NOT NULL DEFAULT 'Additional information',
+      options TEXT, unit TEXT,
+      required BOOLEAN NOT NULL DEFAULT FALSE, active BOOLEAN NOT NULL DEFAULT TRUE,
+      sort INT NOT NULL DEFAULT 100
+    );
+    CREATE TABLE IF NOT EXISTS print_letterhead_config (
+      id INT PRIMARY KEY DEFAULT 1,
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
 
   const defaults = require('./lib/defaults');
   for (const [key, value] of Object.entries(defaults.settings)) {
-    await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [key, value]);
+    await pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
   }
-  const extraDefaults = {
-    hh_control_format: 'HH-{SITIO}-{NNNN}',
-    id_control_format: 'ID-{YYYY}-{SITIO}-{NNNN}',
-    smtp_host: '',
-    smtp_port: '587',
-    smtp_user: '',
-    smtp_pass: '',
-    smtp_from: '',
-    homepage_photos: '[]',
-    homepage_links: '[]',
-  };
-  for (const [key, value] of Object.entries(extraDefaults)) {
-    await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [key, value]);
-  }
-
-  if (!(await one('SELECT id FROM templates LIMIT 1'))) {
+  const tplCount = await one('SELECT count(*)::int n FROM templates');
+  if (tplCount.n === 0) {
     for (const t of defaults.templates) await ins('templates', t);
   }
-  if (!(await one('SELECT id FROM sitios LIMIT 1'))) {
-    const names = String(process.env.SITIOS || '').split(',').map((s) => s.trim()).filter(Boolean);
-    for (const name of names) await q('INSERT INTO sitios (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name.slice(0, 60)]);
+  const itemCount = await one('SELECT count(*)::int n FROM items');
+  if (itemCount.n === 0) {
+    for (const i of defaults.items) await ins('items', i);
   }
-  await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
-  if (!(await one("SELECT value FROM settings WHERE key='_content_seeded'"))) {
-    const tpl = {};
-    for (const t of await q('SELECT id, name FROM templates')) tpl[t.name] = String(t.id);
-    const addContent = (type, data) => q('INSERT INTO content (type, data) VALUES ($1,$2)', [type, JSON.stringify(data)]);
-    let n = 0;
-    for (const s of defaults.services) await addContent('service', { ...s, template: tpl[s.template] || null, active: true, sort: ++n });
-    for (const h of defaults.hotlines) await addContent('hotline', h);
-    await q("INSERT INTO settings (key, value) VALUES ('_content_seeded','1') ON CONFLICT (key) DO NOTHING");
+  const siteCount = await one('SELECT count(*)::int n FROM content');
+  if (siteCount.n === 0) {
+    for (const c of defaults.content) await ins('content', c);
   }
-  if (!(await one('SELECT id FROM users LIMIT 1'))) {
-    const useSetupPage = process.env.NODE_ENV === 'production' || process.env.FIRST_RUN_SETUP === '1';
-    const password = process.env.ADMIN_PASSWORD || (useSetupPage ? null : 'admin123');
-    if (password) {
-      await ins('users', {
-        username: 'admin',
-        password_hash: bcrypt.hashSync(password, 10),
-        full_name: 'System Administrator',
-        role: 'admin',
-      });
-    } else {
-      state.needsSetup = true;
+
+  // Migrate any legacy free-text purok values into sitios once, if no sitios exist yet.
+  const sitioCount = await one('SELECT count(*)::int n FROM sitios');
+  if (sitioCount.n === 0) {
+    const legacy = await q("SELECT DISTINCT trim(purok) AS name FROM residents WHERE coalesce(trim(purok),'')<>''");
+    for (const r of legacy) {
+      const s = await one('INSERT INTO sitios (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id', [r.name]);
+      await pool.query('UPDATE residents SET sitio_id=$1 WHERE trim(purok)=$2 AND sitio_id IS NULL', [s.id, r.name]);
     }
   }
+
+  const userCount = await one('SELECT count(*)::int n FROM users');
+  state.needsSetup = userCount.n === 0;
 }
 
-const state = { needsSetup: false };
-
-async function sessionSecret() {
-  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
-  const fresh = require('crypto').randomBytes(48).toString('hex');
-  await q("INSERT INTO settings (key, value) VALUES ('_session_secret', $1) ON CONFLICT (key) DO NOTHING", [fresh]);
-  return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
-}
-
-const execScript = (sql) => impl.exec(sql);
-
-module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript };
+module.exports = { pool, q, one, ins, upd, init, state };

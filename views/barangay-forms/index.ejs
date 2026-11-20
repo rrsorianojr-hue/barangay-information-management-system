@@ -1,0 +1,92 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Barangay Forms &amp; Lupon Administration</h1>
+    <div class="text-muted">Official Katarungang Pambarangay Forms 1 to 6 (Constitution, Appointment, Oath &amp; Withdrawal of Lupong Tagapamayapa)</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="/incidents"><i class="fa-solid fa-scale-balanced me-1"></i>Case Proceedings (KP Forms 7–25)</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <% Object.entries(adminForms).forEach(([key, f]) => { %>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100 p-3 d-flex flex-column justify-content-between shadow-sm">
+        <div>
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="badge text-bg-primary"><%= f.code %></span>
+            <i class="fa-solid <%= f.icon %> text-muted"></i>
+          </div>
+          <h2 class="h6 fw-bold mb-1"><%= f.title %></h2>
+          <p class="small text-muted mb-3"><%= f.subtitle %></p>
+        </div>
+
+        <form method="get" action="/barangay-forms/kp/<%= key %>" target="_blank" class="border-top pt-2">
+          <input type="hidden" name="log" value="1">
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small mb-0">Date Issued</label>
+              <input type="date" class="form-control form-control-sm" name="issue_date" value="<%= today %>">
+            </div>
+            <% if (['kp-1', 'kp-3'].includes(key)) { %>
+              <div class="col-6">
+                <label class="form-label small mb-0"><%= key === 'kp-1' ? 'Last Day of Posting' : 'Oath-Taking Date' %></label>
+                <input type="date" class="form-control form-control-sm" name="target_date" value="<%= today %>">
+              </div>
+            <% } %>
+          </div>
+
+          <% if (['kp-2', 'kp-3', 'kp-5', 'kp-6'].includes(key)) { %>
+            <div class="mb-2">
+              <label class="form-label small mb-0">Appointee / Lupon Member</label>
+              <input type="text" class="form-control form-control-sm" name="appointee_name" list="residentNameList" placeholder="Type name or select below" required>
+            </div>
+          <% } %>
+
+          <% if (['kp-1', 'kp-4'].includes(key)) { %>
+            <div class="mb-2">
+              <label class="form-label small mb-0">Proposed / Appointed Members <span class="text-muted">(one per line, optional)</span></label>
+              <textarea class="form-control form-control-sm" name="members" rows="3" placeholder="Leave blank for numbered blank lines, or enter names one per line..."></textarea>
+            </div>
+          <% } %>
+
+          <% if (key === 'kp-6') { %>
+            <div class="mb-2">
+              <label class="form-label small mb-0">Ground for Withdrawal</label>
+              <select class="form-select form-select-sm" name="ground_type">
+                <option value="">— Leave unchecked for manual mark —</option>
+                <option value="incapacity">Incapacity to discharge duties</option>
+                <option value="unsuitability">Unsuitability</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <input type="text" class="form-control form-control-sm" name="ground_details" placeholder="Specify act/s or omission/s...">
+            </div>
+          <% } %>
+
+          <button type="submit" class="btn btn-sm btn-primary w-100 mt-1">
+            <i class="fa-solid fa-print me-1"></i>Generate &amp; Print <%= f.code %>
+          </button>
+        </form>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<datalist id="residentNameList">
+  <% residents.forEach(r => { %>
+    <option value="<%= [r.first_name, r.middle_name, r.last_name, r.suffix].filter(Boolean).join(' ') %>">
+  <% }) %>
+</datalist>
+
+<div class="card p-3 bg-light border">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold"><i class="fa-solid fa-circle-info text-primary me-1"></i>Looking for Case-Specific KP Forms (KP Forms 7 to 25)?</div>
+      <div class="small text-muted">Complaint (KP 7), Mediation Notice (KP 8), Summons &amp; Officer's Return (KP 9), Pangkat Notices (KP 10–12), Subpoena (KP 13), Arbitration &amp; Amicable Settlement (KP 14–16), Repudiation (KP 17), Failure to Appear (KP 18–19), Certifications to File/Bar Action (KP 20, 20-A, 20-B, 21, 22), and Execution Forms (KP 23–25) are generated directly inside each case record.</div>
+    </div>
+    <a class="btn btn-sm btn-outline-secondary text-nowrap" href="/incidents">Go to Katarungang Pambarangay Cases</a>
+  </div>
+</div>
+<%- include('../partials/foot') %>

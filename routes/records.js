@@ -2291,7 +2291,62 @@ router.get('/incidents/:id', async (req, res, next) => {
   );
   if (!inc) return next();
   const logs = await db.q('SELECT * FROM incident_logs WHERE incident_id=$1 ORDER BY id', [id]);
-  res.render('incidents/view', { title: inc.case_no, inc, logs, statuses: INCIDENT_STATUSES });
+  res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today() });
+});
+
+router.get('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const i = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  if (!i) return next();
+  res.render('incidents/edit', {
+    title: `Edit ${i.case_no}`,
+    i,
+    types: INCIDENT_TYPES,
+    statuses: INCIDENT_STATUSES,
+    residents: await residentOptions(),
+    today: u.today(),
+  });
+});
+
+router.post('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const existing = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  if (!existing) return next();
+
+  const b = req.body;
+  const linked = u.toInt(b.respondent_resident_id)
+    ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(b.respondent_resident_id)])
+    : null;
+  const respondent = u.clean(b.respondent) || (linked ? u.fullName(linked) : null);
+
+  if (!u.clean(b.complainant) || !u.clean(b.details)) {
+    u.flash(req, 'danger', 'Complainant and details are required.');
+    return res.redirect(`/incidents/${id}/edit`);
+  }
+
+  const nextStatus = INCIDENT_STATUSES.includes(b.status) ? b.status : existing.status;
+  await db.upd('incidents', id, {
+    type: u.clean(b.type) || existing.type,
+    complainant: u.clean(b.complainant),
+    respondent,
+    respondent_resident_id: linked ? linked.id : null,
+    location: u.clean(b.location),
+    incident_date: /^\d{4}-\d{2}-\d{2}$/.test(b.incident_date || '') ? b.incident_date : null,
+    incident_time: u.clean(b.incident_time),
+    details: u.clean(b.details),
+    status: nextStatus,
+    updated_at: new Date(),
+  });
+
+  await db.ins('incident_logs', {
+    incident_id: id,
+    action: 'edited entry',
+    note: `Updated case details${nextStatus !== existing.status ? ` (status: ${nextStatus})` : ''}`,
+    username: req.user.username,
+  });
+  await u.audit(req, 'edited', 'incident', id, existing.case_no);
+  u.flash(req, 'success', `Blotter entry ${existing.case_no} updated.`);
+  res.redirect(`/incidents/${id}`);
 });
 
 router.get('/incidents/:id/print', async (req, res, next) => {

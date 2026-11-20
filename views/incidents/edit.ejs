@@ -1,0 +1,84 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Edit Blotter Entry · <%= i.case_no %></h1>
+    <div class="text-muted">Update case parties, incident date/time, location, details, or status.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="/incidents/<%= i.id %>">Back to case</a>
+  </div>
+</div>
+
+<form class="card p-4" method="post" action="/incidents/<%= i.id %>/edit" style="max-width:860px">
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label">Type *</label>
+      <select class="form-select" name="type">
+        <% types.forEach(t => { %>
+          <option value="<%= t %>" <%= i.type === t ? 'selected' : '' %>><%= t %></option>
+        <% }) %>
+        <% if (!types.includes(i.type)) { %>
+          <option value="<%= i.type %>" selected><%= i.type %></option>
+        <% } %>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Date of incident</label>
+      <input class="form-control" type="date" name="incident_date" value="<%= i.incident_date || '' %>" max="<%= today %>">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Time</label>
+      <input class="form-control" type="time" name="incident_time" value="<%= i.incident_time || '' %>">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Case status</label>
+      <select class="form-select" name="status">
+        <% statuses.forEach(s => { %>
+          <option value="<%= s %>" <%= i.status === s ? 'selected' : '' %>><%= s %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div class="col-md-6">
+      <label class="form-label">Complainant *</label>
+      <input class="form-control" name="complainant" value="<%= i.complainant || '' %>" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Respondent name</label>
+      <input class="form-control" name="respondent" value="<%= i.respondent || '' %>" placeholder="Leave blank to use the resident chosen below">
+    </div>
+
+    <div class="col-md-4">
+      <label class="form-label">Find registered resident</label>
+      <input class="form-control" data-filter="#respondent" placeholder="Type a name to filter">
+    </div>
+    <div class="col-md-8">
+      <label class="form-label">Respondent is a registered resident</label>
+      <select class="form-select" id="respondent" name="respondent_resident_id">
+        <option value="">— Not linked —</option>
+        <% residents.forEach(r => { %>
+          <option value="<%= r.id %>" <%= Number(i.respondent_resident_id) === Number(r.id) ? 'selected' : '' %>>
+            <%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %>
+          </option>
+        <% }) %>
+      </select>
+      <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div>
+    </div>
+
+    <div class="col-12">
+      <label class="form-label">Location</label>
+      <input class="form-control" name="location" value="<%= i.location || '' %>">
+    </div>
+
+    <div class="col-12">
+      <label class="form-label">Details *</label>
+      <textarea class="form-control" name="details" rows="6" required><%= i.details || '' %></textarea>
+    </div>
+  </div>
+
+  <div class="mt-4 d-flex gap-2">
+    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save changes</button>
+    <a class="btn btn-link" href="/incidents/<%= i.id %>">Cancel</a>
+  </div>
+</form>
+<%- include('../partials/foot') %>

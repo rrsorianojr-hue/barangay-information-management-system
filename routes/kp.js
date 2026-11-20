@@ -1,323 +1,384 @@
-// Katarungang Pambarangay (RA 7160, Book III, Title I, Chapter 7) Official DILG Forms Generator
+// Katarungang Pambarangay (KP) Official Forms Generator (KP Forms 1 to 25, including 20-A & 20-B)
+// Based on the official DILG Katarungang Pambarangay Forms manual.
 const router = require('express').Router();
 const db = require('../db');
 const u = require('../lib/util');
-const docs = require('../lib/docs');
 
-const KP_FORMS = {
-  complaint: {
+const KP_ADMIN_FORMS = {
+  'kp-1': {
+    code: 'KP Form No. 1',
+    title: 'Notice to Constitute the Lupon',
+    subtitle: 'Posting notice of 25 proposed Lupong Tagapamayapa members',
+    icon: 'fa-bullhorn',
+  },
+  'kp-2': {
+    code: 'KP Form No. 2',
+    title: 'Appointment (Lupon Member)',
+    subtitle: 'Official appointment letter signed by Punong Barangay & attested by Secretary',
+    icon: 'fa-award',
+  },
+  'kp-3': {
+    code: 'KP Form No. 3',
+    title: 'Notice of Appointment',
+    subtitle: 'Notice to appointee to take oath of office before the Punong Barangay',
+    icon: 'fa-envelope-open-text',
+  },
+  'kp-4': {
+    code: 'KP Form No. 4',
+    title: 'List of Appointed Lupon Members',
+    subtitle: 'Public posting list of up to 20 duly appointed Lupong Tagapamayapa members',
+    icon: 'fa-list-ol',
+  },
+  'kp-5': {
+    code: 'KP Form No. 5',
+    title: 'Oath of Office',
+    subtitle: 'Sworn oath / affirmation of appointed Lupong Tagapamayapa member',
+    icon: 'fa-hand-holding-heart',
+  },
+  'kp-6': {
+    code: 'KP Form No. 6',
+    title: 'Withdrawal of Appointment',
+    subtitle: 'Withdrawal of Lupon membership with ground/s and Conforme signatures',
+    icon: 'fa-user-xmark',
+  },
+};
+
+const KP_CASE_FORMS = {
+  'kp-7': {
     code: 'KP Form No. 7',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'COMPLAINT', templateHints: ['KP Form No. 7', 'Complaint'] },
-    ceb: { title: 'SUMBONG / COMPLAINT', templateHints: ['KP Form No. 7', 'Sumbong'] },
+    title: 'Complaint',
+    group: 'Filing & Summons',
+    subtitle: 'Official Katarungang Pambarangay complaint form',
   },
-  hearing: {
+  'kp-8': {
     code: 'KP Form No. 8',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: false,
-    en: { title: 'NOTICE OF HEARING\n(MEDIATION PROCEEDINGS)', templateHints: ['KP Form No. 8 — Notice of Hearing (English)', 'KP Form No. 8', 'Notice of Hearing (English)'] },
-    ceb: { title: 'PAHIBALO SA HUSAY\n(MEDIATION PROCEEDINGS)', templateHints: ['KP Form No. 8 — Pahibalo sa Husay / Notice of Hearing (Bisaya)', 'Pahibalo sa Husay', 'Notice of Hearing (Bisaya)'] },
+    title: 'Notice of Hearing (Mediation Proceedings)',
+    group: 'Filing & Summons',
+    subtitle: 'Notice to complainant/s for mediation hearing before Punong Barangay',
   },
-  summons: {
+  'kp-9': {
     code: 'KP Form No. 9',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    hasOfficersReturn: true,
-    en: { title: 'S U M M O N S', templateHints: ['KP Form No. 9 — Summons (English)', 'KP Form No. 9', 'Summons (English)'] },
-    ceb: { title: 'T A W A G / S U M M O N S', templateHints: ['KP Form No. 9 — Tawag / Summons (Bisaya)', 'Tawag / Summons (Bisaya)', 'Summons (Bisaya)'] },
+    title: 'Summons (with Officer’s Return)',
+    group: 'Filing & Summons',
+    subtitle: 'Summons to respondent/s + Page 2 Officer’s Return of Service',
   },
-  pangkat_notice: {
+  'kp-10': {
     code: 'KP Form No. 10',
-    office: 'DEPARTMENT OF THE INTERIOR AND LOCAL GOVERNMENT',
-    hasCaption: false,
-    en: { title: 'NOTICE FOR CONSTITUTION OF PANGKAT', templateHints: ['KP Form No. 10', 'Notice for Constitution of Pangkat'] },
-    ceb: { title: 'PAHIBALO SA PAGPILI SA PANGKAT', templateHints: ['KP Form No. 10', 'Pahibalo sa Pagpili sa Pangkat'] },
+    title: 'Notice for Constitution of Pangkat',
+    group: 'Pangkat & Conciliation',
+    subtitle: 'Notice to parties to constitute Pangkat ng Tagapagkasundo',
   },
-  pangkat_member: {
+  'kp-11': {
     code: 'KP Form No. 11',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'NOTICE TO CHOSEN PANGKAT MEMBER', templateHints: ['KP Form No. 11'] },
-    ceb: { title: 'PAHIBALO NGADTO SA NAPILING MIYEMBRO SA PANGKAT', templateHints: ['KP Form No. 11'] },
+    title: 'Notice to Chosen Pangkat Member',
+    group: 'Pangkat & Conciliation',
+    subtitle: 'Official notice to chosen member of Pangkat ng Tagapagkasundo',
   },
-  conciliation_hearing: {
+  'kp-12': {
     code: 'KP Form No. 12',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: false,
-    en: { title: 'NOTICE OF HEARING\n(CONCILIATION PROCEEDING)', templateHints: ['KP Form No. 12'] },
-    ceb: { title: 'PAHIBALO SA HUSAY\n(CONCILIATION PROCEEDING)', templateHints: ['KP Form No. 12'] },
+    title: 'Notice of Hearing (Conciliation Proceeding)',
+    group: 'Pangkat & Conciliation',
+    subtitle: 'Notice to complainant/s and respondent/s for Pangkat conciliation hearing',
   },
-  subpoena: {
+  'kp-13': {
     code: 'KP Form No. 13',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'S U B P O E N A', templateHints: ['KP Form No. 13', 'Subpoena'] },
-    ceb: { title: 'S U B P O E N A', templateHints: ['KP Form No. 13'] },
+    title: 'Subpoena',
+    group: 'Pangkat & Conciliation',
+    subtitle: 'Subpoena commanding witness/es to appear and testify at hearing',
   },
-  arbitration_agreement: {
+  'kp-14': {
     code: 'KP Form No. 14',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'AGREEMENT FOR ARBITRATION', templateHints: ['KP Form No. 14'] },
-    ceb: { title: 'KASABUTAN SA ARBITRASYON (AGREEMENT FOR ARBITRATION)', templateHints: ['KP Form No. 14'] },
+    title: 'Agreement for Arbitration',
+    group: 'Arbitration & Settlement',
+    subtitle: 'Written agreement submitting dispute to Punong Barangay / Pangkat arbitration',
   },
-  arbitration_award: {
+  'kp-15': {
     code: 'KP Form No. 15',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'ARBITRATION AWARD', templateHints: ['KP Form No. 15'] },
-    ceb: { title: 'HUKOM SA ARBITRASYON (ARBITRATION AWARD)', templateHints: ['KP Form No. 15'] },
+    title: 'Arbitration Award',
+    group: 'Arbitration & Settlement',
+    subtitle: 'Official Arbitration Award decision & attestation',
   },
-  settlement: {
+  'kp-16': {
     code: 'KP Form No. 16',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'AMICABLE SETTLEMENT', templateHints: ['KP Form No. 16 — Amicable Settlement (English)', 'KP Form No. 16', 'Amicable Settlement (English)'] },
-    ceb: { title: 'KASABUTAN SA PANAGHUSAY\n(AMICABLE SETTLEMENT)', templateHints: ['KP Form No. 16 — Kasabutan sa Panaghusay / Amicable Settlement (Bisaya)', 'Kasabutan sa Panaghusay', 'Amicable Settlement (Bisaya)'] },
+    title: 'Amicable Settlement',
+    group: 'Arbitration & Settlement',
+    subtitle: 'Binding written terms of amicable settlement & attestation',
   },
-  repudiation: {
+  'kp-17': {
     code: 'KP Form No. 17',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'R E P U D I A T I O N', templateHints: ['KP Form No. 17'] },
-    ceb: { title: 'PAGSALIKWAY SA KASABUTAN (REPUDIATION)', templateHints: ['KP Form No. 17'] },
+    title: 'Repudiation',
+    group: 'Arbitration & Settlement',
+    subtitle: 'Sworn repudiation of settlement/arbitration on ground of fraud, violence, or intimidation',
   },
-  failure_complainant: {
+  'kp-18': {
     code: 'KP Form No. 18',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'NOTICE OF HEARING\n(RE: FAILURE TO APPEAR)', templateHints: ['KP Form No. 18'] },
-    ceb: { title: 'PAHIBALO SA HUSAY\n(RE: WALA PAG-ATUBANG SA NAGREKLAMO)', templateHints: ['KP Form No. 18'] },
+    title: 'Notice of Hearing (Re: Failure to Appear — Complainant)',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'Show-cause notice to complainant for willful failure to appear',
   },
-  failure_respondent: {
+  'kp-19': {
     code: 'KP Form No. 19',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'NOTICE OF HEARING\n(RE: FAILURE TO APPEAR)', templateHints: ['KP Form No. 19'] },
-    ceb: { title: 'PAHIBALO SA HUSAY\n(RE: WALA PAG-ATUBANG SA GIREKLAMO)', templateHints: ['KP Form No. 19'] },
+    title: 'Notice of Hearing (Re: Failure to Appear — Respondent)',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'Show-cause notice to respondent for willful failure to appear',
   },
-  cfa: {
+  'kp-20': {
     code: 'KP Form No. 20',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'CERTIFICATION TO FILE ACTION', templateHints: ['KP Form No. 20 — Certification to File Action (English)', 'KP Form No. 20', 'Certification to File Action (English)'] },
-    ceb: { title: 'SERTIPIKASYON SA PAGPASAKA OG KASO\n(CERTIFICATION TO FILE ACTION)', templateHints: ['KP Form No. 20 — Sertipikasyon sa Pagpasaka og Kaso / CFA (Bisaya)', 'Sertipikasyon sa Pagpasaka og Kaso', 'CFA (Bisaya)'] },
+    title: 'Certification to File Action (Repudiated Settlement)',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'CFA issued after sworn repudiation of amicable settlement / arbitration agreement',
   },
-  cfa_20a: {
+  'kp-20a': {
     code: 'KP Form No. 20-A',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'CERTIFICATION TO FILE ACTION', templateHints: ['KP Form No. 20-A'] },
-    ceb: { title: 'SERTIPIKASYON SA PAGPASAKA OG KASO (KP 20-A)', templateHints: ['KP Form No. 20-A'] },
+    title: 'Certification to File Action (Failed Mediation & Pangkat Conciliation)',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'CFA issued by Pangkat Chairman & Secretary when mediation and conciliation both failed',
   },
-  cfa_20b: {
+  'kp-20b': {
     code: 'KP Form No. 20-B',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'CERTIFICATION TO FILE ACTION', templateHints: ['KP Form No. 20-B'] },
-    ceb: { title: 'SERTIPIKASYON SA PAGPASAKA OG KASO (KP 20-B)', templateHints: ['KP Form No. 20-B'] },
+    title: 'Certification to File Action (Respondent Willful Failure to Appear)',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'CFA issued when respondent willfully failed/refused to appear before the Pangkat',
   },
-  bar_action: {
+  'kp-21': {
     code: 'Revised KP Form No. 21',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'CERTIFICATION TO BAR ACTION', templateHints: ['KP Form No. 21'] },
-    ceb: { title: 'SERTIPIKASYON SA PAGDILI SA PAGPASAKA OG KASO', templateHints: ['KP Form No. 21'] },
+    title: 'Certification to Bar Action',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'Bars complainant from filing action in court due to willful failure to appear',
   },
-  bar_counterclaim: {
+  'kp-22': {
     code: 'KP Form No. 22',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'CERTIFICATION TO BAR COUNTERCLAIM', templateHints: ['KP Form No. 22'] },
-    ceb: { title: 'SERTIPIKASYON SA PAGDILI SA COUNTERCLAIM', templateHints: ['KP Form No. 22'] },
+    title: 'Certification to Bar Counterclaim',
+    group: 'Non-Appearance & Certifications',
+    subtitle: 'Bars respondent from filing counterclaim in court due to willful failure to appear',
   },
-  motion_execution: {
+  'kp-23': {
     code: 'KP Form No. 23',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'MOTION FOR EXECUTION', templateHints: ['KP Form No. 23'] },
-    ceb: { title: 'MOSYON SA PAGPATUMAN (MOTION FOR EXECUTION)', templateHints: ['KP Form No. 23'] },
+    title: 'Motion for Execution',
+    group: 'Execution of Settlement / Award',
+    subtitle: 'Motion requesting writ of execution after lapse of 10-day repudiation period',
   },
-  hearing_execution: {
+  'kp-24': {
     code: 'KP Form No. 24',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'NOTICE OF HEARING\n(RE: MOTION FOR EXECUTION)', templateHints: ['KP Form No. 24'] },
-    ceb: { title: 'PAHIBALO SA HUSAY\n(RE: MOTION FOR EXECUTION)', templateHints: ['KP Form No. 24'] },
+    title: 'Notice of Hearing (Re: Motion for Execution)',
+    group: 'Execution of Settlement / Award',
+    subtitle: 'Notice to parties for hearing on Motion for Execution',
   },
-  notice_execution: {
+  'kp-25': {
     code: 'KP Form No. 25',
-    office: 'OFFICE OF THE LUPONG TAGAPAMAYAPA',
-    hasCaption: true,
-    en: { title: 'NOTICE OF EXECUTION', templateHints: ['KP Form No. 25'] },
-    ceb: { title: 'PAHIBALO SA PAGPATUMAN (NOTICE OF EXECUTION)', templateHints: ['KP Form No. 25'] },
+    title: 'Notice of Execution',
+    group: 'Execution of Settlement / Award',
+    subtitle: 'Official notice of execution after 5-day non-compliance period',
   },
 };
 
-const FORM_ALIASES = {
-  kp7: 'complaint',
-  kp8: 'hearing',
-  kp9: 'summons',
-  kp10: 'pangkat_notice',
-  kp11: 'pangkat_member',
-  kp12: 'conciliation_hearing',
-  kp13: 'subpoena',
-  kp14: 'arbitration_agreement',
-  kp15: 'arbitration_award',
-  kp16: 'settlement',
-  kp17: 'repudiation',
-  kp18: 'failure_complainant',
-  kp19: 'failure_respondent',
-  kp20: 'cfa',
-  kp20a: 'cfa_20a',
-  kp20b: 'cfa_20b',
-  kp21: 'bar_action',
-  kp22: 'bar_counterclaim',
-  kp23: 'motion_execution',
-  kp24: 'hearing_execution',
-  kp25: 'notice_execution',
-};
-
-function dateParts(isoDate, lang = 'en') {
-  const m = String(isoDate || u.today()).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const monthsCeb = ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre'];
-  if (!m) return { day: '____', month: '__________', year: '20__' };
-  const d = Number(m[3]);
-  const suf = d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th';
-  const idx = Number(m[2]) - 1;
+function formatLongDateParts(dateStr) {
+  const clean = String(dateStr || '').trim();
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(clean) ? new Date(clean + 'T00:00:00') : new Date();
+  if (Number.isNaN(d.getTime())) {
+    return { dayOrdinal: '____', month: '____________', yearShort: '____', full: '____________________' };
+  }
+  const day = d.getDate();
+  const mod100 = day % 100;
+  let suffix = 'th';
+  if (mod100 < 11 || mod100 > 13) {
+    if (day % 10 === 1) suffix = 'st';
+    else if (day % 10 === 2) suffix = 'nd';
+    else if (day % 10 === 3) suffix = 'rd';
+  }
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  const month = months[d.getMonth()];
+  const yearFull = String(d.getFullYear());
+  const yearShort = yearFull.slice(-2);
   return {
-    day: lang === 'ceb' ? String(d) : `${d}${suf}`,
-    month: (lang === 'ceb' ? monthsCeb : monthsEn)[idx] || m[2],
-    year: m[1],
+    dayOrdinal: `${day}${suffix}`,
+    month,
+    yearShort,
+    yearFull,
+    full: `${month} ${day}, ${yearFull}`,
   };
 }
 
-async function findEditableKpTemplate(hints) {
-  for (const h of hints) {
-    const exact = await db.one(
-      "SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) IN ('lupon','kp','katarungang pambarangay') AND lower(name)=lower($1)",
-      [h]
-    );
-    if (exact) return exact;
-  }
-  for (const h of hints) {
-    const partial = await db.one(
-      "SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) IN ('lupon','kp','katarungang pambarangay') AND name ILIKE $1 ORDER BY id LIMIT 1",
-      ['%' + h + '%']
-    );
-    if (partial) return partial;
-  }
-  return null;
+function formatTime12(timeStr) {
+  const clean = String(timeStr || '').trim();
+  if (!clean) return { clock: '______', period: 'morning/afternoon' };
+  const m = clean.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return { clock: clean, period: 'morning/afternoon' };
+  let h = parseInt(m[1], 10);
+  const min = m[2];
+  const period = h >= 12 ? 'afternoon' : 'morning';
+  if (h === 0) h = 12;
+  else if (h > 12) h -= 12;
+  return { clock: `${h}:${min}`, period };
 }
 
-router.get('/incidents/:id/kp/:form', u.requireStaff, async (req, res, next) => {
-  const id = u.toInt(req.params.id);
-  const rawKey = String(req.params.form || '').toLowerCase();
-  const formKey = FORM_ALIASES[rawKey] || rawKey;
-  const baseForm = KP_FORMS[formKey];
-  if (!id || !baseForm) return next();
+function defaultDatePlusDays(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
-  const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
-  if (!inc) return next();
+// ============================================================================
+// BARANGAY FORMS TAB (/barangay-forms) — KP Forms 1 to 6 (Lupon Administration)
+// ============================================================================
+router.get('/barangay-forms', async (req, res) => {
+  const settings = await u.getSettings();
+  const residents = await db.q(
+    "SELECT id, first_name, middle_name, last_name, suffix, address FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 2000"
+  );
+  res.render('barangay-forms/index', {
+    title: 'Barangay Forms (KP Forms 1–6)',
+    adminForms: KP_ADMIN_FORMS,
+    caseForms: KP_CASE_FORMS,
+    settings,
+    residents,
+    today: u.today(),
+  });
+});
 
-  const lang = String(req.query.lang || 'en').toLowerCase() === 'ceb' ? 'ceb' : 'en';
-  const variant = baseForm[lang];
-  const form = {
-    code: baseForm.code,
-    office: baseForm.office,
-    hasCaption: Boolean(baseForm.hasCaption),
-    hasOfficersReturn: Boolean(baseForm.hasOfficersReturn),
-    title: variant.title,
-    subtitle: variant.title,
-  };
+router.get('/barangay-forms/kp/:formKey', async (req, res, next) => {
+  const formKey = String(req.params.formKey || '').toLowerCase();
+  const meta = KP_ADMIN_FORMS[formKey];
+  if (!meta) return next();
 
   const settings = await u.getSettings();
-  const issuedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.issued_date || '') ? req.query.issued_date : u.today();
-  const hearingDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.hearing_date || '') ? req.query.hearing_date : u.today();
-  const hearingTime = String(req.query.hearing_time || '9:00 AM').trim().slice(0, 40);
-  const witnessName = String(req.query.witness || '____________________________').trim().slice(0, 140);
-  const pangkatMemberName = String(req.query.pangkat_member || '____________________________').trim().slice(0, 140);
-  const defaultReason = lang === 'ceb'
-    ? 'Walay nahitabong panaghusay o kasabutan sulod sa gitakdang panahon ubos sa RA 7160.'
-    : 'No settlement or conciliation was reached within the prescribed period under RA 7160.';
-  const cfaReason = String(req.query.cfa_reason || defaultReason).trim().slice(0, 500);
+  const q = req.query;
+  const issueDate = q.issue_date || u.today();
+  const targetDate = q.target_date || defaultDatePlusDays(15);
 
-  const defaultLuponChairman = settings.lupon_chairman || settings.captain || '';
-  const defaultLuponSecretary = settings.lupon_secretary || settings.secretary || '';
-  const luponChairman = String(req.query.lupon_chairman || defaultLuponChairman).trim().slice(0, 120);
-  const luponChairmanRole = String(
-    req.query.lupon_chairman_role || (lang === 'ceb' ? 'Punong Barangay / Lupon Chairman' : 'Punong Barangay/Lupon Chairman')
-  ).trim().slice(0, 120);
-  const luponSecretary = String(req.query.lupon_secretary || defaultLuponSecretary).trim().slice(0, 120);
+  const membersRaw = Array.isArray(q.members)
+    ? q.members
+    : typeof q.members === 'string'
+      ? q.members.split('\n')
+      : [];
+  const members = membersRaw.map((x) => String(x || '').trim()).filter(Boolean);
 
-  const customTemplate = req.query.official === '1' ? null : await findEditableKpTemplate(variant.templateHints);
-  let customBodyHtml = null;
-  let customLayout = null;
-  let leftOfficials = [];
+  const data = {
+    issueDate,
+    issueParts: formatLongDateParts(issueDate),
+    targetDate,
+    targetParts: formatLongDateParts(targetDate),
+    appointeeName: String(q.appointee_name || '').trim(),
+    appointeeAddress: String(q.appointee_address || '').trim(),
+    members,
+    groundType: String(q.ground_type || '').trim(), // 'incapacity' | 'unsuitability'
+    groundDetails: String(q.ground_details || '').trim(),
+    conformeNames: (typeof q.conforme_names === 'string' ? q.conforme_names.split('\n') : [])
+      .map((x) => String(x || '').trim())
+      .filter(Boolean),
+    captainName: String(q.captain_name || settings.captain || '').trim(),
+    secretaryName: String(q.secretary_name || settings.secretary || '').trim(),
+  };
 
-  if (customTemplate) {
-    customLayout = docs.layoutOf(customTemplate);
-    leftOfficials = await docs.leftOfficials(customLayout, settings);
-    const defaultResolution = lang === 'ceb'
-      ? '1. Ang duha ka partido nagkauyon sa pagmintinar sa kalinaw, kahapsay, ug maayong panag-uban sa barangay.\n2. Ang duha ka partido mosaad sa matinud-anon nga pagtuman sa mga kondisyon nga nasabutan atol sa husay.'
-      : '1. Both parties mutually agree to maintain peace, order, and harmonious relations in the barangay.\n2. Both parties agree to comply faithfully with the terms agreed upon during mediation.';
-
-    customBodyHtml = u.fill(customTemplate.body, {
-      barangay: settings.barangay,
-      municipality: settings.municipality,
-      province: settings.province,
-      captain: settings.captain,
-      secretary: settings.secretary,
-      treasurer: settings.treasurer,
-      lupon_chairman: luponChairman,
-      lupon_secretary: luponSecretary,
-      date_issued: u.fmtDate(issuedDate),
-      case_no: inc.case_no,
-      complainant: inc.complainant,
-      respondent: inc.respondent || 'Respondent',
-      respondent_address: inc.location || `Barangay ${settings.barangay}, ${settings.municipality}`,
-      incident_type: inc.type,
-      incident_date: u.fmtDate(inc.incident_date),
-      hearing_date: u.fmtDate(hearingDate),
-      hearing_time: hearingTime,
-      resolution: inc.resolution || defaultResolution,
-      cfa_reason: cfaReason,
-    });
+  if (req.user && req.user.role !== 'resident' && req.query.log === '1') {
+    await u.audit(req, 'generated', 'barangay_form', null, `${meta.code} (${meta.title})`);
   }
 
-  await db.ins('incident_logs', {
-    incident_id: id,
-    action: `generated ${form.code} (${lang === 'ceb' ? 'Bisaya' : 'English'})`,
-    note: `${form.title.replace(/\n/g, ' ')}`,
-    username: req.user.username,
+  res.render('incidents/kp-print', {
+    title: `${meta.code} — ${meta.title}`,
+    mode: 'admin',
+    formKey,
+    meta,
+    inc: null,
+    settings,
+    data,
+    backUrl: '/barangay-forms',
+    printAction: `/barangay-forms/kp/${formKey}`,
   });
-  await u.audit(req, 'printed', 'katarungang pambarangay', id, `${inc.case_no} — ${form.code} [${lang.toUpperCase()}]`);
+});
+
+// ============================================================================
+// INCIDENT / CASE KP FORMS (KP Forms 7 to 25, including 20-A and 20-B)
+// ============================================================================
+router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const formKey = String(req.params.formKey || '').toLowerCase();
+  const meta = KP_CASE_FORMS[formKey];
+  if (!meta) return next();
+
+  const inc = await db.one(
+    `SELECT i.*, r.first_name AS res_first, r.middle_name AS res_middle, r.last_name AS res_last, r.suffix AS res_suffix,
+            r.address AS res_address, r.phone AS res_phone, s.name AS res_sitio
+     FROM incidents i
+     LEFT JOIN residents r ON r.id = i.respondent_resident_id
+     LEFT JOIN sitios s ON s.id = r.sitio_id
+     WHERE i.id = $1`,
+    [id]
+  );
+  if (!inc) return next();
+
+  const settings = await u.getSettings();
+  const respondentName = inc.respondent
+    || (inc.res_first ? u.fullName({ first_name: inc.res_first, middle_name: inc.res_middle, last_name: inc.res_last, suffix: inc.res_suffix }) : '');
+  const respondentAddress = [inc.res_address, inc.res_sitio ? `Sitio ${inc.res_sitio}` : ''].filter(Boolean).join(', ') || inc.location || '';
+
+  const q = req.query;
+  const issueDate = q.issue_date || u.today();
+  const hearingDate = q.hearing_date || defaultDatePlusDays(5);
+  const hearingTime = q.hearing_time || '09:00';
+  const priorDate = q.prior_date || u.fmtDate(inc.incident_date) || u.today();
+
+  const data = {
+    caseNo: inc.case_no || `CASE-${inc.id}`,
+    caseFor: String(q.case_for || inc.type || '').trim(),
+    complainant: String(q.complainant || inc.complainant || '').trim(),
+    respondent: String(q.respondent || respondentName || '').trim(),
+    respondentAddress: String(q.respondent_address || respondentAddress || '').trim(),
+    complaintFacts: String(q.complaint_facts || inc.details || '').trim(),
+    reliefSought: String(q.relief_sought || '').trim(),
+    issueDate,
+    issueParts: formatLongDateParts(issueDate),
+    hearingDate,
+    hearingParts: formatLongDateParts(hearingDate),
+    hearingTime,
+    hearingTimeParts: formatTime12(hearingTime),
+    priorDate,
+    priorParts: formatLongDateParts(priorDate),
+    witnessNames: String(q.witness_names || '').trim(),
+    pangkatMemberName: String(q.pangkat_member_name || '').trim(),
+    arbitrationBody: String(q.arbitration_body || 'Punong Barangay').trim(), // 'Punong Barangay' | 'Pangkat ng Tagapagkasundo'
+    settlementTerms: String(q.settlement_terms || '').trim(),
+    awardText: String(q.award_text || '').trim(),
+    repudiationGround: String(q.repudiation_ground || '').trim(), // 'fraud' | 'violence' | 'intimidation'
+    repudiationDetails: String(q.repudiation_details || '').trim(),
+    repudiatedBy: String(q.repudiated_by || '').trim(),
+    obligedParty: String(q.obliged_party || '').trim(),
+    executionAmount: String(q.execution_amount || '').trim(),
+    movantParty: String(q.movant_party || 'Complainant/s').trim(),
+    pangkatChair: String(q.pangkat_chair || '').trim(),
+    pangkatSec: String(q.pangkat_sec || '').trim(),
+    pangkatMember1: String(q.pangkat_member1 || '').trim(),
+    pangkatMember2: String(q.pangkat_member2 || '').trim(),
+    captainName: String(q.captain_name || settings.captain || '').trim(),
+    secretaryName: String(q.secretary_name || settings.secretary || '').trim(),
+  };
+
+  if (req.user && req.user.role !== 'resident' && req.query.log === '1') {
+    await db.ins('incident_logs', {
+      incident_id: inc.id,
+      action: `generated ${meta.code}`,
+      note: `${meta.title}${data.hearingDate ? ` (date: ${data.hearingDate})` : ''}`,
+      username: req.user.username,
+    });
+    await u.audit(req, 'generated', 'kp_form', inc.id, `${meta.code} for ${data.caseNo}`);
+  }
 
   res.render('incidents/kp-print', {
-    title: `${form.code} — ${inc.case_no}`,
-    inc,
+    title: `${meta.code} — ${meta.title} (${data.caseNo})`,
+    mode: 'case',
     formKey,
-    form,
-    allForms: KP_FORMS,
-    lang,
-    issuedDate,
-    issuedParts: dateParts(issuedDate, lang),
-    hearingDate,
-    hearingParts: dateParts(hearingDate, lang),
-    hearingTime,
-    witnessName,
-    pangkatMemberName,
-    cfaReason,
-    luponChairman,
-    luponChairmanRole,
-    luponSecretary,
-    customTemplate,
-    customBodyHtml,
-    customLayout,
-    leftOfficials,
+    meta,
+    inc,
+    settings,
+    data,
+    backUrl: `/incidents/${inc.id}`,
+    printAction: `/incidents/${inc.id}/kp/${formKey}`,
   });
 });
 
 module.exports = router;
+module.exports.KP_ADMIN_FORMS = KP_ADMIN_FORMS;
+module.exports.KP_CASE_FORMS = KP_CASE_FORMS;
