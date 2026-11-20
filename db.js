@@ -43,52 +43,60 @@ async function upd(table, id, data) {
   );
 }
 
-// Run schema.sql (uses CREATE TABLE/INDEX IF NOT EXISTS), bring older databases up to date, and seed defaults.
+// Create missing tables, upgrade any legacy table columns before index creation, and seed defaults.
 async function init() {
-  await pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+  const rawSchema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  const tableStatements = rawSchema
+    .split(';')
+    .map((s) => s.trim())
+    .filter((s) => /^CREATE TABLE/i.test(s))
+    .join(';\n') + ';';
 
-  // Upgrade older databases created before these columns and tables existed.
+  // 1. Create any tables that do not exist yet
+  await pool.query(tableStatements);
+
+  // 2. Upgrade columns on pre-existing legacy tables BEFORE creating indexes or seeding
   await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS resident_id INT;
+
+    ALTER TABLE sitios ADD COLUMN IF NOT EXISTS sitio_no TEXT;
+    ALTER TABLE sitios ADD COLUMN IF NOT EXISTS leader TEXT;
+    ALTER TABLE sitios ADD COLUMN IF NOT EXISTS description TEXT;
+
+    ALTER TABLE households ADD COLUMN IF NOT EXISTS head_name TEXT;
+
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS sitio_id INT;
+    ALTER TABLE residents ADD COLUMN IF NOT EXISTS family_id INT;
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS is_solo_parent BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_no TEXT;
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_token TEXT;
     ALTER TABLE residents ADD COLUMN IF NOT EXISTS e_id_requested BOOLEAN NOT NULL DEFAULT FALSE;
+
+    ALTER TABLE templates ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'certificate';
     ALTER TABLE templates ADD COLUMN IF NOT EXISTS layout TEXT;
+    ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+
     ALTER TABLE documents ADD COLUMN IF NOT EXISTS layout TEXT;
+
     ALTER TABLE incidents ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'walkin';
     ALTER TABLE incidents ADD COLUMN IF NOT EXISTS reported_by INT;
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB NOT NULL DEFAULT '{}'::jsonb;
-    ALTER TABLE sitios ADD COLUMN IF NOT EXISTS sitio_no TEXT;
-    ALTER TABLE households ADD COLUMN IF NOT EXISTS head_name TEXT;
-    ALTER TABLE residents ADD COLUMN IF NOT EXISTS family_id INT;
-    CREATE TABLE IF NOT EXISTS sitios (
-      id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, sitio_no TEXT, leader TEXT, description TEXT
-    );
-    CREATE TABLE IF NOT EXISTS families (
-      id SERIAL PRIMARY KEY,
-      household_id INT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-      family_letter TEXT NOT NULL DEFAULT 'A',
-      family_hh_no TEXT NOT NULL UNIQUE,
-      head_resident_id INT,
-      notes TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE TABLE IF NOT EXISTS resident_fields (
-      id TEXT PRIMARY KEY, label TEXT NOT NULL,
-      type TEXT NOT NULL CHECK (type IN ('text','number','date','select','checkbox')),
-      group_name TEXT NOT NULL DEFAULT 'Additional information',
-      options TEXT, unit TEXT,
-      required BOOLEAN NOT NULL DEFAULT FALSE, active BOOLEAN NOT NULL DEFAULT TRUE,
-      sort INT NOT NULL DEFAULT 100
-    );
-    CREATE TABLE IF NOT EXISTS print_letterhead_config (
-      id INT PRIMARY KEY DEFAULT 1,
-      data JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'announcement';
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS slug TEXT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS summary TEXT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS body TEXT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS category TEXT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS image_id INT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS data TEXT;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS sort INT NOT NULL DEFAULT 100;
+    ALTER TABLE content ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE;
   `);
+
+  // 3. Run full schema.sql (now all tables & columns exist so indexes succeed)
+  await pool.query(rawSchema);
 
   const defaults = require('./lib/defaults');
   for (const [key, value] of Object.entries(defaults.settings)) {
