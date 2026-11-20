@@ -2294,6 +2294,13 @@ router.get('/incidents/:id', async (req, res, next) => {
   res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today() });
 });
 
+requireIncidentsEdit = (req, res, next) => {
+  if (!u.canEditModule(req.user, 'incidents')) {
+    return denyModule(req, res, '/incidents/' + req.params.id);
+  }
+  next();
+};
+
 router.get('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const i = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
