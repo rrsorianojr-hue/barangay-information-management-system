@@ -803,7 +803,7 @@ async function renderPrintReport(req, res) {
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
 
-/* ---------- National ID-Style Barangay ID Card Generator (Offline QR Code + Auto-Sized Single ID) ---------- */
+/* ---------- National ID-Style Barangay ID Card Generator (Single-Resident Isolation + Exact ID Dimensions) ---------- */
 
 async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
   const idCode = r.barangay_id_no || `BRGY-ID-${String(r.id).padStart(6, '0')}`;
@@ -846,36 +846,71 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   const allowedSitios = getUserAllowedSitios(req.user);
   const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
 
-  const q = { ...req.query };
-  if (explicitResidentId) {
-    q.id = String(explicitResidentId);
-    q.scope = 'person';
-    q.status = 'all';
+  const requestedId = explicitResidentId !== null ? explicitResidentId : (u.toInt(req.query.id) || 0);
+  if (explicitResidentId !== null && !requestedId) {
+    return res.status(404).render('error', { title: 'Resident not found', message: 'Invalid resident ID.' });
   }
 
-  const c = choicesFrom(q, extraFields, globalRaw, s, allowedSitios);
-  const rows = await findResidents(c, extraFields);
+  const batchMode = !requestedId && req.query.batch === '1';
   const issuedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.issued || '') ? req.query.issued : u.today();
   const expYear = Number(issuedDate.slice(0, 4)) + 3;
   const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(req.query.valid_until || '') ? req.query.valid_until : `${expYear}${issuedDate.slice(4)}`;
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-  const cards = await Promise.all(
-    rows.slice(0, 200).map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil))
-  );
-  const isSingle = cards.length === 1;
-  const pageMode = ['auto', 'cr80', 'letter'].includes(req.query.page_mode) ? req.query.page_mode : 'auto';
+  let targetRows = [];
+  let residentOptions = [];
 
-  await u.audit(req, 'printed', 'barangay id', explicitResidentId || null, `Generated ${cards.length} National ID-style Barangay ID card(s)`);
+  if (requestedId) {
+    // Strictly isolate ONLY the requested individual resident
+    const params = [requestedId];
+    let sitioClause = '';
+    if (allowedSitios) {
+      params.push(allowedSitios);
+      sitioClause = 'AND r.sitio_id = ANY($2::int[])';
+    }
+    targetRows = await db.q(`${RESIDENT_SELECT} WHERE r.id = $1 ${sitioClause} LIMIT 1`, params);
+  } else {
+    const q = { ...req.query, scope: 'person' };
+    const c = choicesFrom(q, extraFields, globalRaw, s, allowedSitios);
+    const matching = await findResidents(c, extraFields);
+    residentOptions = matching.slice(0, 500).map((r) => ({
+      id: r.id,
+      label: `${r.last_name}, ${r.first_name}${r.middle_name ? ' ' + r.middle_name[0] + '.' : ''}${r.suffix ? ' ' + r.suffix : ''}${r.sitio ? ' (' + r.sitio + ')' : ''}`,
+    }));
+    // Default to single resident even when opened from Print Builder unless batch=1 is explicitly requested
+    targetRows = batchMode ? matching.slice(0, 200) : matching.slice(0, 1);
+  }
+
+  const cards = await Promise.all(
+    targetRows.map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil))
+  );
+
+  const isSingle = cards.length === 1;
+  const defaultSide = isSingle ? 'front' : 'both';
+  const sideMode = ['front', 'back', 'both'].includes(req.query.side) ? req.query.side : defaultSide;
+  const pageMode = ['id', 'letter'].includes(req.query.page_mode) ? req.query.page_mode : (isSingle ? 'id' : 'letter');
+  const autoPrint = req.query.autoprint === '1';
+
+  await u.audit(
+    req,
+    'printed',
+    'barangay id',
+    isSingle ? cards[0].id : null,
+    `Generated ${cards.length} Barangay ID card(s) [side=${sideMode}, page=${pageMode}]`
+  );
 
   res.render('residents/barangay-id-print', {
     title: isSingle ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
     cards,
     isSingle,
+    batchMode,
+    residentOptions,
+    selectedId: isSingle ? cards[0].id : (requestedId || ''),
     pageMode,
     issuedDate,
     validUntil,
-    sideMode: ['both', 'front', 'back'].includes(req.query.side) ? req.query.side : 'both',
+    sideMode,
+    autoPrint,
   });
 }
 

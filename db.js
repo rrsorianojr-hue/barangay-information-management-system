@@ -77,7 +77,7 @@ async function ensureMigrations() {
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_residents_brgy_id_token ON residents(barangay_id_token) WHERE barangay_id_token IS NOT NULL',
     // Community concerns vs. Admin-approved public feedback
     'ALTER TABLE feedback ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT false',
-    // Admin-configurable Blotter Statutes
+    // Admin-configurable Blotter Statutes & KP Case fields
     `CREATE TABLE IF NOT EXISTS blotter_statutes (
       id SERIAL PRIMARY KEY,
       code TEXT,
@@ -87,6 +87,15 @@ async function ensureMigrations() {
       created_at TIMESTAMPTZ DEFAULT now()
     )`,
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS statute_id INT REFERENCES blotter_statutes(id) ON DELETE SET NULL',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_address TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_address TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS relief_sought TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_date TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_time TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS pangkat_members TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS settlement_terms TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS award_amount TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS party_obliged TEXT',
     // Confidential Health Registry
     `CREATE TABLE IF NOT EXISTS health_cases (
       id SERIAL PRIMARY KEY,
