@@ -1,4 +1,5 @@
 const { Pool, types } = require('pg');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -41,6 +42,18 @@ async function upd(table, id, data) {
     `UPDATE ${col(table)} SET ${set} WHERE id=$${keys.length + 1} RETURNING *`,
     [...keys.map((k) => data[k]), id]
   );
+}
+
+async function sessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const row = await one("SELECT value FROM settings WHERE key='session_secret'");
+  if (row && row.value) return row.value;
+  const generated = crypto.randomBytes(32).toString('hex');
+  await pool.query(
+    "INSERT INTO settings (key, value) VALUES ('session_secret', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+    [generated]
+  );
+  return generated;
 }
 
 // Create missing tables, upgrade any legacy table columns before index creation, and seed defaults.
@@ -129,4 +142,4 @@ async function init() {
   state.needsSetup = userCount.n === 0;
 }
 
-module.exports = { pool, q, one, ins, upd, init, state };
+module.exports = { pool, q, one, ins, upd, sessionSecret, init, state };
