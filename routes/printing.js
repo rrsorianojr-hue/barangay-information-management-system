@@ -1,4 +1,4 @@
-// Customizable resident, family, and household print builder, ExcelJS report generator & Form Auto-Fill.
+// RBAC-locked resident, family, and household print builder, National ID-style Barangay ID, Household Stickers, ExcelJS & Form Auto-Fill.
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -15,6 +15,17 @@ const ai = require('../lib/ai');
 
 const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
 const HH_ORDER = "coalesce(nullif(regexp_replace(coalesce(h.household_no,''), '\\D', '', 'g'), ''), '999999999')::numeric, h.household_no";
+
+// RBAC Guard: Only authenticated Barangay Staff / Admins may access bulk printing, IDs, and stickers
+router.use(['/residents/print', '/residents/form-fill', '/residents/:id/barangay-id'], u.requireStaff);
+
+function getUserAllowedSitios(user) {
+  if (!user || user.role === 'admin') return null; // null = unrestricted
+  if (typeof u.allowedSitios === 'function') return u.allowedSitios(user);
+  if (Array.isArray(user.sitio_ids) && user.sitio_ids.length) return user.sitio_ids.map(Number).filter(Boolean);
+  if (user.sitio_id) return [Number(user.sitio_id)];
+  return null;
+}
 
 const COLUMNS = [
   ['household_no', 'Household no.'],
@@ -202,16 +213,21 @@ async function availableOccupations() {
   return rows.map((r) => r.occ);
 }
 
-async function options(s = {}) {
+async function options(s = {}, allowedSitios = null) {
+  const sitioFilterSql = allowedSitios ? 'WHERE id = ANY($1::int[])' : '';
+  const sitioParams = allowedSitios ? [allowedSitios] : [];
+
   const [sitios, households, families, extraFields, organizations, occupations, globalRaw] = await Promise.all([
-    db.q('SELECT id, name FROM sitios ORDER BY name'),
+    db.q(`SELECT id, name FROM sitios ${sitioFilterSql} ORDER BY name`, sitioParams),
     db.q(`SELECT h.id, h.household_no, h.sitio_id, s.name AS sitio, r.first_name, r.middle_name, r.last_name, r.suffix
           FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
-          ORDER BY s.name NULLS LAST, ${HH_ORDER}`),
+          ${allowedSitios ? 'WHERE h.sitio_id = ANY($1::int[])' : ''}
+          ORDER BY s.name NULLS LAST, ${HH_ORDER}`, sitioParams),
     db.q(`SELECT f.id, f.household_id, h.household_no, h.sitio_id, s.name AS sitio, ${FAMILY_LETTER} AS letter,
             r.first_name, r.middle_name, r.last_name, r.suffix
           FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
-          ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`),
+          ${allowedSitios ? 'WHERE h.sitio_id = ANY($1::int[])' : ''}
+          ORDER BY s.name NULLS LAST, ${HH_ORDER}, f.id`, sitioParams),
     rf.all(),
     availableOrganizations(s),
     availableOccupations(),
@@ -229,7 +245,7 @@ async function options(s = {}) {
   };
 }
 
-function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
+function choicesFrom(q, extraFields, globalRaw = {}, s = {}, allowedSitios = null) {
   const rawCols = q.cols !== undefined ? arr(q.cols).filter(Boolean) : DEFAULT_COLUMNS;
   const cols = rawCols.length ? rawCols : (q.cols !== undefined ? [] : DEFAULT_COLUMNS);
   const id = u.toInt(q.id) || 0;
@@ -283,7 +299,13 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}) {
       ? letterhead.resolveConfig(letterhead.parseFromBody(q, globalRaw), s, 'change')
       : letterhead.resolveConfig(globalRaw, s, 'auto');
 
-  const sitioList = arr(q.sitios || q.sitio).map((x) => u.toInt(x)).filter(Boolean);
+  let sitioList = arr(q.sitios || q.sitio).map((x) => u.toInt(x)).filter(Boolean);
+  if (allowedSitios) {
+    sitioList = sitioList.length
+      ? sitioList.filter((sid) => allowedSitios.includes(sid))
+      : [...allowedSitios];
+  }
+
   const sexList = arr(q.sexes || q.sex).filter((x) => ['Male', 'Female'].includes(x));
   const civilList = arr(q.civil_statuses || q.civil_status).map((x) => String(x || '').trim()).filter(Boolean);
   const occupationList = arr(q.occupations || q.occupation).map((x) => String(x || '').trim()).filter(Boolean);
@@ -398,14 +420,12 @@ function orderSql(sort, keepHierarchy) {
 function applyExtraFieldFilters(rows, c, extraFields) {
   let out = rows;
 
-  // Out of School Youth (OSY) filter
   if (c.sectors.includes('is_osy') || c.osy_filter === 'yes') {
     out = out.filter((r) => isResidentOsy(r));
   } else if (c.osy_filter === 'no') {
     out = out.filter((r) => !isResidentOsy(r));
   }
 
-  // Organization Membership filter
   if (c.org === '__any__') {
     out = out.filter((r) => {
       const orgs = rf.extraOf(r)._orgs;
@@ -426,7 +446,6 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // Specific Organizational Involvement / Position / Role filter
   if (c.org_role) {
     const roleTarget = c.org_role.toLowerCase();
     out = out.filter((r) => {
@@ -442,7 +461,6 @@ function applyExtraFieldFilters(rows, c, extraFields) {
     });
   }
 
-  // Dynamic Admin Custom Resident Fields filter
   for (const f of extraFields) {
     const x = c.xf[f.id];
     if (!x) continue;
@@ -707,15 +725,16 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
 
 router.get('/residents/print', async (req, res) => {
   const s = res.locals.settings || {};
-  const [o, globalRaw] = await Promise.all([options(s), letterhead.getGlobal()]);
-  const c = choicesFrom(req.query, o.extraFields, globalRaw, s);
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const [o, globalRaw] = await Promise.all([options(s, allowedSitios), letterhead.getGlobal()]);
+  const c = choicesFrom(req.query, o.extraFields, globalRaw, s, allowedSitios);
   const one = c.id ? await db.one('SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE id=$1', [c.id]) : null;
-  res.render('residents/print-builder', { title: 'Print residents', ...o, c, one });
+  res.render('residents/print-builder', { title: 'Print residents', ...o, c, one, allowedSitios });
 });
 
-async function prepareReportContext(q, s) {
+async function prepareReportContext(q, s, allowedSitios = null) {
   const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
-  const c = choicesFrom(q, extraFields, globalRaw, s);
+  const c = choicesFrom(q, extraFields, globalRaw, s, allowedSitios);
   const nameHeader = (NAME_FORMATS[c.name_format] || NAME_FORMATS.last_first).header;
   const bdayHeader = (BDAY_FORMATS[c.bday_format] || BDAY_FORMATS.full).header;
   const ageHeader = (AGE_FORMATS[c.age_format] || AGE_FORMATS.years).header;
@@ -739,7 +758,8 @@ async function prepareReportContext(q, s) {
 async function renderPrintReport(req, res) {
   const q = req.method === 'POST' ? req.body : req.query;
   const s = res.locals.settings || {};
-  const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s);
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s, allowedSitios);
 
   const paper = PAPER_SIZES[c.paper] || PAPER_SIZES.folio;
   const font = FONT_STYLES[c.font_style] || FONT_STYLES.sans;
@@ -783,6 +803,137 @@ async function renderPrintReport(req, res) {
 router.get('/residents/print/report', renderPrintReport);
 router.post('/residents/print/report', express.urlencoded({ extended: true, limit: '4mb' }), renderPrintReport);
 
+/* ---------- National ID-Style Barangay ID Card Generator ---------- */
+
+function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
+  const idCode = `BRGY-ID-${String(r.id).padStart(6, '0')}`;
+  const sig = typeof u.signVerifyCode === 'function' ? u.signVerifyCode('resident', r.id, idCode) : '';
+  const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(idCode)}${sig ? `&sig=${encodeURIComponent(sig)}` : ''}`;
+  const qrSrc = `[https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=$](https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=$){encodeURIComponent(verifyUrl)}`;
+  const ex = rf.extraOf(r);
+  const emergencyContact = ex._emergency_contact || ex.emergency_contact || r.phone || 'Barangay Hall Hotline';
+
+  return {
+    id: r.id,
+    idCode,
+    verifyUrl,
+    qrSrc,
+    photoId: r.photo_id || null,
+    lastName: (r.last_name || '').toUpperCase(),
+    firstName: (r.first_name || '').toUpperCase(),
+    middleName: (r.middle_name || '').toUpperCase(),
+    suffix: (r.suffix || '').toUpperCase(),
+    fullName: u.fullName(r).toUpperCase(),
+    birthdate: formatBirthdate(r.birthdate, 'full').toUpperCase(),
+    sex: (r.sex || 'N/A').toUpperCase(),
+    civilStatus: (r.civil_status || 'N/A').toUpperCase(),
+    citizenship: (r.citizenship || 'FILIPINO').toUpperCase(),
+    address: [r.address, r.sitio ? `Sitio ${r.sitio}` : '', s.barangay ? `Brgy. ${s.barangay}` : '', s.municipality, s.province]
+      .filter(Boolean)
+      .join(', ')
+      .toUpperCase(),
+    sitio: r.sitio || '',
+    householdNo: r.household_no || 'N/A',
+    bloodType: ex._blood_type || ex.blood_type || 'N/A',
+    emergencyContact,
+    issuedDate: formatBirthdate(issuedDate, 'short').toUpperCase(),
+    validUntil: formatBirthdate(validUntil, 'short').toUpperCase(),
+  };
+}
+
+async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
+  const s = res.locals.settings || {};
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
+
+  const q = { ...req.query };
+  if (explicitResidentId) {
+    q.id = String(explicitResidentId);
+    q.scope = 'person';
+    q.status = 'all';
+  }
+
+  const c = choicesFrom(q, extraFields, globalRaw, s, allowedSitios);
+  const rows = await findResidents(c, extraFields);
+  const issuedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.issued || '') ? req.query.issued : u.today();
+  const expYear = Number(issuedDate.slice(0, 4)) + 3;
+  const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(req.query.valid_until || '') ? req.query.valid_until : `${expYear}${issuedDate.slice(4)}`;
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+
+  const cards = rows.slice(0, 200).map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil));
+  await u.audit(req, 'printed', 'barangay id', explicitResidentId || null, `Generated ${cards.length} National ID-style Barangay ID card(s)`);
+
+  res.render('residents/barangay-id-print', {
+    title: cards.length === 1 ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
+    cards,
+    issuedDate,
+    validUntil,
+    sideMode: ['both', 'front', 'back'].includes(req.query.side) ? req.query.side : 'both',
+  });
+}
+
+router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
+router.get('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
+
+/* ---------- Household Door / Wall Stickers Generator ---------- */
+
+router.get('/residents/print/household-stickers', async (req, res) => {
+  const s = res.locals.settings || {};
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const requestedSitio = u.toInt(req.query.sitio) || 0;
+  const requestedHh = u.toInt(req.query.household) || 0;
+
+  let effectiveSitios = allowedSitios;
+  if (requestedSitio) {
+    effectiveSitios = allowedSitios ? allowedSitios.filter((id) => id === requestedSitio) : [requestedSitio];
+  }
+
+  const params = [];
+  const where = [];
+  if (effectiveSitios) {
+    params.push(effectiveSitios);
+    where.push(`h.sitio_id = ANY($${params.length}::int[])`);
+  }
+  if (requestedHh) {
+    params.push(requestedHh);
+    where.push(`h.id = $${params.length}`);
+  }
+
+  const households = await db.q(
+    `SELECT h.id, h.household_no, h.address, h.sitio_id, s.name AS sitio_name,
+            r.first_name, r.middle_name, r.last_name, r.suffix,
+            (SELECT count(*)::int FROM families f WHERE f.household_id = h.id) AS family_count,
+            (SELECT count(*)::int FROM residents m WHERE m.household_id = h.id AND m.status = 'active') AS member_count
+     FROM households h
+     LEFT JOIN sitios s ON s.id = h.sitio_id
+     LEFT JOIN residents r ON r.id = h.head_resident_id
+     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+     ORDER BY s.name NULLS LAST, ${HH_ORDER}
+     LIMIT 500`,
+    params
+  );
+
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const stickers = households.map((h) => {
+    const code = h.household_no || `HH-${String(h.id).padStart(4, '0')}`;
+    const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(code)}`;
+    return {
+      ...h,
+      code,
+      headName: h.first_name ? u.fullName(h) : 'Unassigned Head',
+      qrSrc: `[https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=$](https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=$){encodeURIComponent(verifyUrl)}`,
+    };
+  });
+
+  await u.audit(req, 'printed', 'household stickers', null, `Generated ${stickers.length} Household Sticker(s)`);
+  res.render('residents/household-stickers-print', {
+    title: `Household Stickers (${stickers.length})`,
+    stickers,
+    perPage: ['4', '6', '8'].includes(String(req.query.per_page)) ? String(req.query.per_page) : '6',
+    year: req.query.year || u.today().slice(0, 4),
+  });
+});
+
 /* ---------- Styled ExcelJS Export with Embedded Letterhead Logos ---------- */
 
 async function loadLogoBuffer(src) {
@@ -818,7 +969,8 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
       try { q = JSON.parse(req.body.payload); } catch (e) { q = req.body; }
     }
     const s = res.locals.settings || {};
-    const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s);
+    const allowedSitios = getUserAllowedSitios(req.user);
+    const { c, extraFields, labels, cols, rows, groups } = await prepareReportContext(q, s, allowedSitios);
     const dataCols = cols.filter((k) => k !== 'photo');
     const colCount = Math.max(dataCols.length, 4);
 
@@ -848,7 +1000,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
 
     let curRow = 1;
 
-    // 1. Letterhead with Embedded Logos & Styled Text Lines
     if (c.lh && c.lh.mode !== 'delete' && c.lh.mode !== 'hide') {
       const lhLines = (c.lh.lines || []).filter((l) => l && l.text);
       const headerStartRow = curRow;
@@ -873,7 +1024,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
         curRow++;
       }
 
-      // Divider border under letterhead
       if (c.lh.border !== 'none') {
         const bStyle = c.lh.border === 'double' ? 'double' : (c.lh.border === 'thin' ? 'thin' : 'medium');
         for (let colIdx = 1; colIdx <= colCount; colIdx++) {
@@ -881,7 +1031,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
         }
       }
 
-      // Embed Left, Right, and Center Logos
       const placeLogos = async (logos, position) => {
         if (!Array.isArray(logos) || !logos.length) return;
         for (let idx = 0; idx < logos.length; idx++) {
@@ -907,10 +1056,9 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
         await placeLogos(c.lh.rightLogos, 'right');
       }
 
-      curRow++; // Blank spacing row
+      curRow++;
     }
 
-    // 2. Document Title, Subtitle, Date & Custom Header Metadata
     if (c.title) {
       ws.mergeCells(curRow, 1, curRow, colCount);
       const tCell = ws.getCell(curRow, 1);
@@ -946,7 +1094,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
     }
     curRow++;
 
-    // 3. Styled Data Table
     const thinBorder = {
       top: { style: 'thin', color: { argb: 'FF475569' } },
       left: { style: 'thin', color: { argb: 'FF475569' } },
@@ -1044,7 +1191,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
       });
     }
 
-    // 4. Disclosure & Signatories Block
     if (c.sig_placement !== 'none' && (c.disclosure || (c.signatories && c.signatories.length))) {
       curRow += 2;
       if (c.disclosure) {
@@ -1082,7 +1228,6 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
       }
     }
 
-    // Auto-fit column widths
     dataCols.forEach((k, idx) => {
       let maxLen = String(labels[k] || '').length + 4;
       ws.eachRow((row, rNumber) => {
@@ -1106,12 +1251,29 @@ router.post('/residents/print/excel', express.urlencoded({ extended: true, limit
   }
 });
 
+/* ---------- AI Filter-Aware Title & Per-Field Suggestion Endpoints ---------- */
+
 router.post('/residents/print/ai-title', express.json(), async (req, res) => {
   try {
-    const result = await ai.suggestPrintTitle(req.body || {});
+    const result = await ai.suggestPrintTitle({
+      moduleName: 'Resident Registry & Masterlist',
+      ...(req.body || {}),
+    });
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message || 'Could not generate title.' });
+  }
+});
+
+router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    const result = await ai.suggestFieldValue(req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: err.message || 'Could not generate field suggestion.',
+    });
   }
 });
 
@@ -1179,7 +1341,6 @@ function inspectUploadedSheet(buffer, sheetName, extraFields) {
   const ws = wb.Sheets[targetSheet];
   const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
 
-  // Find the row with the highest number of recognized resident field headers
   let bestRowIdx = 0;
   let bestScore = -1;
   const maxScan = Math.min(matrix.length, 25);
@@ -1218,7 +1379,8 @@ function inspectUploadedSheet(buffer, sheetName, extraFields) {
 
 router.get('/residents/form-fill', async (req, res) => {
   const s = res.locals.settings || {};
-  const o = await options(s);
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const o = await options(s, allowedSitios);
   res.render('residents/form-fill', {
     title: 'Upload Form & Auto-Supply Data',
     step: 'upload',
@@ -1239,7 +1401,8 @@ router.post('/residents/form-fill/analyze', (req, res) => {
     }
     try {
       const s = res.locals.settings || {};
-      const o = await options(s);
+      const allowedSitios = getUserAllowedSitios(req.user);
+      const o = await options(s, allowedSitios);
       const inspected = inspectUploadedSheet(req.file.buffer, '', o.extraFields);
       const token = crypto.randomUUID();
       const session = {
@@ -1272,10 +1435,11 @@ router.post('/residents/form-fill/generate', express.urlencoded({ extended: true
   }
 
   const s = res.locals.settings || {};
+  const allowedSitios = getUserAllowedSitios(req.user);
   const [extraFields, globalRaw] = await Promise.all([rf.all(), letterhead.getGlobal()]);
 
   if (req.body.action === 'switch_sheet') {
-    const o = await options(s);
+    const o = await options(s, allowedSitios);
     const inspected = inspectUploadedSheet(session.buffer, req.body.sheet_name, extraFields);
     Object.assign(session, inspected);
     return res.render('residents/form-fill', {
@@ -1287,19 +1451,17 @@ router.post('/residents/form-fill/generate', express.urlencoded({ extended: true
     });
   }
 
-  const c = choicesFrom(req.body, extraFields, globalRaw, s);
+  const c = choicesFrom(req.body, extraFields, globalRaw, s, allowedSitios);
   const rows = await findResidents(c, extraFields);
   const headerRowNum = Math.max(1, u.toInt(req.body.header_row) || session.headerRowNumber);
   const startDataRow = headerRowNum + 1;
 
-  // Read column mappings submitted by user
   const colMappings = [];
   for (const col of session.detectedCols) {
     const mapped = String(req.body[`col_map_${col.colIndex}`] || '').trim();
     if (mapped) colMappings.push({ colIndex: col.colIndex, key: mapped });
   }
 
-  // Load original workbook in ExcelJS so existing headers, merged cells, logos, and formatting are preserved
   const wb = new ExcelJS.Workbook();
   const ext = path.extname(session.fileName).toLowerCase();
   if (ext === '.xlsx') {

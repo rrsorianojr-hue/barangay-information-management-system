@@ -1,7 +1,9 @@
-// Confidential Health & Disease Case Registry (RA 10173 & RA 11332 Compliant)
-const router = require('express').Router();
+// Confidential Health & Disease Case Registry — Sitio-Locked & RA 10173 / RA 11332 Compliant
+const express = require('express');
+const router = express.Router();
 const db = require('../db');
 const u = require('../lib/util');
+const ai = require('../lib/ai');
 
 const CASE_TYPES = [
   'Dengue',
@@ -41,6 +43,14 @@ async function ensureHealthTable() {
   healthTableReady = true;
 }
 
+function getUserAllowedSitios(user) {
+  if (!user || user.role === 'admin') return null; // Admin has full barangay-wide access
+  if (typeof u.allowedSitios === 'function') return u.allowedSitios(user);
+  if (Array.isArray(user.sitio_ids) && user.sitio_ids.length) return user.sitio_ids.map(Number).filter(Boolean);
+  if (user.sitio_id) return [Number(user.sitio_id)];
+  return null;
+}
+
 // Strict access guard: only Admin or BHW/Health Focal Person explicitly granted 'health'
 router.use(async (req, res, next) => {
   if (!u.canAccessSensitiveModule(req.user, 'health')) {
@@ -54,10 +64,21 @@ router.use(async (req, res, next) => {
 });
 
 router.get('/health', async (req, res) => {
+  const allowedSitios = getUserAllowedSitios(req.user);
   const status = CASE_STATUSES.includes(req.query.status) ? req.query.status : '';
   const disease = String(req.query.disease || '').trim();
-  const sitioId = u.toInt(req.query.sitio) || 0;
+  const requestedSitioId = u.toInt(req.query.sitio) || 0;
   const search = String(req.query.q || '').trim();
+
+  // Enforce Sitio lock: non-admin BHWs can only view their assigned Sitio(s)
+  let effectiveSitioFilter = null;
+  if (allowedSitios) {
+    effectiveSitioFilter = requestedSitioId && allowedSitios.includes(requestedSitioId)
+      ? [requestedSitioId]
+      : allowedSitios;
+  } else if (requestedSitioId) {
+    effectiveSitioFilter = [requestedSitioId];
+  }
 
   const [rows, sitios, summary, residents] = await Promise.all([
     db.q(
@@ -70,21 +91,35 @@ router.get('/health', async (req, res) => {
        LEFT JOIN users u1 ON u1.id = hc.recorded_by
        WHERE ($1 = '' OR hc.status = $1)
          AND ($2 = '' OR hc.disease_type = $2)
-         AND ($3 = 0 OR coalesce(hc.sitio_id, r.sitio_id) = $3)
+         AND ($3::int[] IS NULL OR coalesce(hc.sitio_id, r.sitio_id) = ANY($3::int[]))
          AND ($4 = '' OR coalesce(hc.patient_name, '') ILIKE '%'||$4||'%'
               OR (coalesce(r.first_name,'')||' '||coalesce(r.last_name,'')) ILIKE '%'||$4||'%')
        ORDER BY (hc.status IN ('monitoring', 'under treatment')) DESC, hc.date_reported DESC, hc.id DESC
        LIMIT 300`,
-      [status, disease, sitioId, search]
+      [status, disease, effectiveSitioFilter, search]
     ),
-    db.q('SELECT id, name FROM sitios ORDER BY name'),
-    db.q(`SELECT disease_type, count(*)::int AS total,
-                 count(*) FILTER (WHERE status IN ('monitoring', 'under treatment'))::int AS active
-          FROM health_cases GROUP BY disease_type ORDER BY active DESC, total DESC`),
-    db.q("SELECT id, first_name, middle_name, last_name, suffix, sitio_id FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000"),
+    allowedSitios
+      ? db.q('SELECT id, name FROM sitios WHERE id = ANY($1::int[]) ORDER BY name', [allowedSitios])
+      : db.q('SELECT id, name FROM sitios ORDER BY name'),
+    db.q(
+      `SELECT hc.disease_type, count(*)::int AS total,
+              count(*) FILTER (WHERE hc.status IN ('monitoring', 'under treatment'))::int AS active
+       FROM health_cases hc
+       LEFT JOIN residents r ON r.id = hc.resident_id
+       WHERE ($1::int[] IS NULL OR coalesce(hc.sitio_id, r.sitio_id) = ANY($1::int[]))
+       GROUP BY hc.disease_type ORDER BY active DESC, total DESC`,
+      [allowedSitios]
+    ),
+    db.q(
+      `SELECT id, first_name, middle_name, last_name, suffix, sitio_id
+       FROM residents
+       WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))
+       ORDER BY last_name, first_name LIMIT 5000`,
+      [allowedSitios]
+    ),
   ]);
 
-  await u.audit(req, 'viewed', 'health registry', null, `Filtered health cases (${rows.length} shown)`);
+  await u.audit(req, 'viewed', 'health registry', null, `Filtered health cases (${rows.length} shown${allowedSitios ? ', Sitio-locked' : ''})`);
 
   res.render('health/list', {
     title: 'Confidential Health & Disease Cases',
@@ -96,7 +131,8 @@ router.get('/health', async (req, res) => {
     caseStatuses: CASE_STATUSES,
     status,
     disease,
-    sitioId,
+    sitioId: requestedSitioId,
+    allowedSitios,
     search,
     today: u.today(),
     canDelete: req.user.role === 'admin',
@@ -104,16 +140,25 @@ router.get('/health', async (req, res) => {
 });
 
 router.post('/health', async (req, res) => {
+  const allowedSitios = getUserAllowedSitios(req.user);
   const b = req.body;
   const residentId = u.toInt(b.resident_id) || null;
   const resident = residentId ? await db.one('SELECT * FROM residents WHERE id=$1', [residentId]) : null;
   const patientName = resident ? u.fullName(resident) : (u.clean(b.patient_name) || '').slice(0, 140);
   const rawDisease = CASE_TYPES.includes(b.disease_type) ? b.disease_type : u.clean(b.disease_type);
   const diseaseType = rawDisease ? rawDisease.slice(0, 120) : '';
-  const targetSitioId = u.toInt(b.sitio_id) || (resident && resident.sitio_id) || null;
+  let targetSitioId = u.toInt(b.sitio_id) || (resident && resident.sitio_id) || null;
+
+  if (!targetSitioId && allowedSitios && allowedSitios.length === 1) {
+    targetSitioId = allowedSitios[0];
+  }
 
   if (!patientName || !diseaseType) {
     u.flash(req, 'danger', 'Please select a resident (or enter a patient name) and choose the disease/health condition.');
+    return res.redirect('/health');
+  }
+  if (allowedSitios && (!targetSitioId || !allowedSitios.includes(targetSitioId))) {
+    u.flash(req, 'danger', u.SITIO_DENIED || 'You may only record health cases within your assigned Sitio.');
     return res.redirect('/health');
   }
   if (targetSitioId && !u.canEditSitio(req.user, targetSitioId)) {
@@ -140,10 +185,15 @@ router.post('/health', async (req, res) => {
 });
 
 router.post('/health/:id/update', async (req, res) => {
+  const allowedSitios = getUserAllowedSitios(req.user);
   const id = u.toInt(req.params.id);
   const existing = await db.one('SELECT * FROM health_cases WHERE id=$1', [id]);
   if (!existing) {
     u.flash(req, 'danger', 'Health case not found.');
+    return res.redirect('/health');
+  }
+  if (allowedSitios && (!existing.sitio_id || !allowedSitios.includes(Number(existing.sitio_id)))) {
+    u.flash(req, 'danger', u.SITIO_DENIED || 'You may only update health cases within your assigned Sitio.');
     return res.redirect('/health');
   }
   if (existing.sitio_id && !u.canEditSitio(req.user, existing.sitio_id)) {
@@ -173,6 +223,21 @@ router.post('/health/:id/delete', u.requireAdmin, async (req, res) => {
     u.flash(req, 'success', 'Health case deleted.');
   }
   res.redirect('/health');
+});
+
+router.post('/health/ai-suggest', express.json(), async (req, res) => {
+  try {
+    const result = await ai.suggestFieldValue({
+      moduleName: 'Confidential Barangay Health & Disease Surveillance',
+      ...(req.body || {}),
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: err.message || 'Could not generate health field suggestion.',
+    });
+  }
 });
 
 module.exports = router;

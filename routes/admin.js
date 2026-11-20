@@ -1,11 +1,61 @@
-// Administrator pages: user accounts, barangay settings and the audit log.
+// Administrator pages: user accounts, granular RBAC, barangay settings, newsletter, blotter statutes, and audit log.
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
 const letterhead = require('../lib/letterhead');
 
-router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs'], u.requireAdmin);
+router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs', '/newsletter'], u.requireAdmin);
+
+/* ---------- Granular Sub-Section Definitions ---------- */
+
+const SUBSECTION_MODULES = [
+  { key: 'residents', label: 'Residents Directory & Profiles' },
+  { key: 'pending_residents', label: 'New Resident Registration Approvals' },
+  { key: 'households', label: 'Households & Multi-Family Links' },
+  { key: 'documents', label: 'Issued Certificates & Barangay IDs' },
+  { key: 'requests', label: 'Pending Document Requests' },
+  { key: 'permits', label: 'Business & Barangay Permits' },
+  { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
+  { key: 'health', label: 'Confidential Health Registry' },
+  { key: 'concerns', label: 'Community Concerns & Feedback' },
+  { key: 'printing', label: 'Centralized Printing & Reports' },
+  { key: 'cms', label: 'Website & Announcements CMS' },
+];
+
+// Supports both legacy flat array ["residents"] and new granular object { residents: { view, edit, print } }
+function parseGranularPermissions(raw) {
+  if (raw == null || raw === '') return null; // null = unrestricted (all subsections)
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try { parsed = JSON.parse(raw); } catch (e) { return {}; }
+  }
+  if (Array.isArray(parsed)) {
+    const out = {};
+    for (const k of parsed) out[k] = { view: true, edit: true, print: true };
+    return out;
+  }
+  if (parsed && typeof parsed === 'object') return parsed;
+  return {};
+}
+
+function granularPermissionsJson(body) {
+  if (body.all_modules) return null;
+  const matrix = {};
+  for (const mod of SUBSECTION_MODULES) {
+    const v = !!body[`perm_${mod.key}_view`];
+    const e = !!body[`perm_${mod.key}_edit`];
+    const p = !!body[`perm_${mod.key}_print`];
+    if (v || e || p) {
+      matrix[mod.key] = {
+        view: v || e || p, // edit/print implies view
+        edit: e,
+        print: p,
+      };
+    }
+  }
+  return JSON.stringify(matrix);
+}
 
 /* ---------- Extra resident fields, Sectoral Classifications & Organization Categories ---------- */
 
@@ -35,6 +85,7 @@ const DEFAULT_PORTAL_CONFIG = {
   allow_requests: true,
   allow_complaints: true,
   allow_incidents: true,
+  allow_eid_request: true,
   allowed_template_ids: null,
   visible_fields: [
     'birthdate', 'sex', 'civil_status', 'citizenship', 'occupation',
@@ -85,6 +136,7 @@ function parsePortalConfigFromBody(b) {
     allow_requests: String(b.portal_allow_requests || '') === '1',
     allow_complaints: String(b.portal_allow_complaints || '') === '1',
     allow_incidents: String(b.portal_allow_incidents || '') === '1',
+    allow_eid_request: String(b.portal_allow_eid_request || '') === '1',
     allowed_template_ids: allowedTemplateIds,
     visible_fields: visibleFields,
     show_custom_fields: String(b.portal_show_custom_fields || '') === '1',
@@ -210,7 +262,7 @@ router.post('/resident-fields', async (req, res) => {
   else {
     const f = await db.ins('resident_fields', data);
     await u.audit(req, 'added', 'resident field', f.id, `${f.label} (${data.group_name})`);
-    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form and population reports.`);
+    u.flash(req, 'success', `Field "${f.label}" added. It now appears on the resident form, dynamic Excel import template, and population reports.`);
   }
   res.redirect('/resident-fields');
 });
@@ -244,6 +296,8 @@ router.post('/resident-fields/:id/delete', async (req, res) => {
   res.redirect('/resident-fields');
 });
 
+/* ---------- User Accounts & Granular Permissions ---------- */
+
 router.get('/users', async (req, res) => {
   const tab = req.query.tab === 'residents' ? 'residents' : 'staff';
   const qRes = String(req.query.rq || '').trim();
@@ -266,8 +320,8 @@ router.get('/users', async (req, res) => {
     residentUsers,
     qRes,
     existingRoles,
-    permissionModules: u.PERMISSION_MODULES,
-    parsePermissions: u.parsePermissions,
+    permissionModules: SUBSECTION_MODULES,
+    parsePermissions: parseGranularPermissions,
     residentAccounts: (await db.one("SELECT count(*)::int n FROM users WHERE role='resident'")).n,
     sitios: await db.q('SELECT id, name FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, \'\\D\', \'\', \'g\'), \'\'), \'999999\')::numeric, sitio_no NULLS LAST, name'),
   });
@@ -279,25 +333,17 @@ async function sitioAccess(body) {
   return [].concat(body.sitio_ids || []).map(Number).filter((id) => valid.includes(id)).join(',');
 }
 
-function modulePermissionsJson(body) {
-  if (body.all_modules) return null;
-  const valid = u.PERMISSION_MODULES.map((m) => m.key);
-  const chosen = [].concat(body.permissions || []).map((k) => String(k).trim()).filter((k) => valid.includes(k));
-  return JSON.stringify(chosen);
-}
-
 router.post('/users/:id/sitios', async (req, res) => {
   const id = u.toInt(req.params.id);
   const row = await db.one("SELECT * FROM users WHERE id=$1 AND role='staff'", [id]);
-  if (!row) u.flash(req, 'danger', 'Sitio & module permissions apply to staff/custom role accounts only. Administrators can edit everything.');
+  if (!row) u.flash(req, 'danger', 'Sitio & sub-section permissions apply to staff/custom role accounts only. Administrators have full access.');
   else {
     const access = await sitioAccess(req.body);
-    const permsJson = modulePermissionsJson(req.body);
+    const permsJson = granularPermissionsJson(req.body);
     const roleLabel = (u.clean(req.body.role_label) || '').slice(0, 60) || null;
     await db.upd('users', id, { sitio_ids: access, permissions: permsJson, role_label: roleLabel });
-    const parsed = u.parsePermissions(permsJson);
-    await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}, edit=${parsed === null ? 'all' : parsed.join(',') || 'view-only'}`);
-    u.flash(req, 'success', `Role and edit permissions updated for ${row.username}.`);
+    await u.audit(req, 'updated permissions', 'user', id, `${row.username}: role=${roleLabel || 'Staff'}, sitios=${access === null ? 'all' : access || 'none'}`);
+    u.flash(req, 'success', `Role and granular permissions updated for ${row.username}.`);
   }
   res.redirect('/users?tab=staff');
 });
@@ -319,7 +365,7 @@ router.post('/users', async (req, res) => {
       role,
       role_label: roleLabel,
       sitio_ids: role === 'staff' ? await sitioAccess(req.body) : null,
-      permissions: role === 'staff' ? modulePermissionsJson(req.body) : null,
+      permissions: role === 'staff' ? granularPermissionsJson(req.body) : null,
     });
     await u.audit(req, 'added', 'user', row.id, `${username} (${roleLabel || role})`);
     u.flash(req, 'success', 'Account created.');
@@ -376,8 +422,15 @@ router.post('/users/:id/password', async (req, res) => {
   res.redirect('/users?tab=' + tab);
 });
 
-const TEXT_KEYS = ['barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer', 'lupon_chairman', 'lupon_secretary', 'contact',
-  'tagline', 'address', 'hotline', 'email', 'office_hours', 'dpo_name', 'dpo_contact'];
+/* ---------- Barangay Settings, Control Numbers, Blotter Statutes & Reset ---------- */
+
+const TEXT_KEYS = [
+  'barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer',
+  'lupon_chairman', 'lupon_secretary', 'contact', 'tagline', 'address', 'hotline',
+  'email', 'office_hours', 'dpo_name', 'dpo_contact',
+  'hh_control_format', 'id_control_format',
+  'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from',
+];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
 router.get('/settings', async (req, res) => {
@@ -387,7 +440,8 @@ router.get('/settings', async (req, res) => {
   const lh = letterhead.resolveConfig(rawLh, res.locals.settings, 'auto');
   const portalTemplates = await db.q('SELECT id, name, category, fee, active FROM templates ORDER BY category, name');
   const portalConfig = parsePortalConfig(res.locals.settings.portal_config);
-  const sitios = await db.q("SELECT id, name, sitio_no, notes FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, sitio_no NULLS LAST, name");
+  const sitios = await db.q("SELECT id, name, sitio_no, hh_next, notes FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, sitio_no NULLS LAST, name");
+  const statutes = await db.q('SELECT * FROM blotter_statutes ORDER BY code NULLS LAST, title');
 
   res.render('settings', {
     title: 'Barangay settings',
@@ -400,12 +454,17 @@ router.get('/settings', async (req, res) => {
     portalTemplates,
     portalStandardFields: PORTAL_STANDARD_FIELDS,
     sitios,
+    statutes,
   });
 });
 
 router.post('/settings', async (req, res) => {
   const save = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
-  for (const key of TEXT_KEYS) await save(key, String(req.body[key] || '').trim());
+  for (const key of TEXT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+      await save(key, String(req.body[key] || '').trim());
+    }
+  }
   for (const key of LOGO_KEYS) {
     const v = String([].concat(req.body[key] || '').pop());
     if (v === 'remove') await save(key, '');
@@ -414,33 +473,33 @@ router.post('/settings', async (req, res) => {
   const format = String(req.body.control_format || '').trim();
   if (format) {
     if (/\{N+\}/.test(format) && format.length <= 40) await save('control_format', format);
-    else u.flash(req, 'warning', 'The control number format was not changed: it must contain {NNNNN} for the running number.');
+    else u.flash(req, 'warning', 'The document control number format was not changed: it must contain {NNNNN} for the running number.');
   }
 
-  // Save Permanent Sitio Numbers
-  const allSitios = await db.q('SELECT id, name, sitio_no FROM sitios');
+  // Save Permanent Sitio Numbers & Next HH Sequence
+  const allSitios = await db.q('SELECT id, name, sitio_no, hh_next FROM sitios');
   const seenSitioNos = new Map();
   let dupSitioNo = null;
   const pendingSitioUpdates = [];
   for (const s of allSitios) {
     const fieldKey = `sitio_no_${s.id}`;
+    const nextKey = `sitio_hh_next_${s.id}`;
     if (Object.prototype.hasOwnProperty.call(req.body, fieldKey)) {
       const val = (u.clean(req.body[fieldKey]) || '').slice(0, 30) || null;
+      const nextSeq = Math.max(1, u.toInt(req.body[nextKey]) || s.hh_next || 1);
       if (val) {
         const norm = val.toLowerCase();
         if (seenSitioNos.has(norm)) dupSitioNo = val;
         else seenSitioNos.set(norm, s.id);
       }
-      if (val !== (s.sitio_no || null)) {
-        pendingSitioUpdates.push({ id: s.id, sitio_no: val });
-      }
+      pendingSitioUpdates.push({ id: s.id, sitio_no: val, hh_next: nextSeq });
     }
   }
   if (dupSitioNo) {
     u.flash(req, 'warning', `Duplicate permanent sitio number "${dupSitioNo}" was not saved. Each sitio must have a unique number.`);
   } else {
     for (const item of pendingSitioUpdates) {
-      await db.upd('sitios', item.id, { sitio_no: item.sitio_no });
+      await db.upd('sitios', item.id, { sitio_no: item.sitio_no, hh_next: item.hh_next });
     }
   }
 
@@ -465,9 +524,116 @@ router.post('/settings/control-number', async (req, res) => {
   res.redirect('/settings#control');
 });
 
+// Admin-configurable Blotter Statutes
+router.post('/settings/statutes', async (req, res) => {
+  const code = (u.clean(req.body.code) || '').slice(0, 40) || null;
+  const title = (u.clean(req.body.title) || '').slice(0, 150);
+  const description = (u.clean(req.body.description) || '').slice(0, 500) || null;
+  if (!title) {
+    u.flash(req, 'danger', 'Please enter a blotter statute or offense title.');
+  } else {
+    const row = await db.ins('blotter_statutes', { code, title, description, active: true });
+    await u.audit(req, 'added', 'blotter statute', row.id, `${code ? code + ' - ' : ''}${title}`);
+    u.flash(req, 'success', `Blotter statute "${title}" added.`);
+  }
+  res.redirect('/settings#blotter');
+});
+
+router.post('/settings/statutes/:id/delete', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const row = await db.one('SELECT * FROM blotter_statutes WHERE id=$1', [id]);
+  if (row) {
+    await db.q('DELETE FROM blotter_statutes WHERE id=$1', [id]);
+    await u.audit(req, 'deleted', 'blotter statute', id, row.title);
+    u.flash(req, 'success', `Blotter statute "${row.title}" deleted.`);
+  }
+  res.redirect('/settings#blotter');
+});
+
+/* ---------- Barangay Newsletter Broadcast ---------- */
+
+router.get('/newsletter', async (req, res) => {
+  const sitios = await db.q('SELECT id, name FROM sitios ORDER BY name');
+  const emailCount = (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND email IS NOT NULL AND trim(email) <> ''")).n;
+  res.render('admin/newsletter', {
+    title: 'Send Barangay Newsletter',
+    sitios,
+    emailCount,
+  });
+});
+
+router.post('/newsletter', async (req, res) => {
+  const subject = u.clean(req.body.subject);
+  const message = String(req.body.message || '').trim();
+  const sitioId = u.toInt(req.body.sitio_id);
+
+  if (!subject || !message) {
+    u.flash(req, 'danger', 'Please provide both a subject and message body.');
+    return res.redirect('/newsletter');
+  }
+
+  const s = res.locals.settings || {};
+  if (!s.smtp_host || !s.smtp_user || !s.smtp_pass) {
+    u.flash(req, 'danger', 'Barangay email SMTP settings are not configured yet. Configure them in Settings first.');
+    return res.redirect('/newsletter');
+  }
+
+  const recipients = await db.q(
+    `SELECT DISTINCT trim(email) AS email, first_name, last_name
+     FROM residents
+     WHERE status = 'active'
+       AND email IS NOT NULL
+       AND trim(email) <> ''
+       AND ($1::int IS NULL OR sitio_id = $1)`,
+    [sitioId || null]
+  );
+
+  if (!recipients.length) {
+    u.flash(req, 'warning', 'No active residents with valid email addresses matched your target audience.');
+    return res.redirect('/newsletter');
+  }
+
+  try {
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host: s.smtp_host,
+      port: Number(s.smtp_port) || 587,
+      secure: Number(s.smtp_port) === 465,
+      auth: { user: s.smtp_user, pass: s.smtp_pass },
+    });
+
+    const fromAddr = s.smtp_from || `"Barangay ${s.barangay || 'Office'}" <${s.smtp_user}>`;
+    const bccList = recipients.map((r) => r.email);
+
+    await transporter.sendMail({
+      from: fromAddr,
+      to: s.smtp_user,
+      bcc: bccList,
+      subject,
+      text: message,
+      html: `<div style="font-family:sans-serif;line-height:1.6;max-width:640px;margin:auto;">
+        <h2 style="margin-bottom:8px;">${u.escapeHtml ? u.escapeHtml(subject) : subject}</h2>
+        <div style="white-space:pre-line;">${u.escapeHtml ? u.escapeHtml(message) : message}</div>
+        <hr style="margin-top:24px;border:none;border-top:1px solid #ddd;">
+        <small style="color:#666;">Official Barangay Newsletter · ${s.barangay || ''}, ${s.municipality || ''}</small>
+      </div>`,
+    });
+
+    await u.audit(req, 'sent newsletter', 'newsletter', null, `"${subject}" to ${bccList.length} resident(s)`);
+    u.flash(req, 'success', `Newsletter "${subject}" sent to ${bccList.length} resident email(s).`);
+  } catch (err) {
+    u.flash(req, 'danger', `Failed to send newsletter: ${err.message}`);
+  }
+  res.redirect('/newsletter');
+});
+
+/* ---------- Complete Data & Template Wipe ---------- */
+
 const RESET_PHRASE = 'DELETE ALL DATA';
-const RECORD_SEQUENCES = ['residents', 'households', 'families', 'documents', 'requests', 'permits', 'permit_logs', 'incidents',
-  'incident_logs', 'feedback', 'feedback_logs', 'notifications', 'audit_log'];
+const RECORD_SEQUENCES = [
+  'residents', 'households', 'families', 'documents', 'requests', 'permits', 'permit_logs',
+  'incidents', 'incident_logs', 'feedback', 'feedback_logs', 'notifications', 'audit_log', 'health_cases',
+];
 
 router.get('/settings/reset', async (req, res) => {
   const n = async (sql) => (await db.one(sql)).n;
@@ -475,6 +641,7 @@ router.get('/settings/reset', async (req, res) => {
     residents: await n('SELECT count(*)::int n FROM residents'),
     households: await n('SELECT count(*)::int n FROM households'),
     documents: await n('SELECT count(*)::int n FROM documents'),
+    templates: await n('SELECT count(*)::int n FROM templates'),
     requests: await n('SELECT count(*)::int n FROM requests') + await n('SELECT count(*)::int n FROM permits'),
     incidents: await n('SELECT count(*)::int n FROM incidents') + await n('SELECT count(*)::int n FROM feedback'),
     residentAccounts: await n("SELECT count(*)::int n FROM users WHERE role='resident'"),
@@ -498,28 +665,40 @@ router.post('/settings/reset', async (req, res) => {
   }
   const staff = !!req.body.include_staff;
   const website = !!req.body.include_website;
+  const templates = !!req.body.include_templates;
+
   let sql = `
     DELETE FROM notifications; DELETE FROM feedback_logs; DELETE FROM feedback;
     DELETE FROM incident_logs; DELETE FROM incidents; DELETE FROM permit_logs; DELETE FROM permits;
-    DELETE FROM requests; DELETE FROM documents;
+    DELETE FROM requests; DELETE FROM documents; DELETE FROM health_cases;
     DELETE FROM users WHERE role = 'resident';
     DELETE FROM residents; DELETE FROM families; DELETE FROM households;
     DELETE FROM files WHERE is_public = false;
     DELETE FROM audit_log;
     UPDATE settings SET value = '1' WHERE key = 'control_next';
-    ${RECORD_SEQUENCES.map((t) => `ALTER SEQUENCE ${t}_id_seq RESTART WITH 1;`).join('\n')}`;
-  if (staff) sql += "\nDELETE FROM users WHERE role = 'staff';";
+    UPDATE sitios SET hh_next = 1;
+    ${RECORD_SEQUENCES.map((t) => `ALTER SEQUENCE IF EXISTS ${t}_id_seq RESTART WITH 1;`).join('\n')}`;
+
+  if (templates) {
+    sql += `
+      DELETE FROM templates;
+      ALTER SEQUENCE IF EXISTS templates_id_seq RESTART WITH 1;`;
+  }
+  if (staff) {
+    sql += "\nDELETE FROM users WHERE role = 'staff';";
+  }
   if (website) {
     const keep = [(await u.getSettings()).org_chart].map(Number).filter(Boolean);
     sql += `
+      DELETE FROM org_chart_nodes; DELETE FROM org_charts;
       DELETE FROM committee_members; DELETE FROM committees; DELETE FROM content;
       DELETE FROM files${keep.length ? ` WHERE id NOT IN (${keep.join(',')})` : ''};
       INSERT INTO settings (key, value) VALUES ('_content_seeded', '1') ON CONFLICT (key) DO UPDATE SET value = '1';`;
   }
   await db.execScript(sql);
   u.clearSettingsCache();
-  await u.audit(req, 'wiped data', 'system', null, `records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}`);
-  u.flash(req, 'success', `Data wiped: all records${staff ? ', staff accounts' : ''}${website ? ', website content and committees' : ''}. Administrator accounts were kept.`);
+  await u.audit(req, 'wiped data', 'system', null, `records${templates ? ', templates' : ''}${staff ? ', staff accounts' : ''}${website ? ', website content, personnel and committees' : ''}`);
+  u.flash(req, 'success', `Data wiped: all records${templates ? ', document templates' : ''}${staff ? ', staff accounts' : ''}${website ? ', website content, saved personnel and committees' : ''}. Administrator accounts were kept.`);
   res.redirect('/dashboard');
 });
 

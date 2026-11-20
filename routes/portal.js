@@ -1,5 +1,6 @@
-// Pages for residents who log in: request documents and permits, file complaints
-// and incident reports, see notifications and their own record (read-only).
+// Pages for residents who log in: request documents, permits, and e-Barangay ID (with QR),
+// file complaints and incident reports, see notifications and their own record (read-only).
+const crypto = require('crypto');
 const router = require('express').Router();
 const db = require('../db');
 const u = require('../lib/util');
@@ -18,6 +19,7 @@ const DEFAULT_PORTAL_CONFIG = {
   allow_requests: true,
   allow_complaints: true,
   allow_incidents: true,
+  allow_eid_request: true,
   allowed_template_ids: null,
   visible_fields: [
     'birthdate', 'sex', 'civil_status', 'citizenship', 'occupation',
@@ -50,9 +52,15 @@ function getPortalConfig(settingsObj) {
 
 async function myResident(req) {
   if (!req.user.resident_id) return null;
-  return db.one(`SELECT r.*, h.household_no, s.name AS sitio, fh.first_name AS fh_first, fh.middle_name AS fh_middle, fh.last_name AS fh_last, fh.suffix AS fh_suffix
-    FROM residents r LEFT JOIN households h ON h.id=r.household_id LEFT JOIN sitios s ON s.id=r.sitio_id
-    LEFT JOIN families f ON f.id=r.family_id LEFT JOIN residents fh ON fh.id=f.head_resident_id WHERE r.id=$1`, [req.user.resident_id]);
+  return db.one(`SELECT r.*, h.household_no, s.name AS sitio, s.sitio_no,
+      f.family_hh_no, f.family_letter,
+      fh.first_name AS fh_first, fh.middle_name AS fh_middle, fh.last_name AS fh_last, fh.suffix AS fh_suffix
+    FROM residents r
+    LEFT JOIN households h ON h.id=r.household_id
+    LEFT JOIN sitios s ON s.id=r.sitio_id
+    LEFT JOIN families f ON f.id=r.family_id
+    LEFT JOIN residents fh ON fh.id=f.head_resident_id
+    WHERE r.id=$1`, [req.user.resident_id]);
 }
 
 const notVerified = (req, resident) => {
@@ -125,6 +133,31 @@ router.get('/', async (req, res) => {
     today: u.today(),
     tab: String(req.query.tab || ''),
   });
+});
+
+// Request digital e-Copy of Barangay ID with verification QR token
+router.post('/request-eid', async (req, res) => {
+  const portalConfig = getPortalConfig(res.locals.settings);
+  if (!portalConfig.allow_eid_request) {
+    u.flash(req, 'danger', 'Online Barangay e-ID requests are currently disabled.');
+    return res.redirect('/portal');
+  }
+  const resident = await myResident(req);
+  if (notVerified(req, resident)) return res.redirect('/portal');
+
+  const sitioCode = (resident.sitio_no || String(resident.sitio_id || '00')).padStart(2, '0');
+  const idNo = resident.barangay_id_no || `BRGY-${year()}-${sitioCode}-${pad(resident.id, 4)}`;
+  const token = resident.barangay_id_token || crypto.randomBytes(16).toString('hex');
+
+  await db.upd('residents', resident.id, {
+    barangay_id_no: idNo,
+    barangay_id_token: token,
+    e_id_requested: true,
+  });
+
+  await u.audit(req, 'requested e-ID', 'resident', resident.id, idNo);
+  u.flash(req, 'success', `Your e-Barangay ID (${idNo}) with QR verification code is ready.`);
+  res.redirect('/portal?tab=id');
 });
 
 // One form for both certificates and permits.

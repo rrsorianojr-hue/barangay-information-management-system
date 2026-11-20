@@ -48,15 +48,22 @@
     <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= v('occupation') %>"></div>
     <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= v('phone') %>"></div>
     <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= v('email') %>"></div>
-    <div class="col-md-8"><label class="form-label">House no. / street address</label><input class="form-control" name="address" value="<%= v('address') %>"></div>
-    <div class="col-md-4"><label class="form-label">Sitio *</label>
-      <select class="form-select" name="sitio_id" id="sitioSelect">
-        <option value="">— Choose —</option>
+
+    <!-- Sitio is MANDATORY -->
+    <div class="col-md-4">
+      <label class="form-label">Sitio *</label>
+      <select class="form-select" name="sitio_id" id="sitioSelect" required>
+        <option value="">— Choose Sitio —</option>
         <% sitios.forEach(s => { %>
           <option value="<%= s.id %>" <%= Number(r.sitio_id) === s.id ? 'selected' : '' %>><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
         <% }) %>
       </select>
-      <div class="form-text">Only the sitios you are assigned to are listed.</div></div>
+      <div class="form-text">Mandatory. Only your assigned sitios are listed.</div>
+    </div>
+    <div class="col-md-8">
+      <label class="form-label">Landmark / Street Details <span class="text-muted">(optional)</span></label>
+      <input class="form-control" name="address" value="<%= v('address') %>" placeholder="e.g. Near Barangay Chapel">
+    </div>
   </div>
 
   <h2 class="h6 text-navy mt-4 mb-2">Household</h2>
@@ -64,9 +71,9 @@
   <div class="role-choices mb-3">
     <% const choices = [
       ...(editing ? [['keep', 'Keep as is', current ? 'No change to the household' : 'Stays without a household']] : []),
-      ['new_head', 'Household head', 'Starts a new household (Family A)'],
-      ['family_head', 'Head of another family', 'A second family in an existing household (Family B, C…)'],
-      ['member', 'Family member', 'Spouse, child, parent or other relative of a family head'],
+      ['new_head', 'Household head', 'Auto-assigns permanent HH number (editable sequence)'],
+      ['family_head', 'Head of another family', 'Connects to a main household head (auto-assigns A, B, C, D…)'],
+      ['member', 'Family member', 'Choose family head from list and select relationship'],
       ['', editing ? 'Remove from household' : 'Not yet assigned', editing ? 'Takes this resident out of their household' : 'Place in a household later'],
     ]; %>
     <% choices.forEach(([val, label, help]) => { %>
@@ -78,38 +85,56 @@
   </div>
 
   <div class="row g-3" data-role-show="new_head" hidden>
-    <div class="col-md-4"><label class="form-label">New household number *</label><input class="form-control font-monospace" name="new_household_no" id="newHouseholdNoInput" value="<%= r.new_household_no || nextHh %>">
-      <div class="form-text">Automatically uses the selected sitio's permanent prefix (e.g. <code>01-0001</code>).</div></div>
+    <div class="col-md-5"><label class="form-label">Permanent Household Number *</label><input class="form-control font-monospace" name="new_household_no" id="newHouseholdNoInput" value="<%= r.new_household_no || nextHh %>">
+      <div class="form-text">Auto-detected from the Sitio format; sequence digits can be edited. Displays without letter unless a second family connects.</div></div>
   </div>
   <div class="row g-3" data-role-show="family_head" hidden>
-    <div class="col-md-4"><label class="form-label">Find household</label><input class="form-control" data-filter="#hhSelect" placeholder="HH no. or head's name"></div>
-    <div class="col-md-8"><label class="form-label">Household where this family lives *</label>
+    <div class="col-md-4"><label class="form-label">Find household head</label><input class="form-control" data-filter="#hhSelect" placeholder="HH no. or head's name"></div>
+    <div class="col-md-8"><label class="form-label">Connect to Main Household Head *</label>
       <select class="form-select" name="household_id" id="hhSelect">
-        <option value="">— Choose household —</option>
-        <% households.forEach(h => { %><option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>><%= h.household_no %> · <%= h.sitio_no ? `[${h.sitio_no}] ` : '' %><%= h.sitio || 'no sitio' %> — <%= headName(h) %> (<%= h.families %> famil<%= h.families === 1 ? 'y' : 'ies' %>)</option><% }) %>
+        <option value="">— Choose household head —</option>
+        <% households.forEach(h => {
+             const nextLetter = String.fromCharCode(65 + Math.max(1, Number(h.families || 1)));
+        %>
+          <option value="<%= h.id %>" <%= Number(r.household_id) === h.id ? 'selected' : '' %>>
+            <%= h.household_no %>-<%= nextLetter %> · <%= h.sitio_no ? `[${h.sitio_no}] ` : '' %><%= h.sitio || 'no sitio' %> — Main Head: <%= headName(h) %> (<%= h.families %> existing famil<%= h.families === 1 ? 'y' : 'ies' %>)
+          </option>
+        <% }) %>
       </select>
-      <div class="form-text">This resident becomes the head of the next family (B, C…). No relationship is needed.</div></div>
+      <div class="form-text">Connecting a second family automatically appends <b>A</b> to the primary Household Head and assigns <b>B, C, D…</b> to additional families.</div></div>
   </div>
   <div class="row g-3" data-role-show="member" hidden>
     <div class="col-md-4"><label class="form-label">Find family</label><input class="form-control" data-filter="#famSelect" placeholder="HH no. or head's name"></div>
-    <div class="col-md-5"><label class="form-label">Family *</label>
+    <div class="col-md-5"><label class="form-label">Family Head *</label>
       <select class="form-select" name="family_id" id="famSelect">
         <option value="">— Choose family —</option>
-        <% families.forEach(f => { %><option value="<%= f.id %>" <%= Number(r.family_id) === f.id && role === 'member' ? 'selected' : '' %>><%= f.household_no %> · Family <%= f.letter %> — <%= headName(f) %> (<%= f.sitio_no ? `[${f.sitio_no}] ` : '' %><%= f.sitio || 'no sitio' %>)</option><% }) %>
+        <% families.forEach(f => { %><option value="<%= f.id %>" <%= Number(r.family_id) === f.id && role === 'member' ? 'selected' : '' %>><%= f.household_no %><%= f.letter ? `-${f.letter}` : '' %> — <%= headName(f) %> (<%= f.sitio_no ? `[${f.sitio_no}] ` : '' %><%= f.sitio || 'no sitio' %>)</option><% }) %>
       </select></div>
     <div class="col-md-3"><label class="form-label">Relationship to family head *</label>
-      <input class="form-control" name="relation_to_head" list="relations" value="<%= role === 'member' ? v('relation_to_head') : '' %>" placeholder="Spouse, Son..."></div>
+      <select class="form-select" name="relation_to_head">
+        <option value="">— Select Relationship —</option>
+        <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(rel => { %>
+          <option value="<%= rel %>" <%= (role === 'member' && v('relation_to_head') === rel) ? 'selected' : '' %>><%= rel %></option>
+        <% }) %>
+      </select>
+    </div>
   </div>
   <% if (editing && current && !current.isHead) { %>
     <div class="row g-3" data-role-show="keep" hidden>
-      <div class="col-md-4"><label class="form-label">Relationship to family head</label><input class="form-control" name="relation_to_head" list="relations" value="<%= v('relation_to_head') %>"></div>
+      <div class="col-md-4"><label class="form-label">Relationship to family head</label>
+        <select class="form-select" name="relation_to_head">
+          <option value="">— Select Relationship —</option>
+          <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(rel => { %>
+            <option value="<%= rel %>" <%= v('relation_to_head') === rel ? 'selected' : '' %>><%= rel %></option>
+          <% }) %>
+        </select>
+      </div>
     </div>
   <% } %>
 
   <!-- SECTORAL, WELFARE & ORGANIZATIONS -->
   <h2 class="h6 text-navy mt-4 mb-2">Sectoral Classifications &amp; Organizations</h2>
   <div class="row g-3">
-    <!-- Registered Voter -->
     <div class="col-md-3">
       <label class="form-label">Registered Voter</label>
       <select class="form-select" name="voter">
@@ -118,7 +143,6 @@
       </select>
     </div>
 
-    <!-- Out of School Youth (OSY) -->
     <div class="col-md-3">
       <label class="form-label">Out of School Youth (OSY)</label>
       <select class="form-select" name="is_osy" id="isOsySelect">
@@ -127,7 +151,6 @@
       </select>
     </div>
 
-    <!-- Member of 4Ps + Conditional 4Ps Household Number -->
     <div class="col-md-3">
       <label class="form-label">Member of 4Ps</label>
       <select class="form-select" name="is_4ps" id="is4psSelect">
@@ -140,7 +163,6 @@
       </div>
     </div>
 
-    <!-- PWD + Conditional PWD ID Number -->
     <div class="col-md-3">
       <label class="form-label">Person with Disability (PWD)</label>
       <select class="form-select" name="is_pwd" id="isPwdSelect">
@@ -153,7 +175,6 @@
       </div>
     </div>
 
-    <!-- Auto-detected Senior Citizen ID Number (shown only when Birthdate >= 60 yrs) -->
     <div class="col-md-4" id="seniorIdWrap" style="display:none;">
       <div class="border rounded p-2 bg-light">
         <label class="form-label small fw-semibold text-navy mb-1">
@@ -163,45 +184,32 @@
       </div>
     </div>
 
-    <!-- Members of Organization & Specific Involvement -->
+    <!-- Members of Organization & Specific Involvement (Only Admin can add new categories) -->
     <div class="col-12">
       <div class="d-flex justify-content-between align-items-center mb-1">
         <label class="form-label mb-0">Members of Organization &amp; Specific Involvement</label>
-        <div class="d-flex gap-2">
-          <% if (user.role === 'admin') { %>
-            <a href="/resident-fields" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="fa-solid fa-gear me-1"></i>Manage Categories</a>
-          <% } %>
-          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="addCustomOrgBtn">+ Add separate category</button>
-        </div>
+        <% if (user.role === 'admin') { %>
+          <a href="/resident-fields" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="fa-solid fa-gear me-1"></i>Add / Manage Organization Categories</a>
+        <% } %>
       </div>
       <div class="border rounded p-3 bg-light">
-        <div class="row g-2" id="orgCheckboxList">
-          <% allDisplayOrgs.forEach((org, idx) => { const isChecked = savedOrgs.includes(org); %>
-            <div class="col-md-6 org-item-row">
-              <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
-                <div class="form-check mb-0 text-nowrap">
-                  <input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cat_<%= idx %>" <%= isChecked ? 'checked' : '' %>>
-                  <label class="form-check-label" for="org_cat_<%= idx %>"><%= org %></label>
+        <% if (allDisplayOrgs.length) { %>
+          <div class="row g-2" id="orgCheckboxList">
+            <% allDisplayOrgs.forEach((org, idx) => { const isChecked = savedOrgs.includes(org); %>
+              <div class="col-md-6 org-item-row">
+                <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
+                  <div class="form-check mb-0 text-nowrap">
+                    <input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" value="<%= org %>" id="org_cat_<%= idx %>" <%= isChecked ? 'checked' : '' %>>
+                    <label class="form-check-label" for="org_cat_<%= idx %>"><%= org %></label>
+                  </div>
+                  <input class="form-control form-control-sm org-role-input" name="org_roles[<%= org %>]" value="<%= savedOrgRoles[org] || '' %>" placeholder="Position / involvement (optional)" style="<%= isChecked ? '' : 'display:none;' %>">
                 </div>
-                <input class="form-control form-control-sm org-role-input" name="org_roles[<%= org %>]" value="<%= savedOrgRoles[org] || '' %>" placeholder="Position / involvement (optional)" style="<%= isChecked ? '' : 'display:none;' %>">
               </div>
-            </div>
-          <% }) %>
-
-          <div class="col-md-6 org-item-row">
-            <div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">
-              <div class="form-check mb-0 text-nowrap">
-                <input class="form-check-input" type="checkbox" name="org_memberships" value="Other" id="orgOtherCheck" <%= savedOrgs.includes('Other') || orgOtherSpecify ? 'checked' : '' %>>
-                <label class="form-check-label" for="orgOtherCheck">Other (specify)</label>
-              </div>
-              <input class="form-control form-control-sm org-role-input" name="org_roles[Other]" value="<%= savedOrgRoles['Other'] || '' %>" placeholder="Position / involvement" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
-            </div>
+            <% }) %>
           </div>
-        </div>
-
-        <div class="mt-2" id="orgOtherWrap" style="<%= savedOrgs.includes('Other') || orgOtherSpecify ? '' : 'display:none;' %>">
-          <input class="form-control form-control-sm" style="max-width: 420px;" name="org_other_specify" value="<%= orgOtherSpecify %>" placeholder="Specify organization name...">
-        </div>
+        <% } else { %>
+          <div class="small text-muted">No organization categories configured yet.<% if (user.role === 'admin') { %> Click <b>Add / Manage Organization Categories</b> above to add them.<% } %></div>
+        <% } %>
       </div>
     </div>
   </div>
@@ -251,14 +259,22 @@
   <!-- OTHER DETAILS (PHOTO & REMARKS) -->
   <h2 class="h6 text-navy mt-4 mb-2">Other details</h2>
   <div class="row g-3">
-    <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(for certificates that show the requester's photo)</span></label>
+    <div class="col-md-6"><label class="form-label">Photo <span class="text-muted">(for Barangay ID &amp; certificates)</span></label>
       <input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-compress>
       <% if (r.photo_id) { %>
         <div class="d-flex align-items-center gap-3 mt-2"><img src="/files/<%= r.photo_id %>" alt="" class="thumb">
           <div class="form-check"><input class="form-check-input" type="checkbox" name="photo_remove" value="1" id="pr"><label class="form-check-label" for="pr">Remove photo</label></div></div>
       <% } %>
     </div>
-    <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="remarks" rows="2"><%= v('remarks') %></textarea></div>
+    <div class="col-12">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label mb-0">Remarks / Notes</label>
+        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-ai-field="remarks" data-ai-context="resident profile remarks">
+          <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest
+        </button>
+      </div>
+      <textarea class="form-control" name="remarks" id="field_remarks" rows="2"><%= v('remarks') %></textarea>
+    </div>
   </div>
   <div class="mt-4 d-flex flex-wrap gap-2">
     <button class="btn btn-primary">Save</button>
@@ -266,13 +282,9 @@
     <a class="btn btn-link" href="<%= editing ? '/residents/' + r.id : '/residents' %>">Cancel</a>
   </div>
 </form>
-<datalist id="relations">
-  <% ['Spouse', 'Live-in partner', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandson', 'Granddaughter', 'Grandfather', 'Grandmother', 'Son-in-law', 'Daughter-in-law', 'Nephew', 'Niece', 'Cousin', 'Uncle', 'Aunt', 'Stepchild', 'Boarder', 'Helper', 'Other relative'].forEach(x => { %><option value="<%= x %>"><% }) %>
-</datalist>
 
 <script>
 (function () {
-  // Auto-update new household number prefix when Sitio changes
   const sitioEl = document.getElementById('sitioSelect');
   const hhNoEl = document.getElementById('newHouseholdNoInput');
   if (sitioEl && hhNoEl) {
@@ -325,44 +337,17 @@
   syncSeniorFromBirthdate();
 
   const orgListEl = document.getElementById('orgCheckboxList');
-  const otherCb = document.getElementById('orgOtherCheck');
-  const otherWrap = document.getElementById('orgOtherWrap');
-
-  orgListEl.addEventListener('change', (e) => {
-    const cb = e.target;
-    if (!cb.matches('input[type="checkbox"]')) return;
-    const roleInput = cb.closest('.org-item-row')?.querySelector('.org-role-input');
-    if (roleInput) {
-      roleInput.style.display = cb.checked ? '' : 'none';
-      if (cb.checked) roleInput.focus();
-    }
-    if (cb === otherCb) {
-      otherWrap.style.display = otherCb.checked ? '' : 'none';
-      if (otherCb.checked) otherWrap.querySelector('input')?.focus();
-    }
-  });
-
-  document.getElementById('addCustomOrgBtn').addEventListener('click', () => {
-    const name = prompt('Enter organization category name:');
-    const clean = (name || '').trim();
-    if (!clean) return;
-    const id = 'org_dyn_' + Date.now();
-    const col = document.createElement('div');
-    col.className = 'col-md-6 org-item-row';
-    col.innerHTML =
-      '<div class="d-flex align-items-center gap-2 bg-white border rounded px-2 py-1">' +
-        '<div class="form-check mb-0 text-nowrap">' +
-          '<input class="form-check-input org-check-toggle" type="checkbox" name="org_memberships" id="' + id + '" checked>' +
-          '<label class="form-check-label" for="' + id + '"></label>' +
-        '</div>' +
-        '<input class="form-control form-control-sm org-role-input" placeholder="Position / involvement (optional)">' +
-      '</div>';
-    col.querySelector('input[type="checkbox"]').value = clean;
-    col.querySelector('label').textContent = clean;
-    col.querySelector('.org-role-input').name = 'org_roles[' + clean + ']';
-    orgListEl.insertBefore(col, otherCb.closest('.org-item-row'));
-    col.querySelector('.org-role-input').focus();
-  });
+  if (orgListEl) {
+    orgListEl.addEventListener('change', (e) => {
+      const cb = e.target;
+      if (!cb.matches('input[type="checkbox"]')) return;
+      const roleInput = cb.closest('.org-item-row')?.querySelector('.org-role-input');
+      if (roleInput) {
+        roleInput.style.display = cb.checked ? '' : 'none';
+        if (cb.checked) roleInput.focus();
+      }
+    });
+  }
 })();
 </script>
 <%- include('../partials/foot') %>

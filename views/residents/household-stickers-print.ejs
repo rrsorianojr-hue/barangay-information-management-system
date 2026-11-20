@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title><%= title %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <style>
+    @page { size: letter portrait; margin: 0.35in; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { background: #e2e8f0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; }
+    .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; position: sticky; top: 0; z-index: 50; font-size: 13px; }
+    .sheet {
+      width: 8.5in;
+      margin: 18px auto;
+      background: #fff;
+      padding: 0.35in;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16);
+    }
+    .sticker-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .sticker {
+      border: 2px dashed #64748b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: linear-gradient(180deg, #eff6ff 0%, #ffffff 36%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .grid-4 .sticker { min-height: 4.6in; }
+    .grid-6 .sticker { min-height: 3.05in; }
+    .grid-8 .sticker { min-height: 2.25in; padding: 8px 10px; }
+
+    .st-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    .st-brgy { font-size: 9pt; font-weight: 800; color: #1e3a8a; text-transform: uppercase; line-height: 1.15; }
+    .st-sub { font-size: 7pt; color: #475569; text-transform: uppercase; }
+    .st-year {
+      background: #1e3a8a;
+      color: #fde047;
+      font-weight: 800;
+      font-size: 9.5pt;
+      padding: 3px 8px;
+      border-radius: 5px;
+    }
+    .st-body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex: 1;
+    }
+    .st-code-label { font-size: 7pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .06em; }
+    .st-code {
+      font-size: 20pt;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: .03em;
+      line-height: 1.05;
+      margin: 2px 0 6px;
+      font-family: "Courier New", monospace;
+    }
+    .grid-8 .st-code { font-size: 16pt; margin-bottom: 4px; }
+    .st-meta { font-size: 8.5pt; line-height: 1.3; }
+    .grid-8 .st-meta { font-size: 7.5pt; }
+    .st-qr {
+      width: 92px;
+      height: 92px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px;
+      background: #fff;
+      flex-shrink: 0;
+      text-align: center;
+    }
+    .grid-8 .st-qr { width: 74px; height: 74px; }
+    .st-qr img { width: 100%; height: 100%; object-fit: contain; }
+    .st-foot {
+      border-top: 1px solid #cbd5e1;
+      margin-top: 8px;
+      padding-top: 4px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 7pt;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .sheet { margin: 0; box-shadow: none; width: 100%; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="d-flex align-items-center gap-2">
+    <a href="/residents/print" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Print Builder</a>
+    <span class="fw-semibold"><%= title %></span>
+  </div>
+  <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+    <label class="small mb-0">Layout:</label>
+    <select name="per_page" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+      <option value="4" <%= perPage === '4' ? 'selected' : '' %>>4 Stickers / Page (Large)</option>
+      <option value="6" <%= perPage === '6' ? 'selected' : '' %>>6 Stickers / Page (Medium)</option>
+      <option value="8" <%= perPage === '8' ? 'selected' : '' %>>8 Stickers / Page (Compact)</option>
+    </select>
+    <label class="small mb-0">Census Year:</label>
+    <input type="text" name="year" value="<%= year %>" class="form-control form-control-sm" style="width:75px;">
+    <button type="submit" class="btn btn-sm btn-secondary">Apply</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Stickers</button>
+  </form>
+</div>
+
+<div class="sheet">
+  <% if (!stickers.length) { %>
+    <div class="alert alert-warning mb-0">No households found for sticker printing.</div>
+  <% } else { %>
+    <div class="sticker-grid grid-<%= perPage %>">
+      <% stickers.forEach((st) => { %>
+        <div class="sticker">
+          <div class="st-head">
+            <div>
+              <div class="st-brgy">BARANGAY <%= (settings.barangay || 'BARANGAY').toUpperCase() %></div>
+              <div class="st-sub"><%= [settings.municipality, settings.province].filter(Boolean).join(', ') %> · HOUSEHOLD CENSUS TAG</div>
+            </div>
+            <div class="st-year">CY <%= year %></div>
+          </div>
+
+          <div class="st-body">
+            <div style="min-width:0; flex:1;">
+              <div class="st-code-label">Household Number</div>
+              <div class="st-code"><%= st.code %></div>
+              <div class="st-meta">
+                <div><strong>Head:</strong> <%= st.headName %></div>
+                <div><strong>Sitio / Zone:</strong> <%= st.sitio_name || 'Unassigned' %></div>
+                <% if (st.address) { %>
+                  <div class="text-truncate"><strong>Address:</strong> <%= st.address %></div>
+                <% } %>
+              </div>
+            </div>
+            <div class="st-qr">
+              <img src="<%= st.qrSrc %>" alt="QR">
+            </div>
+          </div>
+
+          <div class="st-foot">
+            <span>Families: <%= st.family_count %> · Members: <%= st.member_count %></span>
+            <span>OFFICIAL BARANGAY REGISTRY</span>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+
+</body>
+</html>

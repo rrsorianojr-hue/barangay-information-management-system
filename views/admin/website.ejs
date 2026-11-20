@@ -73,7 +73,7 @@
 </div>
 
 <!-- HOMEPAGE CUSTOM QUICK LINKS -->
-<div class="card p-4" id="home-links">
+<div class="card p-4 mb-4" id="home-links">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
       <h2 class="h5 mb-0"><i class="fa-solid fa-up-right-from-square text-primary me-2"></i>Homepage Custom Quick Links</h2>
@@ -124,6 +124,55 @@
       <button class="btn btn-primary btn-sm" type="submit"><i class="fa-solid fa-floppy-disk me-1"></i>Save Quick Links</button>
     </div>
   </form>
+</div>
+
+<!-- DETAILED AI IMAGE PROMPT GENERATOR -->
+<div class="card p-4" id="ai-image-prompt-studio">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+      <h2 class="h5 mb-0"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>Detailed AI Image Prompt Studio</h2>
+      <p class="text-muted small mb-0">Generate rich, publication-grade image prompts for barangay banners, announcements, and project visuals.</p>
+    </div>
+    <% if (!aiConfigured) { %>
+      <span class="badge text-bg-warning">Configure AI API key in Settings / Content Editor first</span>
+    <% } %>
+  </div>
+
+  <div class="row g-2 align-items-end border rounded p-3 bg-light">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1">Scene / Event / Graphic Subject *</label>
+      <input class="form-control form-control-sm" id="aiImgTopic" placeholder="e.g. Barangay medical mission & free checkup for senior citizens">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Visual Style</label>
+      <select class="form-select form-select-sm" id="aiImgStyle">
+        <option value="documentary photojournalism">Documentary Photojournalism</option>
+        <option value="clean civic flat illustration">Clean Civic Flat Illustration</option>
+        <option value="warm community editorial photography">Warm Community Editorial Photo</option>
+        <option value="modern public service infographic banner">Modern Public Service Banner</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Aspect Ratio</label>
+      <select class="form-select form-select-sm" id="aiImgAspect">
+        <option value="16:9 wide banner">16:9 Banner</option>
+        <option value="4:3 news post">4:3 Post</option>
+        <option value="1:1 square social">1:1 Square</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-sm btn-primary" type="button" id="aiImgGenerateBtn"><i class="fa-solid fa-sparkles me-1"></i>Generate Prompt</button>
+    </div>
+  </div>
+
+  <div id="aiImgOutputWrap" class="mt-3" style="display:none;">
+    <label class="form-label small fw-semibold mb-1">Detailed Positive Prompt</label>
+    <textarea class="form-control form-control-sm font-monospace mb-2" id="aiImgPromptOut" rows="3" readonly></textarea>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <small class="text-muted" id="aiImgNegOut"></small>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="aiImgCopyBtn"><i class="fa-regular fa-copy me-1"></i>Copy Prompt</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -199,6 +248,47 @@
         if (iconEl) iconEl.className = 'fa-solid ' + cls + ' icon-preview';
       }
     });
+
+    const genBtn = document.getElementById('aiImgGenerateBtn');
+    const copyBtn = document.getElementById('aiImgCopyBtn');
+    if (genBtn) {
+      genBtn.addEventListener('click', async () => {
+        const topic = document.getElementById('aiImgTopic').value.trim();
+        if (!topic) return alert('Please describe the image subject first.');
+        genBtn.disabled = true;
+        genBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Generating...';
+        try {
+          const res = await fetch('/website/ai/image-prompt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              topic,
+              style: document.getElementById('aiImgStyle').value,
+              aspect: document.getElementById('aiImgAspect').value,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to generate image prompt.');
+          document.getElementById('aiImgPromptOut').value = data.prompt || '';
+          document.getElementById('aiImgNegOut').textContent = data.negative_prompt ? 'Avoid: ' + data.negative_prompt : '';
+          document.getElementById('aiImgOutputWrap').style.display = '';
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          genBtn.disabled = false;
+          genBtn.innerHTML = '<i class="fa-solid fa-sparkles me-1"></i>Generate Prompt';
+        }
+      });
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const out = document.getElementById('aiImgPromptOut');
+        out.select();
+        navigator.clipboard?.writeText(out.value);
+        copyBtn.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
+        setTimeout(() => { copyBtn.innerHTML = '<i class="fa-regular fa-copy me-1"></i>Copy Prompt'; }, 1600);
+      });
+    }
   })();
 </script>
 <%- include('../partials/foot') %>

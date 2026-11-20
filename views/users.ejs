@@ -1,16 +1,61 @@
 <%- include('partials/head') %>
-<% const access = r => r.role === 'admin' || r.sitio_ids == null ? null : String(r.sitio_ids).split(',').filter(Boolean).map(Number);
-   const modAccess = r => r.role === 'admin' ? null : parsePermissions(r.permissions);
-   const accessText = r => {
-     if (r.role === 'admin') return 'Full access (Administrator)';
-     const a = access(r);
-     const m = modAccess(r);
-     const sitioStr = a === null ? 'All sitios' : (!a.length ? 'No sitios (view only)' : sitios.filter(s => a.includes(s.id)).map(s => s.name).join(', '));
-     const modStr = m === null ? 'All sections' : (!m.length ? 'View only (no edits)' : permissionModules.filter(pm => m.includes(pm.key)).map(pm => pm.key).join(', '));
-     return `${sitioStr} · Edit: ${modStr}`;
-   };
-   const boxes = (prefix, chosen) => sitios.map(s => `<div class="form-check form-check-inline"><input class="form-check-input access-item" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}><label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label></div>`).join('');
-   const modBoxes = (prefix, chosen) => permissionModules.map(pm => `<div class="form-check form-check-inline"><input class="form-check-input access-item" type="checkbox" name="permissions" value="${pm.key}" id="${prefix}m_${pm.key}" ${chosen && chosen.includes(pm.key) ? 'checked' : ''}><label class="form-check-label" for="${prefix}m_${pm.key}">${escapeHtml(pm.label)}</label></div>`).join(''); %>
+<%
+  const access = r => r.role === 'admin' || r.sitio_ids == null ? null : String(r.sitio_ids).split(',').filter(Boolean).map(Number);
+  const modAccess = r => r.role === 'admin' ? null : parsePermissions(r.permissions);
+
+  const hasPerm = (matrix, key, act) => {
+    if (matrix === null) return true;
+    if (!matrix || !matrix[key]) return false;
+    return !!matrix[key][act];
+  };
+
+  const accessText = r => {
+    if (r.role === 'admin') return 'Full access (Administrator)';
+    const a = access(r);
+    const m = modAccess(r);
+    const sitioStr = a === null ? 'All sitios' : (!a.length ? 'No sitios assigned' : sitios.filter(s => a.includes(s.id)).map(s => s.name).join(', '));
+    if (m === null) return `${sitioStr} · All sub-sections (View/Edit/Print)`;
+    const activeKeys = permissionModules.filter(pm => hasPerm(m, pm.key, 'view') || hasPerm(m, pm.key, 'edit') || hasPerm(m, pm.key, 'print'));
+    if (!activeKeys.length) return `${sitioStr} · No sub-sections assigned`;
+    const summary = activeKeys.map(pm => {
+      const flags = [hasPerm(m, pm.key, 'view') ? 'V' : '', hasPerm(m, pm.key, 'edit') ? 'E' : '', hasPerm(m, pm.key, 'print') ? 'P' : ''].filter(Boolean).join('/');
+      return `${pm.key} (${flags})`;
+    }).join(', ');
+    return `${sitioStr} · ${summary}`;
+  };
+
+  const boxes = (prefix, chosen) => sitios.map(s =>
+    `<div class="form-check form-check-inline">
+      <input class="form-check-input access-item" type="checkbox" name="sitio_ids" value="${s.id}" id="${prefix}${s.id}" ${chosen && chosen.includes(s.id) ? 'checked' : ''}>
+      <label class="form-check-label" for="${prefix}${s.id}">${escapeHtml(s.name)}</label>
+    </div>`
+  ).join('');
+
+  const renderMatrix = (prefix, matrix) => {
+    return `<div class="table-responsive border rounded bg-white mt-1">
+      <table class="table table-sm table-bordered align-middle mb-0 small">
+        <thead class="table-light">
+          <tr>
+            <th>Sub-Section</th>
+            <th class="text-center" style="width:75px">View</th>
+            <th class="text-center" style="width:75px">Edit</th>
+            <th class="text-center" style="width:75px">Print</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${permissionModules.map(pm => `
+            <tr>
+              <td class="fw-medium">${escapeHtml(pm.label)}</td>
+              <td class="text-center"><input class="form-check-input access-item perm-view" data-mod="${pm.key}" type="checkbox" name="perm_${pm.key}_view" value="1" ${hasPerm(matrix, pm.key, 'view') ? 'checked' : ''}></td>
+              <td class="text-center"><input class="form-check-input access-item perm-edit" data-mod="${pm.key}" type="checkbox" name="perm_${pm.key}_edit" value="1" ${hasPerm(matrix, pm.key, 'edit') ? 'checked' : ''}></td>
+              <td class="text-center"><input class="form-check-input access-item perm-print" data-mod="${pm.key}" type="checkbox" name="perm_${pm.key}_print" value="1" ${hasPerm(matrix, pm.key, 'print') ? 'checked' : ''}></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  };
+%>
 
 <div class="page-head">
   <h1>User accounts</h1>
@@ -50,28 +95,37 @@
           <% existingRoles.forEach(rl => { %><option value="<%= rl %>"><% }) %>
         </datalist>
       </div>
+
       <div class="col-12 mt-2 staff-only-perm">
-        <label class="form-label small mb-0 fw-semibold">Sections this role may access &amp; edit (uncheck all for View-Only)</label>
+        <label class="form-label small mb-0 fw-semibold">Assigned Sitios (Staff can only edit, print, approve registrations, or log health cases within assigned sitios)</label>
         <div class="sitio-access" data-access>
-          <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked><label class="form-check-label fw-semibold" for="new_all_mod">All sections</label></div>
-          <%- modBoxes('new_', []) %>
-        </div>
-      </div>
-      <div class="col-12 mt-2 staff-only-perm">
-        <label class="form-label small mb-0 fw-semibold">Sitios this role may edit</label>
-        <div class="sitio-access" data-access>
-          <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="new_all" checked><label class="form-check-label fw-semibold" for="new_all">All sitios</label></div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="new_all" checked>
+            <label class="form-check-label fw-semibold" for="new_all">All sitios</label>
+          </div>
           <%- boxes('new_', []) %>
         </div>
-        <div class="form-text">Staff can view general records; only checked sections and sitios can be edited. Confidential health cases require the Health permission. Administrators can edit everything.</div>
       </div>
-      <div class="col-12"><button class="btn btn-primary">Add account</button></div>
+
+      <div class="col-12 mt-2 staff-only-perm">
+        <label class="form-label small mb-0 fw-semibold">Granular Sub-Section Permissions (View, Edit, Print)</label>
+        <div class="sitio-access" data-access>
+          <div class="form-check form-check-inline mb-1">
+            <input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked>
+            <label class="form-check-label fw-semibold" for="new_all_mod">Full access to all sub-sections</label>
+          </div>
+          <%- renderMatrix('new_', {}) %>
+        </div>
+        <div class="form-text">Unchecked sub-sections are hidden from the staff member's dashboard and print modules.</div>
+      </div>
+
+      <div class="col-12 mt-2"><button class="btn btn-primary">Add account</button></div>
     </form>
   </div>
 
   <div class="card table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>Username</th><th>Role</th><th>Edit Permissions</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
+      <thead><tr><th>Username</th><th>Role</th><th>Granular Permissions &amp; Sitios</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
       <tbody>
         <% rows.forEach(r => { %>
           <tr>
@@ -83,27 +137,34 @@
                 <span class="badge text-bg-light text-dark border"><%= r.role_label || 'Staff' %></span>
               <% } %>
             </td>
-            <td style="min-width:300px">
-              <%= accessText(r) %>
+            <td style="min-width:340px">
+              <div class="small"><%= accessText(r) %></div>
               <% if (r.role === 'staff') { %>
-                <details><summary class="small text-primary">Edit role &amp; permissions</summary>
+                <details class="mt-1">
+                  <summary class="small text-primary" style="cursor:pointer">Configure sub-sections &amp; sitios</summary>
                   <form method="post" action="/users/<%= r.id %>/sitios" class="mt-2 p-2 border rounded bg-light">
                     <div class="mb-2">
                       <label class="form-label small mb-0 fw-semibold">Role Title</label>
                       <input class="form-control form-control-sm" name="role_label" maxlength="60" list="role_list" value="<%= r.role_label || '' %>" placeholder="e.g. Secretary, Clerk, BHW">
                     </div>
                     <div class="mb-2">
-                      <div class="small fw-semibold">Allowed to access &amp; edit sections:</div>
+                      <div class="small fw-semibold">Assigned Sitios:</div>
                       <div class="sitio-access" data-access>
-                        <div class="form-check"><input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="allm<%= r.id %>">All sections</label></div>
-                        <%- modBoxes('u' + r.id + '_', modAccess(r) || []) %>
+                        <div class="form-check form-check-inline">
+                          <input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>>
+                          <label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label>
+                        </div>
+                        <%- boxes('u' + r.id + '_', access(r) || []) %>
                       </div>
                     </div>
                     <div class="mb-2">
-                      <div class="small fw-semibold">Allowed to edit sitios:</div>
+                      <div class="small fw-semibold">Sub-Section Permissions (View / Edit / Print):</div>
                       <div class="sitio-access" data-access>
-                        <div class="form-check form-check-inline"><input class="form-check-input access-all" type="checkbox" name="all_sitios" value="1" id="all<%= r.id %>" <%= access(r) === null ? 'checked' : '' %>><label class="form-check-label fw-semibold" for="all<%= r.id %>">All sitios</label></div>
-                        <%- boxes('u' + r.id + '_', access(r) || []) %>
+                        <div class="form-check mb-1">
+                          <input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="allm<%= r.id %>" <%= modAccess(r) === null ? 'checked' : '' %>>
+                          <label class="form-check-label fw-semibold" for="allm<%= r.id %>">Full access to all sub-sections</label>
+                        </div>
+                        <%- renderMatrix('u' + r.id + '_', modAccess(r) || {}) %>
                       </div>
                     </div>
                     <button class="btn btn-sm btn-primary">Save permissions</button>
@@ -217,7 +278,15 @@
       });
       items.forEach((cb) => {
         cb.addEventListener('change', () => {
-          if (cb.checked) allBox.checked = false;
+          if (cb.checked) {
+            allBox.checked = false;
+            // Checking Edit or Print automatically checks View for that sub-section
+            if (cb.classList.contains('perm-edit') || cb.classList.contains('perm-print')) {
+              const mod = cb.getAttribute('data-mod');
+              const viewCb = group.querySelector(`.perm-view[data-mod="${mod}"]`);
+              if (viewCb) viewCb.checked = true;
+            }
+          }
         });
       });
     });

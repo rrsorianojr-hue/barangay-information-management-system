@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title><%= title %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <style>
+    @page { size: letter portrait; margin: 0.4in; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { background: #e2e8f0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; }
+    .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; position: sticky; top: 0; z-index: 50; font-size: 13px; }
+    .sheet {
+      width: 8.5in;
+      margin: 18px auto;
+      background: #fff;
+      padding: 0.35in;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .id-pair {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .id-card {
+      width: 3.375in;
+      height: 2.125in;
+      border: 1.5px solid #1e3a8a;
+      border-radius: 9px;
+      overflow: hidden;
+      position: relative;
+      background:
+        radial-gradient(circle at 82% 28%, rgba(250, 204, 21, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 18% 82%, rgba(29, 78, 216, 0.12) 0%, transparent 50%),
+        linear-gradient(135deg, #f8fafc 0%, #eff6ff 55%, #fefce8 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .id-flag-bar {
+      height: 4px;
+      background: linear-gradient(90deg, #0038a8 0%, #0038a8 42%, #fcd116 42%, #fcd116 58%, #ce1126 58%, #ce1126 100%);
+    }
+    .id-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 3px;
+      background: rgba(30, 58, 138, 0.94);
+      color: #fff;
+    }
+    .id-seal {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid #fcd116;
+    }
+    .id-seal img { width: 100%; height: 100%; object-fit: cover; }
+    .id-header-text { text-align: center; line-height: 1.12; flex: 1; padding: 0 4px; }
+    .id-header-text .rep { font-size: 6.2pt; letter-spacing: .04em; text-transform: uppercase; opacity: .92; }
+    .id-header-text .brgy { font-size: 8pt; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #fde047; }
+    .id-header-text .sub { font-size: 6pt; text-transform: uppercase; opacity: .9; }
+    .id-subbanner {
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-size: 6.5pt;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: .09em;
+      padding: 1.5px 0;
+      border-bottom: 1px solid #bfdbfe;
+    }
+    .id-front-body {
+      display: flex;
+      gap: 7px;
+      padding: 5px 8px 4px;
+      flex: 1;
+    }
+    .id-photo-col {
+      width: 0.82in;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .id-photo-box {
+      width: 0.8in;
+      height: 0.92in;
+      border: 1px solid #94a3b8;
+      background: #fff;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .id-photo-box img { width: 100%; height: 100%; object-fit: cover; }
+    .id-sig-box {
+      width: 100%;
+      text-align: center;
+      margin-top: 2px;
+    }
+    .id-sig-line { border-top: 1px solid #334155; font-size: 5pt; color: #475569; padding-top: 1px; }
+    .id-fields {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .id-no-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid #cbd5e1;
+      border-radius: 3px;
+      padding: 1.5px 5px;
+    }
+    .id-no-label { font-size: 5.5pt; color: #475569; font-weight: 700; }
+    .id-no-val { font-size: 7.2pt; font-weight: 800; color: #b91c1c; letter-spacing: .04em; font-family: "Courier New", monospace; }
+    .fld-lbl { font-size: 5pt; color: #64748b; text-transform: uppercase; letter-spacing: .03em; line-height: 1; }
+    .fld-val { font-size: 6.8pt; font-weight: 700; color: #0f172a; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fld-val.addr { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 6pt; line-height: 1.12; }
+    .fld-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+    .fld-grid-3 { display: grid; grid-template-columns: 1.2fr 0.7fr 0.9fr; gap: 3px 4px; }
+
+    /* Back side */
+    .id-back-body {
+      padding: 6px 8px;
+      display: flex;
+      gap: 8px;
+      flex: 1;
+      align-items: stretch;
+    }
+    .id-back-left {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 6pt;
+    }
+    .id-info-box {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 4px 6px;
+    }
+    .id-cert-note {
+      font-size: 5.4pt;
+      line-height: 1.22;
+      color: #334155;
+      text-align: justify;
+    }
+    .id-captain-block {
+      text-align: center;
+      margin-top: 4px;
+    }
+    .id-captain-name {
+      font-size: 6.8pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      border-bottom: 1px solid #0f172a;
+      display: inline-block;
+      padding: 0 10px;
+    }
+    .id-captain-title { font-size: 5.3pt; color: #475569; font-weight: 700; text-transform: uppercase; }
+    .id-back-right {
+      width: 0.96in;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .id-qr-box {
+      width: 0.9in;
+      height: 0.9in;
+      background: #fff;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      padding: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .id-qr-box img { width: 100%; height: 100%; object-fit: contain; }
+    .id-thumb-box {
+      width: 0.9in;
+      height: 0.44in;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.75);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      font-size: 4.8pt;
+      color: #64748b;
+      padding-bottom: 2px;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .sheet { margin: 0; box-shadow: none; width: 100%; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="d-flex align-items-center gap-2">
+    <a href="/residents/print" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Print Builder</a>
+    <span class="fw-semibold"><%= title %></span>
+  </div>
+  <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+    <select name="side" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+      <option value="both" <%= sideMode === 'both' ? 'selected' : '' %>>Front &amp; Back Side-by-Side</option>
+      <option value="front" <%= sideMode === 'front' ? 'selected' : '' %>>Front Only</option>
+      <option value="back" <%= sideMode === 'back' ? 'selected' : '' %>>Back Only</option>
+    </select>
+    <label class="small mb-0">Issued:</label>
+    <input type="date" name="issued" value="<%= issuedDate %>" class="form-control form-control-sm" style="width:auto;">
+    <label class="small mb-0">Valid Until:</label>
+    <input type="date" name="valid_until" value="<%= validUntil %>" class="form-control form-control-sm" style="width:auto;">
+    <button type="submit" class="btn btn-sm btn-secondary">Update</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print ID Cards</button>
+  </form>
+</div>
+
+<div class="sheet">
+  <% if (!cards.length) { %>
+    <div class="alert alert-warning mb-0">No matching residents found for Barangay ID generation.</div>
+  <% } %>
+
+  <% cards.forEach((card) => { %>
+    <div class="id-pair">
+
+      <% if (sideMode === 'both' || sideMode === 'front') { %>
+      <!-- FRONT SIDE -->
+      <div class="id-card">
+        <div>
+          <div class="id-flag-bar"></div>
+          <div class="id-header">
+            <div class="id-seal">
+              <% if (settings.logo_id || settings.logo) { %>
+                <img src="<%= settings.logo_id ? '/files/' + settings.logo_id : settings.logo %>" alt="Seal">
+              <% } else { %>
+                <i class="fa-solid fa-landmark text-primary" style="font-size:13px;"></i>
+              <% } %>
+            </div>
+            <div class="id-header-text">
+              <div class="rep">Republic of the Philippines</div>
+              <div class="brgy">BARANGAY <%= (settings.barangay || 'BARANGAY').toUpperCase() %></div>
+              <div class="sub"><%= [settings.municipality, settings.province].filter(Boolean).join(', ') %></div>
+            </div>
+            <div class="id-seal" style="background:#1e3a8a; border-color:#fde047; color:#fde047; font-size:7pt; font-weight:800;">
+              PHL
+            </div>
+          </div>
+          <div class="id-subbanner">BARANGAY IDENTIFICATION CARD</div>
+        </div>
+
+        <div class="id-front-body">
+          <div class="id-photo-col">
+            <div class="id-photo-box">
+              <% if (card.photoId) { %>
+                <img src="/files/<%= card.photoId %>" alt="Photo">
+              <% } else { %>
+                <i class="fa-solid fa-user text-secondary" style="font-size:32px; opacity:.45;"></i>
+              <% } %>
+            </div>
+            <div class="id-sig-box">
+              <div class="id-sig-line">Bearer's Signature</div>
+            </div>
+          </div>
+
+          <div class="id-fields">
+            <div class="id-no-row">
+              <span class="id-no-label">ID NO.</span>
+              <span class="id-no-val"><%= card.idCode %></span>
+            </div>
+
+            <div>
+              <div class="fld-lbl">Last Name / Apelyido</div>
+              <div class="fld-val"><%= card.lastName %><%= card.suffix ? ' ' + card.suffix : '' %></div>
+            </div>
+
+            <div class="fld-grid">
+              <div>
+                <div class="fld-lbl">Given Name</div>
+                <div class="fld-val"><%= card.firstName %></div>
+              </div>
+              <div>
+                <div class="fld-lbl">Middle Name</div>
+                <div class="fld-val"><%= card.middleName || '—' %></div>
+              </div>
+            </div>
+
+            <div class="fld-grid-3">
+              <div>
+                <div class="fld-lbl">Date of Birth</div>
+                <div class="fld-val"><%= card.birthdate %></div>
+              </div>
+              <div>
+                <div class="fld-lbl">Sex</div>
+                <div class="fld-val"><%= card.sex %></div>
+              </div>
+              <div>
+                <div class="fld-lbl">Civil Status</div>
+                <div class="fld-val"><%= card.civilStatus %></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="fld-lbl">Address / Tirahan</div>
+              <div class="fld-val addr"><%= card.address %></div>
+            </div>
+          </div>
+        </div>
+        <div class="id-flag-bar"></div>
+      </div>
+      <% } %>
+
+      <% if (sideMode === 'both' || sideMode === 'back') { %>
+      <!-- BACK SIDE -->
+      <div class="id-card">
+        <div>
+          <div class="id-flag-bar"></div>
+          <div class="id-subbanner" style="background:#1e3a8a; color:#fff; border-bottom:none;">RESIDENT VERIFICATION &amp; EMERGENCY DETAILS</div>
+        </div>
+
+        <div class="id-back-body">
+          <div class="id-back-left">
+            <div class="id-info-box">
+              <div class="fld-grid" style="margin-bottom:3px;">
+                <div>
+                  <div class="fld-lbl">Household No.</div>
+                  <div class="fld-val"><%= card.householdNo %></div>
+                </div>
+                <div>
+                  <div class="fld-lbl">Blood Type</div>
+                  <div class="fld-val"><%= card.bloodType %></div>
+                </div>
+              </div>
+              <div style="margin-bottom:3px;">
+                <div class="fld-lbl">Emergency Contact</div>
+                <div class="fld-val"><%= card.emergencyContact %></div>
+              </div>
+              <div class="fld-grid">
+                <div>
+                  <div class="fld-lbl">Date Issued</div>
+                  <div class="fld-val"><%= card.issuedDate %></div>
+                </div>
+                <div>
+                  <div class="fld-lbl">Valid Until</div>
+                  <div class="fld-val" style="color:#b91c1c;"><%= card.validUntil %></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="id-cert-note">
+              This certifies that the person whose photo and signature appear hereon is a bonafide resident of Barangay <%= settings.barangay || '' %>. Non-transferable. If found, please return to the Barangay Hall.
+            </div>
+
+            <div class="id-captain-block">
+              <div class="id-captain-name"><%= settings.captain || 'PUNONG BARANGAY' %></div>
+              <div class="id-captain-title">Punong Barangay</div>
+            </div>
+          </div>
+
+          <div class="id-back-right">
+            <div class="id-qr-box">
+              <img src="<%= card.qrSrc %>" alt="Verify QR">
+            </div>
+            <div style="font-size:4.8pt; text-align:center; color:#475569; line-height:1.1;">Scan QR to verify authenticity</div>
+            <div class="id-thumb-box">Right Thumbmark</div>
+          </div>
+        </div>
+        <div class="id-flag-bar"></div>
+      </div>
+      <% } %>
+
+    </div>
+  <% }) %>
+</div>
+
+</body>
+</html>

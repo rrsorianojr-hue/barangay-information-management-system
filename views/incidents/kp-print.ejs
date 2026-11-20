@@ -1,244 +1,517 @@
 <!doctype html>
-<html lang="<%= lang === 'ceb' ? 'ceb' : 'en' %>">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= title %></title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
-  <link href="/css/style.css" rel="stylesheet">
+  <title><%= form.code %> — <%= inc.case_no %></title>
+  <link href="[https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css](https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css)" rel="stylesheet">
+  <link href="[https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css](https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css)" rel="stylesheet">
   <style>
-    @page { size: letter; margin: .6in .75in; }
-    .paper { font-size: 12pt; font-family: "Times New Roman", Times, Georgia, serif; line-height: 1.5; }
-    .kp-caption { border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 10px 0; margin: 14px 0; }
-    .kp-line { border-bottom: 1px solid #000; display: inline-block; min-width: 220px; text-align: center; font-weight: bold; }
-    .paper-with-sidebar { display: flex; align-items: stretch; gap: 18px; margin-top: 8px; }
-    .officials-sidebar {
-      width: 190px; flex-shrink: 0; border-right: 1.5px solid #1e293b;
-      padding-right: 12px; text-align: center; font-size: 8.5pt; line-height: 1.28;
+    @page { size: 8.5in 13in; margin: 0.7in 0.85in; }
+    body { background: #e2e8f0; font-family: "Times New Roman", Times, Georgia, serif; color: #000; font-size: 12pt; line-height: 1.45; }
+    .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; position: sticky; top: 0; z-index: 50; font-family: system-ui, sans-serif; font-size: 13px; }
+    .kp-sheet {
+      width: 8.5in;
+      min-height: 13in;
+      margin: 18px auto;
+      background: #fff;
+      padding: 0.7in 0.85in;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.18);
+      position: relative;
     }
-    .officials-sidebar-title {
-      font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
-      border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 10px; font-size: 9pt;
+    .kp-code { font-weight: bold; font-size: 11pt; margin-bottom: 6px; }
+    .kp-header { text-align: center; line-height: 1.3; margin-bottom: 14px; }
+    .kp-office { font-weight: bold; text-transform: uppercase; margin-top: 8px; letter-spacing: .03em; }
+    .kp-ooo { text-align: center; letter-spacing: 2px; margin: 2px 0 10px; }
+    .kp-caption { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    .kp-caption td { vertical-align: top; padding: 2px 4px; }
+    .kp-line { display: inline-block; border-bottom: 1px solid #000; min-width: 180px; padding: 0 4px; font-weight: bold; }
+    .kp-line-sm { display: inline-block; border-bottom: 1px solid #000; min-width: 65px; text-align: center; padding: 0 4px; font-weight: bold; }
+    .kp-line-md { display: inline-block; border-bottom: 1px solid #000; min-width: 130px; text-align: center; padding: 0 4px; font-weight: bold; }
+    .kp-title { text-align: center; font-weight: bold; font-size: 13pt; text-transform: uppercase; white-space: pre-line; margin: 12px 0 14px; letter-spacing: .04em; }
+    .kp-body p { text-align: justify; text-indent: 0.45in; margin-bottom: 11px; }
+    .kp-body p.no-indent { text-indent: 0; }
+    .kp-sig-grid { width: 100%; border-collapse: collapse; margin-top: 26px; }
+    .kp-sig-grid td { width: 50%; vertical-align: top; padding-top: 18px; }
+    .kp-sig-block { width: 88%; text-align: center; }
+    .kp-sig-line { border-top: 1px solid #000; margin-top: 34px; padding-top: 3px; font-weight: bold; text-transform: uppercase; }
+    .kp-footnote { font-size: 9.5pt; margin-top: 22px; border-top: 1px solid #000; padding-top: 6px; }
+    .page-break { page-break-before: always; break-before: page; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .kp-sheet { margin: 0; box-shadow: none; width: 100%; min-height: auto; padding: 0; }
     }
-    .officials-sidebar-item { margin-bottom: 9px; }
-    .officials-sidebar-name { font-weight: 700; text-transform: uppercase; }
-    .officials-sidebar-pos { font-style: italic; color: #334155; font-size: 8pt; }
-    .paper-main-col { flex: 1 1 auto; min-width: 0; }
   </style>
 </head>
-<body class="print-page">
-<div class="no-print container py-3">
-  <div class="card p-3 shadow-sm">
-    <form method="get" class="row g-2 align-items-end">
-      <div class="col-auto">
-        <a class="btn btn-outline-secondary" href="/incidents/<%= inc.id %>">Back to Case</a>
-      </div>
+<body>
 
-      <div class="col-auto">
-        <label class="form-label small mb-0">Language</label>
-        <select class="form-select form-select-sm" name="lang" onchange="this.form.submit()">
-          <option value="en" <%= lang === 'en' ? 'selected' : '' %>>English (Official)</option>
-          <option value="ceb" <%= lang === 'ceb' ? 'selected' : '' %>>Bisaya / Cebuano</option>
-        </select>
-      </div>
+<div class="toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="/incidents/<%= inc.id %>" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Back to Case</a>
+    <span class="fw-semibold"><%= form.code %> — <%= inc.case_no %></span>
+  </div>
+  <form method="get" class="d-flex align-items-center gap-2 flex-wrap">
+    <select name="form_switch" class="form-select form-select-sm" style="width:auto;" onchange="window.location='/incidents/<%= inc.id %>/kp/' + this.value + '?lang=<%= lang %>'">
+      <% Object.entries(allForms).forEach(([k, f]) => { %>
+        <option value="<%= k %>" <%= k === formKey ? 'selected' : '' %>><%= f.code %> — <%= f.en.title.replace(/\n/g, ' ') %></option>
+      <% }) %>
+    </select>
+    <select name="lang" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+      <option value="en" <%= lang === 'en' ? 'selected' : '' %>>English (Official DILG)</option>
+      <option value="ceb" <%= lang === 'ceb' ? 'selected' : '' %>>Bisaya / Cebuano</option>
+    </select>
+    <input type="date" name="hearing_date" value="<%= hearingDate %>" class="form-control form-control-sm" style="width:auto;" title="Hearing Date">
+    <input type="text" name="hearing_time" value="<%= hearingTime %>" class="form-control form-control-sm" style="width:95px;" placeholder="9:00 AM" title="Hearing Time">
+    <button type="submit" class="btn btn-sm btn-secondary">Apply</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Official Form</button>
+  </form>
+</div>
 
-      <% if (formKey === 'summons' || formKey === 'hearing') { %>
-        <div class="col-auto">
-          <label class="form-label small mb-0">Hearing Date</label>
-          <input class="form-control form-control-sm" type="date" name="hearing_date" value="<%= hearingDate %>">
+<!-- PAGE 1: OFFICIAL DILG KP FORM -->
+<div class="kp-sheet">
+  <div class="kp-code"><%= form.code %></div>
+
+  <div class="kp-header">
+    <div>Republic of the Philippines</div>
+    <div>Province of <u><%= settings.province || '____________________' %></u></div>
+    <div>Municipality/City of <u><%= settings.municipality || '____________________' %></u></div>
+    <div>Barangay <u><%= settings.barangay || '____________________' %></u></div>
+    <div class="kp-ooo">- oOo -</div>
+    <div class="kp-office"><%= form.office %></div>
+  </div>
+
+  <% if (form.hasCaption) { %>
+    <table class="kp-caption">
+      <tr>
+        <td style="width:54%;">
+          <div><u><b><%= inc.complainant %></b></u></div>
+          <div style="padding-left:38px; margin-bottom:6px;">Complainant/s</div>
+          <div style="padding-left:28px; margin-bottom:6px;">- against -</div>
+          <div><u><b><%= inc.respondent || '____________________________' %></b></u></div>
+          <div style="padding-left:38px;">Respondent/s</div>
+        </td>
+        <td style="width:46%; padding-left:18px;">
+          <div style="margin-bottom:6px;">Barangay Case No. <u><b><%= inc.case_no %></b></u></div>
+          <div>For: <u><b><%= inc.type %></b></u></div>
+        </td>
+      </tr>
+    </table>
+  <% } %>
+
+  <div class="kp-title"><%= form.title %></div>
+
+  <% if (customBodyHtml) { %>
+    <div class="kp-body"><%- customBodyHtml %></div>
+  <% } else { %>
+    <div class="kp-body">
+
+      <% if (formKey === 'complaint') { %>
+        <p>I/WE hereby complain against above named respondent/s for violating my/our rights and interests in the following manner:</p>
+        <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:64px;"><%= inc.details || '' %></p>
+        <p>THEREFORE, I/WE pray that the following relief/s be granted to me/us in accordance with law and/or equity.</p>
+        <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:48px;"><%= inc.resolution || '' %></p>
+        <p>Made this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= inc.complainant %></div>
+          <div>(Complainant/s)</div>
         </div>
-        <div class="col-auto">
-          <label class="form-label small mb-0">Hearing Time</label>
-          <input class="form-control form-control-sm" name="hearing_time" value="<%= hearingTime %>" placeholder="9:00 AM">
+        <p style="margin-top:22px;">Received and filed this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Chairman</div>
         </div>
-      <% } %>
 
-      <% if (formKey === 'cfa') { %>
-        <div class="col-md-3">
-          <label class="form-label small mb-0">Ground / Reason for CFA</label>
-          <input class="form-control form-control-sm" name="cfa_reason" value="<%= cfaReason %>">
+      <% } else if (formKey === 'hearing') { %>
+        <div style="margin-bottom:12px;">
+          <div>TO: <u><b><%= inc.complainant %></b></u></div>
+          <div style="padding-left:34px;">Complainant/s</div>
         </div>
-        <div class="col-auto">
-          <label class="form-label small mb-0">Lupon Secretary</label>
-          <input class="form-control form-control-sm" name="lupon_secretary" value="<%= luponSecretary %>">
-        </div>
-      <% } %>
-
-      <div class="col-auto">
-        <label class="form-label small mb-0">Lupon Chairman / Presiding</label>
-        <input class="form-control form-control-sm" name="lupon_chairman" value="<%= luponChairman %>" placeholder="Lupon Chairman">
-      </div>
-      <div class="col-auto">
-        <label class="form-label small mb-0">Signatory Designation</label>
-        <input class="form-control form-control-sm" name="lupon_chairman_role" value="<%= luponChairmanRole %>" placeholder="Lupon Chairman">
-      </div>
-
-      <div class="col-auto">
-        <button class="btn btn-sm btn-outline-primary">Update Form</button>
-      </div>
-
-      <div class="col-auto ms-auto d-flex gap-2">
-        <% if (locals.customTemplate && user && user.role === 'admin') { %>
-          <a class="btn btn-sm btn-outline-dark" href="/templates/<%= customTemplate.id %>/edit" target="_blank" title="Edit this KP wording in Templates">
-            <i class="fa-solid fa-pen-nib me-1"></i>Edit Template
-          </a>
-        <% } else if (user && user.role === 'admin') { %>
-          <a class="btn btn-sm btn-outline-dark" href="/templates?tab=lupon" target="_blank">
-            <i class="fa-solid fa-sliders me-1"></i>KP Templates
-          </a>
+        <% if (lang === 'ceb') { %>
+          <p>Ikaw/Kamo gimandoan sa pag-atubang kanako karong <span class="kp-line-sm"><%= hearingParts.day %></span> adlaw sa <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> sa alas <span class="kp-line-sm"><%= hearingTime %></span> sa buntag/hapon alang sa husay sa imong/inyong sumbong.</p>
+          <p>Gihimo karong <span class="kp-line-sm"><%= issuedParts.day %></span> adlaw sa <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <% } else { %>
+          <p>You are hereby required to appear before me on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon for the hearing of your complaint.</p>
+          <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
         <% } %>
-        <button type="button" class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print / Save PDF</button>
-      </div>
-    </form>
-  </div>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:28px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Chairman</div>
+        </div>
+        <p style="margin-top:24px;">Notified this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= inc.complainant %></div>
+          <div>Complainant/s</div>
+        </div>
+
+      <% } else if (formKey === 'summons') { %>
+        <div style="margin-bottom:12px;">
+          <div>TO: <u><b><%= inc.respondent || '____________________________' %></b></u></div>
+          <div style="padding-left:34px;">Respondent/s</div>
+        </div>
+        <% if (lang === 'ceb') { %>
+          <p>Ikaw/Kamo gipatawag aron moatubang kanako sa personal, uban sa imong/inyong mga saksi, karong <span class="kp-line-sm"><%= hearingParts.day %></span> adlaw sa <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> sa alas <span class="kp-line-sm"><%= hearingTime %></span> sa buntag/hapon, aron tubagon ang sumbong nga gipasaka batok kanimo/kaninyo, kansang kopya gilakip niini, alang sa mediation/conciliation sa panagbangi uban sa nagreklamo.</p>
+          <p>Gipasidan-an ka/kamo nga kon magdumili o tinuyo nga dili moatubang agig pagtuman niining tawag, mahimong did-an ka/kamo sa pagpasaka og bisan unsang counterclaim nga naggikan sa maong sumbong.</p>
+          <p>AYAW PAGPALTA kay kon dili, silotan ka/kamo sama sa contempt of court.</p>
+          <p>Gihimo karong <span class="kp-line-sm"><%= issuedParts.day %></span> adlaw sa <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <% } else { %>
+          <p>You are hereby summoned to appear before me in person, together with your witnesses, on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon, then and there to answer to a complaint made before me, copy of which is attached hereto, for mediation/conciliation of your dispute with complainant/s.</p>
+          <p>You are hereby warned that if you refuse or willfully fail to appear in obedience to this summons, you may be barred from filing any counterclaim arising from said complaint.</p>
+          <p>FAIL NOT or else face punishment as for contempt of court.</p>
+          <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <% } %>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:34px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Chairman</div>
+        </div>
+
+      <% } else if (formKey === 'pangkat_notice') { %>
+        <table style="width:100%; margin-bottom:12px;">
+          <tr>
+            <td style="width:50%;">TO: <u><b><%= inc.complainant %></b></u><br><span style="padding-left:32px;">Complainant/s</span></td>
+            <td style="width:50%;"><u><b><%= inc.respondent || '______________________' %></b></u><br>Respondent/s</td>
+          </tr>
+        </table>
+        <p>You are hereby required to appear before me on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon for the constitution of Pangkat ng Tagapagkasundo which shall conciliate your dispute. Should you fail to agree on the Pangkat membership or to appear on the aforesaid date for the constitution of the Pangkat, I shall determine the membership thereof by drawing lots.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay</div>
+        </div>
+        <p style="margin-top:20px;">Notified this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'pangkat_member') { %>
+        <div style="margin-bottom:12px;">TO: <u><b><%= pangkatMemberName %></b></u></div>
+        <p>Notice is hereby given that you have been chosen member of the Pangkat ng Tagapagkasundo to amicably conciliate the dispute between the parties in the above-entitled case.</p>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:28px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Secretary</div>
+        </div>
+        <p style="margin-top:24px;">Received this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:28px;">
+          <div class="kp-sig-line"><%= pangkatMemberName %></div>
+          <div>Pangkat Member</div>
+        </div>
+
+      <% } else if (formKey === 'conciliation_hearing') { %>
+        <table style="width:100%; margin-bottom:12px;">
+          <tr>
+            <td style="width:50%;">TO: <u><b><%= inc.complainant %></b></u><br><span style="padding-left:32px;">Complainant/s</span></td>
+            <td style="width:50%;"><u><b><%= inc.respondent || '______________________' %></b></u><br>Respondent/s</td>
+          </tr>
+        </table>
+        <p>You are hereby required to appear before the Pangkat on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock for a hearing of the above entitled case.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Pangkat Chairman</div>
+        </div>
+        <p style="margin-top:20px;">Notified this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'subpoena') { %>
+        <div style="margin-bottom:12px;">
+          <div>TO: <u><b><%= witnessName %></b></u></div>
+          <div style="padding-left:34px;">Witnesses</div>
+        </div>
+        <p>You are hereby commanded to appear before me on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %>, at <span class="kp-line-sm"><%= hearingTime %></span> o'clock, then and there to testify in the hearing of the above-captioned case.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:50%; margin-left:auto; text-align:center; margin-top:34px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay / Pangkat Chairman</div>
+          <div class="small">(Cross out whichever one is not applicable)</div>
+        </div>
+
+      <% } else if (formKey === 'arbitration_agreement') { %>
+        <p>We hereby agree to submit our dispute for arbitration to the Punong Barangay / Pangkat ng Tagapagkasundo (Please cross out whichever is not applicable) and bind ourselves to comply with the award that may be rendered thereon. We have made this agreement freely with a full understanding of its nature and consequences.</p>
+        <p>Entered into this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+        <div class="kp-title" style="margin-top:26px;">ATTESTATION</div>
+        <p>I hereby certify that the foregoing Agreement for Arbitration was entered into by the parties freely and voluntarily, after I had explained to them the nature and consequences of such agreement.</p>
+        <div style="width:50%; margin-left:auto; text-align:center; margin-top:32px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Pangkat Chairman</div>
+        </div>
+
+      <% } else if (formKey === 'arbitration_award') { %>
+        <p>After hearing the testimonies, given the careful examination of the evidence presented in this case, award is hereby made as follows:</p>
+        <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:90px;"><%= inc.resolution || '' %></p>
+        <p>Made this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %> at Barangay <%= settings.barangay %>.</p>
+        <div style="width:50%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Chairman *</div>
+        </div>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>ATTESTED:</div><div class="kp-sig-block" style="margin-top:18px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Punong Barangay/Lupon Secretary **</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line">&nbsp;</div><div>Member</div><div class="kp-sig-line">&nbsp;</div><div>Member</div></div></td>
+          </tr>
+        </table>
+        <div class="kp-footnote">
+          <div>* To be signed by either, whoever made the arbitration award.</div>
+          <div>** To be signed by the Punong Barangay if the award is made by the Pangkat Chairman, and by the Lupon Secretary if the award is made by the Punong Barangay.</div>
+        </div>
+
+      <% } else if (formKey === 'settlement') { %>
+        <% if (lang === 'ceb') { %>
+          <p>Kami, ang nagreklamo ug ang gireklamo niining maong kaso, nagkauyon sa paghusay sa among panagbangi sa mosunod nga mga kondisyon:</p>
+          <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:95px;"><%= inc.resolution || '' %></p>
+          <p>ug mipasalig sa matinud-anon nga pagtuman sa nahisgutang mga kondisyon sa panaghusay.</p>
+          <p>Gihimo karong <span class="kp-line-sm"><%= issuedParts.day %></span> adlaw sa <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <% } else { %>
+          <p>We, complainant/s and respondent/s in the above-captioned case, do hereby agree to settle our dispute as follows:</p>
+          <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:95px;"><%= inc.resolution || '' %></p>
+          <p>and bind ourselves to comply honestly and faithfully with the above terms of settlement.</p>
+          <p>Entered into this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <% } %>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+        <div class="kp-title" style="margin-top:26px;">ATTESTATION</div>
+        <p>I hereby certify that the foregoing amicable settlement was entered into by the parties freely and voluntarily, after I had explained to them the nature and consequence of such settlement.</p>
+        <div style="width:50%; margin-left:auto; text-align:center; margin-top:32px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Pangkat Chairman</div>
+        </div>
+
+      <% } else if (formKey === 'repudiation') { %>
+        <p>I/WE hereby repudiate the settlement/agreement for arbitration on the ground that my/our consent was vitiated by: (Check out whichever is applicable)</p>
+        <p class="no-indent" style="padding-left:28px;">[ &nbsp; ] Fraud. (State details) _______________________________________________________</p>
+        <p class="no-indent" style="padding-left:28px;">[ &nbsp; ] Violence. (State details) ____________________________________________________</p>
+        <p class="no-indent" style="padding-left:28px;">[ &nbsp; ] Intimidation. (State details) _________________________________________________</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+        <p style="margin-top:22px;">SUBSCRIBED AND SWORN TO before me this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %> at Barangay <%= settings.barangay %>.</p>
+        <div style="width:52%; margin-left:auto; text-align:center; margin-top:24px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Pangkat Chairman/Member</div>
+        </div>
+        <p style="margin-top:18px;">Received and filed this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:24px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay</div>
+        </div>
+        <div class="kp-footnote">* Failure to repudiate the settlement or the arbitration agreement within the time limits respectively set (ten (10) days from date of settlement and five (5) days from the date of arbitration agreement) shall be deemed a waiver of the right to challenge on said grounds.</div>
+
+      <% } else if (formKey === 'failure_complainant' || formKey === 'failure_respondent') { %>
+        <div style="margin-bottom:12px;">
+          <div>TO: <u><b><%= formKey === 'failure_complainant' ? inc.complainant : (inc.respondent || '____________________________') %></b></u></div>
+          <div style="padding-left:34px;"><%= formKey === 'failure_complainant' ? 'Complainant/s' : 'Respondent/s' %></div>
+        </div>
+        <% if (formKey === 'failure_complainant') { %>
+          <p>You are hereby required to appear before me/the Pangkat on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon to explain why you failed to appear for mediation/conciliation scheduled on <span class="kp-line-md"><%= u.fmtDate(inc.incident_date) %></span> and why your complaint should not be dismissed, a certificate to bar the filing of your action in court/government office should not be issued, and contempt proceedings should not be initiated in court for willful failure or refusal to appear before the Punong Barangay/Pangkat ng Tagapagkasundo.</p>
+        <% } else { %>
+          <p>You are hereby required to appear before me/the Pangkat on the <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon to explain why you failed to appear for mediation/conciliation scheduled on <span class="kp-line-md"><%= u.fmtDate(inc.incident_date) %></span> and why your counterclaim (if any) arising from the complaint should not be dismissed, a certificate to bar the filing of said counterclaim in court/government office should not be issued, and contempt proceedings should not be initiated in court for willful failure or refusal to appear before the Punong Barangay/Pangkat ng Tagapagkasundo.</p>
+        <% } %>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:50%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Pangkat Chairman</div>
+        </div>
+        <p style="margin-top:20px;">Notified this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'cfa') { %>
+        <p class="no-indent">This is to certify that:</p>
+        <p style="text-indent:0; padding-left:24px;">1. There has been a personal confrontation between the parties before the Punong Barangay/Pangkat ng Tagapagkasundo;</p>
+        <p style="text-indent:0; padding-left:24px;">2. An amicable settlement/agreement to arbitrate was reached;</p>
+        <p style="text-indent:0; padding-left:24px;">3. The settlement/agreement has been repudiated in a statement sworn to before the Punong Barangay by ______________________ on ground of <u><%= cfaReason %></u>; and</p>
+        <p style="text-indent:0; padding-left:24px;">4. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>Attested:</div><div class="kp-sig-block" style="margin-top:16px;"><div class="kp-sig-line"><%= luponChairman %></div><div>Lupon Chairman</div></div></td>
+            <td><div class="kp-sig-block ms-auto" style="margin-top:38px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Lupon Secretary</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'cfa_20a') { %>
+        <p class="no-indent"><b>THIS IS TO CERTIFY THAT:</b></p>
+        <p style="text-indent:0; padding-left:24px;">1. There has been a personal confrontation between the parties before the Punong Barangay but mediation failed;</p>
+        <p style="text-indent:0; padding-left:24px;">2. The Pangkat ng Tagapagkasundo was constituted but the personal confrontation before the Pangkat likewise did not result into a settlement; and</p>
+        <p style="text-indent:0; padding-left:24px;">3. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>Attested by:</div><div class="kp-sig-block" style="margin-top:16px;"><div class="kp-sig-line"><%= luponChairman %></div><div>Pangkat Chairman</div></div></td>
+            <td><div class="kp-sig-block ms-auto" style="margin-top:38px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Pangkat Secretary</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'cfa_20b') { %>
+        <p class="no-indent">This is to certify that:</p>
+        <p style="text-indent:0; padding-left:24px;">1. Parties were called for mediation of the complaint but the mediation proceeding did not result to any amicable settlement;</p>
+        <p style="text-indent:0; padding-left:24px;">2. The Punong Barangay set the meeting of the parties for the constitution of the Pangkat;</p>
+        <p style="text-indent:0; padding-left:24px;">3. The respondent willfully failed or refused to appear without justifiable reason at the conciliation proceedings before the Pangkat; and</p>
+        <p style="text-indent:0; padding-left:24px;">4. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+        <p>Issued this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>Attested by:</div><div class="kp-sig-block" style="margin-top:16px;"><div class="kp-sig-line"><%= luponChairman %></div><div>Pangkat Chairman</div></div></td>
+            <td><div class="kp-sig-block ms-auto" style="margin-top:38px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Pangkat Secretary</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'bar_action') { %>
+        <p>This is to certify that the above-captioned case was dismissed pursuant to the Order dated <u><%= u.fmtDate(issuedDate) %></u> for complainant/s <u><b><%= inc.complainant %></b></u> willful failure or refusal to appear for hearing before the Punong Barangay/Pangkat ng Tagapagkasundo and therefore complainant/s is/are barred from filing an action in court/government office.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>Attested:</div><div class="kp-sig-block" style="margin-top:16px;"><div class="kp-sig-line"><%= luponChairman %></div><div>Lupon Chairman/Pangkat Chairman</div></div></td>
+            <td><div class="kp-sig-block ms-auto" style="margin-top:38px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Lupon Secretary/Pangkat Secretary</div></div></td>
+          </tr>
+        </table>
+        <div class="kp-footnote">IMPORTANT: If Lupon Secretary makes the certification, the Lupon Chairman attests. If the Pangkat Secretary makes the certification, the Pangkat Chairman attests.</div>
+
+      <% } else if (formKey === 'bar_counterclaim') { %>
+        <p>This is to certify that after prior notice and hearing, the respondent/s <u><b><%= inc.respondent || '______________________' %></b></u> have been found to have willfully failed or refused to appear without justifiable reason before the Punong Barangay/Pangkat ng Tagapagkasundo and therefore respondent/s is/are barred from filing his/her counterclaim (if any) arising from the complaint in court/government office.</p>
+        <p>This <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div>Attested:</div><div class="kp-sig-block" style="margin-top:16px;"><div class="kp-sig-line"><%= luponChairman %></div><div>Lupon Chairman/Pangkat Chairman</div></div></td>
+            <td><div class="kp-sig-block ms-auto" style="margin-top:38px;"><div class="kp-sig-line"><%= luponSecretary %></div><div>Lupon Secretary/Pangkat Secretary</div></div></td>
+          </tr>
+        </table>
+        <div class="kp-footnote">IMPORTANT: If Lupon Secretary makes the certification, the Lupon Chairman attests. If the Pangkat Secretary makes the certification, the Pangkat Chairman attests.</div>
+
+      <% } else if (formKey === 'motion_execution') { %>
+        <p class="no-indent">Complainant/s / Respondent/s state as follows:</p>
+        <p style="text-indent:0; padding-left:24px;">1. On ________________________, the parties in this case signed an amicable settlement/received the arbitration award rendered by the Lupon Chairman/Pangkat ng Tagapagkasundo;</p>
+        <p style="text-indent:0; padding-left:24px;">2. The period of ten (10) days from the above-stated date has expired without any of the parties filing a sworn statement of repudiation of the settlement before the Lupon Chairman or a petition for nullification of the arbitration award in court; and</p>
+        <p style="text-indent:0; padding-left:24px;">3. The amicable settlement/arbitration award is now final and executory.</p>
+        <p>WHEREFORE, Complainant/s / Respondent/s requests that the corresponding writ of execution be issued by the Lupon Chairman in this case.</p>
+        <p><u><%= u.fmtDate(issuedDate) %></u></p>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= inc.complainant %></div>
+          <div>Complainant/s / Respondent/s</div>
+        </div>
+
+      <% } else if (formKey === 'hearing_execution') { %>
+        <table style="width:100%; margin-bottom:12px;">
+          <tr>
+            <td style="width:50%;">TO: <u><b><%= inc.complainant %></b></u><br><span style="padding-left:32px;">Complainant/s</span></td>
+            <td style="width:50%;"><u><b><%= inc.respondent || '______________________' %></b></u><br>Respondent/s</td>
+          </tr>
+        </table>
+        <p>You are hereby required to appear before me on <span class="kp-line-sm"><%= hearingParts.day %></span> day of <span class="kp-line-md"><%= hearingParts.month %></span>, <%= hearingParts.year %> at <span class="kp-line-sm"><%= hearingTime %></span> o'clock in the morning/afternoon/evening for the hearing of the motion for execution, copy of which is attached hereto, filed by <u><b><%= inc.complainant %></b></u>.</p>
+        <p><u><%= u.fmtDate(issuedDate) %></u></p>
+        <div style="width:48%; margin-left:auto; text-align:center; margin-top:24px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay/Lupon Chairman</div>
+        </div>
+        <p style="margin-top:20px;">Notified this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <table class="kp-sig-grid">
+          <tr>
+            <td><div class="kp-sig-block"><div class="kp-sig-line"><%= inc.complainant %></div><div>Complainant/s</div></div></td>
+            <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line"><%= inc.respondent || '' %></div><div>Respondent/s</div></div></td>
+          </tr>
+        </table>
+
+      <% } else if (formKey === 'notice_execution') { %>
+        <p>WHEREAS, on ________________________, an amicable settlement was signed by the parties in the above-entitled case (or an arbitration award rendered by the Punong Barangay/Pangkat ng Tagapagkasundo);</p>
+        <p>WHEREAS, the terms and conditions of the settlement, or the dispositive portion of the award, read:</p>
+        <p class="no-indent" style="border-bottom:1px solid #000; padding-bottom:4px; min-height:60px;"><%= inc.resolution || '' %></p>
+        <p>The said settlement/award is now final and executory;</p>
+        <p>WHEREAS, the party obliged <u><b><%= inc.respondent || '______________________' %></b></u> has not complied voluntarily with the aforestated amicable settlement/arbitration award, within the period of five (5) days from the date of hearing on the motion for execution;</p>
+        <p>NOW, THEREFORE, in behalf of the Lupong Tagapamayapa and by virtue of the powers vested upon me and the Lupon by the Katarungang Pambarangay Law and Rules, I shall cause to be realized from the goods and personal property of <u><b><%= inc.respondent || '______________________' %></b></u> the sum of ____________________________ agreed upon in the said amicable settlement (or adjudged in the arbitration award) unless voluntary compliance of said settlement or award shall have been made upon receipt hereof.</p>
+        <p>Signed this <span class="kp-line-sm"><%= issuedParts.day %></span> day of <span class="kp-line-md"><%= issuedParts.month %></span>, <%= issuedParts.year %>.</p>
+        <div style="width:46%; margin-left:auto; text-align:center; margin-top:26px;">
+          <div class="kp-sig-line"><%= luponChairman %></div>
+          <div>Punong Barangay</div>
+        </div>
+        <div style="margin-top:16px;">
+          <div>Copy furnished:</div>
+          <div>1. <%= inc.complainant %> (Complainant/s)</div>
+          <div>2. <%= inc.respondent || '______________________' %> (Respondent/s)</div>
+        </div>
+      <% } %>
+
+    </div>
+  <% } %>
 </div>
 
-<div class="paper paper-letter">
-  <div class="text-end small text-muted mb-1"><b><%= form.code %></b></div>
-  <div class="paper-head">
-    <div class="logo"><% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt="Barangay logo"><% } %></div>
-    <div class="lines">
-      Republic of the Philippines<br>
-      Province of <%= settings.province %><br>
-      Municipality of <%= settings.municipality %><br>
-      <b class="brgy">BARANGAY <%= settings.barangay.toUpperCase() %></b><br>
-      <b><%= (customLayout && customLayout.office_line ? customLayout.office_line : form.subtitle).toUpperCase() %></b>
-    </div>
-    <div class="logo"><% if (settings.logo_municipal) { %><img src="<%= settings.logo_municipal %>" alt="Municipal logo"><% } %></div>
+<% if (form.hasOfficersReturn) { %>
+<!-- PAGE 2: KP FORM NO. 9 OFFICER'S RETURN -->
+<div class="kp-sheet page-break">
+  <div class="kp-code">KP Form No. 9 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Page 2</div>
+  <div class="kp-header">
+    <div>Republic of the Philippines</div>
+    <div>Province of <u><%= settings.province || '____________________' %></u></div>
+    <div>Municipality/City of <u><%= settings.municipality || '____________________' %></u></div>
+    <div>Barangay <u><%= settings.barangay || '____________________' %></u></div>
   </div>
 
-  <% const hasLeftOfficials = customLayout && customLayout.show_left_officials && Array.isArray(locals.leftOfficials) && locals.leftOfficials.length > 0; %>
-  <% if (hasLeftOfficials) { %>
-    <div class="paper-with-sidebar">
-      <aside class="officials-sidebar">
-        <div class="officials-sidebar-title"><%= customLayout.left_officials_title || 'BARANGAY OFFICIALS' %></div>
-        <% locals.leftOfficials.forEach(o => { %>
-          <div class="officials-sidebar-item">
-            <div class="officials-sidebar-name"><%= o.name %></div>
-            <% if (o.position) { %><div class="officials-sidebar-pos"><%= o.position %></div><% } %>
-          </div>
-        <% }) %>
-      </aside>
-      <div class="paper-main-col">
-  <% } %>
+  <div class="kp-title">OFFICER'S RETURN</div>
 
-  <div class="kp-caption row">
-    <div class="col-7">
-      <div><b><%= inc.complainant %></b></div>
-      <div class="small fst-italic mb-2"><%= lang === 'ceb' ? 'Nagreklamo (Complainant/s),' : 'Complainant/s,' %></div>
-      <div class="mb-2"><%= lang === 'ceb' ? '— batok kang —' : '— against —' %></div>
-      <div><b><%= inc.respondent || 'Respondent' %></b></div>
-      <div class="small fst-italic"><%= lang === 'ceb' ? 'Gireklamo (Respondent/s).' : 'Respondent/s.' %></div>
+  <div class="kp-body">
+    <p>I served this summons upon respondent <u><b><%= inc.respondent || '____________________________' %></b></u> on the ______ day of ________________, <%= issuedParts.year %>, and upon respondent ____________________________ on the ______ day of ________________, <%= issuedParts.year %>, by: <i>(Write name/s of respondent/s before mode by which he/they was/were served.)</i></p>
+
+    <table style="width:100%; border-collapse:collapse; margin:16px 0;">
+      <tr>
+        <td style="width:36%; border-bottom:1px solid #000; vertical-align:bottom; padding:8px 4px;">Respondent/s</td>
+        <td style="width:64%; padding:8px 0 8px 16px;">1. handing to him/them said summons in person, or</td>
+      </tr>
+      <tr>
+        <td style="border-bottom:1px solid #000; padding:12px 4px;">&nbsp;</td>
+        <td style="padding:8px 0 8px 16px;">2. handing to him/them said summons and he/they refused to receive it, or</td>
+      </tr>
+      <tr>
+        <td style="border-bottom:1px solid #000; padding:12px 4px;">&nbsp;</td>
+        <td style="padding:8px 0 8px 16px;">3. leaving said summons at his/their dwelling with ________________________ (name), a person of suitable age and discretion residing therein, or</td>
+      </tr>
+      <tr>
+        <td style="border-bottom:1px solid #000; padding:12px 4px;">&nbsp;</td>
+        <td style="padding:8px 0 8px 16px;">4. leaving said summons at his/their office/place of business with ________________________ (name), a competent person in charge thereof.</td>
+      </tr>
+    </table>
+
+    <div style="width:46%; margin-left:auto; text-align:center; margin-top:28px;">
+      <div class="kp-sig-line">&nbsp;</div>
+      <div>Officer</div>
     </div>
-    <div class="col-5">
-      <div><b><%= lang === 'ceb' ? 'Kaso sa Barangay Blg.:' : 'Barangay Case No.:' %></b> <%= inc.case_no %></div>
-      <div><b><%= lang === 'ceb' ? 'Alang sa:' : 'For:' %></b> <%= inc.type %></div>
-      <div><b><%= lang === 'ceb' ? 'Petsa Gipasaka:' : 'Date Filed:' %></b> <%= fmtDate(inc.incident_date) %></div>
-    </div>
+
+    <div style="margin-top:28px; font-weight:bold;">Received by Respondent/s/representative/s:</div>
+    <table class="kp-sig-grid" style="margin-top:8px;">
+      <tr>
+        <td><div class="kp-sig-block"><div class="kp-sig-line">&nbsp;</div><div>(Signature)</div></div></td>
+        <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line">&nbsp;</div><div>(Date)</div></div></td>
+      </tr>
+      <tr>
+        <td><div class="kp-sig-block"><div class="kp-sig-line">&nbsp;</div><div>(Signature)</div></div></td>
+        <td><div class="kp-sig-block ms-auto"><div class="kp-sig-line">&nbsp;</div><div>(Date)</div></div></td>
+      </tr>
+    </table>
   </div>
-
-  <div class="paper-title mb-3"><%= (customLayout && customLayout.title) ? customLayout.title : form.title %></div>
-
-  <div class="paper-body">
-    <% if (locals.customBodyHtml) { %>
-      <%- customBodyHtml %>
-    <% } else if (formKey === 'summons') { %>
-      <% if (lang === 'ceb') { %>
-        <p><b>ALANG KANG: <%= (inc.respondent || 'RESPONDENT').toUpperCase() %></b><br>
-        <%= inc.location || ('Barangay ' + settings.barangay + ', ' + settings.municipality) %></p>
-        <p style="text-indent: 2em;">Gipatawag ka niining pinaagi sa pag-atubang sa akong buhatan sa personal, uban sa imong mga saksi, karong <b><%= fmtDate(hearingDate) %></b> sa alas <b><%= hearingTime %></b>, dinhi sa Barangay Hall sa <%= settings.barangay %>, aron tubagon ang reklamo nga gipasaka batok kanimo ni/nila <b><%= inc.complainant %></b> alang sa husay (mediation/conciliation) sa inyong panagbangi.</p>
-        <p style="text-indent: 2em;">Gipasidan-an ka nga kon magdumili ka o tinuyo nga dili motambong subay niining tawag, mahimo kang did-an sa pagpasaka og bisan unsang kontra-reklamo (counterclaim) nga naggikan sa maong sumbong.</p>
-        <p style="text-indent: 2em;">AYAW PAGPALTA aron dili ka silotan tungod sa pagsupak sa balaod (contempt of court).</p>
-        <p>Gihatag karong <b><%= fmtDate(issuedDate) %></b>.</p>
-      <% } else { %>
-        <p><b>TO: <%= (inc.respondent || 'RESPONDENT').toUpperCase() %></b><br>
-        <%= inc.location || ('Barangay ' + settings.barangay + ', ' + settings.municipality) %></p>
-        <p style="text-indent: 2em;">You are hereby summoned to appear before me in person, together with your witnesses, on the <b><%= fmtDate(hearingDate) %></b> at <b><%= hearingTime %></b>, at the Barangay Hall of <%= settings.barangay %>, then and there to answer to a complaint made before me, copy of which is attached hereto, for mediation/conciliation of your dispute with complainant/s.</p>
-        <p style="text-indent: 2em;">You are hereby warned that if you refuse or willfully fail to appear in obedience to this summons, you may be barred from filing any counterclaim arising from said complaint.</p>
-        <p style="text-indent: 2em;">FAIL NOT or else face punishment as for contempt of court.</p>
-        <p>This <b><%= fmtDate(issuedDate) %></b>.</p>
-      <% } %>
-
-    <% } else if (formKey === 'hearing') { %>
-      <% if (lang === 'ceb') { %>
-        <p><b>ALANG KANG: <%= inc.complainant.toUpperCase() %></b> (Nagreklamo)</p>
-        <p style="text-indent: 2em;">Gikinahanglan nga moatubang ka sa akong buhatan karong <b><%= fmtDate(hearingDate) %></b> sa alas <b><%= hearingTime %></b> dinhi sa Barangay Hall sa <%= settings.barangay %> alang sa husay sa imong reklamo batok kang <b><%= inc.respondent || 'sa Gireklamo' %></b>.</p>
-        <p>Gihatag karong <b><%= fmtDate(issuedDate) %></b>.</p>
-      <% } else { %>
-        <p><b>TO: <%= inc.complainant.toUpperCase() %></b> (Complainant/s)</p>
-        <p style="text-indent: 2em;">You are hereby required to appear before me on the <b><%= fmtDate(hearingDate) %></b> at <b><%= hearingTime %></b> at the Barangay Hall of <%= settings.barangay %> for the hearing of your complaint against <b><%= inc.respondent || 'the Respondent' %></b>.</p>
-        <p>This <b><%= fmtDate(issuedDate) %></b>.</p>
-      <% } %>
-
-    <% } else if (formKey === 'settlement') { %>
-      <% if (lang === 'ceb') { %>
-        <p style="text-indent: 2em;">Kami, ang nagreklamo ug ang gireklamo niining maong kaso, nagkauyon sa paghusay sa among panagbangi pinaagi sa mosunod nga mga kondisyon:</p>
-        <div class="border p-3 my-3" style="min-height: 120px; white-space: pre-wrap;"><%= inc.resolution || '1. Ang duha ka partido nagkauyon sa pagmintinar sa kalinaw, kahapsay, ug maayong panag-uban sa barangay.\n2. Ang duha ka partido mosaad sa matinud-anon nga pagtuman sa mga kondisyon nga nasabutan atol sa husay.' %></div>
-        <p style="text-indent: 2em;">Ug among gipasalig sa among kaugalingon ang matinud-anon ug hingpit nga pagtuman sa tanang nasabutan sa ibabaw.</p>
-        <p>Gihimo karong <b><%= fmtDate(issuedDate) %></b> dinhi sa Barangay <%= settings.barangay %>, <%= settings.municipality %>, <%= settings.province %>.</p>
-      <% } else { %>
-        <p style="text-indent: 2em;">We, complainant/s and respondent/s in the above-captioned case, do hereby agree to settle our dispute as follows:</p>
-        <div class="border p-3 my-3" style="min-height: 120px; white-space: pre-wrap;"><%= inc.resolution || '1. Both parties mutually agree to maintain peace, order, and harmonious relations in the barangay.\n2. Both parties agree to comply faithfully with the terms agreed upon during mediation.' %></div>
-        <p style="text-indent: 2em;">And bind ourselves to comply honestly and faithfully with the above terms of settlement.</p>
-        <p>Entered into this <b><%= fmtDate(issuedDate) %></b> at Barangay <%= settings.barangay %>, <%= settings.municipality %>, <%= settings.province %>.</p>
-      <% } %>
-      <div class="row mt-4 pt-3 text-center">
-        <div class="col-6">
-          <div class="kp-line"><%= inc.complainant.toUpperCase() %></div>
-          <div class="small"><%= lang === 'ceb' ? 'Nagreklamo (Complainant/s)' : 'Complainant/s' %></div>
-        </div>
-        <div class="col-6">
-          <div class="kp-line"><%= (inc.respondent || 'RESPONDENT').toUpperCase() %></div>
-          <div class="small"><%= lang === 'ceb' ? 'Gireklamo (Respondent/s)' : 'Respondent/s' %></div>
-        </div>
-      </div>
-
-    <% } else if (formKey === 'cfa') { %>
-      <% if (lang === 'ceb') { %>
-        <p><b>Kini nagpamatuod nga:</b></p>
-        <ol>
-          <li>Adunay personal nga panag-atubang tali sa duha ka partido atubangan sa Lupon Chairman / Pangkat ng Tagapagkasundo, o ang tukmang tawag/summons gipadala ngadto sa gireklamo;</li>
-          <li><b><%= cfaReason %></b></li>
-          <li>Busa, ang tukmang sumbong alang niining maong panagbangi mahimo nang ipasaka sa hukmanan (korte) o sa tukmang buhatan sa gobyerno.</li>
-        </ol>
-        <p>Gihatag karong <b><%= fmtDate(issuedDate) %></b> subay sa hangyo ni <b><%= inc.complainant %></b> alang sa bisan unsang legal nga katuyoan.</p>
-      <% } else { %>
-        <p><b>This is to certify that:</b></p>
-        <ol>
-          <li>There has been a personal confrontation between the parties before the Lupon Chairman / Pangkat ng Tagapagkasundo, or due notice/summons was served upon the respondent/s;</li>
-          <li><b><%= cfaReason %></b></li>
-          <li>Therefore, the corresponding complaint for the dispute may now be filed in court or government office.</li>
-        </ol>
-        <p>Issued this <b><%= fmtDate(issuedDate) %></b> upon request of <b><%= inc.complainant %></b> for whatever legal purpose it may serve.</p>
-      <% } %>
-    <% } %>
-  </div>
-
-  <div class="row mt-5 pt-4">
-    <% if (formKey === 'cfa') { %>
-      <div class="col-6 text-center">
-        <div class="kp-line"><%= (luponSecretary || 'LUPON SECRETARY').toUpperCase() %></div>
-        <div class="small"><%= lang === 'ceb' ? 'Kalihim sa Lupon (Lupon Secretary)' : 'Lupon / Pangkat Secretary' %></div>
-      </div>
-      <div class="col-6 text-center">
-        <div class="small mb-2"><%= lang === 'ceb' ? 'Gipamatud-an ni:' : 'Attested by:' %></div>
-        <div class="kp-line"><%= (luponChairman || 'LUPON CHAIRMAN').toUpperCase() %></div>
-        <div class="small"><%= luponChairmanRole %></div>
-      </div>
-    <% } else { %>
-      <div class="col-6"></div>
-      <div class="col-6 text-center">
-        <div class="kp-line"><%= (luponChairman || 'LUPON CHAIRMAN').toUpperCase() %></div>
-        <div class="small"><%= luponChairmanRole %></div>
-      </div>
-    <% } %>
-  </div>
-
-  <% if (hasLeftOfficials) { %>
-      </div>
-    </div>
-  <% } %>
 </div>
+<% } %>
+
 </body>
 </html>

@@ -1,23 +1,26 @@
 <%- include('../partials/head') %>
 <%
   const searchVal = String(locals.q || '').trim();
+  const visVal = String(locals.visibility || '').trim();
   const receivedCount = rows.filter(f => f.status === 'received').length;
   const inProgressCount = rows.filter(f => f.status === 'in progress').length;
+  const publishedCount = rows.filter(f => f.published).length;
 %>
 
 <div class="page-head">
   <div>
-    <h1 class="mb-0">Community concerns</h1>
+    <h1 class="mb-0">Community concerns <span class="badge text-bg-dark align-middle fs-6 ms-1">Admin Only</span></h1>
     <span class="text-muted small">
       <%= rows.length %> record<%= rows.length === 1 ? '' : 's' %> shown
       <% if (receivedCount) { %> · <span class="text-warning fw-semibold"><%= receivedCount %> newly received</span><% } %>
       <% if (inProgressCount) { %> · <span class="text-info fw-semibold"><%= inProgressCount %> in progress</span><% } %>
+      · <span class="text-success fw-semibold"><%= publishedCount %> approved for public display</span>
     </span>
   </div>
 </div>
 
 <form class="row g-2 mb-3 align-items-center" method="get" id="concernsFilterForm">
-  <div class="col-md-4">
+  <div class="col-md-3">
     <input class="form-control" type="search" name="q" id="concernQuickSearch" value="<%= searchVal %>" placeholder="Search tracking no., subject, or sender...">
   </div>
   <div class="col-auto">
@@ -37,8 +40,15 @@
     </select>
   </div>
   <div class="col-auto">
+    <select class="form-select" name="visibility">
+      <option value="">All visibility</option>
+      <option value="published" <%= visVal === 'published' ? 'selected' : '' %>>Published (Public)</option>
+      <option value="unpublished" <%= visVal === 'unpublished' ? 'selected' : '' %>>Private (Internal)</option>
+    </select>
+  </div>
+  <div class="col-auto">
     <button class="btn btn-outline-primary">Filter</button>
-    <% if (status || type || searchVal) { %>
+    <% if (status || type || visVal || searchVal) { %>
       <a class="btn btn-link btn-sm text-decoration-none" href="/concerns">Reset</a>
     <% } %>
   </div>
@@ -54,13 +64,14 @@
         <th>From</th>
         <th>Received</th>
         <th>Status</th>
+        <th class="text-end">Public Feedback Approval</th>
       </tr>
     </thead>
     <tbody>
       <% rows.forEach(f => {
            const preview = f.subject || String(f.message || '').slice(0, 60);
            const senderLabel = f.anonymous ? 'Anonymous' : (f.name || '—');
-           const hay = [f.tracking_no, f.type, f.subject, f.message, f.anonymous ? 'anonymous' : f.name, f.status].filter(Boolean).join(' ').toLowerCase();
+           const hay = [f.tracking_no, f.type, f.subject, f.message, f.anonymous ? 'anonymous' : f.name, f.status, f.published ? 'published' : 'private'].filter(Boolean).join(' ').toLowerCase();
       %>
         <tr data-search="<%= hay %>">
           <td class="text-nowrap">
@@ -82,10 +93,24 @@
           </td>
           <td class="text-nowrap small text-muted"><%= fmtDate(f.created_at, true) %></td>
           <td class="text-nowrap"><%- badge(f.status) %></td>
+          <td class="text-nowrap text-end">
+            <form method="post" action="/concerns/<%= f.id %>/publish" class="d-inline">
+              <input type="hidden" name="published" value="<%= f.published ? '0' : '1' %>">
+              <% if (f.published) { %>
+                <button class="btn btn-sm btn-success py-0 px-2" type="submit" title="Approved & visible on public Community page — click to unpublish">
+                  <i class="fa-solid fa-globe me-1"></i>Published
+                </button>
+              <% } else { %>
+                <button class="btn btn-sm btn-outline-secondary py-0 px-2" type="submit" title="Approve this feedback to appear publicly on the Community page">
+                  <i class="fa-regular fa-eye-slash me-1"></i>Approve to Publish
+                </button>
+              <% } %>
+            </form>
+          </td>
         </tr>
       <% }) %>
       <tr id="concernsEmptyRow" style="<%= rows.length ? 'display:none;' : '' %>">
-        <td colspan="6" class="text-center text-muted py-4">No concerns found.</td>
+        <td colspan="7" class="text-center text-muted py-4">No concerns found.</td>
       </tr>
     </tbody>
   </table>

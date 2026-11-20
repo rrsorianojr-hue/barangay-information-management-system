@@ -1,8 +1,20 @@
-// Centralized Universal Report Print Builder (Health Cases, Inventory, Blotter/KP Cases)
-const router = require('express').Router();
+// RBAC-Locked Universal Report Print Builder & Daily/Weekly/Monthly/Quarterly/Yearly AI Executive Reports
+const express = require('express');
+const router = express.Router();
 const db = require('../db');
 const u = require('../lib/util');
 const letterhead = require('../lib/letterhead');
+const ai = require('../lib/ai');
+
+router.use('/print-report', u.requireStaff);
+
+function getUserAllowedSitios(user) {
+  if (!user || user.role === 'admin') return null;
+  if (typeof u.allowedSitios === 'function') return u.allowedSitios(user);
+  if (Array.isArray(user.sitio_ids) && user.sitio_ids.length) return user.sitio_ids.map(Number).filter(Boolean);
+  if (user.sitio_id) return [Number(user.sitio_id)];
+  return null;
+}
 
 const PAPERS = {
   letter: { label: 'Letter (8.5 × 11 in)', w: '8.5in', h: '11in' },
@@ -40,15 +52,25 @@ const MODULES = {
       res.status(403).render('error', { title: 'Restricted Health Records', message: 'You do not have permission to print confidential health records.' });
       return false;
     },
-    async loadFilters() {
+    async loadFilters(req) {
+      const allowedSitios = getUserAllowedSitios(req.user);
+      const sitios = allowedSitios
+        ? await db.q('SELECT id, name FROM sitios WHERE id = ANY($1::int[]) ORDER BY name', [allowedSitios])
+        : await db.q('SELECT id, name FROM sitios ORDER BY name');
       return {
-        sitios: await db.q('SELECT id, name FROM sitios ORDER BY name'),
+        sitios,
+        allowedSitios,
         statuses: ['monitoring', 'under treatment', 'recovered', 'referred', 'deceased'],
         diseases: (await db.q('SELECT DISTINCT disease_type FROM health_cases ORDER BY disease_type')).map((r) => r.disease_type),
       };
     },
-    async queryRows(b) {
-      const sitioId = u.toInt(b.sitio) || 0;
+    async queryRows(b, req) {
+      const allowedSitios = getUserAllowedSitios(req.user);
+      const requestedSitio = u.toInt(b.sitio) || 0;
+      const effectiveSitios = allowedSitios
+        ? (requestedSitio && allowedSitios.includes(requestedSitio) ? [requestedSitio] : allowedSitios)
+        : (requestedSitio ? [requestedSitio] : null);
+
       const status = String(b.status || '').trim();
       const disease = String(b.disease || '').trim();
       const from = /^\d{4}-\d{2}-\d{2}$/.test(b.date_from || '') ? b.date_from : '';
@@ -60,13 +82,13 @@ const MODULES = {
          LEFT JOIN residents r ON r.id = hc.resident_id
          LEFT JOIN sitios s ON s.id = hc.sitio_id
          LEFT JOIN sitios s2 ON s2.id = r.sitio_id
-         WHERE ($1 = 0 OR coalesce(hc.sitio_id, r.sitio_id) = $1)
+         WHERE ($1::int[] IS NULL OR coalesce(hc.sitio_id, r.sitio_id) = ANY($1::int[]))
            AND ($2 = '' OR hc.status = $2)
            AND ($3 = '' OR hc.disease_type = $3)
            AND ($4 = '' OR hc.date_reported >= $4)
            AND ($5 = '' OR hc.date_reported <= $5)
          ORDER BY hc.date_reported DESC, hc.id DESC LIMIT 2000`,
-        [sitioId, status, disease, from, to]
+        [effectiveSitios, status, disease, from, to]
       );
       return rows.map((r) => ({
         ...r,
@@ -96,7 +118,11 @@ const MODULES = {
       ['assigned_to', 'Assigned To / Location'],
       ['remarks', 'Remarks'],
     ],
-    guard: () => true,
+    guard: (req, res) => {
+      if (req.user.role === 'admin' || !u.canAccessModule || u.canAccessModule(req.user, 'inventory')) return true;
+      res.status(403).render('error', { title: 'Access Denied', message: 'You do not have permission to print inventory reports.' });
+      return false;
+    },
     async loadFilters() {
       return {
         categories: (await db.q('SELECT DISTINCT category FROM inventory_items ORDER BY category')).map((r) => r.category),
@@ -142,7 +168,11 @@ const MODULES = {
       ['details', 'Incident Details'],
       ['resolution', 'Resolution / Settlement'],
     ],
-    guard: () => true,
+    guard: (req, res) => {
+      if (req.user.role === 'admin' || !u.canAccessModule || u.canAccessModule(req.user, 'incidents')) return true;
+      res.status(403).render('error', { title: 'Access Denied', message: 'You do not have permission to print Blotter/KP reports.' });
+      return false;
+    },
     async loadFilters() {
       return {
         statuses: ['reported', 'open', 'mediation', 'settled', 'resolved', 'referred', 'dismissed'],
@@ -168,12 +198,179 @@ const MODULES = {
   },
 };
 
+/* ---------- Daily / Weekly / Monthly / Quarterly / Yearly AI Executive Reports ---------- */
+
+function computePeriodRange(period, refDateStr) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(refDateStr || '') ? refDateStr : u.today();
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const iso = (obj) => obj.toISOString().slice(0, 10);
+
+  if (period === 'daily') {
+    return { dateFrom: base, dateTo: base, label: `Daily Report — ${u.fmtDate(base)}` };
+  }
+  if (period === 'weekly') {
+    const day = dt.getUTCDay();
+    const start = new Date(dt);
+    start.setUTCDate(dt.getUTCDate() - day);
+    const end = new Date(start);
+    end.setUTCDate(start.getUTCDate() + 6);
+    return { dateFrom: iso(start), dateTo: iso(end), label: `Weekly Report (${u.fmtDate(iso(start))} – ${u.fmtDate(iso(end))})` };
+  }
+  if (period === 'quarterly') {
+    const q = Math.floor((m - 1) / 3) + 1;
+    const startM = (q - 1) * 3 + 1;
+    const endM = q * 3;
+    const lastDay = new Date(Date.UTC(y, endM, 0)).getUTCDate();
+    const df = `${y}-${String(startM).padStart(2, '0')}-01`;
+    const dtStr = `${y}-${String(endM).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    return { dateFrom: df, dateTo: dtStr, label: `Q${q} ${y} Quarterly Accomplishment Report` };
+  }
+  if (period === 'yearly') {
+    return { dateFrom: `${y}-01-01`, dateTo: `${y}-12-31`, label: `CY ${y} Annual Barangay Accomplishment Report` };
+  }
+  // monthly default
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const df = `${y}-${String(m).padStart(2, '0')}-01`;
+  const dtStr = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return { dateFrom: df, dateTo: dtStr, label: `${monthNames[m - 1]} ${y} Monthly Accomplishment Report` };
+}
+
+async function gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios = null, canViewHealth = false) {
+  const [pop, docsCount, permitsCount, kpStats, healthStats, concernsCount] = await Promise.all([
+    db.one(
+      `SELECT count(*)::int AS active_residents,
+              count(*) FILTER (WHERE sex='Male')::int AS male,
+              count(*) FILTER (WHERE sex='Female')::int AS female,
+              count(*) FILTER (WHERE is_pwd)::int AS pwd,
+              count(*) FILTER (WHERE is_4ps)::int AS four_ps,
+              count(*) FILTER (WHERE voter)::int AS voters
+       FROM residents
+       WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))`,
+      [allowedSitios]
+    ),
+    db.one(
+      `SELECT count(*)::int AS issued
+       FROM documents
+       WHERE created_at::date BETWEEN $1::date AND $2::date`,
+      [dateFrom, dateTo]
+    ).catch(() => ({ issued: 0 })),
+    db.one(
+      `SELECT count(*)::int AS processed
+       FROM permits
+       WHERE created_at::date BETWEEN $1::date AND $2::date`,
+      [dateFrom, dateTo]
+    ).catch(() => ({ processed: 0 })),
+    db.one(
+      `SELECT count(*)::int AS total_cases,
+              count(*) FILTER (WHERE status IN ('settled','resolved'))::int AS settled_cases,
+              count(*) FILTER (WHERE status IN ('reported','open','mediation'))::int AS ongoing_cases
+       FROM incidents
+       WHERE incident_date BETWEEN $1 AND $2`,
+      [dateFrom, dateTo]
+    ).catch(() => ({ total_cases: 0, settled_cases: 0, ongoing_cases: 0 })),
+    canViewHealth
+      ? db.one(
+          `SELECT count(*)::int AS reported_cases,
+                  count(*) FILTER (WHERE status IN ('monitoring','under treatment'))::int AS active_monitoring,
+                  count(*) FILTER (WHERE status='recovered')::int AS recovered
+           FROM health_cases
+           WHERE date_reported BETWEEN $1 AND $2
+             AND ($3::int[] IS NULL OR sitio_id = ANY($3::int[]))`,
+          [dateFrom, dateTo, allowedSitios]
+        ).catch(() => ({ reported_cases: 0, active_monitoring: 0, recovered: 0 }))
+      : Promise.resolve(null),
+    db.one(
+      `SELECT count(*)::int AS received,
+              count(*) FILTER (WHERE status='resolved')::int AS resolved
+       FROM feedback
+       WHERE created_at::date BETWEEN $1::date AND $2::date`,
+      [dateFrom, dateTo]
+    ).catch(() => ({ received: 0, resolved: 0 })),
+  ]);
+
+  return {
+    coverage: { dateFrom, dateTo },
+    demographics: pop,
+    clearances_issued: docsCount.issued,
+    permits_processed: permitsCount.processed,
+    katarungang_pambarangay: kpStats,
+    ...(healthStats ? { health_surveillance: healthStats } : {}),
+    community_concerns: concernsCount,
+  };
+}
+
+router.get('/print-report/periodic', async (req, res) => {
+  const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
+  const range = computePeriodRange(period, req.query.ref_date);
+  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_from || '') ? req.query.date_from : range.dateFrom;
+  const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
+
+  const allowedSitios = getUserAllowedSitios(req.user);
+  const canViewHealth = u.canAccessSensitiveModule(req.user, 'health');
+  const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios, canViewHealth);
+  const settings = await u.getSettings();
+
+  res.render('printing/periodic-report', {
+    title: 'Periodic AI Accomplishment Reports',
+    period,
+    periodLabel: range.label,
+    dateFrom,
+    dateTo,
+    metrics,
+    settings,
+    aiConfigured: await ai.hasApiKey(),
+    generated: null,
+  });
+});
+
+router.post('/print-report/periodic/generate', express.json(), async (req, res) => {
+  try {
+    const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.body.period) ? req.body.period : 'monthly';
+    const range = computePeriodRange(period, req.body.ref_date);
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_from || '') ? req.body.date_from : range.dateFrom;
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_to || '') ? req.body.date_to : range.dateTo;
+    const focusArea = u.clean(req.body.focus_area) || '';
+
+    const allowedSitios = getUserAllowedSitios(req.user);
+    const canViewHealth = u.canAccessSensitiveModule(req.user, 'health');
+    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios, canViewHealth);
+
+    const report = await ai.generatePeriodicReport({
+      period,
+      periodLabel: range.label,
+      dateFrom,
+      dateTo,
+      metrics,
+      focusArea,
+    });
+
+    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()} (${dateFrom} to ${dateTo})`);
+    res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: err.message || 'Failed to generate periodic AI report.',
+    });
+  }
+});
+
+router.post('/print-report/ai-heading', express.json(), async (req, res) => {
+  try {
+    const result = await ai.suggestPrintTitle(req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Could not generate filter-aware heading.' });
+  }
+});
+
 router.get('/print-report/:module', async (req, res, next) => {
   const mod = MODULES[req.params.module];
   if (!mod) return next();
   if (!mod.guard(req, res)) return;
 
-  const filters = await mod.loadFilters();
+  const filters = await mod.loadFilters(req);
   const settings = await u.getSettings();
   res.render('printing/universal-builder', {
     title: `Print ${mod.name}`,
@@ -206,9 +403,8 @@ router.post('/print-report/:module', async (req, res, next) => {
     }
   }
 
-  const rows = await mod.queryRows(b);
+  const rows = await mod.queryRows(b, req);
 
-  // Signatories
   const sigLabels = Array.isArray(b.sig_label) ? b.sig_label : b.sig_label ? [b.sig_label] : [];
   const sigNames = Array.isArray(b.sig_name) ? b.sig_name : b.sig_name ? [b.sig_name] : [];
   const sigTitles = Array.isArray(b.sig_title) ? b.sig_title : b.sig_title ? [b.sig_title] : [];
@@ -220,7 +416,6 @@ router.post('/print-report/:module', async (req, res, next) => {
     }))
     .filter((s) => s.name || s.label);
 
-  // Letterhead mode (auto | delete)
   const globalLh = await letterhead.getConfig();
   const lh = b.lh_mode === 'delete' ? { ...globalLh, enabled: false } : globalLh;
 

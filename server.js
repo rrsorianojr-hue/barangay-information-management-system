@@ -23,17 +23,16 @@ async function main() {
   app.use(cookieSession({
     name: 'bims',
     keys: [await db.sessionSecret()],
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days for field staff offline durability
+    maxAge: 7 * 24 * 60 * 60 * 1000,
     httpOnly: true,
     sameSite: 'lax',
-    secure: useSecureCookie, // Only true when HTTPS=true so LAN IP on Android/iOS keeps cookies
+    secure: useSecureCookie,
   }));
 
   app.use((req, res, next) => {
     res.set('X-Frame-Options', 'DENY');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
-    // Reject form posts coming from other websites.
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.get('origin');
       if (origin) {
@@ -71,10 +70,12 @@ async function main() {
       badge: u.badge,
       escapeHtml: u.esc,
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
+      canPrintSitio: (sitioId) => u.canPrintSitio(req.user, sitioId),
+      canViewModule: (mod) => u.canViewModule(req.user, mod),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
+      canPrintModule: (mod) => u.canPrintModule(req.user, mod),
       canAccessSensitiveModule: (mod) => u.canAccessSensitiveModule(req.user, mod),
     });
-    // Brand new site with no accounts yet: everything leads to the first-run setup page.
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
   });
@@ -86,7 +87,6 @@ async function main() {
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
 
-  // Ensure API requests return JSON 401 instead of HTML redirect to /login
   app.use('/api', (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ ok: false, error: 'Session expired. Please sign in while online first.' });

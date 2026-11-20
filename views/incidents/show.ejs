@@ -1,0 +1,177 @@
+<%- include('../partials/header') %>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <a href="/incidents" class="text-decoration-none small text-muted"><i class="fa-solid fa-arrow-left me-1"></i>Back to Blotter &amp; KP Cases</a>
+    <h4 class="mb-0 mt-1 fw-bold">Case No. <%= inc.case_no %> <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 ms-2 text-uppercase"><%= inc.status %></span></h4>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/incidents/<%= inc.id %>/kp/summons?lang=en" target="_blank" class="btn btn-sm btn-outline-dark">
+      <i class="fa-solid fa-print me-1"></i>Quick Summons (KP 9)
+    </a>
+    <a href="/incidents/<%= inc.id %>/kp/settlement?lang=en" target="_blank" class="btn btn-sm btn-outline-success">
+      <i class="fa-solid fa-handshake me-1"></i>Amicable Settlement (KP 16)
+    </a>
+  </div>
+</div>
+
+<!-- Official DILG Katarungang Pambarangay Forms (RA 7160) -->
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-white fw-semibold d-flex align-items-center justify-content-between">
+    <span><i class="fa-solid fa-scale-balanced text-primary me-2"></i>Katarungang Pambarangay Official Forms (KP 7–25)</span>
+    <span class="badge bg-light text-dark border">DILG Standard · 8.5" × 13"</span>
+  </div>
+  <div class="card-body">
+    <form id="kpQuickPrintForm" method="get" action="/incidents/<%= inc.id %>/kp/summons" target="_blank" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Select Official KP Form</label>
+        <select id="kpFormSelect" class="form-select form-select-sm" onchange="document.getElementById('kpQuickPrintForm').action='/incidents/<%= inc.id %>/kp/' + this.value;">
+          <optgroup label="Mediation &amp; Summons">
+            <option value="complaint">KP Form No. 7 — Complaint / Sumbong</option>
+            <option value="hearing">KP Form No. 8 — Notice of Hearing (Mediation)</option>
+            <option value="summons" selected>KP Form No. 9 — Summons (+ Page 2 Officer's Return)</option>
+          </optgroup>
+          <optgroup label="Pangkat &amp; Conciliation">
+            <option value="pangkat_notice">KP Form No. 10 — Notice for Constitution of Pangkat</option>
+            <option value="pangkat_member">KP Form No. 11 — Notice to Chosen Pangkat Member</option>
+            <option value="conciliation_hearing">KP Form No. 12 — Notice of Hearing (Conciliation)</option>
+            <option value="subpoena">KP Form No. 13 — Subpoena (Witness)</option>
+          </optgroup>
+          <optgroup label="Settlement &amp; Arbitration">
+            <option value="arbitration_agreement">KP Form No. 14 — Agreement for Arbitration</option>
+            <option value="arbitration_award">KP Form No. 15 — Arbitration Award</option>
+            <option value="settlement">KP Form No. 16 — Amicable Settlement</option>
+            <option value="repudiation">KP Form No. 17 — Repudiation</option>
+          </optgroup>
+          <optgroup label="Failure to Appear &amp; Certifications">
+            <option value="failure_complainant">KP Form No. 18 — Notice (Complainant Failure to Appear)</option>
+            <option value="failure_respondent">KP Form No. 19 — Notice (Respondent Failure to Appear)</option>
+            <option value="cfa">KP Form No. 20 — Certification to File Action (Repudiated)</option>
+            <option value="cfa_20a">KP Form No. 20-A — Certification to File Action (Pangkat)</option>
+            <option value="cfa_20b">KP Form No. 20-B — Certification to File Action (No-Show)</option>
+            <option value="bar_action">Revised KP Form No. 21 — Certification to Bar Action</option>
+            <option value="bar_counterclaim">KP Form No. 22 — Certification to Bar Counterclaim</option>
+          </optgroup>
+          <optgroup label="Execution">
+            <option value="motion_execution">KP Form No. 23 — Motion for Execution</option>
+            <option value="hearing_execution">KP Form No. 24 — Notice of Hearing (Execution)</option>
+            <option value="notice_execution">KP Form No. 25 — Notice of Execution</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Language</label>
+        <select name="lang" class="form-select form-select-sm">
+          <option value="en">English (DILG)</option>
+          <option value="ceb">Bisaya / Cebuano</option>
+        </select>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Hearing Date</label>
+        <input type="date" name="hearing_date" value="<%= new Date().toISOString().slice(0, 10) %>" class="form-control form-control-sm">
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Hearing Time</label>
+        <input type="text" name="hearing_time" value="9:00 AM" class="form-control form-control-sm" placeholder="9:00 AM">
+      </div>
+
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-sm btn-primary w-100">
+          <i class="fa-solid fa-print me-1"></i>Print Form
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Case Details & Update Form -->
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold">Case Information &amp; Parties</div>
+      <div class="card-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase fw-bold">Complainant/s</div>
+            <div class="fw-semibold fs-6"><%= inc.complainant %></div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase fw-bold">Respondent/s</div>
+            <div class="fw-semibold fs-6"><%= inc.respondent || '—' %></div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted text-uppercase fw-bold">Nature / For</div>
+            <div><%= inc.type %></div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted text-uppercase fw-bold">Date &amp; Time Reported</div>
+            <div><%= inc.incident_date %> <%= inc.incident_time ? '· ' + inc.incident_time : '' %></div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted text-uppercase fw-bold">Location / Sitio</div>
+            <div><%= inc.location || '—' %></div>
+          </div>
+        </div>
+
+        <hr>
+
+        <form method="post" action="/incidents/<%= inc.id %>/update">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Incident Narrative / Complaint Statement</label>
+            <textarea name="details" rows="4" class="form-control"><%= inc.details || '' %></textarea>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold small">Case Status</label>
+              <select name="status" class="form-select">
+                <% ['reported', 'open', 'mediation', 'settled', 'resolved', 'referred', 'dismissed'].forEach((st) => { %>
+                  <option value="<%= st %>" <%= inc.status === st ? 'selected' : '' %>><%= st.toUpperCase() %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label fw-semibold small">Amicable Settlement Terms / Relief / Disposition</label>
+              <textarea name="resolution" rows="3" class="form-control" placeholder="Enter settlement terms (populates KP Form 16 & KP Form 15)..."><%= inc.resolution || '' %></textarea>
+            </div>
+          </div>
+
+          <div class="text-end">
+            <button type="submit" class="btn btn-primary px-4"><i class="fa-solid fa-floppy-disk me-1"></i>Save Case Update</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Case Activity & Audit Trail -->
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold">Case Activity &amp; KP Log</div>
+      <div class="card-body p-0">
+        <% if (!logs || !logs.length) { %>
+          <div class="p-3 text-muted small">No activity logs recorded yet.</div>
+        <% } else { %>
+          <ul class="list-group list-group-flush">
+            <% logs.forEach((lg) => { %>
+              <li class="list-group-item">
+                <div class="d-flex justify-content-between small">
+                  <strong class="text-capitalize"><%= lg.action %></strong>
+                  <span class="text-muted"><%= lg.username || 'system' %></span>
+                </div>
+                <% if (lg.note) { %>
+                  <div class="small text-secondary mt-1"><%= lg.note %></div>
+                <% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

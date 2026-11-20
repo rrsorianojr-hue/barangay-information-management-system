@@ -16,7 +16,8 @@ const failed = (ip) => {
   else a.count++;
 };
 
-/* ---------- QR-Coded Certificate & Permit Verification ---------- */
+/* ---------- Strict QR-Coded ID & Document Verification ---------- */
+/* Strictly exposes ONLY: Photo, Name, Birthdate, and ID Number */
 
 router.get('/verify', async (req, res) => {
   const code = String(req.query.no || req.query.code || '').trim().toUpperCase();
@@ -25,52 +26,78 @@ router.get('/verify', async (req, res) => {
 
   if (code) {
     const doc = await db.one(
-      `SELECT d.id, d.control_no, d.template_name, d.purpose, d.issued_at, r.first_name, r.middle_name, r.last_name, r.suffix
-       FROM documents d LEFT JOIN residents r ON r.id = d.resident_id
+      `SELECT d.id, d.control_no, r.photo_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate
+       FROM documents d
+       LEFT JOIN residents r ON r.id = d.resident_id
        WHERE upper(d.control_no) = $1 LIMIT 1`,
       [code]
     );
+
     if (doc) {
       const expectedSig = u.signVerifyCode('doc', doc.id, doc.control_no);
       const validSig = !sig || sig === expectedSig;
-      result = {
-        valid: validSig,
-        kind: 'Barangay Certificate / Clearance',
-        controlNo: doc.control_no,
-        title: doc.template_name,
-        holderMasked: doc.first_name ? u.maskName(u.fullName(doc)) : 'Registered Resident',
-        purpose: doc.purpose || 'Official Purpose',
-        issuedAt: u.fmtDate(doc.issued_at),
-        status: 'Valid / Issued',
-      };
+      result = validSig
+        ? {
+            valid: true,
+            photoId: doc.photo_id || null,
+            fullName: doc.first_name ? u.fullName(doc) : 'Registered Resident',
+            birthdate: doc.birthdate ? u.fmtDate(doc.birthdate) : 'N/A',
+            idNumber: doc.control_no,
+          }
+        : { valid: false, idNumber: code };
     } else {
       const permit = await db.one(
-        `SELECT id, permit_no, type, applicant_name, business_name, status, valid_until, applied_at
-         FROM permits WHERE upper(permit_no) = $1 LIMIT 1`,
+        `SELECT p.id, p.permit_no, p.applicant_name, p.status, r.photo_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate
+         FROM permits p
+         LEFT JOIN residents r ON r.id = p.resident_id
+         WHERE upper(p.permit_no) = $1 LIMIT 1`,
         [code]
       );
+
       if (permit) {
         const expectedSig = u.signVerifyCode('permit', permit.id, permit.permit_no);
         const validSig = !sig || sig === expectedSig;
-        result = {
-          valid: validSig && ['approved', 'released'].includes(permit.status),
-          kind: 'Barangay Permit',
-          controlNo: permit.permit_no,
-          title: permit.type,
-          holderMasked: u.maskName(permit.applicant_name),
-          businessName: permit.business_name || null,
-          validUntil: permit.valid_until ? u.fmtDate(permit.valid_until) : null,
-          issuedAt: u.fmtDate(permit.applied_at),
-          status: permit.status,
-        };
+        const isActive = ['approved', 'released'].includes(permit.status);
+        result = validSig && isActive
+          ? {
+              valid: true,
+              photoId: permit.photo_id || null,
+              fullName: permit.first_name ? u.fullName(permit) : (permit.applicant_name || 'Registered Applicant'),
+              birthdate: permit.birthdate ? u.fmtDate(permit.birthdate) : 'N/A',
+              idNumber: permit.permit_no,
+            }
+          : { valid: false, idNumber: code };
       } else {
-        result = { valid: false, controlNo: code };
+        const residentMatch = code.match(/^(?:BRGY-?ID-?|RES-?)(\d+)$/);
+        const resident = residentMatch
+          ? await db.one(
+              `SELECT id, photo_id, first_name, middle_name, last_name, suffix, birthdate
+               FROM residents WHERE id = $1 AND status = 'active' LIMIT 1`,
+              [u.toInt(residentMatch[1])]
+            )
+          : null;
+
+        if (resident) {
+          const expectedSig = u.signVerifyCode('resident', resident.id, code);
+          const validSig = !sig || sig === expectedSig;
+          result = validSig
+            ? {
+                valid: true,
+                photoId: resident.photo_id || null,
+                fullName: u.fullName(resident),
+                birthdate: resident.birthdate ? u.fmtDate(resident.birthdate) : 'N/A',
+                idNumber: code,
+              }
+            : { valid: false, idNumber: code };
+        } else {
+          result = { valid: false, idNumber: code };
+        }
       }
     }
   }
 
   res.locals.site = true;
-  res.render('site/verify', { title: 'Verify Document / Certificate', code, sig, result });
+  res.render('site/verify', { title: 'Verify Barangay ID / Record', code, sig, result });
 });
 
 router.get('/setup', (req, res) => {
@@ -155,7 +182,6 @@ router.post('/register', async (req, res) => {
   else if (await db.one('SELECT id FROM users WHERE username=$1', [username])) error = 'That username is already taken.';
   else if (!privacyConsent) error = 'You must read and accept the Data Privacy Disclosure & Consent notice before creating your account.';
 
-  // Check for existing resident record with same name & birthdate
   let existingMatch = null;
   if (!error) {
     existingMatch = await db.one(

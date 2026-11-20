@@ -11,6 +11,15 @@ const ai = require('../lib/ai');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 
+let feedbackPublishReady = false;
+async function ensureFeedbackPublishColumn() {
+  if (feedbackPublishReady) return;
+  try {
+    await db.q('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT false');
+  } catch (e) {}
+  feedbackPublishReady = true;
+}
+
 function parseJsonSetting(raw, fallback = []) {
   if (!raw) return fallback;
   try {
@@ -185,7 +194,6 @@ router.get('/population', async (req, res) => {
     }
   });
 
-  // Aggregate sectoral & affiliation counts without exposing any resident identities
   const sectoralStats = fieldDefs.map((f) => {
     const opts = String(f.options || '').split('\n').map((x) => x.trim()).filter(Boolean);
     const counts = Object.fromEntries(opts.map((o) => [o, 0]));
@@ -200,7 +208,6 @@ router.get('/population', async (req, res) => {
     return { label: f.label, group_name: f.group_name, counts };
   });
 
-  // Aggregate community organization memberships anonymously (RA 10173 compliant)
   const configuredOrgs = parseOrgCategories(res.locals.settings.org_categories);
   const orgCounts = Object.fromEntries(configuredOrgs.map((name) => [name, 0]));
   for (const obj of parsedExtras) {
@@ -242,7 +249,6 @@ router.get('/officials', async (req, res) => {
   res.render('site/officials', { title: 'Barangay Officials', groups, officials, roles: await committees.byOfficial(), committeeList: await committees.list() });
 });
 
-// Organizational charts: custom hierarchical trees, whole barangay, one group, or one committee.
 router.get('/officials/structure', async (req, res) => {
   const customCharts = await orgCharts.listCharts();
   const defaultCustomId = await orgCharts.getDefaultChartId();
@@ -337,7 +343,6 @@ router.get('/faq', async (req, res) => {
   });
 });
 
-// Rate-limited public AI Q&A endpoint (25 questions per IP per hour)
 const faqHits = new Map();
 router.post('/faq/ask', express.json(), async (req, res) => {
   const now = Date.now();
@@ -412,12 +417,25 @@ router.get('/emergency', async (req, res) => {
 });
 
 router.get('/community', async (req, res) => {
-  const [posts, photos] = await Promise.all([content.list('post'), content.list('photo')]);
+  await ensureFeedbackPublishColumn();
+  const [posts, photos, publishedFeedback] = await Promise.all([
+    content.list('post'),
+    content.list('photo'),
+    db.q(
+      `SELECT id, tracking_no, type, subject, message, name, anonymous, status, response, created_at, updated_at
+       FROM feedback
+       WHERE published = true
+       ORDER BY coalesce(updated_at, created_at) DESC, id DESC
+       LIMIT 24`
+    ),
+  ]);
   const today = u.today();
   res.render('site/community', {
-    title: 'Community', types: content.FEEDBACK_TYPES,
+    title: 'Community',
+    types: content.FEEDBACK_TYPES,
     events: posts.filter((p) => p.event_date && p.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 6),
     photos: photos.slice(0, 6),
+    publishedFeedback,
   });
 });
 

@@ -8,7 +8,13 @@
    const orderedCols = [
      ...c.cols.filter(k => allColMap[k]),
      ...Object.keys(allColMap).filter(k => !c.cols.includes(k)),
-   ]; %>
+   ];
+   const initialIdQuery = one
+     ? `?id=${one.id}&scope=person&status=all`
+     : (c.sitios && c.sitios.length ? '?' + c.sitios.map(id => 'sitios=' + id).join('&') : '');
+   const initialStickerQuery = c.household
+     ? `?household=${c.household}`
+     : (c.sitio ? `?sitio=${c.sitio}` : ''); %>
 <style>
   .col-order-item {
     cursor: grab;
@@ -30,10 +36,24 @@
     <a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a>
     <h1>Print &amp; Export Residents</h1>
   </div>
-  <a class="btn btn-outline-primary" href="/residents/form-fill">
-    <i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-dark" id="btnPrintBarangayIds" href="/residents/print/barangay-id<%= initialIdQuery %>" target="_blank">
+      <i class="fa-solid fa-id-card me-1"></i>Barangay ID Cards
+    </a>
+    <a class="btn btn-outline-secondary" id="btnPrintHhStickers" href="/residents/print/household-stickers<%= initialStickerQuery %>" target="_blank">
+      <i class="fa-solid fa-house-flag me-1"></i>Household Stickers
+    </a>
+    <a class="btn btn-outline-primary" href="/residents/form-fill">
+      <i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data
+    </a>
+  </div>
 </div>
+
+<% if (typeof allowedSitios !== 'undefined' && allowedSitios && allowedSitios.length) { %>
+  <div class="alert alert-info py-2 small mb-3">
+    <i class="fa-solid fa-shield-halved me-1"></i><strong>Sitio Access Scope Active:</strong> Printing, ID cards, and household stickers are restricted to your assigned Sitio(s).
+  </div>
+<% } %>
 
 <form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
@@ -64,7 +84,7 @@
             </div>
             <div class="col-sm-5">
               <label class="form-label small mb-0">Member status</label>
-              <select class="form-select" name="status">
+              <select class="form-select" name="status" id="statusFilter">
                 <% Object.entries(statuses).forEach(([v, l]) => { %>
                   <option value="<%= v %>" <%= c.status === v ? 'selected' : '' %>><%= l %></option>
                 <% }) %>
@@ -895,6 +915,46 @@
 
 <script>
   (function () {
+    const builderForm = document.getElementById('printBuilderForm');
+
+    // Sync top Barangay ID Cards & Household Stickers links with active filters
+    function syncCardAndStickerLinks() {
+      if (!builderForm) return;
+      const fd = new FormData(builderForm);
+      const idParams = new URLSearchParams();
+      const stickerParams = new URLSearchParams();
+      const allowedIdKeys = new Set([
+        'id', 'scope', 'sitios', 'household', 'family', 'status',
+        'sexes', 'civil_statuses', 'occupations', 'occupation_q', 'q',
+        'age_unit', 'age_min', 'age_max', 'sectors', 'org', 'org_role', 'role'
+      ]);
+
+      for (const [k, v] of fd.entries()) {
+        if (!v) continue;
+        if (allowedIdKeys.has(k) || /^x(f|min|max)\d+$/.test(k)) {
+          idParams.append(k, v);
+        }
+      }
+
+      const checkedSitios = Array.from(document.querySelectorAll('.sitio-cb:checked')).map((cb) => cb.value);
+      const hhVal = document.getElementById('hhFilter')?.value || '';
+      if (hhVal) {
+        stickerParams.set('household', hhVal);
+      } else if (checkedSitios.length === 1) {
+        stickerParams.set('sitio', checkedSitios[0]);
+      }
+
+      const idBtn = document.getElementById('btnPrintBarangayIds');
+      const stBtn = document.getElementById('btnPrintHhStickers');
+      if (idBtn) idBtn.href = '/residents/print/barangay-id' + (idParams.toString() ? '?' + idParams.toString() : '');
+      if (stBtn) stBtn.href = '/residents/print/household-stickers' + (stickerParams.toString() ? '?' + stickerParams.toString() : '');
+    }
+
+    if (builderForm) {
+      builderForm.addEventListener('change', syncCardAndStickerLinks);
+      builderForm.addEventListener('input', syncCardAndStickerLinks);
+    }
+
     function resetWhoFilters() {
       ['hhFilter', 'famFilter', 'orgFilter', 'orgRoleFilter', 'ageMinFilter', 'ageMaxFilter', 'occTextFilter', 'nameFilter'].forEach((id) => {
         const el = document.getElementById(id);
@@ -909,6 +969,7 @@
       const ageUnitEl = document.getElementById('ageUnitFilter');
       if (ageUnitEl) ageUnitEl.value = 'years';
       syncDropdowns();
+      syncCardAndStickerLinks();
     }
 
     const resetBtn = document.getElementById('resetWhoFiltersBtn');
@@ -917,16 +978,19 @@
     document.getElementById('selectAllSitiosBtn')?.addEventListener('click', () => {
       document.querySelectorAll('.sitio-cb').forEach((cb) => { cb.checked = true; });
       syncDropdowns();
+      syncCardAndStickerLinks();
     });
     document.getElementById('clearSitiosBtn')?.addEventListener('click', () => {
       document.querySelectorAll('.sitio-cb').forEach((cb) => { cb.checked = false; });
       syncDropdowns();
+      syncCardAndStickerLinks();
     });
 
     document.querySelectorAll('.org-role-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         const inp = document.getElementById('orgRoleFilter');
         if (inp) inp.value = chip.dataset.role || '';
+        syncCardAndStickerLinks();
       });
     });
 
@@ -960,6 +1024,7 @@
           if (cb) cb.checked = true;
           if (titleEl && !titleEl.value) titleEl.value = 'OUT OF SCHOOL YOUTH (OSY) MASTERLIST';
         }
+        syncCardAndStickerLinks();
       });
     });
 
@@ -983,9 +1048,52 @@
         const orgRole = (document.getElementById('orgRoleFilter')?.value || '').trim();
         const roleSel = document.getElementById('roleFilter');
         const roleText = roleSel && roleSel.value !== 'any' ? roleSel.selectedOptions[0]?.textContent?.trim() : '';
+        const statusSel = document.getElementById('statusFilter');
+        const statusText = statusSel && statusSel.value !== 'active' ? statusSel.selectedOptions[0]?.textContent?.trim() : '';
+        const hhSel = document.getElementById('hhFilter');
+        const hhText = hhSel && hhSel.value ? hhSel.selectedOptions[0]?.textContent?.trim() : '';
+
         const sex = Array.from(document.querySelectorAll('.sex-cb:checked')).map((cb) => cb.value).join(', ');
+        const civilStatuses = Array.from(document.querySelectorAll('.civil-cb:checked')).map((cb) => cb.value).join(', ');
+        const occupations = Array.from(document.querySelectorAll('.occ-cb:checked')).map((cb) => cb.value);
+        const occQuery = (document.getElementById('occTextFilter')?.value || '').trim();
+        if (occQuery) occupations.push(occQuery);
+
         const ageMin = document.getElementById('ageMinFilter')?.value || '';
         const ageMax = document.getElementById('ageMaxFilter')?.value || '';
+        const ageUnit = document.getElementById('ageUnitFilter')?.value || 'years';
+        const ageRange = (ageMin || ageMax)
+          ? `${ageMin || '0'} to ${ageMax || 'above'} ${ageUnit}`
+          : '';
+
+        const activeFilters = {};
+        if (sitioText) activeFilters['Sitio / Purok'] = sitioText;
+        if (hhText) activeFilters['Household'] = hhText;
+        if (statusText) activeFilters['Record Status'] = statusText;
+        if (roleText) activeFilters['Household Role'] = roleText;
+        if (sectors.length) activeFilters['Sectors'] = sectors.join(', ');
+        if (orgText) activeFilters['Organization'] = orgText;
+        if (orgRole) activeFilters['Organization Position'] = orgRole;
+        if (sex) activeFilters['Sex'] = sex;
+        if (civilStatuses) activeFilters['Civil Status'] = civilStatuses;
+        if (occupations.length) activeFilters['Occupation'] = occupations.join(', ');
+        if (ageRange) activeFilters['Age Bracket'] = ageRange;
+
+        document.querySelectorAll('.extra-field-filter').forEach((el) => {
+          if (!el.value) return;
+          const lbl = el.closest('.col-sm-6')?.querySelector('label')?.textContent?.trim() || el.name;
+          activeFilters[lbl] = el.value;
+        });
+
+        const selectedCols = Array.from(document.querySelectorAll('#colOrderList input[name="cols"]:checked'))
+          .map((cb) => {
+            const lbl = cb.closest('.form-check')?.querySelector('label')?.textContent?.trim();
+            const customInp = cb.closest('.form-check')?.querySelector('input[type="text"]');
+            return (customInp ? customInp.value.trim() : lbl) || cb.value;
+          })
+          .filter(Boolean);
+
+        const filtersSummary = Object.entries(activeFilters).map(([k, v]) => `${k}: ${v}`).join(' | ');
 
         const origHtml = aiTitleBtn.innerHTML;
         aiTitleBtn.disabled = true;
@@ -996,15 +1104,10 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              barangay: '<%= settings.barangay %>',
-              sitio: sitioText,
-              sectors,
-              org: orgText,
-              orgRole,
-              role: roleText,
-              sex,
-              ageMin,
-              ageMax,
+              moduleName: 'Resident Registry & Masterlist',
+              activeFilters,
+              filtersSummary,
+              columnsSummary: selectedCols.join(', '),
             }),
           });
           const data = await res.json();
@@ -1313,6 +1416,8 @@
         if (row) row.remove();
       }
     });
+
+    syncCardAndStickerLinks();
   })();
 </script>
 <%- include('../partials/foot') %>

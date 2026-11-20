@@ -1,11 +1,31 @@
 <%- include('partials/head') %>
 <%
   const roleTitle = user.role === 'admin' ? 'Administrator' : (user.role_label || 'Staff');
-  const canHealth = user.role === 'admin'
-    || user.permissions == null
-    || (Array.isArray(user.permissions)
-      ? user.permissions.includes('health')
-      : String(user.permissions).includes('health'));
+  const isAdmin = user.role === 'admin';
+
+  // Parse granular permissions (supports null = all, legacy array, or { subsection: { view, edit, print } })
+  let permObj = null;
+  if (!isAdmin && user.permissions != null && user.permissions !== '') {
+    try {
+      const parsed = typeof user.permissions === 'string' ? JSON.parse(user.permissions) : user.permissions;
+      if (Array.isArray(parsed)) {
+        permObj = {};
+        parsed.forEach(k => { permObj[k] = { view: true, edit: true, print: true }; });
+      } else if (parsed && typeof parsed === 'object') {
+        permObj = parsed;
+      }
+    } catch (e) {
+      permObj = {};
+    }
+  }
+
+  const canView = (key) => {
+    if (isAdmin || permObj === null) return true;
+    const entry = permObj[key];
+    return !!(entry && (entry.view || entry.edit || entry.print));
+  };
+
+  const canHealth = canView('health');
 %>
 <div class="page-head">
   <div>
@@ -16,47 +36,100 @@
       · <%= fmtDate(new Date()) %>
     </span>
   </div>
-  <% if (canHealth) { %>
-    <a href="/health" class="btn btn-sm btn-outline-danger">
-      <i class="fa-solid fa-heart-pulse me-1"></i> Confidential Health Registry
-    </a>
-  <% } %>
-</div>
-
-<% const cards = [
-  ['/residents', 'fa-users', stats.residents, 'Active residents', 'primary'],
-  ['/households', 'fa-house-user', stats.households, 'Households', 'primary'],
-  ['/households', 'fa-people-roof', stats.families, 'Families', 'primary'],
-  ['/requests', 'fa-file-lines', stats.pendingCerts, 'Pending certification requests', 'warning'],
-  ['/permits?status=pending', 'fa-file-signature', stats.pendingPermits, 'Pending permit applications', 'warning'],
-  ['/incidents', 'fa-scale-balanced', stats.openIncidents, 'Unsettled incidents', 'danger'],
-  ['/residents?status=pending', 'fa-user-clock', stats.pendingResidents, 'Residents awaiting verification', 'warning'],
-  ['/concerns?status=received', 'fa-comments', stats.newConcerns, 'New community concerns', 'info'],
-];
-if (canHealth && typeof stats.activeHealthCases === 'number') {
-  cards.push(['/health?status=monitoring', 'fa-heart-pulse', stats.activeHealthCases, 'Active health cases', 'danger']);
-} %>
-
-<div class="row g-3 mb-4">
-  <% cards.forEach(([href, icon, num, label, tone]) => { %>
-    <div class="col-6 col-lg-3">
-      <a href="<%= href %>" class="card stat stat-<%= tone %> d-block h-100">
-        <div class="d-flex justify-content-between align-items-start">
-          <div class="num"><%= Number(num || 0).toLocaleString('en-PH') %></div>
-          <span class="stat-icon"><i class="fa-solid <%= icon %>"></i></span>
-        </div>
-        <div class="lbl"><%= label %></div>
+  <div class="d-flex gap-2">
+    <% if (isAdmin) { %>
+      <a href="/newsletter" class="btn btn-sm btn-outline-primary">
+        <i class="fa-solid fa-envelope-open-text me-1"></i> Send Newsletter
       </a>
-    </div>
-  <% }) %>
+    <% } %>
+    <% if (canHealth) { %>
+      <a href="/health" class="btn btn-sm btn-outline-danger">
+        <i class="fa-solid fa-heart-pulse me-1"></i> Confidential Health Registry
+      </a>
+    <% } %>
+  </div>
 </div>
 
+<%
+  // Only expose stat cards for sub-sections the logged-in user is permitted to view
+  const allCards = [
+    { key: 'residents', href: '/residents', icon: 'fa-users', num: stats.residents, label: 'Active residents', tone: 'primary' },
+    { key: 'households', href: '/households', icon: 'fa-house-user', num: stats.households, label: 'Households', tone: 'primary' },
+    { key: 'households', href: '/households', icon: 'fa-people-roof', num: stats.families, label: 'Families', tone: 'primary' },
+    { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: stats.pendingCerts, label: 'Pending certification requests', tone: 'warning' },
+    { key: 'permits', href: '/permits?status=pending', icon: 'fa-file-signature', num: stats.pendingPermits, label: 'Pending permit applications', tone: 'warning' },
+    { key: 'incidents', href: '/incidents', icon: 'fa-scale-balanced', num: stats.openIncidents, label: 'Unsettled incidents', tone: 'danger' },
+    { key: 'pending_residents', href: '/residents?status=pending', icon: 'fa-user-clock', num: stats.pendingResidents, label: 'Residents awaiting verification', tone: 'warning' },
+  ];
+
+  // Community concerns are strictly visible to Admin only
+  if (isAdmin) {
+    allCards.push({ key: 'concerns', href: '/concerns?status=received', icon: 'fa-comments', num: stats.newConcerns, label: 'New community concerns', tone: 'info' });
+  }
+
+  if (canHealth && typeof stats.activeHealthCases === 'number') {
+    allCards.push({ key: 'health', href: '/health?status=monitoring', icon: 'fa-heart-pulse', num: stats.activeHealthCases, label: 'Active health cases', tone: 'danger' });
+  }
+
+  const visibleCards = allCards.filter(c => canView(c.key));
+%>
+
+<% if (visibleCards.length) { %>
+  <div class="row g-3 mb-4">
+    <% visibleCards.forEach(c => { %>
+      <div class="col-6 col-lg-3">
+        <a href="<%= c.href %>" class="card stat stat-<%= c.tone %> d-block h-100">
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="num"><%= Number(c.num || 0).toLocaleString('en-PH') %></div>
+            <span class="stat-icon"><i class="fa-solid <%= c.icon %>"></i></span>
+          </div>
+          <div class="lbl"><%= c.label %></div>
+        </a>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+
+<!-- Dynamic Visuals & Demographic Analytics -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Demographic &amp; Sectoral Visual</h2>
+        <span class="badge text-bg-light border">Barangay Overview</span>
+      </div>
+      <div style="position:relative; height:240px;">
+        <canvas id="sectorChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Population &amp; Households per Sitio</h2>
+        <a class="small" href="/sitios">View sitios</a>
+      </div>
+      <div style="position:relative; height:240px;">
+        <canvas id="sitioChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detailed Summary Tables -->
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="card p-3 h-100">
       <h2 class="h6">Population profile</h2>
       <table class="table table-sm mb-0">
-        <% [['Male', stats.male], ['Female', stats.female], ['Registered voters', stats.voters], ['Senior citizens (60+)', stats.seniors], ['Persons with disability', stats.pwd], ['4Ps beneficiaries', stats.fourPs]].forEach(([l, n]) => { %>
+        <% [
+          ['Male', stats.male],
+          ['Female', stats.female],
+          ['Registered voters', stats.voters],
+          ['Senior citizens (60+)', stats.seniors],
+          ['Persons with disability', stats.pwd],
+          ['4Ps beneficiaries', stats.fourPs],
+        ].forEach(([l, n]) => { %>
           <tr><td><%= l %></td><td class="text-end fw-bold"><%= Number(n || 0).toLocaleString('en-PH') %></td></tr>
         <% }) %>
       </table>
@@ -65,7 +138,7 @@ if (canHealth && typeof stats.activeHealthCases === 'number') {
   <div class="col-lg-7">
     <div class="card p-3 h-100">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h6 mb-0">Per sitio</h2>
+        <h2 class="h6 mb-0">Per sitio breakdown</h2>
         <a class="small" href="/sitios">Manage sitios</a>
       </div>
       <table class="table table-sm mb-0">
@@ -87,4 +160,73 @@ if (canHealth && typeof stats.activeHealthCases === 'number') {
     </div>
   </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    if (typeof Chart === 'undefined') return;
+
+    const sectorCtx = document.getElementById('sectorChart');
+    if (sectorCtx) {
+      new Chart(sectorCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Male', 'Female', 'Voters', 'Seniors (60+)', 'PWD', '4Ps'],
+          datasets: [{
+            data: [
+              <%= Number(stats.male || 0) %>,
+              <%= Number(stats.female || 0) %>,
+              <%= Number(stats.voters || 0) %>,
+              <%= Number(stats.seniors || 0) %>,
+              <%= Number(stats.pwd || 0) %>,
+              <%= Number(stats.fourPs || 0) %>
+            ],
+            backgroundColor: ['#2563eb', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'],
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    const sitioCtx = document.getElementById('sitioChart');
+    if (sitioCtx) {
+      const sitioData = <%- JSON.stringify(sitios.map(s => ({
+        name: s.name,
+        residents: Number(s.residents || 0),
+        households: Number(s.households || 0),
+        families: Number(s.families || 0)
+      }))) %>;
+
+      new Chart(sitioCtx, {
+        type: 'bar',
+        data: {
+          labels: sitioData.map(s => s.name),
+          datasets: [
+            { label: 'Residents', data: sitioData.map(s => s.residents), backgroundColor: '#1d4ed8', borderRadius: 4 },
+            { label: 'Households', data: sitioData.map(s => s.households), backgroundColor: '#059669', borderRadius: 4 },
+            { label: 'Families', data: sitioData.map(s => s.families), backgroundColor: '#d97706', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } }
+          },
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+  })();
+</script>
+
 <%- include('partials/foot') %>

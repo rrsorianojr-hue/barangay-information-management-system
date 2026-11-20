@@ -1,4 +1,4 @@
-// Staff pages for the public website content and for community concerns.
+// Staff pages for the public website content and Admin-only community concerns.
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
@@ -9,6 +9,15 @@ const ai = require('../lib/ai');
 
 const { COLLECTIONS, SITE_PAGES } = content;
 const def = (req) => COLLECTIONS[req.params.type];
+
+let feedbackPublishReady = false;
+async function ensureFeedbackPublishColumn() {
+  if (feedbackPublishReady) return;
+  try {
+    await db.q('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT false');
+  } catch (e) {}
+  feedbackPublishReady = true;
+}
 
 function parseJsonSetting(raw, fallback = []) {
   if (!raw) return fallback;
@@ -134,7 +143,7 @@ router.post('/website/home-links', async (req, res) => {
   res.redirect('/website#home-links');
 });
 
-/* ---------- AI Writing & Grammar Assistant Endpoints ---------- */
+/* ---------- AI Writing, Grammar & Detailed Image Prompt Endpoints ---------- */
 
 router.post('/website/ai/key', express.json(), async (req, res) => {
   const key = String(req.body.api_key || '').trim();
@@ -149,7 +158,8 @@ router.post('/website/ai/key', express.json(), async (req, res) => {
 
 router.post('/website/ai/draft', express.json(), async (req, res) => {
   try {
-    const out = await ai.generateDraft(req.body || {});
+    const payload = { ...(req.body || {}), detailedImagePrompt: true };
+    const out = await ai.generateDraft(payload);
     res.json({ ok: true, ...out });
   } catch (e) {
     res.status(e instanceof u.UserError ? 400 : 500).json({
@@ -167,6 +177,34 @@ router.post('/website/ai/improve', express.json(), async (req, res) => {
     res.status(e instanceof u.UserError ? 400 : 500).json({
       ok: false,
       error: e instanceof u.UserError ? e.message : 'Failed to improve text.',
+    });
+  }
+});
+
+router.post('/website/ai/image-prompt', express.json(), async (req, res) => {
+  try {
+    const topic = u.clean(req.body && req.body.topic);
+    if (!topic) throw new u.UserError('Please describe the scene, event, or graphic you need an image prompt for.');
+    const style = u.clean(req.body && req.body.style) || 'documentary photography';
+    const aspect = u.clean(req.body && req.body.aspect) || '16:9 wide banner';
+    if (typeof ai.generateImagePrompt === 'function') {
+      const out = await ai.generateImagePrompt({ topic, style, aspect });
+      return res.json({ ok: true, ...out });
+    }
+    const out = await ai.generateDraft({
+      type: 'image_prompt',
+      topic: `Create a highly detailed, production-ready AI image generation prompt (describing subject, Philippine barangay community setting, lighting, camera lens, composition, colors, and realism, with zero embedded text) for: ${topic}. Style: ${style}. Aspect ratio: ${aspect}.`,
+      detailedImagePrompt: true,
+    });
+    res.json({
+      ok: true,
+      prompt: out.image_prompt || out.body || out.text || '',
+      negative_prompt: out.negative_prompt || 'blurry, distorted faces, watermark, garbled text, low resolution, oversaturated',
+    });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({
+      ok: false,
+      error: e instanceof u.UserError ? e.message : 'Failed to generate detailed image prompt.',
     });
   }
 });
@@ -239,7 +277,6 @@ async function saveItem(req, res, id) {
   const d = COLLECTIONS[type];
   const { item, errors } = await content.save(type, id, req.body, req.files);
   if (errors.length) {
-    // Show the form again with what was typed, so nothing is lost.
     return res.status(400).render('admin/content-form', {
       title: (id ? 'Edit ' : 'New ') + d.singular, type, d, fields: await content.resolveFields(type),
       item: { ...(id ? await content.get(type, id) : {}), ...req.body, id }, flash: { type: 'danger', message: errors.join(' ') },
@@ -351,7 +388,6 @@ router.post('/committees/:id/members/:mid/delete', async (req, res) => {
   res.redirect('/committees/' + id);
 });
 
-// All committee roles of one official on a single page.
 router.get('/website/official/:id/committees', async (req, res, next) => {
   const o = await content.get('official', req.params.id);
   if (!o) return next();
@@ -377,40 +413,94 @@ router.post('/website/official/:id/committees', async (req, res, next) => {
   res.redirect(`/website/official/${o.id}/committees`);
 });
 
-/* ---------- Community concerns ---------- */
+/* ---------- Admin-Only Community Concerns & Publish Approval ---------- */
 
-router.get('/concerns', async (req, res) => {
+router.get('/concerns', u.requireAdmin, async (req, res) => {
+  await ensureFeedbackPublishColumn();
   const status = content.FEEDBACK_STATUSES.includes(req.query.status) ? req.query.status : '';
   const type = content.FEEDBACK_TYPES.includes(req.query.type) ? req.query.type : '';
+  const visibility = ['published', 'unpublished'].includes(req.query.visibility) ? req.query.visibility : '';
   const rows = await db.q(
-    "SELECT * FROM feedback WHERE ($1='' OR status=$1) AND ($2='' OR type=$2) ORDER BY (status='received') DESC, id DESC LIMIT 300",
-    [status, type]
+    `SELECT * FROM feedback
+     WHERE ($1='' OR status=$1)
+       AND ($2='' OR type=$2)
+       AND ($3='' OR ($3='published' AND published=true) OR ($3='unpublished' AND coalesce(published,false)=false))
+     ORDER BY (status='received') DESC, id DESC LIMIT 300`,
+    [status, type, visibility]
   );
-  res.render('admin/concerns', { title: 'Community concerns', rows, status, type, statuses: content.FEEDBACK_STATUSES, types: content.FEEDBACK_TYPES });
+  res.render('admin/concerns', {
+    title: 'Community concerns',
+    rows,
+    status,
+    type,
+    visibility,
+    q: req.query.q || '',
+    statuses: content.FEEDBACK_STATUSES,
+    types: content.FEEDBACK_TYPES,
+  });
 });
 
-router.get('/concerns/:id', async (req, res, next) => {
+router.get('/concerns/:id', u.requireAdmin, async (req, res, next) => {
+  await ensureFeedbackPublishColumn();
   const f = await db.one('SELECT * FROM feedback WHERE id=$1', [u.toInt(req.params.id)]);
   if (!f) return next();
   const logs = await db.q('SELECT * FROM feedback_logs WHERE feedback_id=$1 ORDER BY id', [f.id]);
   res.render('admin/concern', { title: f.tracking_no, f, logs, statuses: content.FEEDBACK_STATUSES });
 });
 
-router.post('/concerns/:id', async (req, res, next) => {
+router.post('/concerns/:id', u.requireAdmin, async (req, res, next) => {
+  await ensureFeedbackPublishColumn();
   const f = await db.one('SELECT * FROM feedback WHERE id=$1', [u.toInt(req.params.id)]);
   if (!f) return next();
   const status = content.FEEDBACK_STATUSES.includes(req.body.status) ? req.body.status : f.status;
   const response = u.clean(req.body.response);
   const note = u.clean(req.body.note);
-  await db.upd('feedback', f.id, { status, response: response || f.response, updated_at: new Date() });
+  const published = req.body.published !== undefined ? Boolean(req.body.published === '1' || req.body.published === true) : Boolean(f.published);
+
+  await db.upd('feedback', f.id, {
+    status,
+    response: response || f.response,
+    published,
+    updated_at: new Date(),
+  });
+
   const action = status !== f.status ? `status: ${f.status} → ${status}` : 'updated';
-  await db.ins('feedback_logs', { feedback_id: f.id, action, note: [note, response && 'Reply: ' + response].filter(Boolean).join(' — ') || null, username: req.user.username });
+  await db.ins('feedback_logs', {
+    feedback_id: f.id,
+    action,
+    note: [note, response && 'Reply: ' + response, published !== Boolean(f.published) && (published ? 'Approved for public display' : 'Removed from public display')].filter(Boolean).join(' — ') || null,
+    username: req.user.username,
+  });
   await u.audit(req, 'updated', 'concern', f.id, `${f.tracking_no} ${action}`);
   if (f.user_id && (status !== f.status || response)) {
     await db.ins('notifications', { user_id: f.user_id, message: `Update on ${f.tracking_no}: ${status}${response ? ' — ' + response : ''}` });
   }
   u.flash(req, 'success', 'Concern updated.');
   res.redirect('/concerns/' + f.id);
+});
+
+router.post('/concerns/:id/publish', u.requireAdmin, async (req, res, next) => {
+  await ensureFeedbackPublishColumn();
+  const f = await db.one('SELECT * FROM feedback WHERE id=$1', [u.toInt(req.params.id)]);
+  if (!f) return next();
+  const nextPublished = req.body.published !== undefined ? String(req.body.published) === '1' : !Boolean(f.published);
+
+  await db.upd('feedback', f.id, { published: nextPublished, updated_at: new Date() });
+  await db.ins('feedback_logs', {
+    feedback_id: f.id,
+    action: nextPublished ? 'approved for public display' : 'unpublished from public display',
+    note: null,
+    username: req.user.username,
+  });
+  await u.audit(req, nextPublished ? 'published' : 'unpublished', 'concern', f.id, f.tracking_no);
+  u.flash(
+    req,
+    'success',
+    nextPublished
+      ? `${f.tracking_no} approved for public display on the Community page.`
+      : `${f.tracking_no} removed from public display.`
+  );
+  res.redirect(req.body.back === 'detail' ? `/concerns/${f.id}` : '/concerns');
 });
 
 /* ---------- Flexible Organizational Chart Builder ---------- */
