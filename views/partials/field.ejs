@@ -19,6 +19,7 @@
       </select>
     <% } else if (f.type === 'image' || f.type === 'pdf') { %>
       <input class="form-control" type="file" id="f_<%= f.key %>" name="<%= f.key %>" accept="<%= f.type === 'pdf' ? 'application/pdf' : 'image/jpeg,image/png,image/webp,image/gif' %>" <%= f.type === 'image' ? 'data-compress' : '' %> <%= f.required && !v ? 'required' : '' %>>
+      <% if (f.type === 'image') { %><a href="#" class="small" data-image-prompt data-kind="tarpaulin" data-subject-from="title"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Make an image prompt (tarpaulin, poster or photo)</a><% } %>
       <% if (v) { %>
         <div class="d-flex align-items-center gap-3 mt-2">
           <% if (f.type === 'image') { %><img class="thumb" src="/files/<%= v %>" alt=""><% } else { %><a href="/files/<%= v %>" target="_blank"><i class="fa-solid fa-file-pdf me-1"></i>Current file</a><% } %>
@@ -28,6 +29,7 @@
       <% } %>
     <% } else if (f.type === 'images') { %>
       <input class="form-control" type="file" id="f_<%= f.key %>" name="<%= f.key %>" accept="image/jpeg,image/png,image/webp" multiple data-compress>
+      <a href="#" class="small" data-image-prompt data-kind="photo" data-subject-from="title"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Make an image prompt</a>
       <% if (Array.isArray(v) && v.length) { %>
         <div class="d-flex flex-wrap gap-3 mt-2">
           <% v.forEach(id => { %><label class="text-center small"><img class="thumb d-block mb-1" src="/files/<%= id %>" alt=""><input type="checkbox" name="<%= f.key %>_remove" value="<%= id %>"> remove</label><% }) %>

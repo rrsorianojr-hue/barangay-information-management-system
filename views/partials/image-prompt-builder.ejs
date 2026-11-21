@@ -1,0 +1,133 @@
+<!-- Image prompt builder: asks for the details, then writes one prompt to paste into an image tool
+     (ChatGPT, Gemini, Canva, Midjourney...). Open it with any element that has data-image-prompt. -->
+<div class="modal fade" id="imgPromptModal" tabindex="-1" aria-labelledby="imgPromptTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="imgPromptTitle"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>Image prompt builder</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Answer what applies, then copy the prompt into ChatGPT, Gemini, Canva or another image tool. This page does not make the image itself.</p>
+        <form id="imgPromptForm" class="row g-2">
+          <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">What are you making?</label>
+            <div class="d-flex flex-wrap gap-2">
+              <% [['tarpaulin','Tarpaulin'],['poster','Poster / flyer'],['social','Social media post'],['photo','Photo (no text)'],['background','Background (certificate / ID)']].forEach(([v, l], i) => { %>
+                <input type="radio" class="btn-check" name="kind" id="ipk_<%= v %>" value="<%= v %>" <%= i === 0 ? 'checked' : '' %>>
+                <label class="btn btn-sm btn-outline-primary" for="ipk_<%= v %>"><%= l %></label>
+              <% }) %>
+            </div>
+          </div>
+          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+            <label class="form-label small mb-0">Size</label>
+            <input class="form-control form-control-sm" name="size" list="ipSizes" placeholder="e.g. 3 x 6 ft">
+            <datalist id="ipSizes"><option value="2 x 3 ft"><option value="3 x 6 ft"><option value="4 x 8 ft"><option value="A4"><option value="1080 x 1080 px (square)"><option value="1080 x 1350 px (portrait)"><option value="1920 x 1080 px (wide)"></datalist>
+          </div>
+          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+            <label class="form-label small mb-0">Orientation</label>
+            <select class="form-select form-select-sm" name="orientation"><option value="">Any</option><option>Landscape (wide)</option><option>Portrait (tall)</option><option>Square</option></select>
+          </div>
+          <div class="col-12" data-for="tarpaulin poster social">
+            <label class="form-label small mb-0">Main title (exact words)</label>
+            <input class="form-control form-control-sm" name="headline" placeholder="e.g. LIBRENG MEDICAL MISSION">
+          </div>
+          <div class="col-12" data-for="tarpaulin poster social">
+            <label class="form-label small mb-0">Second line</label>
+            <input class="form-control form-control-sm" name="subheadline" placeholder="e.g. Para sa mga Senior Citizen ug PWD">
+          </div>
+          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Date</label><input class="form-control form-control-sm" name="date" placeholder="e.g. December 5, 2026"></div>
+          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Time</label><input class="form-control form-control-sm" name="time" placeholder="e.g. 8:00 AM - 12:00 NN"></div>
+          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Venue</label><input class="form-control form-control-sm" name="venue" placeholder="e.g. Barangay Covered Court"></div>
+          <div class="col-md-6" data-for="tarpaulin poster social"><label class="form-label small mb-0">Organizer / sponsors</label><input class="form-control form-control-sm" name="organizer" placeholder="e.g. Barangay Council and RHU"></div>
+          <div class="col-md-6" data-for="tarpaulin poster social"><label class="form-label small mb-0">Other text</label><input class="form-control form-control-sm" name="other_text" placeholder="e.g. Dalhin ang PhilHealth ID"></div>
+          <div class="col-12" data-for="tarpaulin poster social photo background">
+            <label class="form-label small mb-0">What should the picture show?</label>
+            <textarea class="form-control form-control-sm" name="scene" rows="2" placeholder="e.g. Nurses checking blood pressure of smiling elderly residents under a tent"></textarea>
+          </div>
+          <div class="col-md-6" data-for="tarpaulin poster social photo background"><label class="form-label small mb-0">Colors / theme</label><input class="form-control form-control-sm" name="colors" placeholder="e.g. blue and gold, Christmas, fiesta"></div>
+          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+            <label class="form-label small mb-0">Style</label>
+            <select class="form-select form-select-sm" name="style"><option value="">Let the AI choose</option><option>Realistic photo</option><option>Modern flat illustration</option><option>Bold festive design</option><option>Clean formal government design</option><option>Watercolor</option></select>
+          </div>
+          <div class="col-12" data-for="tarpaulin poster social background">
+            <label class="form-label small mb-0">Logos</label>
+            <input class="form-control form-control-sm" name="logos" value="Leave space for the barangay seal (left) and municipal seal (right)">
+          </div>
+          <div class="col-12"><label class="form-label small mb-0">Anything else</label><input class="form-control form-control-sm" name="notes"></div>
+        </form>
+        <div id="imgPromptOut" class="mt-3" style="display:none">
+          <label class="form-label small fw-semibold mb-1">Your prompt</label>
+          <textarea class="form-control form-control-sm" id="imgPromptText" rows="7"></textarea>
+          <div class="small text-muted mt-1" id="imgPromptNeg"></div>
+          <div class="small text-success mt-1" id="imgPromptTips"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="small text-danger me-auto" id="imgPromptErr"></span>
+        <button type="button" class="btn btn-outline-secondary" id="imgPromptCopy" style="display:none"><i class="fa-regular fa-copy me-1"></i>Copy prompt</button>
+        <button type="button" class="btn btn-primary" id="imgPromptGo"><i class="fa-solid fa-sparkles me-1"></i>Write the prompt</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const modalEl = document.getElementById('imgPromptModal');
+  if (!modalEl || modalEl.dataset.ready) return;
+  modalEl.dataset.ready = '1';
+  const form = document.getElementById('imgPromptForm');
+  const showFor = () => {
+    const kind = form.querySelector('input[name="kind"]:checked').value;
+    form.querySelectorAll('[data-for]').forEach((el) => { el.style.display = el.dataset.for.split(' ').includes(kind) ? '' : 'none'; });
+  };
+  form.addEventListener('change', (e) => { if (e.target.name === 'kind') showFor(); });
+  showFor();
+
+  // Openers: any [data-image-prompt]; data-kind and data-subject-from (a field name to copy) are optional.
+  document.addEventListener('click', (e) => {
+    const opener = e.target.closest('[data-image-prompt]');
+    if (!opener) return;
+    e.preventDefault();
+    if (opener.dataset.kind) {
+      const r = form.querySelector(`input[name="kind"][value="${opener.dataset.kind}"]`);
+      if (r) { r.checked = true; showFor(); }
+    }
+    const src = opener.dataset.subjectFrom && document.querySelector(`[name="${opener.dataset.subjectFrom}"]`);
+    if (src && src.value && !form.headline.value) form.headline.value = src.value;
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  });
+
+  const go = document.getElementById('imgPromptGo');
+  const copy = document.getElementById('imgPromptCopy');
+  const err = document.getElementById('imgPromptErr');
+  go.addEventListener('click', async () => {
+    err.textContent = '';
+    const body = Object.fromEntries(new FormData(form).entries());
+    go.disabled = true;
+    go.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Writing...';
+    try {
+      const r = await fetch('/website/ai/image-prompt-builder', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not write the prompt.');
+      document.getElementById('imgPromptText').value = data.prompt || '';
+      document.getElementById('imgPromptNeg').textContent = data.negative_prompt ? 'Avoid: ' + data.negative_prompt : '';
+      document.getElementById('imgPromptTips').textContent = data.tips || '';
+      document.getElementById('imgPromptOut').style.display = '';
+      copy.style.display = '';
+    } catch (e2) {
+      err.textContent = e2.message;
+    } finally {
+      go.disabled = false;
+      go.innerHTML = '<i class="fa-solid fa-sparkles me-1"></i>Write the prompt';
+    }
+  });
+  copy.addEventListener('click', () => {
+    const t = document.getElementById('imgPromptText');
+    const neg = document.getElementById('imgPromptNeg').textContent;
+    navigator.clipboard.writeText(t.value + (neg ? '\n\n' + neg : ''));
+    copy.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
+    setTimeout(() => { copy.innerHTML = '<i class="fa-regular fa-copy me-1"></i>Copy prompt'; }, 1600);
+  });
+})();
+</script>

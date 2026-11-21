@@ -4,6 +4,7 @@
     <div class="card p-4 mt-4">
       <h1 class="h4 mb-3 text-center"><i class="fa-solid fa-landmark text-primary me-2"></i>Sign in</h1>
       <form method="post" action="/login">
+        <% if (locals.next) { %><input type="hidden" name="next" value="<%= next %>"><% } %>
         <label class="form-label">Username</label>
         <input class="form-control mb-3" name="username" autocomplete="username" required autofocus>
         <label class="form-label">Password</label>

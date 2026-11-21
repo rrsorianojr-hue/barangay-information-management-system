@@ -118,7 +118,7 @@ router.get('/', async (req, res) => {
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
   const [requests, permits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs, eidCard] = await Promise.all([
-    db.q('SELECT r.*, t.name AS template_name, t.fee FROM requests r JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC', [rid]),
+    db.q("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC", [rid]),
     db.q('SELECT * FROM permits WHERE resident_id=$1 ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
     db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY category, name'),
@@ -177,6 +177,7 @@ router.get('/', async (req, res) => {
     incidentTypes: INCIDENT_TYPES,
     today: u.today(),
     tab: String(req.query.tab || ''),
+    preselect: u.toInt(req.query.template) || 0,
   });
 });
 
@@ -191,7 +192,9 @@ router.post('/request-eid', async (req, res) => {
   if (notVerified(req, resident)) return res.redirect('/portal');
 
   const mode = req.body.mode === 'physical' ? 'physical' : 'digital';
-  const idNo = resident.barangay_id_no || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+  await require('../lib/numbering').syncResidents([resident.id]);
+  const numbered = await db.one('SELECT barangay_id_no FROM residents WHERE id=$1', [resident.id]);
+  const idNo = (numbered && numbered.barangay_id_no) || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
   const token = resident.barangay_id_token || crypto.randomBytes(16).toString('hex');
 
   await db.upd('residents', resident.id, {
@@ -201,19 +204,17 @@ router.post('/request-eid', async (req, res) => {
   });
 
   if (mode === 'physical') {
-    const idTpl = await db.one("SELECT id FROM templates WHERE active AND lower(name) LIKE '%id%' ORDER BY id LIMIT 1");
-    if (idTpl) {
-      const existingReq = await db.one(
-        "SELECT id FROM requests WHERE resident_id=$1 AND template_id=$2 AND status='pending'",
-        [resident.id, idTpl.id]
-      );
-      if (!existingReq) {
-        await db.ins('requests', {
-          resident_id: resident.id,
-          template_id: idTpl.id,
-          purpose: `Official Printed Barangay ID Card (${idNo})`,
-        });
-      }
+    // A printed ID card is its own request type, never a certificate template.
+    const existingReq = await db.one(
+      "SELECT id FROM requests WHERE resident_id=$1 AND kind='barangay_id' AND status IN ('pending','approved')",
+      [resident.id]
+    );
+    if (!existingReq) {
+      await db.ins('requests', {
+        resident_id: resident.id,
+        kind: 'barangay_id',
+        purpose: `Official Printed Barangay ID Card (${idNo})`,
+      });
     }
     await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
     u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted. You can also use or print your digital e-ID below right now.`);
@@ -243,7 +244,7 @@ router.post('/requests', async (req, res) => {
     u.flash(req, 'danger', 'That document or permit is not available for online portal requests.');
     return res.redirect('/portal?tab=request');
   }
-  if (template.category === 'certificate') {
+  if (String(template.category || '').toLowerCase() !== 'permit') {
     if (!u.clean(req.body.purpose)) {
       u.flash(req, 'danger', 'Please state the purpose of the document.');
       return res.redirect('/portal?tab=request');

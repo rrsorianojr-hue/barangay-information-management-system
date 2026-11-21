@@ -7,6 +7,7 @@ const db = require('../db');
 const u = require('../lib/util');
 const fields = require('../lib/resident-fields');
 const letterhead = require('../lib/letterhead');
+const docs = require('../lib/docs');
 
 function getAllowedSitioIds(user) {
   if (!user || user.role === 'resident') return [];
@@ -110,7 +111,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
     // Fetch saved document templates if table exists, otherwise fallback to built-in templates
     let templates = [];
     try {
-      templates = await db.q('SELECT id, name, body, fee FROM templates WHERE coalesce(active,true) ORDER BY name');
+      templates = await db.q('SELECT id, name, body, fee, category, layout FROM templates WHERE coalesce(active,true) ORDER BY name');
     } catch (e) {
       try {
         templates = await db.q('SELECT id, name, body, fee FROM templates ORDER BY name');
@@ -121,6 +122,17 @@ router.get('/api/offline/bootstrap', async (req, res) => {
 
     const customFields = await fields.active();
     const settings = await u.getSettings();
+    // Same title, signatories and fonts as the online print of each template.
+    templates = templates.map((t) => {
+      const layout = docs.layoutOf(t);
+      return {
+        id: t.id, name: t.name, body: t.body, fee: t.fee, category: t.category,
+        title: layout.title || t.name,
+        font_css: layout.font_css,
+        signatories: docs.signatories(layout, settings),
+        show_applicant_signature: layout.show_applicant_signature !== false,
+      };
+    });
     const offlineLetterhead = await resolveOfflineLetterhead(settings);
 
     res.json({
@@ -133,6 +145,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
         captain: settings.punong_barangay || settings.captain || '',
         secretary: settings.secretary || '',
         treasurer: settings.treasurer || '',
+        captain_name: settings.captain || '',
         address: settings.address || '',
       },
       letterhead: offlineLetterhead,
@@ -196,7 +209,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             middle_name: u.clean(payload.middle_name),
             last_name: lastName,
             suffix: u.clean(payload.suffix),
-            birthdate: /^\d{4}-\d{2}-\d{2}$/.test(payload.birthdate || '') ? payload.birthdate : null,
+            birthdate: u.checkBirthdate(payload.birthdate),
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : null,
             civil_status: u.clean(payload.civil_status),
             citizenship: u.clean(payload.citizenship) || 'Filipino',
@@ -237,7 +250,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             middle_name: payload.middle_name !== undefined ? u.clean(payload.middle_name) : existing.middle_name,
             last_name: u.clean(payload.last_name) || existing.last_name,
             suffix: payload.suffix !== undefined ? u.clean(payload.suffix) : existing.suffix,
-            birthdate: /^\d{4}-\d{2}-\d{2}$/.test(payload.birthdate || '') ? payload.birthdate : existing.birthdate,
+            birthdate: u.checkBirthdate(payload.birthdate) || existing.birthdate,
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : existing.sex,
             civil_status: payload.civil_status !== undefined ? u.clean(payload.civil_status) : existing.civil_status,
             occupation: payload.occupation !== undefined ? u.clean(payload.occupation) : existing.occupation,

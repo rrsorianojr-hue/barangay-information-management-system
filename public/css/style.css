@@ -369,6 +369,10 @@ body.site { font-size: 17px; line-height: 1.65; background: #fff; }
 .paper-sign .applicant { display: flex; align-items: flex-end; gap: 18px; }
 .paper-sign .signatories { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 28px 32px; }
 .paper-sign .line { border-top: 1px solid #000; min-width: 220px; text-align: center; padding-top: 4px; font-size: .95em; }
+/* Officials: printed name sits on the signature line, position directly below it. */
+.paper-sign .line.signer { border-top: 0; padding-top: 0; }
+.paper-sign .sig-name { font-weight: bold; padding-top: 30px; border-bottom: 1px solid #000; line-height: 1.2; }
+.paper-sign .sig-pos { padding-top: 2px; line-height: 1.2; }
 .thumb-box { width: 1in; height: 1.1in; border: 1px solid #000; font-size: .7em; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; }
 .paper-foot { margin-top: 26px; font-size: .8em; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; position: relative; }
 .report { background: #fff; max-width: 10.5in; margin: 0 auto 24px; padding: .5in; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); font-family: 'Source Sans 3', Arial, sans-serif; color: #000; }

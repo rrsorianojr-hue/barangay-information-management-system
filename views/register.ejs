@@ -33,7 +33,7 @@
 
         <div class="col-md-4">
           <label class="form-label">Birthdate *</label>
-          <input class="form-control" type="date" name="birthdate" value="<%= form.birthdate || '' %>" required>
+          <input class="form-control" type="date" name="birthdate" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>" value="<%= form.birthdate || '' %>" required>
         </div>
         <div class="col-md-4">
           <label class="form-label">Sex</label>

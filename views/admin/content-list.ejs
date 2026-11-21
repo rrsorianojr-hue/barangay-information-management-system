@@ -31,13 +31,38 @@
           <% }) %>
           <td class="text-end text-nowrap">
             <% if (type === 'official') { %><a class="btn btn-sm btn-outline-primary" href="/website/official/<%= r.id %>/committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a><% } %>
+            <% if (type === 'post') { %>
+              <button type="button" class="btn btn-sm btn-outline-primary" title="Share on Facebook"
+                      data-fb-share="/news/<%= r.id %>" data-fb-text="<%= [r.title, r.summary].filter(Boolean).join('
+
+') %>"><i class="fa-brands fa-facebook"></i></button>
+            <% } %>
             <a class="btn btn-sm btn-outline-secondary" href="/website/<%= type %>/<%= r.id %>/edit">Edit</a>
             <form class="d-inline" method="post" action="/website/<%= type %>/<%= r.id %>/delete" data-confirm="Delete this <%= d.singular %>? This cannot be undone."><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button></form>
           </td>
         </tr>
       <% }) %>
-      <% if (!rows.length) { %><tr><td colspan="<%= d.columns.length + 2 %>" class="text-center text-muted py-4">Nothing here yet.</td></tr><% } %>
+      <% if (!rows.length) { %><tr><td colspan="<%= d.columns.length + 2 %>" class="text-center text-muted py-4">Nothing here yet.
+        <% if (type === 'service' || type === 'hotline') { %>
+          <form method="post" action="/website/<%= type %>/load-standard" class="mt-2"><button class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-list-check me-1"></i>Load the standard <%= type === 'service' ? 'barangay services' : 'emergency hotlines' %></button></form>
+        <% } %>
+      </td></tr><% } %>
     </tbody>
   </table>
 </div>
 <%- include('../partials/foot') %>
+
+<script>
+// Share to Facebook from a personal account: the post text is copied, then Facebook's own
+// share box opens with the link. Paste the text there and click Post.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-fb-share]');
+  if (!b) return;
+  const url = location.origin + b.dataset.fbShare;
+  try { await navigator.clipboard.writeText((b.dataset.fbText || '') + '
+
+' + url); } catch (err) { /* clipboard blocked */ }
+  window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url), 'fbshare', 'width=640,height=560');
+  b.title = 'Text copied. Paste it in the Facebook box.';
+});
+</script>

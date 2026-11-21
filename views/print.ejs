@@ -67,6 +67,7 @@
       <span><i class="fa-solid fa-qrcode"></i> Include Verification QR</span>
     </label>
   <% } %>
+  <%- include('partials/print-tools', { sheet: '.paper', defaults: [0.6, 0.75, 0.6, 0.75], docName: title }) %>
   <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print / Save as PDF</button>
 </div>
 <div class="paper paper-<%= layout.paper %>">
@@ -113,7 +114,7 @@
     </div>
     <div class="signatories">
       <% signatories.forEach(s => { %>
-        <div class="line"><b><%= s.name.toUpperCase() %></b><% if (s.position) { %><br><%= s.position %><% } %></div>
+        <div class="line signer"><div class="sig-name"><%= s.name.toUpperCase() %></div><% if (s.position) { %><div class="sig-pos"><%= s.position %></div><% } %></div>
       <% }) %>
     </div>
   </div>

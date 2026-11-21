@@ -10,6 +10,8 @@
   </div>
 </div>
 
+<div class="row g-3 align-items-start">
+<div class="col-xl-7">
 <!-- UPLOAD EXISTING BARANGAY TEMPLATE & AUTO-CONVERT -->
 <div class="card p-3 mb-3 border-primary-subtle bg-light" id="import-existing">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -131,6 +133,51 @@
     <% } %>
   </div>
 </form>
+</div>
+<div class="col-xl-5">
+  <div class="card position-sticky" style="top:1rem">
+    <div class="card-header d-flex justify-content-between align-items-center py-2">
+      <span class="fw-semibold"><i class="fa-solid fa-eye me-1"></i>Live preview <span class="small text-muted fw-normal">(sample resident)</span></span>
+      <span class="small text-muted" id="livePreviewState"></span>
+    </div>
+    <iframe id="livePreview" title="Template preview" style="width:100%;height:78vh;border:0;background:#e9ecef"></iframe>
+  </div>
+</div>
+</div>
+<script>
+(function () {
+  const form = document.getElementById('tplMainForm');
+  const frame = document.getElementById('livePreview');
+  const state = document.getElementById('livePreviewState');
+  if (!form || !frame) return;
+  let timer = null;
+  let seq = 0;
+  async function refresh() {
+    const mine = ++seq;
+    const editor = form.querySelector('.rich-wrap .editor');
+    const field = form.querySelector('textarea[name="body"]');
+    if (editor && field) field.value = editor.innerHTML;
+    const params = new URLSearchParams();
+    for (const [k, v] of new FormData(form).entries()) if (typeof v === 'string') params.append(k, v);
+    state.textContent = 'Updating...';
+    try {
+      const r = await fetch('/templates/preview-live', { method: 'POST', body: params });
+      const html = await r.text();
+      if (mine !== seq) return;
+      frame.srcdoc = html.replace('</head>', '<style>.no-print{display:none!important}</style></head>');
+      state.textContent = r.ok ? '' : 'Preview error';
+    } catch (e) {
+      state.textContent = 'Preview unavailable';
+    }
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 600); };
+  form.addEventListener('input', later);
+  form.addEventListener('change', later);
+  document.querySelectorAll('[data-insert], .editor-bar [data-cmd]').forEach((b) => b.addEventListener('click', later));
+  window.addEventListener('load', refresh);
+  window.refreshTemplatePreview = refresh;
+})();
+</script>
 
 <% if (t.id) { %>
   <form id="deleteTemplateForm" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing issued documents will be kept, but this template will be removed.');"></form>
@@ -171,6 +218,7 @@
         editor.dispatchEvent(new Event('input', { bubbles: true }));
       }
       if (hiddenField) hiddenField.value = html;
+      if (window.refreshTemplatePreview) setTimeout(window.refreshTemplatePreview, 50);
 
       if (data.name && nameInput && !nameInput.value.trim()) nameInput.value = data.name;
       const layoutTitleInput = document.querySelector('input[name="layout_title"]');

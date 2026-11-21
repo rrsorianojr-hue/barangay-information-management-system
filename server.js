@@ -9,6 +9,12 @@ const useSecureCookie = process.env.HTTPS === 'true';
 
 async function main() {
   await db.init();
+  // One-time switch of existing residents to household-based ID numbers.
+  if (!(await db.one("SELECT value FROM settings WHERE key='_resident_ids_v2'"))) {
+    const n = await require('./lib/numbering').syncAll();
+    await db.q("INSERT INTO settings (key, value) VALUES ('_resident_ids_v2','1') ON CONFLICT (key) DO NOTHING");
+    console.log(`Resident ID numbers organized (${n} updated).`);
+  }
   const app = express();
 
   app.set('trust proxy', 1);
@@ -81,6 +87,8 @@ async function main() {
   });
 
   app.use(require('./lib/letterhead').middleware);
+  // AI writing language (English, Tagalog or Bisaya), picked in the staff top bar.
+  app.use(require('./lib/ai').languageMiddleware);
 
   app.use(require('./lib/files').router);
   app.use(require('./routes/site'));
@@ -96,6 +104,15 @@ async function main() {
 
   // Limit staff to the modules and actions their account allows.
   app.use(u.moduleGuard);
+
+  // Keep resident ID numbers in step with households after any change to records.
+  const numbering = require('./lib/numbering');
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && /^\/(residents|households|sitios|api\/offline|portal|register)/.test(req.path)) {
+      res.on('finish', () => { if (res.statusCode < 400) numbering.scheduleSync(); });
+    }
+    next();
+  });
 
   app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/report-builder'));

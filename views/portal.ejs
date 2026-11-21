@@ -15,8 +15,9 @@
   }, locals.portalConfig || {});
 
   const verified = resident && resident.status === 'active';
-  const certs = templates.filter(t => t.category === 'certificate');
-  const permitTypes = templates.filter(t => t.category === 'permit');
+  const isPermitTpl = (t) => String(t.category || '').toLowerCase() === 'permit';
+  const certs = templates.filter(t => !isPermitTpl(t));
+  const permitTypes = templates.filter(isPermitTpl);
   const unread = notifications.filter(n => !n.is_read).length;
   const openRequestsCount = requests.filter(r => r.status === 'pending' || r.status === 'approved').length
     + permits.filter(p => p.status === 'pending' || p.status === 'approved').length;
@@ -297,12 +298,12 @@
                 <option value="">— Choose document or permit —</option>
                 <% if (certs.length) { %>
                   <optgroup label="Certificates and clearances">
-                    <% certs.forEach(t => { %><option value="<%= t.id %>" data-kind="certificate"><%= t.name %> · <%= peso(t.fee) %></option><% }) %>
+                    <% certs.forEach(t => { %><option value="<%= t.id %>" data-kind="certificate" <%= locals.preselect === t.id ? 'selected' : '' %>><%= t.name %> · <%= peso(t.fee) %></option><% }) %>
                   </optgroup>
                 <% } %>
                 <% if (permitTypes.length) { %>
                   <optgroup label="Permits">
-                    <% permitTypes.forEach(t => { %><option value="<%= t.id %>" data-kind="permit"><%= t.name %> · <%= peso(t.fee) %></option><% }) %>
+                    <% permitTypes.forEach(t => { %><option value="<%= t.id %>" data-kind="permit" <%= locals.preselect === t.id ? 'selected' : '' %>><%= t.name %> · <%= peso(t.fee) %></option><% }) %>
                   </optgroup>
                 <% } %>
               </select>

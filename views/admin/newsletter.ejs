@@ -111,6 +111,9 @@
             <% if (fbReady) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect the Facebook Page?')">Disconnect</button><% } %>
           </div>
         </form>
+        <hr>
+        <p class="small mb-2"><b>Using a personal Facebook account?</b> Facebook does not let any app post to a personal account by itself. Use this button: it copies the message and opens Facebook's share box, where you paste it and click Post.</p>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="fbPersonalShare"><i class="fa-brands fa-facebook me-1"></i>Copy message and open Facebook</button>
         <p class="small text-muted mt-3 mb-0">The Facebook link shown on the public website is set in Website content.</p>
       </div>
     </div>
@@ -143,4 +146,15 @@ document.getElementById('aiDraft').addEventListener('click', async (e) => {
 });
 </script>
 
+<script>
+document.getElementById('fbPersonalShare').addEventListener('click', async () => {
+  const f = document.getElementById('newsletterForm');
+  const text = [f.subject.value, f.message.value].filter(Boolean).join('
+
+');
+  if (!text.trim()) { alert('Write the subject and message first.'); return; }
+  try { await navigator.clipboard.writeText(text); } catch (e) { /* clipboard blocked */ }
+  window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(location.origin + '/news'), 'fbshare', 'width=640,height=560');
+});
+</script>
 <%- include('../partials/foot') %>

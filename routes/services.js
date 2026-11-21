@@ -245,20 +245,39 @@ router.post('/templates/ai-import-file', u.requireAdmin, (req, res) => {
 });
 
 // Preview with sample details so the layout can be checked before use.
+// Live preview of the template form while editing (nothing is saved).
+router.post('/templates/preview-live', u.requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const t = {
+    id: 0,
+    name: u.clean(b.name) || 'Template preview',
+    category: (u.clean(b.category) || 'certificate').toLowerCase() === 'permit' ? 'permit' : (u.clean(b.category) || 'certificate'),
+    fee: u.toNum(b.fee),
+    body: u.sanitizeHtml(b.body || ''),
+    layout: JSON.stringify(docs.layoutFromForm(b)),
+  };
+  req.query.qr = '0';
+  return renderTemplateSample(req, res, t, null);
+});
+
 router.get('/templates/:id/preview', async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [u.toInt(req.params.id)]);
   if (!t) return next();
+  return renderTemplateSample(req, res, t, `/templates/${t.id}/edit`);
+});
+
+async function renderTemplateSample(req, res, t, back) {
   const sample = { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
   const isPermit = String(t.category || '').toLowerCase() === 'permit';
   const body = isPermit
     ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
     : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000' });
   await renderPrint(req, res, {
-    template: t, title: t.name, body, back: `/templates/${t.id}/edit`,
+    template: t, title: t.name, body, back,
     values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000', amount: t.fee, date: u.fmtDate(u.today()) },
-    verifyMeta: { kind: 'sample', id: t.id, controlNo: 'SAMPLE-00000' },
+    verifyMeta: t.id ? { kind: 'sample', id: t.id, controlNo: 'SAMPLE-00000' } : null,
   });
-});
+}
 
 async function saveTemplate(req, res, id) {
   const b = req.body;
@@ -451,8 +470,9 @@ router.post('/documents/:id/delete', requireServicesEdit, async (req, res, next)
 router.get('/requests', async (req, res) => {
   const status = ['pending', 'approved', 'released', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
   const rows = await db.q(
-    `SELECT q.*, t.name AS template_name, t.fee, r.first_name, r.middle_name, r.last_name, r.suffix
-     FROM requests q JOIN templates t ON t.id=q.template_id JOIN residents r ON r.id=q.resident_id
+    `SELECT q.*, CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name,
+       coalesce(t.fee,0) AS fee, r.first_name, r.middle_name, r.last_name, r.suffix
+     FROM requests q LEFT JOIN templates t ON t.id=q.template_id JOIN residents r ON r.id=q.resident_id
      WHERE q.status=$1 ORDER BY q.id DESC LIMIT 300`,
     [status]
   );
@@ -465,8 +485,23 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
   const action = req.params.action;
   const r = await db.one('SELECT * FROM requests WHERE id=$1', [id]);
   if (!r || !['approve', 'reject', 'release'].includes(action)) return next();
-  const template = await db.one('SELECT * FROM templates WHERE id=$1', [r.template_id]);
+  const isId = r.kind === 'barangay_id';
+  const template = isId
+    ? { name: 'Printed Barangay ID card', fee: 0 }
+    : await db.one('SELECT * FROM templates WHERE id=$1', [r.template_id]);
+  if (!template) {
+    u.flash(req, 'danger', 'The document template for this request no longer exists. Reject the request or ask the resident to request again.');
+    return res.redirect('/requests');
+  }
   const handled = { handled_by: req.user.id, handled_at: new Date() };
+
+  if (isId && action === 'approve' && r.status === 'pending') {
+    await db.upd('requests', id, { status: 'approved', ...handled });
+    await u.audit(req, 'approved', 'request', id, template.name);
+    await u.notifyResident(r.resident_id, 'Your printed Barangay ID card is being prepared. You will be notified when it is ready for pickup.');
+    u.flash(req, 'success', 'ID request approved. Print the card below.');
+    return res.redirect('/requests?status=approved');
+  }
 
   if (action === 'approve' && r.status === 'pending') {
     const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);

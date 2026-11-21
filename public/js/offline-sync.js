@@ -273,6 +273,16 @@
     flex: 1;
     text-align: center;
   }
+  .sig-name {
+    font-weight: bold;
+    padding-top: 30px;
+    border-bottom: 1px solid #000;
+    line-height: 1.2;
+  }
+  .sig-pos {
+    padding-top: 2px;
+    margin-bottom: 8px;
+  }
   .sig-line {
     border-top: 1px solid #000;
     margin-top: 38px;
@@ -466,16 +476,22 @@
       const sitioLine = [resident.address, sitioObj ? 'Sitio ' + sitioObj.name : ''].filter(Boolean).join(', ') || 'this Barangay';
       const generatedCtrlNo = controlNo || `OFF-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+      // The same values the online certificate uses, so a template prints the same way offline.
       const vars = {
-        full_name: esc(fullNameStr.toUpperCase()),
+        full_name: esc(fullNameStr),
         first_name: esc(resident.first_name || ''),
         last_name: esc(resident.last_name || ''),
-        age: esc(calcAge(resident.birthdate) || 'legal'),
+        age: esc(calcAge(resident.birthdate) || ''),
         sex: esc(resident.sex || ''),
-        civil_status: esc((resident.civil_status || 'Single').toLowerCase()),
-        citizenship: esc(resident.citizenship || 'Filipino'),
+        civil_status: esc(resident.civil_status || ''),
+        citizenship: esc(resident.citizenship || ''),
         occupation: esc(resident.occupation || ''),
-        address: esc(resident.address || ''),
+        address: esc(sitioLine),
+        purok: esc(resident.purok || ''),
+        captain: esc(barangay.captain_name || barangay.captain || ''),
+        secretary: esc(barangay.secretary || ''),
+        treasurer: esc(barangay.treasurer || ''),
+        ctc_no: '',
         sitio: esc(sitioObj ? sitioObj.name : ''),
         sitio_line: esc(sitioLine),
         purpose: esc(purpose || 'Whatever legal purpose it may serve'),
@@ -503,7 +519,7 @@
         bodyHtml: `
           ${lhHtml}
           <div style="text-align:right;font-family:Arial,sans-serif;font-size:9.5pt;">Control No.: <strong>${esc(generatedCtrlNo)}</strong></div>
-          <div class="doc-title">${esc(tpl.name)}</div>
+          <div class="doc-title">${esc(tpl.title || tpl.name)}</div>
           <div class="doc-body">${filledBody}</div>
           <div class="sig-grid">
             <div class="sig-box" style="text-align:left;font-size:10pt;">
@@ -514,10 +530,10 @@
               <div>Date Issued: <strong>${esc(formatLongDate(now))}</strong></div>
             </div>
             <div class="sig-box">
-              <div style="text-align:left;margin-bottom:6px;">Approved by:</div>
-              <div class="sig-line">${esc(captainName)}</div>
-              <div>Punong Barangay</div>
-              ${secretaryName ? `<div style="margin-top:26px;text-align:left;font-size:10pt;">Attested by:<br><strong>${esc(secretaryName.toUpperCase())}</strong><br>Barangay Secretary</div>` : ''}
+              ${(Array.isArray(tpl.signatories) && tpl.signatories.length
+                ? tpl.signatories
+                : [{ name: captainName, position: 'Punong Barangay' }].concat(secretaryName ? [{ name: secretaryName, position: 'Barangay Secretary' }] : []))
+                .map((sg) => `<div class="sig-name">${esc(String(sg.name || '').toUpperCase())}</div><div class="sig-pos">${esc(sg.position || '')}</div>`).join('')}
             </div>
           </div>
         `,

@@ -88,6 +88,9 @@ async function ensureMigrations() {
     'ALTER TABLE sitios ADD COLUMN IF NOT EXISTS description TEXT',
     'ALTER TABLE households ADD COLUMN IF NOT EXISTS head_name TEXT',
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
+    "ALTER TABLE requests ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'document'",
+    'ALTER TABLE requests ALTER COLUMN template_id DROP NOT NULL',
+    "UPDATE requests SET kind='barangay_id', template_id=NULL WHERE coalesce(kind,'document')='document' AND purpose LIKE 'Official Printed Barangay ID Card%' AND status='pending'",
     // Multi-family household suffixes (NULL if single family; A, B, C... when families share a household)
     'ALTER TABLE families ADD COLUMN IF NOT EXISTS family_letter TEXT',
     'ALTER TABLE families ADD COLUMN IF NOT EXISTS family_hh_no TEXT',
@@ -170,7 +173,7 @@ async function init() {
     await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [key, value]);
   }
   // Secrets live under keys starting with "_" so they are never sent to pages.
-  for (const key of ['smtp_pass', 'session_secret']) {
+  for (const key of ['smtp_pass', 'session_secret', 'ai_api_key']) {
     const old = await one('SELECT value FROM settings WHERE key=$1', [key]);
     if (old) {
       if (old.value) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', ['_' + key, old.value]);

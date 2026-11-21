@@ -37,15 +37,15 @@
 
   <form method="post" action="/website/home-photos" enctype="multipart/form-data" class="row g-2 align-items-end border rounded p-3 bg-light mb-3">
     <div class="col-md-5">
-      <label class="form-label small fw-semibold mb-1">Select image (JPG, PNG, WebP)</label>
-      <input class="form-control form-control-sm" type="file" name="photo" accept="image/png,image/jpeg,image/webp" required>
+      <label class="form-label small fw-semibold mb-1">Select one or more images (JPG, PNG, WebP)</label>
+      <input class="form-control form-control-sm" type="file" name="photo" accept="image/png,image/jpeg,image/webp" multiple data-compress required>
     </div>
     <div class="col-md-5">
       <label class="form-label small fw-semibold mb-1">Caption / description (optional)</label>
       <input class="form-control form-control-sm" type="text" name="caption" maxlength="160" placeholder="e.g. Barangay Hall facade, Medical Mission, Clean-up Drive">
     </div>
     <div class="col-md-2 d-grid">
-      <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-upload me-1"></i>Upload Photo</button>
+      <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-upload me-1"></i>Upload Photos</button>
     </div>
   </form>
 
@@ -126,51 +126,17 @@
   </form>
 </div>
 
-<!-- DETAILED AI IMAGE PROMPT GENERATOR -->
+<!-- IMAGE PROMPT BUILDER -->
 <div class="card p-4" id="ai-image-prompt-studio">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
-      <h2 class="h5 mb-0"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>Detailed AI Image Prompt Studio</h2>
-      <p class="text-muted small mb-0">Generate rich, publication-grade image prompts for barangay banners, announcements, and project visuals.</p>
+      <h2 class="h5 mb-0"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>Image prompt builder</h2>
+      <p class="text-muted small mb-0">Answer a few questions and get a prompt for a tarpaulin, poster, social media post, photo or certificate background. Paste it into ChatGPT, Gemini or Canva.</p>
     </div>
-    <% if (!aiConfigured) { %>
-      <span class="badge text-bg-warning">Configure AI API key in Settings / Content Editor first</span>
-    <% } %>
-  </div>
-
-  <div class="row g-2 align-items-end border rounded p-3 bg-light">
-    <div class="col-md-5">
-      <label class="form-label small fw-semibold mb-1">Scene / Event / Graphic Subject *</label>
-      <input class="form-control form-control-sm" id="aiImgTopic" placeholder="e.g. Barangay medical mission & free checkup for senior citizens">
-    </div>
-    <div class="col-md-3">
-      <label class="form-label small fw-semibold mb-1">Visual Style</label>
-      <select class="form-select form-select-sm" id="aiImgStyle">
-        <option value="documentary photojournalism">Documentary Photojournalism</option>
-        <option value="clean civic flat illustration">Clean Civic Flat Illustration</option>
-        <option value="warm community editorial photography">Warm Community Editorial Photo</option>
-        <option value="modern public service infographic banner">Modern Public Service Banner</option>
-      </select>
-    </div>
-    <div class="col-md-2">
-      <label class="form-label small fw-semibold mb-1">Aspect Ratio</label>
-      <select class="form-select form-select-sm" id="aiImgAspect">
-        <option value="16:9 wide banner">16:9 Banner</option>
-        <option value="4:3 news post">4:3 Post</option>
-        <option value="1:1 square social">1:1 Square</option>
-      </select>
-    </div>
-    <div class="col-md-2 d-grid">
-      <button class="btn btn-sm btn-primary" type="button" id="aiImgGenerateBtn"><i class="fa-solid fa-sparkles me-1"></i>Generate Prompt</button>
-    </div>
-  </div>
-
-  <div id="aiImgOutputWrap" class="mt-3" style="display:none;">
-    <label class="form-label small fw-semibold mb-1">Detailed Positive Prompt</label>
-    <textarea class="form-control form-control-sm font-monospace mb-2" id="aiImgPromptOut" rows="3" readonly></textarea>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <small class="text-muted" id="aiImgNegOut"></small>
-      <button type="button" class="btn btn-sm btn-outline-secondary" id="aiImgCopyBtn"><i class="fa-regular fa-copy me-1"></i>Copy Prompt</button>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" data-image-prompt data-kind="tarpaulin"><i class="fa-solid fa-scroll me-1"></i>Tarpaulin</button>
+      <button type="button" class="btn btn-outline-primary" data-image-prompt data-kind="social">Social post</button>
+      <button type="button" class="btn btn-outline-primary" data-image-prompt data-kind="photo">Photo</button>
     </div>
   </div>
 </div>

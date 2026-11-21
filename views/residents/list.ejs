@@ -144,6 +144,11 @@
                 <option value="<%= s.id %>"><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
               <% }) %>
             </select>
+            <select class="form-select form-select-sm" name="move_scope" title="For residents who belong to a household" style="width:auto; display:inline-block;">
+              <option value="household">Household members: move the whole household</option>
+              <option value="family">Household members: move their family only</option>
+              <option value="self">Household members: move only the selected person</option>
+            </select>
           </span>
 
           <!-- Sub-control: Boolean Tag -->
@@ -189,7 +194,7 @@
             </span>
           <% } %>
 
-          <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return confirm('Apply this bulk action to all selected residents?')">Apply</button>
+          <button type="submit" class="btn btn-sm btn-outline-dark" onclick="return bulkConfirm()">Apply</button>
         </div>
         <div class="small text-muted">Showing <b><%= rows.length %></b> of <b><%= total.toLocaleString('en-PH') %></b></div>
       </div>
@@ -348,6 +353,18 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
+
+  // If nothing is ticked, Apply uses the resident currently open in the preview.
+  window.bulkConfirm = function () {
+    let ticked = document.querySelectorAll('.row-cb:checked');
+    if (!ticked.length) {
+      const open = document.querySelector('.resident-preview-row.table-active .row-cb');
+      if (open) { open.checked = true; ticked = [open]; }
+    }
+    if (!ticked.length) { alert('Tick the box beside at least one resident first.'); return false; }
+    if (!document.getElementById('bulkActionSelect').value) { alert('Choose a bulk action first.'); return false; }
+    return confirm('Apply this action to ' + ticked.length + ' selected resident(s)?');
+  };
 
   window.openResidentPreview = function (tr) {
     document.querySelectorAll('.resident-preview-row').forEach(row => row.classList.remove('table-active'));

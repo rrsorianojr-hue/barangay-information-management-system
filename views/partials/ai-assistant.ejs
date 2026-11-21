@@ -64,13 +64,13 @@
 
   <!-- Collapsible API Key Setup -->
   <div id="bimsAiKeyPanel" class="border rounded bg-white p-3 mb-3 <%= locals.aiConfigured ? 'd-none' : '' %>">
-    <label for="bimsAiKeyInput" class="form-label small fw-semibold mb-1">Google Gemini API Key</label>
+    <label for="bimsAiKeyInput" class="form-label small fw-semibold mb-1">Claude API key (admins only)</label>
     <div class="input-group input-group-sm mb-1">
-      <input type="password" id="bimsAiKeyInput" class="form-control" placeholder="Paste your Gemini API key (AIza...)">
+      <input type="password" id="bimsAiKeyInput" class="form-control" placeholder="Paste the Anthropic API key (sk-ant-...)">
       <button type="button" class="btn btn-primary" id="bimsAiKeySave">Save Key</button>
     </div>
     <div class="d-flex justify-content-between align-items-center">
-      <small class="text-muted">Get a free key at <strong>aistudio.google.com</strong>. Saved securely in your database settings.</small>
+      <small class="text-muted">Create a key at <strong>console.anthropic.com</strong> (billed per use). It is stored privately and never shown again. Without it, the built-in Groq service is used.</small>
       <small id="bimsAiKeyMsg" class="fw-semibold"></small>
     </div>
   </div>
@@ -209,6 +209,26 @@
     if (undoBtn) undoBtn.classList.remove('d-none');
   }
 
+  // The writable fields actually on this form, so the AI fills exactly these.
+  function collectFormFields() {
+    if (!form) return [];
+    const out = [];
+    const seen = new Set();
+    form.querySelectorAll('input[name], textarea[name], select[name]').forEach((el) => {
+      const name = el.name;
+      if (seen.has(name) || ['file', 'hidden', 'checkbox', 'radio', 'password'].includes(el.type) && !el.closest('.rich-wrap')) return;
+      if (el.type === 'file') return;
+      seen.add(name);
+      const box = el.closest('.mb-3, .col-12, .col-md-6, .col-md-4, .col-lg-6, div');
+      const labelEl = (el.id && form.querySelector(`label[for="${el.id}"]`)) || (box && box.querySelector('label'));
+      const label = (labelEl ? labelEl.textContent : name).replace(/\s+/g, ' ').trim().slice(0, 80);
+      const kind = el.closest('.rich-wrap') ? 'html' : el.tagName === 'SELECT' ? 'choice' : el.type === 'date' ? 'date (YYYY-MM-DD)' : el.tagName === 'TEXTAREA' ? 'multi-line text' : 'text';
+      const choices = el.tagName === 'SELECT' ? Array.from(el.options).map((o) => o.textContent.trim()).filter(Boolean).slice(0, 30) : undefined;
+      out.push({ name, label, kind, choices });
+    });
+    return out.slice(0, 30);
+  }
+
   // 2. Auto-Generate Draft Button
   const genBtn = document.getElementById('bimsAiGenerateBtn');
   genBtn?.addEventListener('click', async () => {
@@ -225,6 +245,7 @@
       existingCategory: catSelect ? catSelect.value : '',
       targetField: targetSelect ? targetSelect.value : '',
       targetLabel: targetSelect ? targetSelect.selectedOptions[0]?.dataset.label : '',
+      formFields: collectFormFields(),
     };
 
     const origLabel = genBtn.innerHTML;

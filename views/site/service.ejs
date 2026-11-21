@@ -2,7 +2,8 @@
 <%- include('_banner', { heading: s.name, parent: ['/services', 'Services'], sub: s.summary }) %>
 <% const fee = s.fee || (t ? (Number(t.fee) > 0 ? 'PHP ' + Number(t.fee).toFixed(2) : 'Free') : '—');
    const lines = v => String(v || '').split('\n').filter(Boolean);
-   const portal = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register'; %>
+   const requestUrl = t ? '/portal?tab=request&template=' + t.id : '/portal';
+   const portal = user ? (user.role === 'resident' ? requestUrl : '/documents/new?template=' + (t ? t.id : '')) : '/login?next=' + encodeURIComponent(requestUrl); %>
 <div class="container py-5">
   <div class="row g-5">
     <div class="col-lg-8">

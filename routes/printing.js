@@ -1,6 +1,7 @@
 // RBAC-locked resident, family, and household print builder, National ID-style Barangay ID, Household Stickers, ExcelJS & Form Auto-Fill.
 const express = require('express');
 const router = express.Router();
+const docxForm = require('../lib/docx-form');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -1440,14 +1441,17 @@ router.post('/residents/form-fill/analyze', (req, res) => {
       return res.redirect('/residents/form-fill');
     }
     if (!req.file) {
-      u.flash(req, 'danger', 'Please select an Excel (.xlsx, .xls) or CSV form template to upload.');
+      u.flash(req, 'danger', 'Please select a Word (.docx), Excel (.xlsx, .xls) or CSV form to upload.');
       return res.redirect('/residents/form-fill');
     }
     try {
       const s = res.locals.settings || {};
       const allowedSitios = getUserAllowedSitios(req.user);
       const o = await options(s, allowedSitios);
-      const inspected = inspectUploadedSheet(req.file.buffer, '', o.extraFields);
+      const isDocx = /\.docx$/i.test(req.file.originalname || '');
+      const inspected = isDocx
+        ? docxForm.inspect(req.file.buffer, (label) => detectFormField(label, o.extraFields))
+        : inspectUploadedSheet(req.file.buffer, '', o.extraFields);
       const token = crypto.randomUUID();
       const session = {
         userId: req.user.id,
@@ -1504,6 +1508,32 @@ router.post('/residents/form-fill/generate', express.urlencoded({ extended: true
   for (const col of session.detectedCols) {
     const mapped = String(req.body[`col_map_${col.colIndex}`] || '').trim();
     if (mapped) colMappings.push({ colIndex: col.colIndex, key: mapped });
+  }
+
+  if (session.kind === 'docx') {
+    const rowsValues = rows.map((r, idx) => {
+      const ctx = { rowNum: idx + 1, isFirstInUnit: true, unitCode: r.household_no || '' };
+      const vals = {};
+      for (const m of colMappings) {
+        const v = cellValue(m.key, r, extraFields, c, ctx);
+        vals[m.colIndex] = v == null ? '' : (v instanceof Date ? u.fmtDate(v) : String(v));
+      }
+      return vals;
+    });
+    const placeholder = (i, key) => {
+      try {
+        const v = cellValue(key, rows[i], extraFields, c, { rowNum: i + 1, isFirstInUnit: true, unitCode: rows[i].household_no || '' });
+        return v === undefined ? undefined : (v instanceof Date ? u.fmtDate(v) : String(v == null ? '' : v));
+      } catch (e) {
+        return undefined;
+      }
+    };
+    const out = docxForm.fill(session.buffer, session, rowsValues, placeholder);
+    await u.audit(req, 'auto-filled form', 'residents', null, `${rows.length} resident(s) into ${session.fileName}`);
+    const outName = 'FILLED_' + session.fileName.replace(/[^\w.\- ]+/g, '');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', `attachment; filename="${outName}"`);
+    return res.send(out);
   }
 
   const wb = new ExcelJS.Workbook();

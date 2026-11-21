@@ -42,7 +42,7 @@
     <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<%= v('middle_name') %>"></div>
     <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
     <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
-    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" id="birthdateInput" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>" id="birthdateInput" value="<%= v('birthdate') %>"></div>
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
     <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
@@ -60,6 +60,28 @@
         <% }) %>
       </select>
       <div class="form-text">Mandatory. Only your assigned sitios are listed.</div>
+      <% if (editing && r.household_id) { %>
+        <div id="moveScopeBox" class="border border-warning rounded p-2 mt-2 bg-warning-subtle small" style="display:none">
+          <b>Moving to another sitio.</b> Who moves?
+          <label class="d-block"><input type="radio" name="move_scope" value="household"> The whole household (gets a new household number)</label>
+          <label class="d-block"><input type="radio" name="move_scope" value="family"> Only this person's family</label>
+          <label class="d-block"><input type="radio" name="move_scope" value="self"> Only this person (leaves the household)</label>
+        </div>
+        <script>
+          (function () {
+            const sel = document.getElementById('sitioSelect');
+            const box = document.getElementById('moveScopeBox');
+            const original = <%- JSON.stringify(String(r.sitio_id || '')) %>;
+            const toggle = () => {
+              const moving = sel.value && sel.value !== original;
+              box.style.display = moving ? '' : 'none';
+              box.querySelectorAll('input').forEach((i) => { i.required = !!moving; });
+            };
+            sel.addEventListener('change', toggle);
+            toggle();
+          })();
+        </script>
+      <% } %>
     </div>
     <div class="col-md-8">
       <label class="form-label">Landmark / Street Details <span class="text-muted">(optional)</span></label>

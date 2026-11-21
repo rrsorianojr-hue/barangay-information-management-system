@@ -74,18 +74,20 @@ router.get('/website', async (req, res) => {
 
 router.post('/website/home-photos', files.upload, async (req, res) => {
   try {
-    const up = (req.files || []).find((x) => x.fieldname === 'photo');
-    if (!up) {
-      u.flash(req, 'danger', 'Please choose an image file to upload.');
+    const ups = (req.files || []).filter((x) => x.fieldname === 'photo');
+    if (!ups.length) {
+      u.flash(req, 'danger', 'Please choose at least one image to upload.');
       return res.redirect('/website#home-photos');
     }
-    const fileId = await files.save(up, { kind: 'image' });
     const caption = (u.clean(req.body.caption) || '').slice(0, 160);
     const list = parseJsonSetting(res.locals.settings.home_photos, []);
-    list.push({ id: fileId, caption });
+    for (const up of ups) {
+      const fileId = await files.save(up, { kind: 'image' });
+      list.push({ id: fileId, caption });
+      await u.audit(req, 'added', 'website homepage photo', fileId, caption || `Photo #${fileId}`);
+    }
     await saveSetting('home_photos', JSON.stringify(list));
-    await u.audit(req, 'added', 'website homepage photo', fileId, caption || `Photo #${fileId}`);
-    u.flash(req, 'success', 'Homepage photo uploaded.');
+    u.flash(req, 'success', `${ups.length} homepage photo(s) uploaded.`);
   } catch (e) {
     if (!(e instanceof u.UserError)) throw e;
     u.flash(req, 'danger', e.message);
@@ -145,15 +147,18 @@ router.post('/website/home-links', async (req, res) => {
 
 /* ---------- AI Writing, Grammar & Detailed Image Prompt Endpoints ---------- */
 
-router.post('/website/ai/key', express.json(), async (req, res) => {
+router.post('/website/ai/key', u.requireAdmin, express.json(), async (req, res) => {
   const key = String(req.body.api_key || '').trim();
-  await db.q(
-    "INSERT INTO settings (key, value) VALUES ('ai_api_key', $1) ON CONFLICT (key) DO UPDATE SET value=$1",
-    [key]
-  );
+  const isClaude = /^sk-ant-/.test(key) || req.body.provider === 'claude';
+  const name = isClaude ? '_anthropic_api_key' : '_ai_api_key';
+  if (key) {
+    await db.q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=$2', [name, key]);
+  } else {
+    await db.q("DELETE FROM settings WHERE key IN ('_anthropic_api_key','_ai_api_key','ai_api_key')");
+  }
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'website', null, key ? 'Configured AI API key' : 'Cleared AI API key');
-  res.json({ ok: true, configured: Boolean(key || process.env.GEMINI_API_KEY) });
+  await u.audit(req, 'updated', 'website', null, key ? `Configured ${isClaude ? 'Claude' : 'Groq'} AI key` : 'Cleared AI keys');
+  res.json({ ok: true, configured: await ai.hasApiKey(), provider: await ai.provider() });
 });
 
 router.post('/website/ai/draft', express.json(), async (req, res) => {
@@ -178,6 +183,15 @@ router.post('/website/ai/improve', express.json(), async (req, res) => {
       ok: false,
       error: e instanceof u.UserError ? e.message : 'Failed to improve text.',
     });
+  }
+});
+
+router.post('/website/ai/image-prompt-builder', express.json(), async (req, res) => {
+  try {
+    const out = await ai.buildImagePrompt(req.body || {});
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({ ok: false, error: e instanceof u.UserError ? e.message : 'Could not build the image prompt.' });
   }
 });
 
@@ -249,6 +263,29 @@ router.post('/website/pages', files.upload, async (req, res) => {
 });
 
 /* ---------- Collections (news, officials, services, ...) ---------- */
+
+router.post('/website/:type/load-standard', async (req, res, next) => {
+  const type = req.params.type;
+  if (!['service', 'hotline'].includes(type)) return next();
+  if ((await content.list(type, { all: true })).length) {
+    u.flash(req, 'warning', 'The list already has items, so nothing was added.');
+    return res.redirect('/website/' + type);
+  }
+  const defaults = require('../lib/defaults');
+  const tpl = {};
+  for (const t of await db.q('SELECT id, name FROM templates')) tpl[t.name.toLowerCase()] = String(t.id);
+  let n = 0;
+  if (type === 'service') {
+    for (const s of defaults.services || []) {
+      await content.add('service', { ...s, template: tpl[String(s.template || '').toLowerCase()] || null, active: true, sort: ++n });
+    }
+  } else {
+    for (const h of defaults.hotlines || []) { await content.add('hotline', h); n += 1; }
+  }
+  await u.audit(req, 'loaded standard', type, null, `${n} item(s)`);
+  u.flash(req, 'success', `${n} standard item(s) added. Edit them to match your barangay.`);
+  res.redirect('/website/' + type);
+});
 
 router.get('/website/:type', async (req, res, next) => {
   const d = def(req);

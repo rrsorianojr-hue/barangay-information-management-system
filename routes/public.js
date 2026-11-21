@@ -128,9 +128,16 @@ router.post('/setup', async (req, res) => {
   res.redirect('/settings');
 });
 
+// Only same-site paths are allowed as a return address after signing in.
+const safeNext = (v) => {
+  const s = String(v || '');
+  return /^\/(?![/\\])/.test(s) ? s.slice(0, 300) : '';
+};
+
 router.get('/login', (req, res) => {
-  if (req.user) return res.redirect(homeFor(req.user));
-  res.render('login', { title: 'Sign in' });
+  const next = safeNext(req.query.next);
+  if (req.user) return res.redirect(next || homeFor(req.user));
+  res.render('login', { title: 'Sign in', next });
 });
 
 router.post('/login', async (req, res) => {
@@ -147,7 +154,9 @@ router.post('/login', async (req, res) => {
   }
   attempts.delete(req.ip);
   req.session.uid = user.id;
-  res.redirect(homeFor(user));
+  const next = safeNext(req.body.next);
+  const allowed = next && (user.role !== 'resident' || next.startsWith('/portal'));
+  res.redirect(allowed ? next : homeFor(user));
 });
 
 router.post('/logout', (req, res) => {
@@ -168,13 +177,14 @@ router.post('/register', async (req, res) => {
   const middleName = u.clean(b.middle_name);
   const lastName = u.clean(b.last_name);
   const suffix = u.clean(b.suffix);
-  const birthdate = u.clean(b.birthdate);
+  const birthdate = u.checkBirthdate(b.birthdate);
   const sitioId = u.toInt(b.sitio_id) || 0;
   const sitioRow = sitioId ? await db.one('SELECT id, name FROM sitios WHERE id=$1', [sitioId]) : null;
   const privacyConsent = String(b.privacy_consent || '') === '1';
 
   let error = null;
-  if (!firstName || !lastName || !birthdate) error = 'Please fill in all required personal information fields.';
+  if (!firstName || !lastName) error = 'Please fill in all required personal information fields.';
+  else if (!birthdate) error = 'Please enter a valid birthdate (from 1900 up to today).';
   else if (!sitioRow) error = 'Please select your Sitio.';
   else if (!/^[a-z0-9._]{4,30}$/.test(username)) error = 'Username must be 4-30 characters: letters, numbers, dot or underscore.';
   else if (password.length < 8) error = 'Password must be at least 8 characters.';

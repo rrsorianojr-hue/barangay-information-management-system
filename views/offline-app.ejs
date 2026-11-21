@@ -79,7 +79,7 @@
 
         <div class="col-md-3">
           <label class="form-label small mb-0">Birthdate</label>
-          <input class="form-control" type="date" name="birthdate">
+          <input class="form-control" type="date" name="birthdate" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>">
         </div>
         <div class="col-md-3">
           <label class="form-label small mb-0">Sex</label>

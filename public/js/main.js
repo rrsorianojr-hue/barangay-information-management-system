@@ -246,3 +246,75 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
     toggle();
   }
 })();
+
+// AI writing help on every writing box of the staff pages (descriptions, details, notes...).
+// Pages that already have the full AI assistant keep theirs.
+(function () {
+  if (!document.querySelector('.app-shell') || document.getElementById('bimsAiGenerateBtn')) return;
+  var SKIP = /password|username|email|phone|mobile|search|^q$|url|link|icon|code|no$|_no$|number|token|key/i;
+  function labelFor(el) {
+    var l = el.id && document.querySelector('label[for="' + el.id + '"]');
+    if (!l) { var box = el.closest('.mb-3, .mb-2, [class*="col-"]'); l = box && box.querySelector('label'); }
+    return ((l && l.textContent) || el.getAttribute('placeholder') || el.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  function addButton(host, getText, setText, label, long) {
+    var bar = document.createElement('div');
+    bar.className = 'd-flex gap-2 align-items-center mt-1 small';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-link btn-sm p-0 text-decoration-none';
+    btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI: write / improve';
+    var undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'btn btn-link btn-sm p-0 text-secondary d-none';
+    undo.textContent = 'Undo';
+    var msg = document.createElement('span');
+    msg.className = 'text-muted';
+    var before = null;
+    btn.addEventListener('click', async function () {
+      var form = host.closest('form');
+      var context = {};
+      if (form) {
+        form.querySelectorAll('input[name]:not([type=hidden]):not([type=password]):not([type=file]), select[name]').forEach(function (i) {
+          if (i.value && Object.keys(context).length < 12) context[labelFor(i) || i.name] = i.value;
+        });
+      }
+      btn.disabled = true;
+      msg.textContent = 'Writing...';
+      try {
+        var r = await fetch('/ai/field-suggest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ moduleName: document.title.split('·')[0].trim(), fieldLabel: label, currentValue: getText(), context: context, long: long }),
+        });
+        var data = await r.json();
+        if (!data.ok || !data.suggestion) throw new Error(data.error || 'No suggestion.');
+        before = getText();
+        setText(data.suggestion);
+        undo.classList.remove('d-none');
+        msg.textContent = 'Review before saving.';
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    undo.addEventListener('click', function () { if (before !== null) setText(before); undo.classList.add('d-none'); msg.textContent = ''; });
+    bar.appendChild(btn); bar.appendChild(undo); bar.appendChild(msg);
+    host.insertAdjacentElement('afterend', bar);
+  }
+  document.querySelectorAll('textarea:not([readonly]):not([disabled])').forEach(function (ta) {
+    if (ta.closest('.rich-wrap') || ta.closest('.modal') || SKIP.test(ta.name || '') || ta.dataset.noAi !== undefined) return;
+    addButton(ta, function () { return ta.value; }, function (v) { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, labelFor(ta), Number(ta.getAttribute('rows') || 2) >= 4);
+  });
+  document.querySelectorAll('.rich-wrap').forEach(function (wrap) {
+    var ed = wrap.querySelector('.editor');
+    var field = wrap.querySelector('textarea');
+    if (!ed || !field || document.getElementById('aiFormatTplBtn')) return;
+    addButton(wrap, function () { return ed.innerText.trim(); }, function (v) {
+      ed.innerHTML = String(v).split(/\n{2,}/).map(function (p) { return '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>'; }).join('');
+      field.value = ed.innerHTML;
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    }, labelFor(field), true);
+  });
+})();

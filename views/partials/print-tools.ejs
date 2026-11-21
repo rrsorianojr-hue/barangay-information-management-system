@@ -1,0 +1,64 @@
+<%
+  // Print-time margins (inches) and "Save as Word". Pass sheet: the CSS selector of the page element,
+  // and defaults: [top, right, bottom, left]. The chosen margins are remembered on this computer.
+  const sheet = locals.sheet || '.paper';
+  const d = locals.defaults || [0.6, 0.75, 0.6, 0.75];
+  const docName = String(locals.docName || 'document').replace(/[^\w\- ]+/g, '').trim() || 'document';
+%>
+<div class="d-inline-flex flex-wrap align-items-center gap-1 print-tools" style="font-size:12px">
+  <span class="me-1"><i class="fa-solid fa-border-all"></i> Margins (in)</span>
+  <% ['Top', 'Right', 'Bottom', 'Left'].forEach((side, i) => { %>
+    <input type="number" class="form-control form-control-sm pt-margin" data-i="<%= i %>" value="<%= d[i] %>" min="0" max="2" step="0.05"
+           title="<%= side %> margin in inches" aria-label="<%= side %> margin in inches" style="width:64px">
+  <% }) %>
+  <button type="button" class="btn btn-sm btn-outline-secondary pt-reset" title="Back to the default margins">Reset</button>
+  <button type="button" class="btn btn-sm btn-outline-primary pt-word"><i class="fa-solid fa-file-word me-1"></i>Save as Word</button>
+</div>
+<style id="ptDynamicPage"></style>
+<script>
+(function () {
+  const SHEET = <%- JSON.stringify(sheet) %>;
+  const DEFAULTS = <%- JSON.stringify(d) %>;
+  const KEY = 'print-margins:' + location.pathname.replace(/\d+/g, '#');
+  const inputs = Array.from(document.querySelectorAll('.pt-margin'));
+  const styleEl = document.getElementById('ptDynamicPage');
+  function apply() {
+    const m = inputs.map((i, k) => { const v = parseFloat(i.value); return Number.isFinite(v) && v >= 0 && v <= 2 ? v : DEFAULTS[k]; });
+    const css = m.map((v) => v + 'in').join(' ');
+    styleEl.textContent = '@page { margin: ' + css + ' !important; } '
+      + '@media screen { ' + SHEET + ' { padding: ' + css + ' !important; } }';
+    try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* storage blocked */ }
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (Array.isArray(saved) && saved.length === 4) inputs.forEach((i, k) => { i.value = saved[k]; });
+  } catch (e) { /* storage blocked */ }
+  inputs.forEach((i) => i.addEventListener('input', apply));
+  document.querySelector('.pt-reset').addEventListener('click', () => { inputs.forEach((i, k) => { i.value = DEFAULTS[k]; }); apply(); });
+  apply();
+
+  // Save as Word: the page as a Word-readable .doc, with the same margins and absolute image links.
+  document.querySelector('.pt-word').addEventListener('click', () => {
+    const page = document.querySelector(SHEET);
+    if (!page) return;
+    const clone = page.cloneNode(true);
+    clone.querySelectorAll('.no-print, .no-print-bar, script, button').forEach((el) => el.remove());
+    clone.querySelectorAll('img').forEach((img) => { if (img.getAttribute('src') && !/^data:/.test(img.getAttribute('src'))) img.src = new URL(img.getAttribute('src'), location.href).href; });
+    const styles = Array.from(document.querySelectorAll('style')).filter((s) => s.id !== 'ptDynamicPage').map((s) => s.textContent).join('\n');
+    const m = inputs.map((i) => (parseFloat(i.value) || 0) + 'in').join(' ');
+    const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">'
+      + '<head><meta charset="utf-8"><title>' + document.title.replace(/</g, '') + '</title>'
+      + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->'
+      + '<style>' + styles + '\n@page WordSection1 { size: 8.5in 11in; margin: ' + m + '; } div.WordSection1 { page: WordSection1; } '
+      + SHEET + ' { padding: 0 !important; box-shadow: none !important; width: auto !important; min-height: 0 !important; }</style></head>'
+      + '<body><div class="WordSection1">' + clone.outerHTML + '</div></body></html>';
+    const blob = new Blob(['﻿', html], { type: 'application/msword' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = <%- JSON.stringify(docName) %> + '.doc';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+})();
+</script>
