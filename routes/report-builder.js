@@ -416,7 +416,8 @@ router.post('/print-report/:module', async (req, res, next) => {
     }))
     .filter((s) => s.name || s.label);
 
-  const globalLh = await letterhead.getConfig();
+  const settings = await u.getSettings();
+  const globalLh = letterhead.resolveConfig(await letterhead.getGlobal(), settings, 'auto');
   const lh = b.lh_mode === 'delete' ? { ...globalLh, enabled: false } : globalLh;
 
   const paperKey = PAPERS[b.paper] ? b.paper : 'letter';

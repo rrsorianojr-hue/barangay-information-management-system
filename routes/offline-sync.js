@@ -110,7 +110,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
     // Fetch saved document templates if table exists, otherwise fallback to built-in templates
     let templates = [];
     try {
-      templates = await db.q('SELECT id, name, body, fee FROM document_templates ORDER BY name');
+      templates = await db.q('SELECT id, name, body, fee FROM templates WHERE coalesce(active,true) ORDER BY name');
     } catch (e) {
       try {
         templates = await db.q('SELECT id, name, body, fee FROM templates ORDER BY name');

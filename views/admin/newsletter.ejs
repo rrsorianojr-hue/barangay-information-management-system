@@ -1,0 +1,146 @@
+<%- include('../partials/head') %>
+
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Newsletter &amp; connections</h1>
+    <span class="text-muted small"><%= emailCount %> active resident email address<%= emailCount === 1 ? '' : 'es' %> on record</span>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold"><i class="fa-solid fa-paper-plane me-1"></i> 1. Write and send</div>
+      <div class="card-body">
+        <form method="post" action="/newsletter" id="newsletterForm">
+          <div class="mb-3">
+            <label class="form-label">Subject</label>
+            <input name="subject" class="form-control" maxlength="150" required>
+          </div>
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-end">
+              <label class="form-label mb-1">Message</label>
+              <button type="button" class="btn btn-sm btn-outline-secondary mb-1" id="aiDraft"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Help me write</button>
+            </div>
+            <textarea name="message" rows="10" class="form-control" required placeholder="Type the announcement. Or type a few notes and click Help me write."></textarea>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Send to</label>
+            <div class="small text-muted mb-1">Leave all unticked to send to every sitio.</div>
+            <div class="d-flex flex-wrap gap-3">
+              <% sitios.forEach((s) => { %>
+                <label class="form-check">
+                  <input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= s.id %>">
+                  <span class="form-check-label"><%= s.sitio_no ? s.sitio_no + '. ' : '' %><%= s.name %> <span class="text-muted">(<%= sitioCounts[s.id] || 0 %>)</span></span>
+                </label>
+              <% }) %>
+              <% if (!sitios.length) { %><span class="text-muted small">No sitios yet.</span><% } %>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Send by</label>
+            <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="send_email" value="1" <%= smtpReady ? 'checked' : 'disabled' %>>
+              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect the email in step 2 first)</span><% } %></span>
+            </label>
+            <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="send_facebook" value="1" <%= fbReady ? '' : 'disabled' %>>
+              <span class="form-check-label">Post on the barangay Facebook Page <% if (!fbReady) { %><span class="text-muted small">(connect it in step 3 first)</span><% } %></span>
+            </label>
+            <label class="form-check ms-4">
+              <input class="form-check-input" type="checkbox" name="fb_link" value="1" <%= fbReady ? '' : 'disabled' %>>
+              <span class="form-check-label small">Add a link to the website's news page</span>
+            </label>
+          </div>
+
+          <button class="btn btn-primary" onclick="return confirm('Send this newsletter now?')"><i class="fa-solid fa-paper-plane me-1"></i>Send newsletter</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-4">
+      <div class="card-header fw-semibold d-flex justify-content-between">
+        <span><i class="fa-solid fa-envelope me-1"></i> 2. Connected email</span>
+        <span class="badge <%= smtpReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smtpReady ? 'Connected' : 'Not connected' %></span>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted">For Gmail: turn on 2-Step Verification on the barangay Google account, create an <strong>App password</strong> (Google Account &rarr; Security &rarr; App passwords), and paste it below. Use server <code>smtp.gmail.com</code>, port <code>587</code>.</p>
+        <form method="post" action="/newsletter/email-settings">
+          <div class="row g-2">
+            <div class="col-8"><label class="form-label small mb-0">Email server</label><input name="smtp_host" class="form-control form-control-sm" value="<%= settings.smtp_host || '' %>" placeholder="smtp.gmail.com"></div>
+            <div class="col-4"><label class="form-label small mb-0">Port</label><input name="smtp_port" class="form-control form-control-sm" value="<%= settings.smtp_port || '587' %>"></div>
+            <div class="col-12"><label class="form-label small mb-0">Email address (username)</label><input name="smtp_user" type="email" class="form-control form-control-sm" value="<%= settings.smtp_user || '' %>" placeholder="barangay@gmail.com"></div>
+            <div class="col-12">
+              <label class="form-label small mb-0">App password</label>
+              <input name="smtp_pass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<%= smtpPassSet ? 'Saved. Leave blank to keep it.' : 'Paste the app password' %>">
+            </div>
+            <div class="col-12"><label class="form-label small mb-0">Sender name (optional)</label><input name="smtp_from" class="form-control form-control-sm" value="<%= settings.smtp_from || '' %>" placeholder="Barangay <%= settings.barangay %> &lt;barangay@gmail.com&gt;"></div>
+          </div>
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-sm btn-primary">Save email</button>
+            <% if (smtpPassSet) { %><button class="btn btn-sm btn-outline-danger" name="clear_pass" value="1" onclick="return confirm('Remove the saved password?')">Remove password</button><% } %>
+          </div>
+        </form>
+        <% if (smtpReady) { %>
+          <form method="post" action="/newsletter/test-email" class="d-flex gap-2 mt-3">
+            <input name="to" type="email" class="form-control form-control-sm" placeholder="Send a test to (default: the barangay email)">
+            <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header fw-semibold d-flex justify-content-between">
+        <span><i class="fa-brands fa-facebook me-1"></i> 3. Facebook Page</span>
+        <span class="badge <%= fbReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= fbReady ? 'Connected' : 'Not connected' %></span>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted">Needs a <strong>Page access token</strong> with the <code>pages_manage_posts</code> permission, made by a Page admin in Meta for Developers (Graph API Explorer &rarr; choose the Page &rarr; generate token, then extend it to a long-lived token). The Page ID is under the Page's About &rarr; Page transparency.</p>
+        <form method="post" action="/newsletter/facebook">
+          <label class="form-label small mb-0">Page ID</label>
+          <input name="fb_page_id" class="form-control form-control-sm mb-2" value="<%= fbPageId %>">
+          <label class="form-label small mb-0">Page access token</label>
+          <input name="fb_page_token" type="password" class="form-control form-control-sm" autocomplete="off" placeholder="<%= fbReady ? 'Saved. Leave blank to keep it.' : 'Paste the token' %>">
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-sm btn-primary">Save and check</button>
+            <% if (fbReady) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect the Facebook Page?')">Disconnect</button><% } %>
+          </div>
+        </form>
+        <p class="small text-muted mt-3 mb-0">The Facebook link shown on the public website is set in Website content.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('aiDraft').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const form = document.getElementById('newsletterForm');
+  const notes = (form.subject.value + '\n' + form.message.value).trim();
+  if (!notes) { alert('Type a subject or a few notes first.'); return; }
+  btn.disabled = true;
+  const old = btn.innerHTML;
+  btn.innerHTML = 'Writing...';
+  try {
+    const r = await fetch('/ai/field-suggest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter message to residents', currentValue: notes, long: true }),
+    });
+    const data = await r.json();
+    if (!data.ok) throw new Error(data.error || 'No suggestion.');
+    form.message.value = data.suggestion || '';
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+});
+</script>
+
+<%- include('../partials/foot') %>

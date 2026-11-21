@@ -55,7 +55,7 @@
   const allCards = [
     { key: 'residents', href: '/residents', icon: 'fa-users', num: stats.residents, label: 'Active residents', tone: 'primary' },
     { key: 'households', href: '/households', icon: 'fa-house-user', num: stats.households, label: 'Households', tone: 'primary' },
-    { key: 'households', href: '/households', icon: 'fa-people-roof', num: stats.families, label: 'Families', tone: 'primary' },
+    { key: 'families', href: '/sitios/all?view=families', icon: 'fa-people-roof', num: stats.families, label: 'Families', tone: 'primary' },
     { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: stats.pendingCerts, label: 'Pending certification requests', tone: 'warning' },
     { key: 'permits', href: '/permits?status=pending', icon: 'fa-file-signature', num: stats.pendingPermits, label: 'Pending permit applications', tone: 'warning' },
     { key: 'incidents', href: '/incidents', icon: 'fa-scale-balanced', num: stats.openIncidents, label: 'Unsettled incidents', tone: 'danger' },
@@ -71,7 +71,7 @@
     allCards.push({ key: 'health', href: '/health?status=monitoring', icon: 'fa-heart-pulse', num: stats.activeHealthCases, label: 'Active health cases', tone: 'danger' });
   }
 
-  const visibleCards = allCards.filter(c => canView(c.key));
+  const visibleCards = allCards.filter(c => canView(c.key === 'families' ? 'households' : c.key));
 %>
 
 <% if (visibleCards.length) { %>

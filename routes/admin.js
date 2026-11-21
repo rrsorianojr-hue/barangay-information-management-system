@@ -18,6 +18,7 @@ const SUBSECTION_MODULES = [
   { key: 'permits', label: 'Business & Barangay Permits' },
   { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
   { key: 'health', label: 'Confidential Health Registry' },
+  { key: 'inventory', label: 'Supplies & Equipment Inventory' },
   { key: 'concerns', label: 'Community Concerns & Feedback' },
   { key: 'printing', label: 'Centralized Printing & Reports' },
   { key: 'cms', label: 'Website & Announcements CMS' },
@@ -429,7 +430,7 @@ const TEXT_KEYS = [
   'lupon_chairman', 'lupon_secretary', 'contact', 'tagline', 'address', 'hotline',
   'email', 'office_hours', 'dpo_name', 'dpo_contact',
   'hh_control_format', 'id_control_format',
-  'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from',
+  'smtp_host', 'smtp_port', 'smtp_user', 'smtp_from',
 ];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
@@ -550,80 +551,196 @@ router.post('/settings/statutes/:id/delete', async (req, res) => {
   res.redirect('/settings#blotter');
 });
 
-/* ---------- Barangay Newsletter Broadcast ---------- */
+/* ---------- Barangay Newsletter, connected email and Facebook Page ---------- */
+
+// Secrets are stored under keys starting with "_" so they never reach any page.
+const privateSetting = async (key) => ((await db.one('SELECT value FROM settings WHERE key=$1', [key])) || {}).value || '';
+const saveSetting = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
+
+async function mailConfig(settings) {
+  const pass = await privateSetting('_smtp_pass');
+  const host = settings.smtp_host || '';
+  const user = settings.smtp_user || '';
+  if (!host || !user || !pass) return null;
+  const port = Number(settings.smtp_port) || 587;
+  return {
+    transport: { host, port, secure: port === 465, auth: { user, pass } },
+    from: settings.smtp_from || `"Barangay ${settings.barangay || 'Office'}" <${user}>`,
+    user,
+  };
+}
+
+const newsletterHtml = (settings, subject, message) => `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;margin:auto;">
+  <h2 style="margin-bottom:8px;">${u.esc(subject)}</h2>
+  <div style="white-space:pre-line;">${u.esc(message)}</div>
+  <hr style="margin-top:24px;border:none;border-top:1px solid #ddd;">
+  <small style="color:#666;">Official newsletter of Barangay ${u.esc(settings.barangay || '')}, ${u.esc(settings.municipality || '')}.
+  You receive this because your email is in the barangay resident records.</small>
+</div>`;
+
+async function postToFacebook(message, link) {
+  const pageId = await privateSetting('_fb_page_id');
+  const token = await privateSetting('_fb_page_token');
+  if (!pageId || !token) throw new u.UserError('The Facebook Page is not connected yet.');
+  const body = new URLSearchParams({ message, access_token: token });
+  if (link) body.set('link', link);
+  const r = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(pageId)}/feed`, { method: 'POST', body });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.error) throw new Error((data.error && data.error.message) || `Facebook returned ${r.status}`);
+  return data.id;
+}
 
 router.get('/newsletter', async (req, res) => {
-  const sitios = await db.q('SELECT id, name FROM sitios ORDER BY name');
-  const emailCount = (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND email IS NOT NULL AND trim(email) <> ''")).n;
+  const sitios = await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name');
+  const emailCount = (await db.one("SELECT count(DISTINCT lower(trim(email)))::int n FROM residents WHERE status='active' AND email LIKE '%_@_%'")).n;
+  const bySitio = await db.q("SELECT sitio_id, count(DISTINCT lower(trim(email)))::int n FROM residents WHERE status='active' AND email LIKE '%_@_%' GROUP BY sitio_id");
   res.render('admin/newsletter', {
-    title: 'Send Barangay Newsletter',
+    title: 'Newsletter & connections',
     sitios,
     emailCount,
+    sitioCounts: Object.fromEntries(bySitio.map((r) => [r.sitio_id, r.n])),
+    smtpReady: !!(await mailConfig(res.locals.settings || {})),
+    smtpPassSet: !!(await privateSetting('_smtp_pass')),
+    fbPageId: await privateSetting('_fb_page_id'),
+    fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
   });
+});
+
+router.post('/newsletter/email-settings', async (req, res) => {
+  for (const key of ['smtp_host', 'smtp_port', 'smtp_user', 'smtp_from']) {
+    await saveSetting(key, String(req.body[key] || '').trim());
+  }
+  const pass = String(req.body.smtp_pass || '');
+  if (pass.trim()) await saveSetting('_smtp_pass', pass.replace(/\s+/g, ''));
+  if (req.body.clear_pass) await db.q("DELETE FROM settings WHERE key='_smtp_pass'");
+  u.clearSettingsCache && u.clearSettingsCache();
+  await u.audit(req, 'updated', 'settings', null, 'Newsletter email connection');
+  u.flash(req, 'success', 'Email connection saved.');
+  res.redirect('/newsletter');
+});
+
+router.post('/newsletter/test-email', async (req, res) => {
+  const settings = await u.getSettings();
+  const cfg = await mailConfig(settings);
+  if (!cfg) {
+    u.flash(req, 'danger', 'Fill in the email server, username and app password first.');
+    return res.redirect('/newsletter');
+  }
+  const to = String(req.body.to || '').trim() || cfg.user;
+  try {
+    const nodemailer = require('nodemailer');
+    await nodemailer.createTransport(cfg.transport).sendMail({
+      from: cfg.from, to, subject: 'Test email from the barangay system',
+      text: 'The barangay newsletter email connection works.',
+    });
+    u.flash(req, 'success', `Test email sent to ${to}.`);
+  } catch (err) {
+    u.flash(req, 'danger', `The test email failed: ${err.message}`);
+  }
+  res.redirect('/newsletter');
+});
+
+router.post('/newsletter/facebook', async (req, res) => {
+  if (req.body.disconnect) {
+    await db.q("DELETE FROM settings WHERE key IN ('_fb_page_id','_fb_page_token')");
+    u.flash(req, 'success', 'Facebook Page disconnected.');
+    return res.redirect('/newsletter');
+  }
+  const pageId = String(req.body.fb_page_id || '').trim();
+  const token = String(req.body.fb_page_token || '').trim();
+  if (pageId) await saveSetting('_fb_page_id', pageId);
+  if (token) await saveSetting('_fb_page_token', token);
+  if (token || pageId) {
+    try {
+      const id = await privateSetting('_fb_page_id');
+      const tk = await privateSetting('_fb_page_token');
+      const r = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(id)}?fields=name&access_token=${encodeURIComponent(tk)}`);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) throw new Error((data.error && data.error.message) || `Facebook returned ${r.status}`);
+      u.flash(req, 'success', `Connected to the Facebook Page "${data.name}".`);
+    } catch (err) {
+      u.flash(req, 'warning', `Saved, but Facebook did not accept the connection: ${err.message}`);
+    }
+  }
+  await u.audit(req, 'updated', 'settings', null, 'Facebook Page connection');
+  res.redirect('/newsletter');
 });
 
 router.post('/newsletter', async (req, res) => {
   const subject = u.clean(req.body.subject);
   const message = String(req.body.message || '').trim();
-  const sitioId = u.toInt(req.body.sitio_id);
+  const sitioIds = [].concat(req.body.sitio_ids || []).map(Number).filter(Boolean);
+  const sendEmail = !!req.body.send_email;
+  const sendFacebook = !!req.body.send_facebook;
+  const settings = await u.getSettings();
 
   if (!subject || !message) {
-    u.flash(req, 'danger', 'Please provide both a subject and message body.');
+    u.flash(req, 'danger', 'Please provide both a subject and a message.');
+    return res.redirect('/newsletter');
+  }
+  if (!sendEmail && !sendFacebook) {
+    u.flash(req, 'danger', 'Choose at least one way to send: email or Facebook.');
     return res.redirect('/newsletter');
   }
 
-  const s = res.locals.settings || {};
-  if (!s.smtp_host || !s.smtp_user || !s.smtp_pass) {
-    u.flash(req, 'danger', 'Barangay email SMTP settings are not configured yet. Configure them in Settings first.');
-    return res.redirect('/newsletter');
+  const results = [];
+  let failed = false;
+
+  if (sendEmail) {
+    const cfg = await mailConfig(settings);
+    if (!cfg) {
+      failed = true;
+      results.push('Email not sent: connect the barangay email first.');
+    } else {
+      const recipients = await db.q(
+        `SELECT DISTINCT lower(trim(email)) AS email FROM residents
+         WHERE status='active' AND email LIKE '%_@_%'
+           AND (cardinality($1::int[]) = 0 OR sitio_id = ANY($1::int[]))`,
+        [sitioIds]
+      );
+      if (!recipients.length) {
+        results.push('No active residents with an email address matched.');
+      } else {
+        const nodemailer = require('nodemailer');
+        const transporter = nodemailer.createTransport({ ...cfg.transport, pool: true, maxConnections: 2 });
+        const html = newsletterHtml(settings, subject, message);
+        // Send in small BCC batches so mail providers accept it and addresses stay hidden.
+        const BATCH = 40;
+        let sent = 0;
+        const errors = [];
+        for (let i = 0; i < recipients.length; i += BATCH) {
+          const batch = recipients.slice(i, i + BATCH).map((r) => r.email);
+          try {
+            await transporter.sendMail({ from: cfg.from, to: cfg.from, bcc: batch, subject, text: message, html });
+            sent += batch.length;
+          } catch (err) {
+            errors.push(err.message);
+          }
+        }
+        transporter.close();
+        results.push(`Email sent to ${sent} of ${recipients.length} resident address(es).`);
+        if (errors.length) {
+          failed = true;
+          results.push(`Some batches failed: ${errors[0]}`);
+        }
+        await u.audit(req, 'sent newsletter', 'newsletter', null, `"${subject}" emailed to ${sent} of ${recipients.length}`);
+      }
+    }
   }
 
-  const recipients = await db.q(
-    `SELECT DISTINCT trim(email) AS email, first_name, last_name
-     FROM residents
-     WHERE status = 'active'
-       AND email IS NOT NULL
-       AND trim(email) <> ''
-       AND ($1::int IS NULL OR sitio_id = $1)`,
-    [sitioId || null]
-  );
-
-  if (!recipients.length) {
-    u.flash(req, 'warning', 'No active residents with valid email addresses matched your target audience.');
-    return res.redirect('/newsletter');
+  if (sendFacebook) {
+    try {
+      const base = `${req.protocol}://${req.get('host')}`;
+      await postToFacebook(`${subject}\n\n${message}`, req.body.fb_link ? base + '/news' : '');
+      results.push('Posted to the Facebook Page.');
+      await u.audit(req, 'posted to Facebook', 'newsletter', null, `"${subject}"`);
+    } catch (err) {
+      failed = true;
+      results.push(`Facebook post failed: ${err.message}`);
+    }
   }
 
-  try {
-    const nodemailer = require('nodemailer');
-    const transporter = nodemailer.createTransport({
-      host: s.smtp_host,
-      port: Number(s.smtp_port) || 587,
-      secure: Number(s.smtp_port) === 465,
-      auth: { user: s.smtp_user, pass: s.smtp_pass },
-    });
-
-    const fromAddr = s.smtp_from || `"Barangay ${s.barangay || 'Office'}" <${s.smtp_user}>`;
-    const bccList = recipients.map((r) => r.email);
-
-    await transporter.sendMail({
-      from: fromAddr,
-      to: s.smtp_user,
-      bcc: bccList,
-      subject,
-      text: message,
-      html: `<div style="font-family:sans-serif;line-height:1.6;max-width:640px;margin:auto;">
-        <h2 style="margin-bottom:8px;">${u.escapeHtml ? u.escapeHtml(subject) : subject}</h2>
-        <div style="white-space:pre-line;">${u.escapeHtml ? u.escapeHtml(message) : message}</div>
-        <hr style="margin-top:24px;border:none;border-top:1px solid #ddd;">
-        <small style="color:#666;">Official Barangay Newsletter · ${s.barangay || ''}, ${s.municipality || ''}</small>
-      </div>`,
-    });
-
-    await u.audit(req, 'sent newsletter', 'newsletter', null, `"${subject}" to ${bccList.length} resident(s)`);
-    u.flash(req, 'success', `Newsletter "${subject}" sent to ${bccList.length} resident email(s).`);
-  } catch (err) {
-    u.flash(req, 'danger', `Failed to send newsletter: ${err.message}`);
-  }
+  u.flash(req, failed ? 'warning' : 'success', results.join(' '));
   res.redirect('/newsletter');
 });
 

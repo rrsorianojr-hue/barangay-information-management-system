@@ -94,6 +94,9 @@ async function main() {
     next();
   });
 
+  // Limit staff to the modules and actions their account allows.
+  app.use(u.moduleGuard);
+
   app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
@@ -122,6 +125,11 @@ async function main() {
       return res.redirect(req.get('referer') || '/');
     }
     console.error(err);
+    // The error page uses the normal layout; make sure it has what it needs even when
+    // the error happened before the usual page setup ran.
+    res.locals.user = res.locals.user !== undefined ? res.locals.user : (req.user || null);
+    res.locals.settings = res.locals.settings || {};
+    res.locals.path = res.locals.path || req.path;
     const detail = (req.user && req.user.role === 'admin')
       ? `${err.message}\n\n${err.stack || ''}`
       : 'An unexpected error occurred. Please try again.';

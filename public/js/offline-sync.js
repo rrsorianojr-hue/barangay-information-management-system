@@ -1,22 +1,37 @@
 // IndexedDB Offline Storage, Auto-Sync, Offline Printing & Data Export Engine (Android, iOS & Laptop)
 (function () {
   const DB_NAME = 'bims_offline_db';
-  const DB_VERSION = 1;
+  const STORES = { meta: 'key', sitios: 'id', households: 'id', residents: 'id', outbox: 'client_uuid' };
+  let dbPromise = null;
 
-  function openDB() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = (e) => {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
-        if (!db.objectStoreNames.contains('sitios')) db.createObjectStore('sitios', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('households')) db.createObjectStore('households', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('residents')) db.createObjectStore('residents', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'client_uuid' });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+  function createMissing(db) {
+    Object.entries(STORES).forEach(([name, keyPath]) => {
+      if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath });
     });
+  }
+
+  // Opens the offline database at whatever version this browser already has (an older
+  // release may have saved a higher version number), and adds any missing stores.
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const first = indexedDB.open(DB_NAME);
+      first.onupgradeneeded = (e) => createMissing(e.target.result);
+      first.onerror = () => reject(first.error);
+      first.onsuccess = () => {
+        const db = first.result;
+        const missing = Object.keys(STORES).some((n) => !db.objectStoreNames.contains(n));
+        if (!missing) return resolve(db);
+        const nextVersion = db.version + 1;
+        db.close();
+        const upgrade = indexedDB.open(DB_NAME, nextVersion);
+        upgrade.onupgradeneeded = (e) => createMissing(e.target.result);
+        upgrade.onsuccess = () => resolve(upgrade.result);
+        upgrade.onerror = () => reject(upgrade.error);
+      };
+    });
+    dbPromise.catch(() => { dbPromise = null; });
+    return dbPromise;
   }
 
   async function idbGetAll(storeName) {

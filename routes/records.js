@@ -23,6 +23,7 @@ const FAMILY_LETTER = `CASE WHEN (SELECT count(*) FROM families f3 WHERE f3.hous
 
 const LIVING = "('active','pending')";
 const sitioOptions = () => db.q(`SELECT s.id, s.name, s.sitio_no FROM sitios s ORDER BY ${SITIO_ORDER}`);
+const residentOptions = () => db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
 const editableSitios = async (user) => (await sitioOptions()).filter((s) => u.canEditSitio(user, s.id));
 
 function deny(req, res, back) {
@@ -499,22 +500,23 @@ router.get('/residents', async (req, res) => {
     WHERE d.id <> r.id AND d.status <> 'archived'
       AND lower(trim(d.first_name)) = lower(trim(r.first_name))
       AND lower(trim(d.last_name)) = lower(trim(r.last_name))
-      AND (r.birthdate IS NULL OR d.birthdate IS NULL OR d.birthdate = r.birthdate)
+      AND (coalesce(r.birthdate,'')='' OR coalesce(d.birthdate,'')='' OR d.birthdate = r.birthdate)
   )`;
 
   const searchClause = `($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
     OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%' OR (r.last_name||', '||r.first_name) ILIKE '%'||$2||'%'
     OR coalesce(r.address,'') ILIKE '%'||$2||'%' OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')`;
 
-  const sitioScopeSql = hasSitioScope ? 'AND r.sitio_id = ANY($5::int[])' : '';
+  const sitioScopeSql = hasSitioScope ? 'AND r.sitio_id = ANY($4::int[])' : '';
 
   let total;
   let rows;
   if (dupOnly) {
-    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupClause} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($4::int[])' : ''}`;
-    const countParams = hasSitioScope ? [search, sitio, null, scopeList] : [search, sitio];
-    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, countParams);
-    const listParams = hasSitioScope ? [search, sitio, (page - 1) * PER_PAGE, scopeList] : [search, sitio, (page - 1) * PER_PAGE];
+    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupClause} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
+    const baseParams = hasSitioScope ? [search, sitio, scopeList] : [search, sitio];
+    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
+    const listParams = [...baseParams, (page - 1) * PER_PAGE];
+    const offsetSql = '$' + listParams.length;
     rows = await db.q(
       `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
          CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter,
@@ -524,14 +526,15 @@ router.get('/residents', async (req, res) => {
        LEFT JOIN families f ON f.id=r.family_id
        LEFT JOIN sitios s ON s.id=r.sitio_id
        WHERE ${where}
-       ORDER BY lower(r.last_name), lower(r.first_name), r.id LIMIT ${PER_PAGE} OFFSET $3`,
+       ORDER BY lower(r.last_name), lower(r.first_name), r.id LIMIT ${PER_PAGE} OFFSET ${offsetSql}`,
       listParams
     );
   } else {
     const where = `r.status=$1 AND ($3=0 OR r.sitio_id=$3) AND ${searchClause} ${sitioScopeSql}`;
-    const countParams = hasSitioScope ? [status, search, sitio, null, scopeList] : [status, search, sitio];
-    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, countParams);
-    const listParams = hasSitioScope ? [status, search, sitio, (page - 1) * PER_PAGE, scopeList] : [status, search, sitio, (page - 1) * PER_PAGE];
+    const baseParams = hasSitioScope ? [status, search, sitio, scopeList] : [status, search, sitio];
+    total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
+    const listParams = [...baseParams, (page - 1) * PER_PAGE];
+    const offsetSql = '$' + listParams.length;
     rows = await db.q(
       `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
          CASE WHEN f.id IS NULL THEN NULL ELSE ${FAMILY_LETTER} END AS family_letter,
@@ -541,7 +544,7 @@ router.get('/residents', async (req, res) => {
        LEFT JOIN families f ON f.id=r.family_id
        LEFT JOIN sitios s ON s.id=r.sitio_id
        WHERE ${where}
-       ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET $4`,
+       ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET ${offsetSql}`,
       listParams
     );
   }
@@ -555,7 +558,7 @@ router.get('/residents', async (req, res) => {
        WHERE d.id <> $1 AND d.status <> 'archived'
          AND lower(trim(d.first_name)) = lower(trim($2))
          AND lower(trim(d.last_name)) = lower(trim($3))
-         AND ($4::text IS NULL OR d.birthdate IS NULL OR d.birthdate = $4)
+         AND (coalesce($4::text,'')='' OR coalesce(d.birthdate,'')='' OR d.birthdate = $4::text)
        LIMIT 5`,
       [r.id, r.first_name, r.last_name, r.birthdate || null]
     );
@@ -988,15 +991,19 @@ router.get('/residents/export.xlsx', async (req, res) => {
      FROM residents r
      LEFT JOIN households h ON h.id=r.household_id
      LEFT JOIN sitios s ON s.id=r.sitio_id
-     WHERE ($5::boolean OR r.status=$1)
+     WHERE ${dupOnly ? `$1::text IS NOT NULL AND r.status <> 'archived' AND EXISTS (
+         SELECT 1 FROM residents d WHERE d.id <> r.id AND d.status <> 'archived'
+           AND lower(trim(d.first_name)) = lower(trim(r.first_name))
+           AND lower(trim(d.last_name)) = lower(trim(r.last_name))
+           AND (coalesce(r.birthdate,'')='' OR coalesce(d.birthdate,'')='' OR d.birthdate = r.birthdate))` : 'r.status=$1'}
        AND ($3=0 OR r.sitio_id=$3)
-       ${hasSitioScope ? 'AND r.sitio_id = ANY($6::int[])' : ''}
+       ${hasSitioScope ? 'AND r.sitio_id = ANY($4::int[])' : ''}
        AND ($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
             OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%'
             OR coalesce(r.address,'') ILIKE '%'||$2||'%'
             OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')
      ORDER BY ${SITIO_ORDER} NULLS LAST, r.last_name, r.first_name`,
-    hasSitioScope ? [status, search, sitio, null, dupOnly, scopeList] : [status, search, sitio, null, dupOnly]
+    hasSitioScope ? [status, search, sitio, scopeList] : [status, search, sitio]
   );
 
   const wb = new ExcelJS.Workbook();

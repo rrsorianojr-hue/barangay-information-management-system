@@ -1508,9 +1508,18 @@ router.post('/residents/form-fill/generate', express.urlencoded({ extended: true
 
   const wb = new ExcelJS.Workbook();
   const ext = path.extname(session.fileName).toLowerCase();
+  let loaded = false;
   if (ext === '.xlsx') {
-    await wb.xlsx.load(session.buffer);
-  } else {
+    try {
+      await wb.xlsx.load(session.buffer);
+      loaded = true;
+    } catch (e) {
+      // Some files (with pictures, shapes or saved by other spreadsheet apps) cannot be
+      // opened by ExcelJS. Fill those with SheetJS instead: values are kept, most styling too.
+      return sendFilledWithSheetJS(req, res, { session, rows, colMappings, startDataRow, extraFields, c });
+    }
+  }
+  if (!loaded) {
     const rawWb = XLSX.read(session.buffer, { type: 'buffer' });
     const rawWs = rawWb.Sheets[session.sheetName] || rawWb.Sheets[rawWb.SheetNames[0]];
     const aoa = XLSX.utils.sheet_to_json(rawWs, { header: 1, defval: '' });
@@ -1541,5 +1550,31 @@ router.post('/residents/form-fill/generate', express.urlencoded({ extended: true
   await wb.xlsx.write(res);
   res.end();
 });
+
+// Fallback filler for spreadsheets that ExcelJS cannot open.
+async function sendFilledWithSheetJS(req, res, { session, rows, colMappings, startDataRow, extraFields, c }) {
+  const book = XLSX.read(session.buffer, { type: 'buffer', cellStyles: true });
+  const sheetName = book.SheetNames.includes(session.sheetName) ? session.sheetName : book.SheetNames[0];
+  const sheet = book.Sheets[sheetName];
+  rows.forEach((r, idx) => {
+    const ctx = { rowNum: idx + 1, isFirstInUnit: true, unitCode: r.household_no || '' };
+    for (const m of colMappings) {
+      const val = cellValue(m.key, r, extraFields, c, ctx);
+      const addr = XLSX.utils.encode_cell({ r: startDataRow - 1 + idx, c: m.colIndex });
+      const v = val == null ? '' : val;
+      sheet[addr] = { ...(sheet[addr] || {}), t: typeof v === 'number' ? 'n' : 's', v };
+      delete sheet[addr].w;
+    }
+  });
+  const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1');
+  range.e.r = Math.max(range.e.r, startDataRow - 1 + rows.length);
+  sheet['!ref'] = XLSX.utils.encode_range(range);
+  const out = XLSX.write(book, { type: 'buffer', bookType: 'xlsx', cellStyles: true });
+  await u.audit(req, 'auto-filled form', 'residents', null, `${rows.length} resident(s) into ${session.fileName}`);
+  const outName = 'FILLED_' + session.fileName.replace(/\.[^.]+$/, '') + '.xlsx';
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${outName}"`);
+  res.end(out);
+}
 
 module.exports = router;
