@@ -13,48 +13,68 @@
           <div class="col-12">
             <label class="form-label small fw-semibold mb-1">What are you making?</label>
             <div class="d-flex flex-wrap gap-2">
-              <% [['tarpaulin','Tarpaulin'],['poster','Poster / flyer'],['social','Social media post'],['photo','Photo (no text)'],['background','Background (certificate / ID)']].forEach(([v, l], i) => { %>
+              <% [['tarpaulin','Tarpaulin'],['poster','Poster / flyer'],['infographic','Infographic'],['social','Social media post'],['photo','Photo (no text)'],['background','Background (certificate / ID)'],['other','Something else']].forEach(([v, l], i) => { %>
                 <input type="radio" class="btn-check" name="kind" id="ipk_<%= v %>" value="<%= v %>" <%= i === 0 ? 'checked' : '' %>>
                 <label class="btn btn-sm btn-outline-primary" for="ipk_<%= v %>"><%= l %></label>
               <% }) %>
             </div>
           </div>
-          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+          <div class="col-12">
+            <label class="form-label small fw-semibold mb-0">Describe exactly what you want <span class="text-muted fw-normal">(the most important box)</span></label>
+            <textarea class="form-control form-control-sm" name="request" rows="3" placeholder="e.g. An infographic on the 5 steps to get a Barangay Clearance, with an icon for each step, in blue and white."></textarea>
+          </div>
+          <div class="col-12" data-for="tarpaulin poster infographic social other">
+            <label class="form-label small mb-0">Title (exact words, if any)</label>
+            <input class="form-control form-control-sm" name="headline" placeholder="e.g. PAANO KUMUHA NG BARANGAY CLEARANCE">
+          </div>
+          <div class="col-12" data-for="tarpaulin poster infographic social other">
+            <label class="form-label small mb-0">Second line (optional)</label>
+            <input class="form-control form-control-sm" name="subheadline">
+          </div>
+          <div class="col-12" data-for="infographic">
+            <label class="form-label small mb-0">Information to show, one point per line (exact words)</label>
+            <textarea class="form-control form-control-sm" name="points" rows="5" placeholder="1. Bring a valid ID&#10;2. Fill out the request form&#10;3. Pay PHP 50 at the cashier&#10;4. Wait for the release (15 minutes)&#10;5. Claim the clearance"></textarea>
+          </div>
+          <div class="col-md-6" data-for="infographic">
+            <label class="form-label small mb-0">Infographic layout</label>
+            <select class="form-select form-select-sm" name="info_layout">
+              <option value="">Let the AI choose what fits</option>
+              <option>Numbered steps (process / how-to)</option><option>Timeline</option><option>Checklist / requirements</option>
+              <option>Comparison (side by side)</option><option>Statistics with big numbers and charts</option><option>Do's and don'ts</option><option>Map or location guide</option>
+            </select>
+          </div>
+          <details class="col-12" data-for="tarpaulin poster social other">
+            <summary class="small fw-semibold">Event details (only if this is for an event; leave empty if not)</summary>
+            <div class="row g-2 mt-1">
+              <div class="col-md-4"><label class="form-label small mb-0">Date</label><input class="form-control form-control-sm" name="date"></div>
+              <div class="col-md-4"><label class="form-label small mb-0">Time</label><input class="form-control form-control-sm" name="time"></div>
+              <div class="col-md-4"><label class="form-label small mb-0">Venue</label><input class="form-control form-control-sm" name="venue"></div>
+              <div class="col-md-6"><label class="form-label small mb-0">Organizer / sponsors</label><input class="form-control form-control-sm" name="organizer"></div>
+            </div>
+          </details>
+          <div class="col-12" data-for="tarpaulin poster infographic social other"><label class="form-label small mb-0">Other text to include (exact words, optional)</label><input class="form-control form-control-sm" name="other_text"></div>
+          <div class="col-12" data-for="tarpaulin poster infographic social photo background other">
+            <label class="form-label small mb-0">What pictures or icons should appear? (optional)</label>
+            <input class="form-control form-control-sm" name="scene" placeholder="e.g. a resident handing an ID to a barangay clerk; ID, form, peso and clock icons">
+          </div>
+          <div class="col-md-6" data-for="tarpaulin poster infographic social photo background other">
             <label class="form-label small mb-0">Size</label>
-            <input class="form-control form-control-sm" name="size" list="ipSizes" placeholder="e.g. 3 x 6 ft">
+            <input class="form-control form-control-sm" name="size" list="ipSizes" placeholder="e.g. 3 x 6 ft, A4, 1080 x 1350 px">
             <datalist id="ipSizes"><option value="2 x 3 ft"><option value="3 x 6 ft"><option value="4 x 8 ft"><option value="A4"><option value="1080 x 1080 px (square)"><option value="1080 x 1350 px (portrait)"><option value="1920 x 1080 px (wide)"></datalist>
           </div>
-          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+          <div class="col-md-6" data-for="tarpaulin poster infographic social photo background other">
             <label class="form-label small mb-0">Orientation</label>
             <select class="form-select form-select-sm" name="orientation"><option value="">Any</option><option>Landscape (wide)</option><option>Portrait (tall)</option><option>Square</option></select>
           </div>
-          <div class="col-12" data-for="tarpaulin poster social">
-            <label class="form-label small mb-0">Main title (exact words)</label>
-            <input class="form-control form-control-sm" name="headline" placeholder="e.g. LIBRENG MEDICAL MISSION">
-          </div>
-          <div class="col-12" data-for="tarpaulin poster social">
-            <label class="form-label small mb-0">Second line</label>
-            <input class="form-control form-control-sm" name="subheadline" placeholder="e.g. Para sa mga Senior Citizen ug PWD">
-          </div>
-          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Date</label><input class="form-control form-control-sm" name="date" placeholder="e.g. December 5, 2026"></div>
-          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Time</label><input class="form-control form-control-sm" name="time" placeholder="e.g. 8:00 AM - 12:00 NN"></div>
-          <div class="col-md-4" data-for="tarpaulin poster social"><label class="form-label small mb-0">Venue</label><input class="form-control form-control-sm" name="venue" placeholder="e.g. Barangay Covered Court"></div>
-          <div class="col-md-6" data-for="tarpaulin poster social"><label class="form-label small mb-0">Organizer / sponsors</label><input class="form-control form-control-sm" name="organizer" placeholder="e.g. Barangay Council and RHU"></div>
-          <div class="col-md-6" data-for="tarpaulin poster social"><label class="form-label small mb-0">Other text</label><input class="form-control form-control-sm" name="other_text" placeholder="e.g. Dalhin ang PhilHealth ID"></div>
-          <div class="col-12" data-for="tarpaulin poster social photo background">
-            <label class="form-label small mb-0">What should the picture show?</label>
-            <textarea class="form-control form-control-sm" name="scene" rows="2" placeholder="Optional. Leave empty and the picture follows the main title."></textarea>
-          </div>
-          <div class="col-md-6" data-for="tarpaulin poster social photo background"><label class="form-label small mb-0">Colors / theme</label><input class="form-control form-control-sm" name="colors" placeholder="e.g. blue and gold, Christmas, fiesta"></div>
-          <div class="col-md-6" data-for="tarpaulin poster social photo background">
+          <div class="col-md-6" data-for="tarpaulin poster infographic social photo background other"><label class="form-label small mb-0">Colors / theme (optional)</label><input class="form-control form-control-sm" name="colors" placeholder="e.g. blue and white; Christmas; school colors"></div>
+          <div class="col-md-6" data-for="tarpaulin poster infographic social photo background other">
             <label class="form-label small mb-0">Style</label>
-            <select class="form-select form-select-sm" name="style"><option value="">Match the topic (recommended)</option><option>Bold, colorful event tarpaulin design</option><option>Modern flat illustration with icons</option><option>Clean formal government design</option><option>Festive Filipino design with banderitas</option><option>Realistic photo background with text overlay</option><option>Watercolor</option></select>
+            <select class="form-select form-select-sm" name="style"><option value="">Fit what I described</option><option>Clean modern flat design with icons</option><option>Bold, colorful event tarpaulin</option><option>Formal government / official</option><option>Festive Filipino (banderitas, fiesta)</option><option>Cartoon / friendly illustration</option><option>Realistic photo</option><option>Minimalist</option><option>Watercolor</option></select>
           </div>
-          <div class="col-12" data-for="tarpaulin poster social background">
-            <label class="form-label small mb-0">Logos</label>
-            <input class="form-control form-control-sm" name="logos" value="Keep the top-left (barangay seal) and top-right (municipal seal) corners plain for the seals to be added later; no boxes or frames">
+          <div class="col-12" data-for="tarpaulin poster infographic social background other">
+            <label class="form-check small"><input class="form-check-input" type="checkbox" name="seals" value="1"> Leave plain corners for the barangay and municipal seals (added later)</label>
           </div>
-          <div class="col-12"><label class="form-label small mb-0">Anything else</label><input class="form-control form-control-sm" name="notes"></div>
+          <div class="col-12"><label class="form-label small mb-0">Anything else (optional)</label><input class="form-control form-control-sm" name="notes"></div>
         </form>
         <div id="imgPromptOut" class="mt-3" style="display:none">
           <label class="form-label small fw-semibold mb-1">Your prompt</label>
@@ -95,6 +115,7 @@
     }
     const src = opener.dataset.subjectFrom && document.querySelector(`[name="${opener.dataset.subjectFrom}"]`);
     if (src && src.value && !form.headline.value) form.headline.value = src.value;
+    if (form.request && !form.request.value && src && src.value) form.request.value = '';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
   });
 
