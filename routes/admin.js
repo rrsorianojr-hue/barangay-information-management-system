@@ -665,17 +665,7 @@ const newsletterHtml = (settings, subject, message, isHtml) => `<div style="font
   You receive this because your email is in the barangay resident records.</small>
 </div>`;
 
-async function postToFacebook(message, link) {
-  const pageId = await privateSetting('_fb_page_id');
-  const token = await privateSetting('_fb_page_token');
-  if (!pageId || !token) throw new u.UserError('The Facebook Page is not connected yet.');
-  const body = new URLSearchParams({ message, access_token: token });
-  if (link) body.set('link', link);
-  const r = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(pageId)}/feed`, { method: 'POST', body });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok || data.error) throw new Error((data.error && data.error.message) || `Facebook returned ${r.status}`);
-  return data.id;
-}
+const postToFacebook = (message, link) => require('../lib/facebook').postToPage(message, link);
 
 router.get('/newsletter', async (req, res) => {
   const sitios = await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name');

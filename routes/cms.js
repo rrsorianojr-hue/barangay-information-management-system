@@ -295,6 +295,12 @@ router.get('/website/:type', async (req, res, next) => {
   res.render('admin/content-list', { title: d.label, type: req.params.type, d, fields, rows: await content.list(req.params.type, { all: true }) });
 });
 
+// The News editor shows whether the Facebook Page is connected.
+router.use('/website/post', async (req, res, next) => {
+  res.locals.fbConnected = await require('../lib/facebook').isConnected();
+  next();
+});
+
 router.get('/website/:type/new', async (req, res, next) => {
   const d = def(req);
   if (!d) return next();
@@ -322,6 +328,18 @@ async function saveItem(req, res, id) {
   }
   await u.audit(req, id ? 'updated' : 'added', 'website ' + d.singular, item.id, item.title || item.name || item.area || '');
   u.flash(req, 'success', `${d.singular[0].toUpperCase() + d.singular.slice(1)} saved.`);
+  // News and announcements: also post to the barangay Facebook Page when ticked.
+  if (type === 'post' && req.body.post_facebook) {
+    const link = `${req.protocol}://${req.get('host')}/news/${item.id}`;
+    const text = [item.title, item.summary || String(item.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)].filter(Boolean).join('\n\n');
+    try {
+      await require('../lib/facebook').postToPage(text, link);
+      await u.audit(req, 'posted to Facebook', 'website post', item.id, item.title || '');
+      u.flash(req, 'success', 'Post saved and shared on the barangay Facebook Page.');
+    } catch (e) {
+      u.flash(req, 'warning', `Post saved, but Facebook did not accept it: ${e.message}`);
+    }
+  }
   res.redirect(req.body.after === 'new' ? `/website/${type}/new` : `/website/${type}`);
 }
 

@@ -1321,6 +1321,23 @@ router.post('/residents/print/ai-title', express.json(), async (req, res) => {
   }
 });
 
+// Guided writing: questions for a box, then the written text.
+router.post('/ai/field-questions', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await ai.fieldQuestions(req.body || {})) });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not prepare questions.' });
+  }
+});
+
+router.post('/ai/field-write', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await ai.fieldWrite(req.body || {})) });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not write a suggestion.' });
+  }
+});
+
 router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res) => {
   try {
     const result = await ai.suggestFieldValue(req.body || {});

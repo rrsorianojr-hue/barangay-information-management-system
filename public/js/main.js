@@ -300,12 +300,36 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
       }
     });
     undo.addEventListener('click', function () { if (before !== null) setText(before); undo.classList.add('d-none'); msg.textContent = ''; });
+    // "Suggest what to write": AI asks what this box should say, then writes it.
+    var guide = document.createElement('button');
+    guide.type = 'button';
+    guide.className = 'btn btn-link btn-sm p-0 text-decoration-none fw-semibold';
+    guide.innerHTML = '<i class="fa-solid fa-lightbulb me-1"></i>Suggest what to write';
+    guide.addEventListener('click', function () {
+      if (!window.BimsAiGuide) return;
+      var head = document.querySelector('.page-head h1');
+      window.BimsAiGuide.open({
+        anchor: bar,
+        section: (head ? head.textContent.trim() : document.title.split('·')[0].trim()),
+        label: label,
+        long: long,
+        html: false,
+        getContext: function () { return window.BimsAiGuide.formContext(host.closest('form'), host.name); },
+        getCurrent: getText,
+        apply: function (t) { before = getText(); setText(t); undo.classList.remove('d-none'); },
+      });
+    });
+    bar.appendChild(guide);
     bar.appendChild(btn); bar.appendChild(undo); bar.appendChild(msg);
     host.insertAdjacentElement('afterend', bar);
   }
   document.querySelectorAll('textarea:not([readonly]):not([disabled])').forEach(function (ta) {
     if (ta.closest('.rich-wrap') || ta.closest('.modal') || SKIP.test(ta.name || '') || ta.dataset.noAi !== undefined) return;
     addButton(ta, function () { return ta.value; }, function (v) { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }, labelFor(ta), Number(ta.getAttribute('rows') || 2) >= 4);
+  });
+  // Short descriptive one-line boxes (e.g. the barangay motto in Settings).
+  document.querySelectorAll('input[name="tagline"], input[name="motto"], input[data-ai]').forEach(function (inp) {
+    addButton(inp, function () { return inp.value; }, function (v) { inp.value = String(v).split(/\r?\n/)[0]; inp.dispatchEvent(new Event('input', { bubbles: true })); }, labelFor(inp), false);
   });
   document.querySelectorAll('.rich-wrap').forEach(function (wrap) {
     var ed = wrap.querySelector('.editor');

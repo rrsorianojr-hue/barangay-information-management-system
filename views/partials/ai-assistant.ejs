@@ -41,6 +41,10 @@
     opacity: 0.6;
     cursor: wait;
   }
+  /* Short one-line boxes show only the main AI buttons. */
+  .bims-ai-field-bar.compact [data-mode="expand"],
+  .bims-ai-field-bar.compact [data-mode="shorten"],
+  .bims-ai-field-bar.compact [data-mode="friendly"] { display: none; }
   .bims-ai-undo {
     border-color: #fcd34d;
     background: #fffbeb;
@@ -116,7 +120,8 @@
 </div>
 
 <script>
-(function () {
+// Runs after the page has loaded, so the form fields below this box exist.
+document.addEventListener('DOMContentLoaded', function () {
   const box = document.getElementById('bimsAiBox');
   if (!box) return;
 
@@ -340,13 +345,16 @@
     }
   }
 
-  function attachPolishBar(targetEl) {
+  function attachPolishBar(targetEl, compact) {
     if (!targetEl || targetEl.dataset.aiAttached) return;
     targetEl.dataset.aiAttached = '1';
 
     const bar = document.createElement('div');
-    bar.className = 'bims-ai-field-bar';
+    bar.className = 'bims-ai-field-bar' + (compact ? ' compact' : '');
     bar.innerHTML = `
+      <button type="button" class="bims-ai-pill" data-action="guide" title="AI asks what you want to say, then writes it" style="border-color:#93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:600">
+        <i class="fa-solid fa-lightbulb"></i>Suggest what to write
+      </button>
       <button type="button" class="bims-ai-pill" data-action="draft" title="Type a few notes; AI writes this item for you">
         <i class="fa-solid fa-wand-magic-sparkles text-primary"></i>Write from my notes
       </button>
@@ -374,6 +382,29 @@
 
     bar.querySelectorAll('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => runFieldPolish(targetEl, btn.dataset.mode, bar));
+    });
+
+    // "Suggest what to write": AI asks a few questions about this box, then writes it.
+    bar.querySelector('[data-action="guide"]').addEventListener('click', () => {
+      const isRich = targetEl.classList.contains('rich-wrap');
+      const field = isRich ? targetEl.querySelector('textarea') : targetEl;
+      const box = targetEl.closest('[class*="col-"], .mb-3') || targetEl.parentNode;
+      const labelEl = box.querySelector('label');
+      const label = (labelEl ? labelEl.textContent : field.name).replace(/\s+/g, ' ').replace('*', '').trim();
+      const card = targetEl.closest('.card');
+      const groupHead = card && card.querySelector('h2');
+      const pageHead = document.querySelector('.page-head h1');
+      const section = [pageHead && pageHead.textContent.trim(), groupHead && groupHead.textContent.trim()].filter(Boolean).join(' - ') || <%- JSON.stringify(aiItemLabel) %>;
+      window.BimsAiGuide.open({
+        anchor: bar,
+        section,
+        label,
+        long: isRich || field.tagName === 'TEXTAREA',
+        html: isRich,
+        getContext: () => window.BimsAiGuide.formContext(form, field.name),
+        getCurrent: () => (isRich ? targetEl.querySelector('.editor').innerText : field.value),
+        apply: (text) => setFieldValue(field.name, text),
+      });
     });
 
     // "Write from my notes": fills this item (or this page section) from a few typed notes.
@@ -405,12 +436,18 @@
   }
 
   if (form) {
-    // Attach to all rich text editors[cite: 13]
-    form.querySelectorAll('.rich-wrap').forEach(attachPolishBar);
-    // Attach to visible textareas (summaries, requirements, steps, responsibilities)
-    form.querySelectorAll('textarea:not(.d-none)').forEach(attachPolishBar);
-    // Attach to main headline/title inputs
-    form.querySelectorAll('input[name="title"], input[name="name"]').forEach(attachPolishBar);
+    // Every box where text is written gets the AI writer. Boxes for plain facts
+    // (fees, phone numbers, dates, links, numbers) stay manual.
+    const MANUAL = /(fee|price|amount|phone|mobile|contact|email|url|link|date|time|sort|order|number|^no$|_no$|code|lat|lng|coord|capacity|area|population|hotline|icon|level|year|size|count)/i;
+    form.querySelectorAll('.rich-wrap').forEach((el) => attachPolishBar(el));
+    form.querySelectorAll('textarea:not(.d-none)').forEach((el) => { if (!el.closest('.rich-wrap') && !MANUAL.test(el.name || '')) attachPolishBar(el); });
+    // Names of people and places, and reporting periods, are typed by hand.
+    const kind = box.dataset.itemType || '';
+    const manualHere = (n) => (n === 'name' && ['official', 'hotline', 'evacuation'].includes(kind)) || n === 'period';
+    form.querySelectorAll('input[type="text"][name], input:not([type])[name]').forEach((el) => {
+      if (MANUAL.test(el.name || '') || manualHere(el.name) || el.closest('.modal')) return;
+      attachPolishBar(el, !['title', 'name'].includes(el.name));
+    });
   }
-})();
+});
 </script>
