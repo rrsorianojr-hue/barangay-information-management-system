@@ -3,6 +3,8 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const u = require('../lib/util');
+const files = require('../lib/files');
+const content = require('../lib/content');
 const letterhead = require('../lib/letterhead');
 
 router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs', '/newsletter'], u.requireAdmin);
@@ -434,6 +436,85 @@ const TEXT_KEYS = [
 ];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
+/* ---------- Barangay information from a file (AI reads it, admin confirms) ---------- */
+
+const brgyImport = require('../lib/brgy-import');
+const importFields = () => [
+  ...brgyImport.SETTING_FIELDS.map(([k, l]) => [k, l, false]),
+  ...brgyImport.PAGE_FIELDS.map(([k, l]) => [k, l, k !== 'land_area']),
+];
+const officialGroup = (position) => {
+  const p = String(position || '').toLowerCase();
+  if (/punong|captain|chairman of the barangay/.test(p)) return 'Punong Barangay';
+  if (/\bsk\b|kabataan/.test(p)) return 'Sangguniang Kabataan';
+  if (/kagawad|councilor|sangguniang barangay|member/.test(p)) return 'Sangguniang Barangay';
+  if (/secretary|treasurer/.test(p)) return 'Barangay Secretary and Treasurer';
+  if (/health|bhw|midwife|nurse/.test(p)) return 'Barangay Health Workers';
+  if (/tanod|peace/.test(p)) return 'Barangay Tanod';
+  return 'Office Staff';
+};
+
+router.get('/settings/import-info', (req, res) => {
+  res.render('admin/import-info', { title: 'Barangay information from a file' });
+});
+
+router.post('/settings/import-info', files.upload, async (req, res) => {
+  const ups = (req.files || []).filter((f) => f.fieldname === 'info_files');
+  if (!ups.length) {
+    u.flash(req, 'danger', 'Please choose at least one file.');
+    return res.redirect('/settings/import-info');
+  }
+  let proposal;
+  try {
+    proposal = await brgyImport.propose(ups);
+  } catch (e) {
+    u.flash(req, 'danger', e instanceof u.UserError ? e.message : 'The file could not be read: ' + e.message);
+    return res.redirect('/settings/import-info');
+  }
+  const current = { ...(await u.getSettings()) };
+  const existingOfficials = (await content.list('official', { all: true })).map((o) => String(o.name || '').trim().toLowerCase());
+  const existingSitios = (await db.q('SELECT name FROM sitios')).map((x) => String(x.name).trim().toLowerCase());
+  res.render('admin/import-info', { title: 'Review barangay information', proposal, current, fields: importFields(), existingOfficials, existingSitios });
+});
+
+router.post('/settings/import-info/apply', async (req, res) => {
+  const save = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
+  const toHtml = (t) => String(t || '').trim().split(/\n{2,}/).map((p) => `<p>${u.esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const chosen = [].concat(req.body.apply || []);
+  let n = 0;
+  for (const [k, , long] of importFields()) {
+    if (!chosen.includes(k)) continue;
+    const v = String(req.body['v_' + k] || '').trim();
+    if (!v) continue;
+    await save(k, long ? toHtml(v) : v.slice(0, 400));
+    n += 1;
+  }
+  const existing = (await content.list('official', { all: true })).map((o) => String(o.name || '').trim().toLowerCase());
+  for (let i = 0; i < u.toInt(req.body.off_count); i++) {
+    if (!req.body['off_' + i]) continue;
+    const name = u.clean(req.body['off_name_' + i]);
+    if (!name || existing.includes(name.toLowerCase())) continue;
+    const position = u.clean(req.body['off_pos_' + i]) || '';
+    await content.add('official', { name, position, group: officialGroup(position), sort: i + 1 });
+    n += 1;
+  }
+  for (let i = 0; i < u.toInt(req.body.sit_count); i++) {
+    if (!req.body['sit_' + i]) continue;
+    const name = u.clean(req.body['sit_name_' + i]);
+    if (!name) continue;
+    const added = await db.one('INSERT INTO sitios (name, sitio_no) VALUES ($1,$2) ON CONFLICT (name) DO NOTHING RETURNING id', [name.slice(0, 60), u.clean(req.body['sit_no_' + i]) || null]);
+    if (added) n += 1;
+  }
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  await u.audit(req, 'imported', 'barangay information', null, `${n} item(s) saved from an uploaded file`);
+  u.flash(req, 'success', `${n} item(s) saved.`);
+  res.redirect('/settings');
+});
+
+router.post('/settings/ai-test', async (req, res) => {
+  res.json({ ok: true, results: await require('../lib/ai').testKeys() });
+});
+
 router.get('/settings', async (req, res) => {
   const next = Number((await db.one("SELECT value FROM settings WHERE key='control_next'") || {}).value) || 1;
   const { formatControl } = require('../lib/docs');
@@ -444,8 +525,14 @@ router.get('/settings', async (req, res) => {
   const sitios = await db.q("SELECT id, name, sitio_no, hh_next, notes FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, sitio_no NULLS LAST, name");
   const statutes = await db.q('SELECT * FROM blotter_statutes ORDER BY code NULLS LAST, title');
 
+  const hasPrivate = async (k) => Boolean(((await db.one('SELECT value FROM settings WHERE key=$1', [k])) || {}).value);
+  const aiKeys = {
+    gemini: (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) ? 'env' : await hasPrivate('_gemini_api_key'),
+    groq: process.env.GROQ_API_KEY ? 'env' : await hasPrivate('_ai_api_key'),
+  };
   res.render('settings', {
     title: 'Barangay settings',
+    aiKeys,
     controlNext: next,
     controlSample: formatControl(res.locals.settings.control_format, next),
     lh,
@@ -570,9 +657,9 @@ async function mailConfig(settings) {
   };
 }
 
-const newsletterHtml = (settings, subject, message) => `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;margin:auto;">
+const newsletterHtml = (settings, subject, message, isHtml) => `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;margin:auto;">
   <h2 style="margin-bottom:8px;">${u.esc(subject)}</h2>
-  <div style="white-space:pre-line;">${u.esc(message)}</div>
+  <div${isHtml ? '' : ' style="white-space:pre-line;"'}>${isHtml ? message : u.esc(message)}</div>
   <hr style="margin-top:24px;border:none;border-top:1px solid #ddd;">
   <small style="color:#666;">Official newsletter of Barangay ${u.esc(settings.barangay || '')}, ${u.esc(settings.municipality || '')}.
   You receive this because your email is in the barangay resident records.</small>
@@ -666,15 +753,19 @@ router.post('/newsletter/facebook', async (req, res) => {
   res.redirect('/newsletter');
 });
 
-router.post('/newsletter', async (req, res) => {
+router.post('/newsletter', files.upload, async (req, res) => {
   const subject = u.clean(req.body.subject);
-  const message = String(req.body.message || '').trim();
+  const messageHtml = u.sanitizeHtml(String(req.body.message || ''), { allowCid: true });
+  const message = messageHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+  const uploads = req.files || [];
+  const inline = uploads.filter((f) => f.fieldname === 'inline_images').map((f, i) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype, cid: `inline${i}@newsletter` }));
+  const attached = uploads.filter((f) => f.fieldname === 'attachments').map((f) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype }));
   const sitioIds = [].concat(req.body.sitio_ids || []).map(Number).filter(Boolean);
   const sendEmail = !!req.body.send_email;
   const sendFacebook = !!req.body.send_facebook;
   const settings = await u.getSettings();
 
-  if (!subject || !message) {
+  if (!subject || (!message && !inline.length)) {
     u.flash(req, 'danger', 'Please provide both a subject and a message.');
     return res.redirect('/newsletter');
   }
@@ -703,7 +794,7 @@ router.post('/newsletter', async (req, res) => {
       } else {
         const nodemailer = require('nodemailer');
         const transporter = nodemailer.createTransport({ ...cfg.transport, pool: true, maxConnections: 2 });
-        const html = newsletterHtml(settings, subject, message);
+        const html = newsletterHtml(settings, subject, messageHtml, true);
         // Send in small BCC batches so mail providers accept it and addresses stay hidden.
         const BATCH = 40;
         let sent = 0;
@@ -711,7 +802,7 @@ router.post('/newsletter', async (req, res) => {
         for (let i = 0; i < recipients.length; i += BATCH) {
           const batch = recipients.slice(i, i + BATCH).map((r) => r.email);
           try {
-            await transporter.sendMail({ from: cfg.from, to: cfg.from, bcc: batch, subject, text: message, html });
+            await transporter.sendMail({ from: cfg.from, to: cfg.from, bcc: batch, subject, text: message, html, attachments: [...inline, ...attached] });
             sent += batch.length;
           } catch (err) {
             errors.push(err.message);

@@ -915,6 +915,17 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   });
 }
 
+router.post('/residents/:id/emergency-contact', express.json(), async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT id, sitio_id, extra FROM residents WHERE id=$1', [id]);
+  if (!r || !u.canEditSitio(req.user, r.sitio_id)) return res.status(403).json({ ok: false, error: 'Not allowed.' });
+  const ex = rf.extraOf(r);
+  ex._emergency_contact = String((req.body && req.body.value) || '').trim().slice(0, 160);
+  await db.q('UPDATE residents SET extra=$1, updated_at=now() WHERE id=$2', [JSON.stringify(ex), id]);
+  await u.audit(req, 'updated', 'resident', id, 'Emergency contact for Barangay ID');
+  res.json({ ok: true });
+});
+
 router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
 router.get('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
 

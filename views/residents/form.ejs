@@ -116,10 +116,10 @@
   <!-- 1. HOUSEHOLD HEAD -->
   <div class="row g-3 p-3 border rounded bg-light mb-2" data-role-show="new_head" <%= role === 'new_head' ? '' : 'hidden' %>>
     <div class="col-md-6">
-      <label class="form-label fw-semibold">Permanent Household Number *</label>
+      <label class="form-label fw-semibold">Household Number <span class="badge text-bg-success fw-normal">automatic</span></label>
       <input class="form-control font-monospace" name="new_household_no" id="newHouseholdNoInput" value="<%= r.new_household_no || nextHh %>" placeholder="Select a Sitio to auto-generate">
       <div class="form-text">
-        Auto-generated based on the selected <b>Sitio</b> (you may edit the number if needed). Bears <b>no letter</b> while single-family; automatically gets <b>A</b> once a second family connects.
+        Given automatically from the selected <b>Sitio</b> when you save (leave it as is; edit only to correct an old paper number). Bears <b>no letter</b> while single-family; automatically gets <b>A</b> once a second family connects.
       </div>
     </div>
   </div>

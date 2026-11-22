@@ -75,10 +75,38 @@ router.get('/dashboard', async (req, res) => {
       (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
       (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families
     FROM sitios s ORDER BY ${SITIO_ORDER}`);
-  res.render('dashboard', { title: 'Dashboard', stats, sitios });
+  // Households still without a proper number (e.g. synced from the offline app before numbering).
+  const unnumbered = await db.q(
+    `SELECT h.id, h.household_no, h.sitio_id FROM households h
+     WHERE (coalesce(trim(h.household_no), '') = '' OR h.household_no LIKE 'HH-TEMP-%' OR h.household_no ~ '^HH-[0-9]{6}$')
+       ${hasSitioScope ? 'AND h.sitio_id = ANY($1::int[])' : ''}`,
+    hasSitioScope ? [scopeList] : []
+  );
+  res.render('dashboard', { title: 'Dashboard', stats, sitios, unnumbered });
 });
 
 /* ---------- Sitios ---------- */
+
+// Give proper numbers to households that do not have one yet.
+router.post('/households/assign-numbers', async (req, res) => {
+  if (!u.canEditModule(req.user, 'households') && !u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/dashboard');
+  const rows = await db.q(
+    `SELECT id, household_no, sitio_id FROM households
+     WHERE (coalesce(trim(household_no), '') = '' OR household_no LIKE 'HH-TEMP-%' OR household_no ~ '^HH-[0-9]{6}$') AND sitio_id IS NOT NULL
+     ORDER BY id`
+  );
+  let n = 0;
+  for (const h of rows) {
+    if (!u.canEditSitio(req.user, h.sitio_id)) continue;
+    const no = await nextHouseholdNo(h.sitio_id);
+    await db.q('UPDATE households SET household_no=$1 WHERE id=$2', [no, h.id]);
+    await syncHouseholdFamilyLabels(h.id);
+    await u.audit(req, 'numbered', 'household', h.id, `${h.household_no || '(none)'} -> ${no}`);
+    n += 1;
+  }
+  u.flash(req, 'success', n ? `${n} household(s) numbered.` : 'All households already have numbers.');
+  res.redirect('/dashboard');
+});
 
 router.get('/sitios', async (req, res) => {
   const rows = await db.q(`SELECT s.*,
@@ -287,55 +315,9 @@ async function placementOptions(user) {
   return { households, families };
 }
 
-async function nextHouseholdNo(sitioId = 0) {
-  const settings = await u.getSettings();
-  const fmt = settings.hh_control_format || 'HH-{SITIO}-{NNNN}';
-  if (sitioId) {
-    const sitio = await db.one('SELECT sitio_no, name FROM sitios WHERE id=$1', [sitioId]);
-    let sitioCode = '00';
-    if (sitio) {
-      sitioCode = (sitio.sitio_no || sitio.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || '00').trim();
-    }
-    // Extract trailing sequence digits for households belonging to this Sitio
-    const row = await db.one(
-      `SELECT coalesce(max(nullif(substring(household_no FROM '(\\d+)$'), '')::numeric), 0)::int + 1 AS n
-       FROM households WHERE sitio_id=$1`,
-      [sitioId]
-    );
-    return fmt
-      .replace(/\{SITIO\}/gi, sitioCode)
-      .replace(/\{YYYY\}/gi, String(year()))
-      .replace(/\{N+\}/g, (m) => String(row.n).padStart(m.length - 2, '0'));
-  }
-  const n = await count("SELECT coalesce(max(nullif(substring(household_no FROM '(\\d+)$'), '')::numeric), 0)::int + 1 n FROM households");
-  return `HH-${String(n).padStart(4, '0')}`;
-}
-
-// Re-syncs family_letter and family_hh_no across all families in a household.
-// Single family -> letter is NULL, family_hh_no = household_no (no 'A').
-// 2+ families -> primary head gets 'A' (e.g. HH-01-0001-A), subsequent heads get 'B', 'C', 'D'...
-async function syncHouseholdFamilyLabels(householdId) {
-  if (!householdId) return;
-  const h = await db.one('SELECT id, household_no, head_resident_id FROM households WHERE id=$1', [householdId]);
-  if (!h) return;
-  const fams = await db.q(
-    'SELECT id, head_resident_id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id ASC',
-    [householdId, h.head_resident_id || 0]
-  );
-  if (fams.length <= 1) {
-    for (const f of fams) {
-      await db.upd('families', f.id, { family_letter: null, family_hh_no: h.household_no });
-    }
-  } else {
-    for (let i = 0; i < fams.length; i++) {
-      const letter = String.fromCharCode(65 + i); // A, B, C, D...
-      await db.upd('families', fams[i].id, {
-        family_letter: letter,
-        family_hh_no: `${h.household_no}-${letter}`,
-      });
-    }
-  }
-}
+const householdsLib = require('../lib/households');
+const nextHouseholdNo = (sitioId) => householdsLib.nextNo(sitioId);
+const syncHouseholdFamilyLabels = (householdId) => householdsLib.syncLabels(householdId);
 
 async function planPlacement(req, b) {
   const role = String(b.hh_role ?? '').trim();
@@ -345,10 +327,10 @@ async function planPlacement(req, b) {
   }
   if (role === '' || role === 'none') return { role: 'none' };
   if (role === 'new_head') {
-    const no = u.clean(b.new_household_no);
     const sitio = u.toInt(b.sitio_id);
-    if (!no) return { error: 'Enter the permanent household number for the new household.' };
     if (!sitio) return { error: 'Sitio is required for the new household.' };
+    // Household numbers are automatic; a typed number is still accepted if staff entered one.
+    const no = u.clean(b.new_household_no) || await nextHouseholdNo(sitio);
     if (!u.canEditSitio(req.user, sitio)) return { error: u.SITIO_DENIED };
     if (await db.one('SELECT id FROM households WHERE household_no=$1', [no])) {
       return { error: `Household number ${no} is already used.` };
@@ -1887,6 +1869,19 @@ router.get('/residents/:id', async (req, res, next) => {
   });
 });
 
+// Lost card: let the resident request another printed Barangay ID.
+router.post('/residents/:id/allow-id-request', u.requireAdmin, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  const ex = rf.extraOf(r);
+  ex._id_reissue_allowed = true;
+  await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), id]);
+  await u.audit(req, 'allowed new ID card request', 'resident', id, u.fullName(r));
+  u.flash(req, 'success', 'The resident can now request a new printed ID card.');
+  res.redirect('/residents/' + id);
+});
+
 router.post('/residents/:id/reset-password', u.requireAdmin, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
@@ -2372,7 +2367,7 @@ router.get('/incidents/:id', async (req, res, next) => {
     [id]
   );
   if (!inc) return next();
-  const logs = await db.q('SELECT * FROM incident_logs WHERE incident_id=$1 ORDER BY id', [id]);
+  const logs = await db.q('SELECT * FROM incident_logs WHERE incident_id=$1 ORDER BY id DESC', [id]);
   res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today() });
 });
 

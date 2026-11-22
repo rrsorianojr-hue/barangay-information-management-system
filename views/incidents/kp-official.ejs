@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <style>
+    @page { size: letter portrait; margin: 0.7in 0.9in; }
+    body { background: #e2e8f0; color: #000; }
+    .kp-bar { position: sticky; top: 0; z-index: 10; background: #0f2a4a; color: #fff; padding: 8px 14px; }
+    .kp-sheet {
+      width: 8.5in; min-height: 11in; margin: 18px auto; background: #fff; padding: 0.7in 0.9in;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, .16);
+      font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.45;
+    }
+    .kp-sheet + .kp-sheet { break-before: page; page-break-before: always; }
+    .kp-no { font-style: italic; margin-bottom: 10px; }
+    .kp-head { text-align: center; line-height: 1.3; }
+    .kp-office { text-align: center; font-weight: bold; margin: 14px 0 4px; }
+    .kp-rule { border-top: 2px solid #000; margin: 4px 0 14px; }
+    .kp-title { text-align: center; font-weight: bold; margin: 18px 0 12px; }
+    .kp-title.spaced { letter-spacing: .35em; }
+    .kp-sub { text-align: center; font-weight: bold; margin-top: -10px; margin-bottom: 12px; }
+    p { margin: 0 0 10px; text-align: justify; }
+    p.ind { text-indent: .5in; }
+    /* An editable blank: the text sits on a single line; an empty one shows just the line. */
+    .kf { display: inline-block; border-bottom: 1px solid #000; min-height: 1.2em; padding: 0 4px; text-align: center; vertical-align: bottom; line-height: 1.2; text-indent: 0; }
+    .kf.left { text-align: left; }
+    .kf:focus, .kf-area:focus, .ks-name:focus, .ks-title:focus, .kp-edit:focus { outline: 2px dashed #2563eb; outline-offset: 2px; background: #eff6ff; }
+    /* Write-in area: as many lines as the official form until the text needs more. */
+    .kf-area {
+      --r: 1.75em; line-height: var(--r); white-space: pre-wrap; padding: 0 4px; margin: 4px 0 10px;
+      background-image: linear-gradient(to top, #000 1px, transparent 1px);
+      background-size: 100% var(--r); background-repeat: repeat-y;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .kp-cap { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .kp-cap td { vertical-align: top; padding: 0; }
+    .kp-cap .cap-l .kf { display: block; width: 3in; text-align: left; margin-top: 6px; }
+    .kp-cap .cap-r .kf { min-width: 1.6in !important; text-align: left; }
+    .kp-cap .cap-r .kf + br + .kf { margin-left: 2.6em; margin-top: 4px; }
+    .kp-cap .lbl { padding-left: .5in; }
+    .kp-cap .against { padding-left: .6in; margin: 10px 0 4px; }
+    /* Signature: printed name on the line, title right under it, no gap. */
+    .ks { width: 3.1in; text-align: center; margin-top: 34px; }
+    .ks.right { margin-left: auto; }
+    .ks-name { border-bottom: 1px solid #000; font-weight: bold; text-transform: uppercase; min-height: 1.3em; line-height: 1.3; }
+    .ks-title { line-height: 1.25; }
+    .two-col { display: flex; justify-content: space-between; gap: .4in; }
+    .two-col > div { flex: 1; }
+    .num-list { columns: 2; column-gap: .5in; margin: 6px 0 12px; }
+    .num-list div { break-inside: avoid; margin-bottom: 6px; }
+    .num-list .kf { width: 2.6in; text-align: left; }
+    .small-note { font-size: 9.5pt; }
+    .chk { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; margin-right: 6px; vertical-align: -1px; text-align: center; line-height: 10px; font-size: 10px; cursor: pointer; }
+    @media print {
+      body { background: #fff; }
+      .kp-bar, .kp-hint { display: none !important; }
+      .kp-sheet { margin: 0; padding: 0 !important; box-shadow: none; width: auto; min-height: 0; }
+      .kf:empty::after { content: '\00a0'; }
+    }
+  </style>
+</head>
+<body>
+<%
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const S = settings || {};
+  const sig = locals.sigs || {};
+  const captain = sig.captain || data.captainName || S.captain || '';
+  const secretary = sig.secretary || data.secretaryName || S.secretary || '';
+  const luponSec = sig.lupon_secretary || S.lupon_secretary || secretary;
+  const pChair = data.pangkatChair || sig.pangkat_chairman || '';
+  const pSec = data.pangkatSec || sig.pangkat_secretary || '';
+  const P = data.issueParts || {};
+  const H = data.hearingParts || {};
+  const T = data.hearingTimeParts || {};
+  const PR = data.priorParts || {};
+  const TG = data.targetParts || {};
+  // Editable blank, write-in area, signature, date line, names.
+  const f = (v, w, cls) => `<span class="kf${cls ? ' ' + cls : ''}" contenteditable="true" spellcheck="false" style="min-width:${w || 10}em">${esc(v)}</span>`;
+  const area = (v, lines) => `<div class="kf-area" contenteditable="true" style="min-height:calc(${lines} * 1.75em)">${esc(v)}</div>`;
+  const ks = (name, title, key, pos) => `<div class="ks ${pos || 'right'}"><div class="ks-name" contenteditable="true"${key ? ` data-sig="${key}"` : ''}>${esc(name)}</div><div class="ks-title kp-edit" contenteditable="true">${esc(title)}</div></div>`;
+  const yr = (p) => `20${f(p && p.yearShort, 2.2)}`;
+  const dayOf = (p) => `${f(p && p.dayOrdinal, 4)} day of ${f(p && p.month, 9)}, ${yr(p)}`;
+  const lines = (v) => String(v || '').split(/\n|;/).map((x) => x.trim()).filter(Boolean);
+  // A party's name lines: the names given, or the official number of blank lines.
+  const names = (v, n, w) => { const l = lines(v); return (l.length ? l : Array(n).fill('')).map((x) => f(x, w || 16, 'left')).join('<br>'); };
+  const isCity = /^city\b/i.test(String(S.municipality || ''));
+  const town = String(S.municipality || '').replace(/^(city|municipality)\s+of\s+/i, '');
+  const head = (office, opts) => {
+    opts = opts || {};
+    const lgu = opts.city || isCity ? 'City' : 'Municipality';
+    return `<div class="kp-head">Republic of the Philippines<br>Province of ${esc(S.province || '________________')}<br>${lgu} of ${esc(town || '________________')}<br>Barangay ${esc(S.barangay || '________________')}${opts.o0o ? '<br>-o0o-' : ''}</div>`
+      + (office ? `<div class="kp-office">${office === 'pb' ? 'OFFICE OF THE PUNONG BARANGAY' : 'OFFICE OF THE LUPONG TAGAPAMAYAPA'}</div>` : '')
+      + (opts.rule ? '<div class="kp-rule"></div>' : '');
+  };
+  const dateRight = (p) => `<div style="text-align:right;margin:10px 0 14px"><span class="kf" contenteditable="true" style="min-width:13em">${esc(p && p.full)}</span><br><span style="padding-right:4.5em">(Date)</span></div>`;
+  // Case caption: complainant/s, against, respondent/s on the left; case no. and "For" on the right.
+  const caption = () => `<table class="kp-cap"><tr>
+      <td class="cap-l" style="width:52%">${names(data.complainant, 2)}<div class="lbl">Complainant/s</div>
+        <div class="against">-against-</div>${names(data.respondent, 2)}<div class="lbl">Respondent/s</div></td>
+      <td class="cap-r" style="padding-left:.2in">Barangay Case No. ${f(data.caseNo, 10)}<div style="margin-top:6px">For: ${names(data.caseFor, 2, 14)}</div></td>
+    </tr></table>`;
+  const partySigs = (leftLabel, rightLabel, leftNames, rightNames) => `<div class="two-col" style="margin-top:8px">
+      <div>${leftLabel}<br>${names(leftNames, 2, 15)}</div>
+      <div>${rightLabel}<br>${names(rightNames, 2, 15)}</div></div>`;
+  const kpNo = meta.code;
+  const fk = formKey;
+%>
+<div class="kp-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div class="d-flex align-items-center gap-2">
+    <a href="<%= backUrl %>" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Back</a>
+    <b><%= meta.code %>: <%= meta.title %></b>
+    <% if (inc) { %><span class="badge text-bg-warning text-dark"><%= data.caseNo %></span><% } %>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span class="bg-white text-dark rounded px-2 py-1"><%- include('../partials/print-tools', { sheet: '.kp-sheet', defaults: [0.7, 0.9, 0.7, 0.9], docName: meta.code + ' ' + meta.title }) %></span>
+    <button type="button" class="btn btn-sm btn-warning fw-semibold" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print / Save as PDF</button>
+  </div>
+</div>
+<div class="kp-hint text-center small text-muted mt-2"><i class="fa-solid fa-pen me-1"></i>Click any line, name or title to type or correct it before printing. Changed signatory names are remembered for next time.</div>
+
+<% if (fk === 'kp-1') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('pb') %>
+  <%- dateRight(P) %>
+  <div class="kp-title">NOTICE TO CONSTITUTE THE LUPON</div>
+  <p>To All Barangay Members and All Other Persons Concerned:</p>
+  <p class="ind">In compliance with Section 1 (a), Chapter, Title One, Book III, Local Government Code of 1991 (Republic Act 7160), of the Katarungang Pambarangay Law, notice is hereby given to constitute the Lupong Tagapamayapa of this Barangay. The persons I am considering for appointment are the following:</p>
+  <div class="num-list"><% for (let i = 0; i < 25; i++) { %><div><%= i + 1 %>. <%- f(data.members[i], 14, 'left') %></div><% } %></div>
+  <p class="ind">They have been chosen on the basis of their suitability for the task of conciliation considering their integrity, impartiality, independence of mind, sense of fairness and reputation for probity in view of their age, social standing in the community, tact, patience, resourcefulness, flexibility, open mindedness and other relevant factors. The law provides that only those actually residing or working in the barangay who are not expressly disqualified by law are qualified to be appointed as Lupon members.</p>
+  <p class="ind">All persons are hereby enjoined to immediately inform me of their opposition to or endorsement of any or all proposed members or recommend to me other persons not included on the list but not later than the <%- f(TG.dayOrdinal ? TG.dayOrdinal + ' of ' + TG.month : '', 11) %>, <%- yr(TG) %> (the last day for posting this notice).</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <p class="small-note mt-4"><b>IMPORTANT:</b> This notice is required to be posted in three (3) conspicuous places in the barangay for at least three (3) weeks.</p>
+  <p class="small-note"><b>WARNING:</b> Tearing or defacing this notice shall be subject to punishment according to law.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-2') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('pb') %>
+  <%- dateRight(P) %>
+  <div class="kp-title">APPOINTMENT</div>
+  <p>TO: <%- f(data.appointeeName, 18, 'left') %></p>
+  <p class="ind">Pursuant to Chapter 7, Title One, Book III, Local Government Code of 1991 (Republic Act No. 7160), you are hereby appointed MEMBER of the Lupong Tagapamayapa of this Barangay effective upon taking your oath of office and until a new Lupon is constituted on the third year following your appointment.</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <div style="margin-top:20px">ATTESTED:</div>
+  <%- ks(secretary, 'Barangay Secretary', 'secretary', 'left') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-3') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('') %>
+  <%- dateRight(P) %>
+  <div class="kp-title">NOTICE OF APPOINTMENT</div>
+  <div style="margin-bottom:12px"><%- names(data.appointeeName + (data.appointeeAddress ? '\n' + data.appointeeAddress : ''), 3, 18) %></div>
+  <p>Sir/Madam:</p>
+  <p class="ind">Please be informed that you have been appointed by the Punong Barangay as a MEMBER OF THE LUPONG TAGAPAMAYAPA, effective upon taking your oath of office, and until a new Lupon is constituted on the third year following your appointment. You may take your oath of office before the Punong Barangay on <%- f(TG.full, 14) %>.</p>
+  <div style="margin-left:auto;width:3.1in;margin-top:20px">Very truly yours,</div>
+  <%- ks(secretary, 'Barangay Secretary', 'secretary') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-4') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('pb') %>
+  <%- dateRight(P) %>
+  <div class="kp-title">LIST OF APPOINTED LUPON MEMBERS</div>
+  <p class="ind">Listed hereunder are the duly appointed members of the Lupong Tagapamayapa in this Barangay who shall serve as such upon taking their oath of office and until a new Lupon is constituted on the third year following their appointment.</p>
+  <div class="num-list"><% for (let i = 0; i < 20; i++) { %><div><%= i + 1 %>. <%- f(data.members[i], 14, 'left') %></div><% } %></div>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <div style="margin-top:14px">Attested:</div>
+  <%- ks(luponSec, 'Barangay/Lupon Secretary', 'lupon_secretary', 'left') %>
+  <p class="small-note mt-4"><b>IMPORTANT:</b> This list shall be posted in three (3) conspicuous places in the barangay for the duration of the terms of office of those named above.</p>
+  <p class="small-note"><b>WARNING:</b> Tearing or defacing this notice shall be subject to punishment according to law.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-5') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('pb', { o0o: true, rule: true }) %>
+  <div class="kp-title">OATH OF OFFICE</div>
+  <p class="ind">Pursuant to Chapter 7, Title One, Book II, Local Government Code of 1991 (Republic Act 7160), I <%- f(data.appointeeName, 16) %>, being duly qualified and having been duly appointed MEMBER of the Lupong Tagapamayapa of this Barangay, do hereby solemnly swear (or affirm) that I will faithfully and conscientiously discharge to the best of my ability my duties and functions as such member and as member of the Pangkat ng Tagapagkasundo in which I may be chosen to serve; that I will bear true faith and allegiance to the Republic of the Philippines; that I will support and defend its Constitution and obey the laws, legal orders and decrees promulgated by its duly constituted authorities; and that I voluntarily impose upon myself this obligation without any mental reservation or purpose of evasion.</p>
+  <p class="ind">SO HELP ME GOD. (In case of affirmation the last sentence will be omitted).</p>
+  <%- ks(data.appointeeName, 'Member') %>
+  <p class="ind" style="margin-top:22px">SUBSCRIBED AND SWORN to (or affirmed) before me this <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-6') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <%- dateRight(P) %>
+  <div class="kp-title">WITHDRAWAL OF APPOINTMENT</div>
+  <p>TO: <%- f(data.appointeeName, 18, 'left') %></p>
+  <p class="ind">After due hearing and with the concurrence of a majority of all the Lupong Tagapamayapa members of this Barangay, your appointment as member thereof is hereby withdrawn effective upon receipt hereof, on the following ground/s:</p>
+  <p style="padding-left:.5in"><span class="chk" onclick="this.textContent=this.textContent?'':'✓'"><%= data.groundType === 'incapacity' ? '✓' : '' %></span>incapacity to discharge the duties of your office as shown by <%- f(data.groundType === 'incapacity' ? data.groundDetails : '', 16, 'left') %></p>
+  <p style="padding-left:.5in"><span class="chk" onclick="this.textContent=this.textContent?'':'✓'"><%= data.groundType === 'unsuitability' ? '✓' : '' %></span>unsuitability by reason of <%- f(data.groundType === 'unsuitability' ? data.groundDetails : '', 16, 'left') %></p>
+  <p class="small-note" style="padding-left:.5in">(Check whichever is applicable and detail or specify the act/s or omission/s constituting the ground/s for withdrawal.)</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain') %>
+  <div style="margin-top:14px">CONFORME (Signatures):</div>
+  <div class="num-list"><% for (let i = 0; i < 11; i++) { %><div><%= i + 1 %>. <%- f(data.conformeNames[i], 14, 'left') %></div><% } %></div>
+  <p class="ind">Received this <%- dayOf({}) %>.</p>
+  <%- ks('', '(Signature)', null, 'left') %>
+  <p class="small-note mt-3"><b>NOTE:</b> The members of the Lupon conforming to the withdrawal must personally affix their signatures or thumb marks on the pertinent spaces above. The withdrawal must be conformed to by more than one-half of the total number of members of the Lupon including the Punong Barangay and the member concerned.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-7') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <%- caption() %>
+  <div class="kp-title spaced">COMPLAINT</div>
+  <p class="ind">I/WE hereby complain against above named respondent/s for violating my/our rights and interests in the following manner:</p>
+  <%- area(data.complaintFacts, 3) %>
+  <p class="ind">THEREFORE, I/WE pray that the following relief/s be granted to me/us in accordance with law and/or equity.</p>
+  <%- area(data.reliefSought, 3) %>
+  <p class="ind">Made this <%- dayOf(P) %>.</p>
+  <%- ks(lines(data.complainant).join(', '), '(Complainant/s)') %>
+  <p class="ind" style="margin-top:18px">Received and filed this <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-8') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <div class="kp-title">NOTICE OF HEARING<br>(MEDIATION PROCEEDINGS)</div>
+  <p>TO: <br><%- names(data.complainant, 2) %><br>Complainant/s</p>
+  <p class="ind">You are hereby required to appear before me on the <%- dayOf(H) %> at <%- f(T.clock, 5) %> o'clock in the <%- f(T.period, 6) %> for the hearing of your complaint.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain') %>
+  <p class="ind" style="margin-top:18px">Notified this <%- dayOf({}) %>.</p>
+  <div>Complainant/s<br><%- names('', 2) %></div>
+</div>
+<% } %>
+
+<% if (fk === 'kp-9') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <%- caption() %>
+  <div class="kp-title spaced">SUMMONS</div>
+  <p>TO: </p>
+  <div class="two-col"><div><%- names(data.respondent, 2) %></div><div><%- names(data.respondentAddress, 2) %></div></div>
+  <div style="padding-left:.5in;margin-bottom:10px">Respondents</div>
+  <p class="ind">You are hereby summoned to appear before me in person, together with your witnesses, on the <%- dayOf(H) %>, at <%- f(T.clock, 5) %> o'clock in the <%- f(T.period, 6) %>, then and there to answer to a complaint made before me, copy of which is attached hereto, for mediation/conciliation of your dispute with complainant/s.</p>
+  <p class="ind">You are hereby warned that if you refuse or willfully fail to appear in obedience to this summons, you may be barred from filing any counterclaim arising from said complaint.</p>
+  <p class="ind">FAIL NOT or else face punishment as for contempt of court.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain') %>
+</div>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %> &mdash; Page 2</div>
+  <div class="kp-title">OFFICER'S RETURN</div>
+  <p class="ind">I served this summons upon respondent <%- f('', 10) %> on the <%- dayOf({}) %>, and upon respondent <%- f('', 10) %> on the <%- dayOf({}) %>, by: (Write name/s of respondent/s before mode by which he/they was/were served.)</p>
+  <div>Respondent/s</div>
+  <p><%- f('', 9) %> 1. handing to him/them said summons in person, or</p>
+  <p><%- f('', 9) %> 2. handing to him/them said summons and he/they refused to receive it, or</p>
+  <p><%- f('', 9) %> 3. leaving said summons at his/their dwelling with <%- f('', 12) %> (name), a person of suitable age and discretion residing therein, or</p>
+  <p><%- f('', 9) %> 4. leaving said summons at his/their office/place of business with <%- f('', 12) %> (name), a competent person in charge thereof.</p>
+  <%- ks('', 'Officer') %>
+  <div style="margin-top:16px">Received by Respondent/s/representative/s:</div>
+  <div class="two-col"><div><%- ks('', '(Signature)', null, 'left') %></div><div><%- ks('', '(Date)', null, 'left') %></div></div>
+  <div class="two-col"><div><%- ks('', '(Signature)', null, 'left') %></div><div><%- ks('', '(Date)', null, 'left') %></div></div>
+</div>
+<% } %>
+
+<% if (fk === 'kp-10') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <div class="kp-title">NOTICE FOR CONSTITUTION OF PANGKAT</div>
+  <p>TO:</p>
+  <div class="two-col"><div><%- names(data.complainant, 2) %><br>Complainant/s</div><div><%- names(data.respondent, 2) %><br>Respondent/s</div></div>
+  <p class="ind mt-3">You are hereby required to appear before me on the <%- dayOf(H) %> at <%- f(T.clock, 5) %> o'clock in the <%- f(T.period, 6) %> for the constitution of the Pangkat ng Tagapagkasundo which shall conciliate your dispute. Should you fail to agree on the Pangkat membership or to appear on the aforesaid date for the constitution of the Pangkat, I shall determine the membership thereof by drawing lots.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <p class="ind" style="margin-top:18px">Notified this <%- dayOf({}) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', '', '') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-11') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <%- caption() %>
+  <div class="kp-title">NOTICE TO CHOSEN PANGKAT MEMBER</div>
+  <div style="text-align:right"><%- f(P.full, 12) %></div>
+  <p>TO: <%- f(data.pangkatMemberName, 16, 'left') %></p>
+  <p class="ind">Notice is hereby given that you have been chosen member of the Pangkat ng Tagapagkasundo to amicably conciliate the dispute between the parties in the above-entitled case.</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Secretary', 'captain') %>
+  <p class="ind" style="margin-top:18px">Received this <%- dayOf({}) %>.</p>
+  <%- ks(data.pangkatMemberName, 'Pangkat Member', null, 'left') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-12') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <p>TO:</p>
+  <div class="two-col"><div><%- names(data.complainant, 2) %><br>Complainant/s</div><div><%- names(data.respondent, 2) %><br>Respondent/s</div></div>
+  <div class="kp-title">NOTICE OF HEARING<br>(CONCILIATION PROCEEDING)</div>
+  <p class="ind">You are hereby required to appear before the Pangkat on the <%- dayOf(H) %>, at <%- f(T.clock, 5) %> o'clock for a hearing of the above entitled case.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(pChair, 'Pangkat Chairman', 'pangkat_chairman') %>
+  <p class="ind" style="margin-top:18px">Notified this <%- dayOf({}) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', '', '') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-13') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon') %>
+  <%- caption() %>
+  <div class="kp-title">SUBPOENA</div>
+  <p>TO:</p>
+  <div class="two-col"><div><%- names(data.witnessNames, 2) %></div><div><%- names('', 2) %></div></div>
+  <div style="padding-left:.5in;margin-bottom:10px">Witnesses</div>
+  <p class="ind">You are hereby commanded to appear before me on the <%- dayOf(H) %>, at <%- f(T.clock, 5) %> o'clock, then and there to testify in the hearing of the above-captioned case.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Pangkat Chairman', 'captain') %>
+  <div class="small-note" style="margin-left:auto;width:3.1in">(Cross out whichever one is not applicable.)</div>
+</div>
+<% } %>
+
+<% if (fk === 'kp-14') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true }) %>
+  <%- caption() %>
+  <div class="kp-title">AGREEMENT FOR ARBITRATION</div>
+  <p class="ind">We hereby agree to submit our dispute for arbitration to the <span class="kp-edit" contenteditable="true"><%= data.arbitrationBody && data.arbitrationBody !== 'Punong Barangay' ? 'Pangkat ng Tagapagkasundo' : 'Punong Barangay/Pangkat ng Tagapagkasundo' %></span> (Please cross out whichever is not applicable) and bind ourselves to comply with the award that may be rendered thereon. We have made this agreement freely with a full understanding of its nature and consequences.</p>
+  <p class="ind">Entered into this <%- dayOf(P) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', data.complainant, data.respondent) %>
+  <div class="kp-title">ATTESTATION</div>
+  <p class="ind">I hereby certify that the foregoing Agreement for Arbitration was entered into by the parties freely and voluntarily, after I had explained to them the nature and consequences of such agreement.</p>
+  <%- ks(captain, 'Punong Barangay/Pangkat Chairman', 'captain') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-15') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: true }) %>
+  <%- caption() %>
+  <div class="kp-title">ARBITRATION AWARD</div>
+  <p class="ind">After hearing the testimonies, given the careful examination of the evidence presented in this case, award is hereby made as follows:</p>
+  <%- area(data.awardText, 5) %>
+  <p class="ind">Made this <%- dayOf(P) %> at <%- f(S.barangay ? 'Barangay ' + S.barangay : '', 10) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain') %>
+  <div class="two-col"><div><%- ks(data.pangkatMember1, 'Member', null, 'left') %></div><div><%- ks(data.pangkatMember2, 'Member', null, 'left') %></div></div>
+  <div style="margin-top:16px">ATTESTED:</div>
+  <%- ks(luponSec, 'Punong Barangay/Lupon Secretary**', 'lupon_secretary', 'left') %>
+  <p class="small-note mt-3">* To be signed by either, whoever made the arbitration award.<br>** To be signed by the Punong Barangay if the award is made by the Pangkat Chairman, and by the Lupon Secretary if the award is made by the Punong Barangay.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-16') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: true }) %>
+  <%- caption() %>
+  <div class="kp-title">AMICABLE SETTLEMENT</div>
+  <p class="ind">We, complainant/s and respondent/s in the above-captioned case, do hereby agree to settle our dispute as follows:</p>
+  <%- area(data.settlementTerms, 4) %>
+  <p>and bind ourselves to comply honestly and faithfully with the above terms of settlement.</p>
+  <p class="ind">Entered into this <%- dayOf(P) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', data.complainant, data.respondent) %>
+  <div class="kp-title">ATTESTATION</div>
+  <p class="ind">I hereby certify that the foregoing amicable settlement was entered into by the parties freely and voluntarily, after I had explained to them the nature and consequence of such settlement.</p>
+  <%- ks(captain, 'Punong Barangay/Pangkat Chairman', 'captain') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-17') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: true }) %>
+  <%- caption() %>
+  <div class="kp-title">REPUDIATION</div>
+  <p class="ind">I/WE hereby repudiate the settlement/agreement for arbitration on the ground that my/our consent was vitiated by: (Check out whichever is applicable)</p>
+  <% [['fraud', 'Fraud'], ['violence', 'Violence'], ['intimidation', 'Intimidation']].forEach(([k, label]) => { const on = data.repudiationGround === k; %>
+    <div style="padding-left:.4in"><span class="chk" onclick="this.textContent=this.textContent?'':'✓'"><%= on ? '✓' : '' %></span><%= label %>. (State details)</div>
+    <div style="padding-left:.4in"><%- area(on ? data.repudiationDetails : '', 3) %></div>
+  <% }) %>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', data.repudiatedBy, '') %>
+  <p class="ind mt-3">SUBSCRIBED AND SWORN TO before me this <%- dayOf(P) %> at <%- f(S.barangay ? 'Barangay ' + S.barangay : '', 10) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Pangkat Chairman/Member', 'captain') %>
+  <p class="ind" style="margin-top:16px">Received and filed this <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <p class="small-note mt-3">* Failure to repudiate the settlement or the arbitration agreement within the time limits respectively set (ten (10) days from the date of settlement and five (5) days from the date of arbitration agreement) shall be deemed a waiver of the right to challenge on said grounds.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-18' || fk === 'kp-19') { const resp = fk === 'kp-19'; %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: resp }) %>
+  <%- caption() %>
+  <div class="kp-title">NOTICE OF HEARING<br>(RE: FAILURE TO APPEAR)</div>
+  <p>TO: <br><%- names(resp ? data.respondent : data.complainant, 2) %><br><%= resp ? 'Respondent/s' : 'Complainant/s' %></p>
+  <p class="ind">You are hereby required to appear before me/the Pangkat on the <%- dayOf(H) %>, at <%- f(T.clock, 5) %> o'clock in the <%- f(T.period, 6) %> to explain why you failed to appear for mediation/conciliation scheduled on <%- f(PR.full, 10) %> and why your <% if (resp) { %>counterclaim (if any) arising from the complaint should not be dismissed, a certificate to bar the filing of said counterclaim in court/government office should not be issued<% } else { %>complaint should not be dismissed, a certificate to bar the filing of your action in court/government office should not be issued<% } %>, and contempt proceedings should not be initiated in court for willful failure or refusal to appear before the Punong Barangay/Pangkat ng Tagapagkasundo.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay/Pangkat Chairman', 'captain') %>
+  <div class="small-note" style="margin-left:auto;width:3.1in">(Cross out whichever is not applicable.)</div>
+  <p class="ind" style="margin-top:16px">Notified this <%- dayOf({}) %>.</p>
+  <%- partySigs('Complainant/s', 'Respondent/s', '', '') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-20') { %>
+<div class="kp-sheet">
+  <div class="kp-no">(<%= kpNo %>)</div>
+  <%- head('lupon', { o0o: true, rule: true }) %>
+  <%- caption() %>
+  <div class="kp-title">CERTIFICATION TO FILE ACTION</div>
+  <p>This is to certify that:</p>
+  <p class="ind">1. There has been a personal confrontation between the parties before the Punong Barangay/Pangkat ng Tagapagkasundo;</p>
+  <p class="ind">2. An amicable settlement/agreement to arbitrate was reached;</p>
+  <p class="ind">3. The settlement/agreement has been repudiated in a statement sworn to before the Punong Barangay by <%- f(data.repudiatedBy, 11) %> on ground of <%- f(data.repudiationGround, 9) %>; and</p>
+  <p class="ind">4. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(luponSec, 'Lupon Secretary', 'lupon_secretary', 'left') %>
+  <div style="margin-top:16px">Attested:</div>
+  <%- ks(captain, 'Lupon Chairman', 'captain', 'left') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-20a' || fk === 'kp-20b') { const b = fk === 'kp-20b'; %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true }) %>
+  <%- caption() %>
+  <div class="kp-title">CERTIFICATION TO FILE ACTION</div>
+  <p><%= b ? 'This is to certify that:' : 'THIS IS TO CERTIFY THAT:' %></p>
+  <% if (!b) { %>
+    <p class="ind">1. There has been a personal confrontation between the parties before the Punong Barangay but mediation failed;</p>
+    <p class="ind">2. The Pangkat ng Tagapagkasundo was constituted but the personal confrontation before the Pangkat likewise did not result into a settlement; and</p>
+    <p class="ind">3. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+  <% } else { %>
+    <p class="ind">1. Parties were called for mediation of the complaint but the mediation proceeding did not result to any amicable settlement;</p>
+    <p class="ind">2. The Punong Barangay set the meeting of the parties for the constitution of the Pangkat;</p>
+    <p class="ind">3. The respondent willfully failed or refused to appear without justifiable reason at the conciliation proceedings before the Pangkat; and</p>
+    <p class="ind">4. Therefore, the corresponding complaint for the dispute may now be filed in court/government office.</p>
+  <% } %>
+  <p class="ind"><%= b ? 'Issued this' : 'This' %> <%- dayOf(P) %>.</p>
+  <%- ks(pSec, 'Pangkat Secretary', 'pangkat_secretary', 'left') %>
+  <div style="margin-top:16px">Attested by:</div>
+  <%- ks(pChair, 'Pangkat Chairman', 'pangkat_chairman', 'left') %>
+</div>
+<% } %>
+
+<% if (fk === 'kp-21' || fk === 'kp-22') { const cc = fk === 'kp-22'; %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: cc }) %>
+  <%- caption() %>
+  <div class="kp-title"><%= cc ? 'CERTIFICATION TO BAR COUNTERCLAIM' : 'CERTIFICATION TO BAR ACTION' %></div>
+  <% const party = lines(cc ? data.respondent : data.complainant); %>
+  <% if (!cc) { %>
+    <p class="ind">This is to certify that the above-captioned case was dismissed pursuant to the Order dated <%- f(PR.full, 10) %>, for complainant/s <%- f(party[0], 10) %> (name) and <%- f(party[1], 10) %> (name) willful failure or refusal to appear for hearing before the Punong Barangay/Pangkat ng Tagapagkasundo and therefore complainant/s is/are barred from filing an action in court/government office.</p>
+  <% } else { %>
+    <p class="ind">This is to certify that after prior notice and hearing, the respondent/s <%- f(party[0], 10) %> (name) and <%- f(party[1], 10) %> (name) have been found to have willfully failed or refused to appear without justifiable reason before the Punong Barangay/Pangkat ng Tagapagkasundo and therefore respondent/s is/are barred from filing his/her counterclaim (if any) arising from the complaint in court/government office.</p>
+  <% } %>
+  <p class="ind">This <%- dayOf(P) %>.</p>
+  <%- ks(luponSec, 'Lupon Secretary/Pangkat Secretary', 'lupon_secretary') %>
+  <div style="margin-top:16px">Attested:</div>
+  <%- ks(captain, 'Lupon Chairman/Pangkat Chairman', 'captain') %>
+  <p class="small-note mt-3"><b>IMPORTANT:</b> If Lupon Secretary makes the certification, the Lupon Chairman attests. If the Pangkat Secretary makes the certification, the Pangkat Chairman attests.</p>
+</div>
+<% } %>
+
+<% if (fk === 'kp-23') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true, rule: true }) %>
+  <%- caption() %>
+  <div class="kp-title">MOTION FOR EXECUTION</div>
+  <p><span class="kp-edit" contenteditable="true"><%= data.movantParty || 'Complainant/s/Respondent/s' %></span> state as follows:</p>
+  <p class="ind">1. On <%- f(PR.full, 11) %> the parties in this case signed an amicable settlement/received the arbitration award rendered by the Lupon Chairman/Pangkat ng Tagapagkasundo;</p>
+  <p class="ind">2. The period of ten (10) days from the above-stated date has expired without any of the parties filing a sworn statement of repudiation of the settlement before the Lupon Chairman or a petition for nullification of the arbitration award in court; and</p>
+  <p class="ind">3. The amicable settlement/arbitration award is now final and executory.</p>
+  <p class="ind">WHEREFORE, <span class="kp-edit" contenteditable="true"><%= data.movantParty || 'Complainant/s/Respondent/s' %></span> request/s that the corresponding writ of execution be issued by the Lupon Chairman in this case.</p>
+  <div class="two-col" style="margin-top:20px">
+    <div><%- ks(P.full, '(Date)', null, 'left') %></div>
+    <div><%- ks('', data.movantParty || 'Complainant/s/Respondent/s', null, 'left') %></div>
+  </div>
+</div>
+<% } %>
+
+<% if (fk === 'kp-24') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true }) %>
+  <%- caption() %>
+  <div class="kp-title">NOTICE OF HEARING<br>(RE: MOTION FOR EXECUTION)</div>
+  <p>TO:</p>
+  <div class="two-col"><div><%- names(data.complainant, 2) %><br>Complainant/s</div><div><%- names(data.respondent, 2) %><br>Respondent/s</div></div>
+  <p class="ind mt-3">You are hereby required to appear before me on the <%- dayOf(H) %> at <%- f(T.clock, 5) %> o'clock in the <%- f(T.period, 8) %> for the hearing of the motion for execution, copy of which is attached hereto, filed by <%- f(data.movantParty, 12) %> (name of complainant/respondent/s).</p>
+  <div class="two-col">
+    <div><%- ks(P.full, '(Date)', null, 'left') %></div>
+    <div><%- ks(captain, 'Punong Barangay/Lupon Chairman', 'captain', 'left') %></div>
+  </div>
+  <p class="ind" style="margin-top:16px">Notified this <%- dayOf({}) %>.</p>
+  <div class="two-col">
+    <div><%- ks('', '(Signature) Complainant/s', null, 'left') %></div>
+    <div><%- ks('', '(Signature) Respondent/s', null, 'left') %></div>
+  </div>
+</div>
+<% } %>
+
+<% if (fk === 'kp-25') { %>
+<div class="kp-sheet">
+  <div class="kp-no"><%= kpNo %></div>
+  <%- head('lupon', { o0o: true }) %>
+  <%- caption() %>
+  <div class="kp-title">NOTICE OF EXECUTION</div>
+  <p class="ind">WHEREAS, on <%- f(PR.full, 11) %>, an amicable settlement was signed by the parties in the above-entitled case (or an arbitration award rendered by the Punong Barangay/Pangkat ng Tagapagkasundo);</p>
+  <p class="ind">WHEREAS, the terms and conditions of the settlement, the dispositive portion of the award, read:</p>
+  <%- area(data.settlementTerms || data.awardText, 5) %>
+  <p class="ind">The said settlement/award is now final and executory;</p>
+  <p class="ind">WHEREAS, the party obliged <%- f(data.obligedParty, 12) %> has not complied voluntarily with the aforestated amicable settlement/arbitration award, within the period of five (5) days from the date of hearing on the motion for execution;</p>
+  <p class="ind">NOW, THEREFORE, in behalf of the Lupong Tagapamayapa and by virtue of the powers vested upon me and the Lupon by the Katarungang Pambarangay Law and Rules, I shall cause to be realized from the goods and personal property of <%- f(data.obligedParty, 14) %> (name of party obliged) the sum of <%- f(data.executionAmount, 12) %> (state amount of settlement or award) agreed upon in the said amicable settlement (or adjudged in the arbitration award), unless voluntary compliance of said settlement or award shall have been made upon receipt hereof.</p>
+  <p class="ind">Signed this <%- dayOf(P) %>.</p>
+  <%- ks(captain, 'Punong Barangay', 'captain') %>
+  <div style="margin-top:14px">Copy furnished:</div>
+  <%- partySigs('Complainant/s', 'Respondent/s', data.complainant, data.respondent) %>
+</div>
+<% } %>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// Signatory names changed on the page are remembered for next time (for the whole barangay).
+document.querySelectorAll('[data-sig]').forEach((el) => {
+  let before = el.textContent;
+  el.addEventListener('blur', () => {
+    const value = el.textContent.trim();
+    if (value === before.trim()) return;
+    before = el.textContent;
+    fetch('/barangay-forms/kp-signatories', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ key: el.dataset.sig, value }),
+    }).catch(() => {});
+    document.querySelectorAll(`[data-sig="${el.dataset.sig}"]`).forEach((o) => { if (o !== el) o.textContent = value; });
+  });
+});
+// Keep pasted text plain so the form layout is not disturbed.
+document.addEventListener('paste', (e) => {
+  const t = e.target.closest('[contenteditable]');
+  if (!t) return;
+  e.preventDefault();
+  document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text'));
+});
+</script>
+</body>
+</html>

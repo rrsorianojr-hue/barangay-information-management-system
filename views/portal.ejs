@@ -387,8 +387,8 @@
             <% } %>
             <form method="post" action="/portal/request-eid">
               <input type="hidden" name="mode" value="physical">
-              <button class="btn btn-outline-primary btn-sm">
-                <i class="fa-solid fa-id-badge me-1"></i><%= eidCard.physicalRequested ? 'Printed ID Card Requested' : 'Request Official Printed ID Pickup' %>
+              <button class="btn btn-outline-primary btn-sm" <%= eidCard.cardBlocked ? 'disabled' : '' %> title="<%= eidCard.cardBlocked ? 'Already requested. Ask the barangay if your card was lost.' : '' %>">
+                <i class="fa-solid fa-id-badge me-1"></i><%= eidCard.cardBlocked ? 'Printed ID card already requested (' + eidCard.cardStatus + ')' : 'Request printed ID card' %>
               </button>
             </form>
           </div>
@@ -400,141 +400,47 @@
           <i class="fa-solid fa-user-clock me-1"></i>Your resident profile must be verified by barangay staff before your Barangay ID can be issued.
         </div>
       <% } else if (locals.eidCard) { %>
-        <div class="p-3 bg-light border rounded-3 mb-3" id="printableEidArea">
-          <div class="eid-pair">
-            <!-- FRONT SIDE -->
-            <div class="eid-card">
-              <div>
-                <div class="eid-flag-bar"></div>
-                <div class="eid-header">
-                  <div class="eid-seal">
-                    <% if (settings.logo_id || settings.logo) { %>
-                      <img src="<%= settings.logo_id ? '/files/' + settings.logo_id : settings.logo %>" alt="Seal">
-                    <% } else { %>
-                      <i class="fa-solid fa-landmark text-primary" style="font-size:13px;"></i>
-                    <% } %>
-                  </div>
-                  <div class="eid-header-text">
-                    <div class="rep">Republic of the Philippines</div>
-                    <div class="brgy">BARANGAY <%= (settings.barangay || 'BARANGAY').toUpperCase() %></div>
-                    <div class="sub"><%= [settings.municipality, settings.province].filter(Boolean).join(', ') %></div>
-                  </div>
-                  <div class="eid-seal" style="background:#1e3a8a; border-color:#fde047; color:#fde047; font-size:7pt; font-weight:800;">
-                    PHL
-                  </div>
-                </div>
-                <div class="eid-subbanner">BARANGAY IDENTIFICATION CARD</div>
-              </div>
-
-              <div class="eid-front-body">
-                <div class="eid-photo-col">
-                  <div class="eid-photo-box">
-                    <% if (eidCard.photoId) { %>
-                      <img src="/files/<%= eidCard.photoId %>" alt="Photo">
-                    <% } else { %>
-                      <i class="fa-solid fa-user text-secondary" style="font-size:32px; opacity:.45;"></i>
-                    <% } %>
-                  </div>
-                  <div class="eid-sig-line">Bearer's Signature</div>
-                </div>
-
-                <div class="eid-fields">
-                  <div class="eid-no-row">
-                    <span class="eid-no-label">ID NO.</span>
-                    <span class="eid-no-val"><%= eidCard.idCode %></span>
-                  </div>
-                  <div>
-                    <div class="efld-lbl">Last Name / Apelyido</div>
-                    <div class="efld-val"><%= eidCard.lastName %><%= eidCard.suffix ? ' ' + eidCard.suffix : '' %></div>
-                  </div>
-                  <div class="efld-grid">
-                    <div>
-                      <div class="efld-lbl">Given Name</div>
-                      <div class="efld-val"><%= eidCard.firstName %></div>
-                    </div>
-                    <div>
-                      <div class="efld-lbl">Middle Name</div>
-                      <div class="efld-val"><%= eidCard.middleName || '—' %></div>
-                    </div>
-                  </div>
-                  <div class="efld-grid-3">
-                    <div>
-                      <div class="efld-lbl">Date of Birth</div>
-                      <div class="efld-val"><%= eidCard.birthdate %></div>
-                    </div>
-                    <div>
-                      <div class="efld-lbl">Sex</div>
-                      <div class="efld-val"><%= eidCard.sex %></div>
-                    </div>
-                    <div>
-                      <div class="efld-lbl">Civil Status</div>
-                      <div class="efld-val"><%= eidCard.civilStatus %></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div class="efld-lbl">Address / Tirahan</div>
-                    <div class="efld-val addr"><%= eidCard.address %></div>
-                  </div>
-                </div>
-              </div>
-              <div class="eid-flag-bar"></div>
+        <style>
+          /* Electronic ID: a different design from the printed PVC card. No signatures; the QR code proves it. */
+          .eeid { width: 3.375in; height: 2.125in; border-radius: 12px; overflow: hidden; position: relative; color: #0f172a;
+                  background: linear-gradient(135deg, #e0f2fe 0%, #f8fafc 45%, #ecfdf5 100%); border: 1px solid #93c5fd;
+                  font-family: Arial, sans-serif; box-shadow: 0 6px 18px rgba(15, 23, 42, .15); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .eeid-top { background: linear-gradient(90deg, #0e7490, #1d4ed8); color: #fff; padding: 4px 8px; display: flex; justify-content: space-between; align-items: center; }
+          .eeid-top b { font-size: 7.5pt; letter-spacing: .04em; }
+          .eeid-tag { background: #facc15; color: #111827; font-weight: 800; font-size: 6.5pt; padding: 1px 6px; border-radius: 999px; }
+          .eeid-body { display: flex; gap: 7px; padding: 6px 8px 0; }
+          .eeid-photo { width: .78in; height: .9in; border: 1px solid #94a3b8; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+          .eeid-photo img { width: 100%; height: 100%; object-fit: cover; }
+          .eeid-f { flex: 1; min-width: 0; }
+          .eeid-l { font-size: 4.6pt; color: #475569; text-transform: uppercase; line-height: 1; margin-top: 2px; }
+          .eeid-v { font-size: 7pt; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .eeid-qr { width: .82in; text-align: center; flex-shrink: 0; }
+          .eeid-qr img { width: .8in; height: .8in; background: #fff; padding: 2px; border: 1px solid #cbd5e1; }
+          .eeid-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 8px; font-size: 4.8pt; line-height: 1.25; background: rgba(255,255,255,.85); border-top: 1px dashed #93c5fd; }
+        </style>
+        <div class="p-3 bg-light border rounded-3 mb-3 d-flex justify-content-center" id="printableEidArea">
+          <div class="eeid">
+            <div class="eeid-top">
+              <b>BARANGAY <%= String(settings.barangay || '').toUpperCase() %> &middot; <%= String(settings.municipality || '').toUpperCase() %></b>
+              <span class="eeid-tag">e-ID</span>
             </div>
-
-            <!-- BACK SIDE -->
-            <div class="eid-card">
-              <div>
-                <div class="eid-flag-bar"></div>
-                <div class="eid-subbanner" style="background:#1e3a8a; color:#fff; border-bottom:none;">RESIDENT VERIFICATION &amp; EMERGENCY DETAILS</div>
+            <div class="eeid-body">
+              <div class="eeid-photo"><% if (eidCard.photoId) { %><img src="/files/<%= eidCard.photoId %>" alt="Photo"><% } else { %><i class="fa-solid fa-user fa-2x text-secondary"></i><% } %></div>
+              <div class="eeid-f">
+                <div class="eeid-l">ID No. / Blg.</div><div class="eeid-v" style="color:#b91c1c"><%= eidCard.idCode %></div>
+                <div class="eeid-l">Last Name / Apelyido</div><div class="eeid-v"><%= eidCard.lastName %><%= eidCard.suffix ? ' ' + eidCard.suffix : '' %></div>
+                <div class="eeid-l">Given Name / Pangalan</div><div class="eeid-v"><%= eidCard.firstName %></div>
+                <div class="eeid-l">Middle Name / Gitnang Apelyido</div><div class="eeid-v"><%= eidCard.middleName || '—' %></div>
+                <div class="eeid-l">Date of Birth / Petsa ng Kapanganakan</div><div class="eeid-v"><%= eidCard.birthdate %></div>
               </div>
-
-              <div class="eid-back-body">
-                <div class="eid-back-left">
-                  <div class="eid-info-box">
-                    <div class="efld-grid" style="margin-bottom:3px;">
-                      <div>
-                        <div class="efld-lbl">Household No.</div>
-                        <div class="efld-val"><%= eidCard.householdNo %></div>
-                      </div>
-                      <div>
-                        <div class="efld-lbl">Blood Type</div>
-                        <div class="efld-val"><%= eidCard.bloodType %></div>
-                      </div>
-                    </div>
-                    <div style="margin-bottom:3px;">
-                      <div class="efld-lbl">Emergency Contact</div>
-                      <div class="efld-val"><%= eidCard.emergencyContact %></div>
-                    </div>
-                    <div class="efld-grid">
-                      <div>
-                        <div class="efld-lbl">Date Issued</div>
-                        <div class="efld-val"><%= eidCard.issuedDate %></div>
-                      </div>
-                      <div>
-                        <div class="efld-lbl">Valid Until</div>
-                        <div class="efld-val" style="color:#b91c1c;"><%= eidCard.validUntil %></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="eid-cert-note">
-                    This certifies that the person whose photo and signature appear hereon is a bonafide resident of Barangay <%= settings.barangay || '' %>. Non-transferable. If found, please return to the Barangay Hall.
-                  </div>
-
-                  <div class="eid-captain-block">
-                    <div class="eid-captain-name"><%= settings.captain || 'PUNONG BARANGAY' %></div>
-                    <div class="eid-captain-title">Punong Barangay</div>
-                  </div>
-                </div>
-
-                <div class="eid-back-right">
-                  <div class="eid-qr-box">
-                    <img src="<%= eidCard.qrSrc %>" alt="Verify QR">
-                  </div>
-                  <div style="font-size:4.8pt; text-align:center; color:#475569; line-height:1.1;">Scan QR to verify authenticity</div>
-                  <div class="eid-thumb-box">Right Thumbmark</div>
-                </div>
+              <div class="eeid-qr">
+                <img src="<%= eidCard.qrSrc %>" alt="QR code for verification">
+                <div class="eeid-l" style="text-align:center">Scan to verify / I-scan para beripikahin</div>
               </div>
-              <div class="eid-flag-bar"></div>
+            </div>
+            <div class="eeid-foot">
+              This electronic Barangay ID was issued online through the resident portal and carries no signature.
+              To confirm it is genuine, scan the QR code or open the verification link. / Ang e-ID na ito ay inisyu online; i-scan ang QR code para matiyak na ito ay totoo.
             </div>
           </div>
         </div>

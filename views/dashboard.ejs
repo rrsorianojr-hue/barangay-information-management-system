@@ -27,6 +27,12 @@
 
   const canHealth = canView('health');
 %>
+<% if (locals.unnumbered && unnumbered.length) { %>
+  <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span><i class="fa-solid fa-triangle-exclamation me-1"></i><b><%= unnumbered.length %> household(s) have no household number yet</b> (for example, encoded in the offline field app).</span>
+    <form method="post" action="/households/assign-numbers" class="m-0"><button class="btn btn-sm btn-warning">Give them numbers now</button></form>
+  </div>
+<% } %>
 <div class="page-head">
   <div>
     <h1 class="mb-0">Dashboard</h1>

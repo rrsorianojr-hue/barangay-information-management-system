@@ -110,10 +110,23 @@
           </select>
         </div>
         <div class="col-md-4">
-          <label class="form-label small mb-0">Household (Optional)</label>
-          <select class="form-select" name="household_id" id="resHouseholdSelect">
-            <option value="">-- None / Unassigned --</option>
+          <label class="form-label small mb-0">Household</label>
+          <select class="form-select" name="hh_role" id="resHhRole">
+            <option value="none">Not in a household yet</option>
+            <option value="new_head">Head of a new household (number given when synced)</option>
+            <option value="member">Member of a household</option>
           </select>
+        </div>
+        <div class="col-md-4" id="resHhPickWrap" style="display:none">
+          <label class="form-label small mb-0">Which household?</label>
+          <select class="form-select" name="household_id" id="resHouseholdSelect">
+            <option value="">-- Choose the household head --</option>
+          </select>
+        </div>
+        <div class="col-md-4" id="resRelWrap" style="display:none">
+          <label class="form-label small mb-0">Relationship to the head</label>
+          <input class="form-control" name="relation_to_head" list="relList" placeholder="e.g. Son, Wife">
+          <datalist id="relList"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Father</option><option>Mother</option><option>Grandchild</option><option>Sibling</option><option>Relative</option></datalist>
         </div>
         <div class="col-md-4">
           <label class="form-label small mb-0">Contact Number</label>
@@ -200,8 +213,8 @@
       <h2 class="h6 mb-3">Encode New Household</h2>
       <div class="row g-2">
         <div class="col-md-4">
-          <label class="form-label small mb-0">Household Number *</label>
-          <input class="form-control" name="household_no" required placeholder="e.g. HH-2026-0145">
+          <label class="form-label small mb-0">Household Number</label>
+          <input class="form-control" value="Given automatically when synced" disabled>
         </div>
         <div class="col-md-4">
           <label class="form-label small mb-0">Sitio *</label>
@@ -492,9 +505,13 @@
     document.getElementById('offlineResSitioFilter').innerHTML = allSitioOpts;
     document.getElementById('exportSitioSelect').innerHTML = allSitioOpts;
 
+    // Households from the server, plus new households encoded on this device (number to follow).
+    const pendingHeads = (await BimsOffline.getOutbox())
+      .filter((o) => o.type === 'resident_create' && o.payload && o.payload.hh_role === 'new_head' && o.status !== 'synced');
     document.getElementById('resHouseholdSelect').innerHTML =
-      '<option value="">-- None / Unassigned --</option>' +
-      households.map((h) => `<option value="${h.id}">${h.household_no}${h.address ? ' — ' + h.address : ''}</option>`).join('');
+      '<option value="">-- Choose the household head --</option>' +
+      households.map((h) => `<option value="${h.id}">${h.household_no}${h.address ? ' — ' + h.address : ''}</option>`).join('') +
+      pendingHeads.map((o) => `<option value="ref:${o.client_uuid}">New household of ${o.payload.last_name}, ${o.payload.first_name} (number to follow)</option>`).join('');
 
     const tplSel = document.getElementById('certTemplateSelect');
     if (tplSel && cachedTemplates.length) {
@@ -601,7 +618,10 @@
       civil_status: fd.get('civil_status'),
       occupation: fd.get('occupation'),
       sitio_id: fd.get('sitio_id'),
-      household_id: fd.get('household_id'),
+      hh_role: fd.get('hh_role') || 'none',
+      household_id: fd.get('hh_role') === 'member' && !String(fd.get('household_id') || '').startsWith('ref:') ? fd.get('household_id') : '',
+      household_ref: fd.get('hh_role') === 'member' && String(fd.get('household_id') || '').startsWith('ref:') ? String(fd.get('household_id')).slice(4) : '',
+      relation_to_head: fd.get('hh_role') === 'member' ? fd.get('relation_to_head') : '',
       phone: fd.get('phone'),
       address: fd.get('address'),
       voter: !!fd.get('voter'),
@@ -609,18 +629,28 @@
       is_4ps: !!fd.get('is_4ps'),
       remarks: fd.get('remarks'),
     };
+    if (!payload.sitio_id) { showAlert('warning', 'Please choose the sitio.'); return; }
+    if (payload.hh_role === 'member' && !payload.household_id && !payload.household_ref) { showAlert('warning', 'Choose which household this resident belongs to.'); return; }
     await BimsOffline.enqueue('resident_create', `${payload.last_name}, ${payload.first_name}`, payload);
     e.target.reset();
+    document.getElementById('resHhRole').dispatchEvent(new Event('change'));
+    refreshUI();
     showAlert('success', navigator.onLine
       ? 'Resident saved and syncing to server...'
       : 'Resident saved offline! You can already print a certificate for them or auto-sync later.');
+  });
+
+  document.getElementById('resHhRole').addEventListener('change', (e) => {
+    const member = e.target.value === 'member';
+    document.getElementById('resHhPickWrap').style.display = member ? '' : 'none';
+    document.getElementById('resRelWrap').style.display = member ? '' : 'none';
   });
 
   document.getElementById('offlineHouseholdForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
-    await BimsOffline.enqueue('household_create', `Household ${payload.household_no}`, payload);
+    await BimsOffline.enqueue('household_create', 'New household (number to follow)', payload);
     e.target.reset();
     showAlert('success', 'Household saved to sync queue.');
   });

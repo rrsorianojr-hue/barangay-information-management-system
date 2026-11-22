@@ -12,7 +12,7 @@
     <div class="card">
       <div class="card-header fw-semibold"><i class="fa-solid fa-paper-plane me-1"></i> 1. Write and send</div>
       <div class="card-body">
-        <form method="post" action="/newsletter" id="newsletterForm">
+        <form method="post" action="/newsletter" id="newsletterForm" enctype="multipart/form-data">
           <div class="mb-3">
             <label class="form-label">Subject</label>
             <input name="subject" class="form-control" maxlength="150" required>
@@ -22,7 +22,17 @@
               <label class="form-label mb-1">Message</label>
               <button type="button" class="btn btn-sm btn-outline-secondary mb-1" id="aiDraft"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Help me write</button>
             </div>
-            <textarea name="message" rows="10" class="form-control" required placeholder="Type the announcement. Or type a few notes and click Help me write."></textarea>
+            <%- include('../partials/rich', { name: 'message', value: '' }) %>
+            <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+              <label class="btn btn-sm btn-outline-secondary mb-0"><i class="fa-regular fa-image me-1"></i>Insert picture
+                <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" id="inlinePicker" multiple hidden></label>
+              <input type="file" name="inline_images" id="inlineImages" multiple hidden>
+              <span class="small text-muted">Pictures appear inside the email, like in Gmail.</span>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-paperclip me-1"></i>Attachments <span class="text-muted small">(optional, up to 10 MB each)</span></label>
+            <input type="file" name="attachments" class="form-control" multiple>
           </div>
 
           <div class="mb-3">
@@ -124,7 +134,8 @@
 document.getElementById('aiDraft').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   const form = document.getElementById('newsletterForm');
-  const notes = (form.subject.value + '\n' + form.message.value).trim();
+  const editor = form.querySelector('.rich-wrap .editor');
+  const notes = (form.subject.value + '\n' + (editor ? editor.innerText : '')).trim();
   if (!notes) { alert('Type a subject or a few notes first.'); return; }
   btn.disabled = true;
   const old = btn.innerHTML;
@@ -136,7 +147,8 @@ document.getElementById('aiDraft').addEventListener('click', async (e) => {
     });
     const data = await r.json();
     if (!data.ok) throw new Error(data.error || 'No suggestion.');
-    form.message.value = data.suggestion || '';
+    const html = String(data.suggestion || '').split(/\n{2,}/).map((p) => '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('');
+    if (editor) { editor.innerHTML = html; form.message.value = html; }
   } catch (err) {
     alert(err.message);
   } finally {
@@ -144,6 +156,37 @@ document.getElementById('aiDraft').addEventListener('click', async (e) => {
     btn.innerHTML = old;
   }
 });
+</script>
+
+<script>
+// Pictures inside the message: each picked picture is shown in the editor and sent with the email.
+(function () {
+  const form = document.getElementById('newsletterForm');
+  const editor = form.querySelector('.rich-wrap .editor');
+  const hidden = document.getElementById('inlineImages');
+  const store = new DataTransfer();
+  document.getElementById('inlinePicker').addEventListener('change', (e) => {
+    for (const file of e.target.files) {
+      const idx = store.items.length;
+      store.items.add(file);
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.dataset.inline = String(idx);
+      img.style.maxWidth = '100%';
+      editor.focus();
+      const sel = window.getSelection();
+      if (sel.rangeCount && editor.contains(sel.anchorNode)) sel.getRangeAt(0).insertNode(img); else editor.appendChild(img);
+    }
+    hidden.files = store.files;
+    e.target.value = '';
+  });
+  form.addEventListener('submit', (e) => {
+    // Point each picture at its attachment (cid) and drop pictures that were removed.
+    editor.querySelectorAll('img[data-inline]').forEach((img) => { img.setAttribute('src', 'cid:inline' + img.dataset.inline + '@newsletter'); });
+    form.message.value = editor.innerHTML;
+    if (!editor.innerText.trim() && !editor.querySelector('img')) { e.preventDefault(); alert('Write the message first.'); }
+  }, true);
+})();
 </script>
 
 <script>

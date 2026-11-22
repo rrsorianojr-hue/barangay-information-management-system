@@ -141,7 +141,7 @@
     }
     .id-no-label { font-size: 5.5pt; color: #475569; font-weight: 700; }
     .id-no-val { font-size: 7.2pt; font-weight: 800; color: #b91c1c; letter-spacing: .04em; font-family: "Courier New", monospace; }
-    .fld-lbl { font-size: 5pt; color: #64748b; text-transform: uppercase; letter-spacing: .03em; line-height: 1; }
+    .fld-lbl { font-size: 4.6pt; color: #64748b; text-transform: uppercase; letter-spacing: .03em; line-height: 1; }
     .fld-val { font-size: 6.8pt; font-weight: 700; color: #0f172a; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .fld-val.addr { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 6pt; line-height: 1.12; }
     .fld-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
@@ -368,7 +368,7 @@
 
           <div class="id-fields">
             <div class="id-no-row">
-              <span class="id-no-label">ID NO.</span>
+              <span class="id-no-label">ID NO. / BLG.</span>
               <span class="id-no-val"><%= card.idCode %></span>
             </div>
 
@@ -379,26 +379,26 @@
 
             <div class="fld-grid">
               <div>
-                <div class="fld-lbl">Given Name</div>
+                <div class="fld-lbl">Given Name / Pangalan</div>
                 <div class="fld-val"><%= card.firstName %></div>
               </div>
               <div>
-                <div class="fld-lbl">Middle Name</div>
+                <div class="fld-lbl">Middle Name / Gitnang Apelyido</div>
                 <div class="fld-val"><%= card.middleName || '—' %></div>
               </div>
             </div>
 
             <div class="fld-grid-3">
               <div>
-                <div class="fld-lbl">Date of Birth</div>
+                <div class="fld-lbl">Date of Birth / Petsa ng Kapanganakan</div>
                 <div class="fld-val"><%= card.birthdate %></div>
               </div>
               <div>
-                <div class="fld-lbl">Sex</div>
+                <div class="fld-lbl">Sex / Kasarian</div>
                 <div class="fld-val"><%= card.sex %></div>
               </div>
               <div>
-                <div class="fld-lbl">Civil Status</div>
+                <div class="fld-lbl">Civil Status / Katayuang Sibil</div>
                 <div class="fld-val"><%= card.civilStatus %></div>
               </div>
             </div>
@@ -426,25 +426,25 @@
             <div class="id-info-box">
               <div class="fld-grid" style="margin-bottom:3px;">
                 <div>
-                  <div class="fld-lbl">Household No.</div>
+                  <div class="fld-lbl">Household No. / Blg. ng Sambahayan</div>
                   <div class="fld-val"><%= card.householdNo %></div>
                 </div>
                 <div>
-                  <div class="fld-lbl">Blood Type</div>
+                  <div class="fld-lbl">Blood Type / Uri ng Dugo</div>
                   <div class="fld-val"><%= card.bloodType %></div>
                 </div>
               </div>
               <div style="margin-bottom:3px;">
-                <div class="fld-lbl">Emergency Contact</div>
-                <div class="fld-val"><%= card.emergencyContact %></div>
+                <div class="fld-lbl">In Case of Emergency / Sa Oras ng Emergency</div>
+                <div class="fld-val" contenteditable="true" data-emergency="<%= card.id %>" title="Click to change before printing"><%= card.emergencyContact %></div>
               </div>
               <div class="fld-grid">
                 <div>
-                  <div class="fld-lbl">Date Issued</div>
+                  <div class="fld-lbl">Date Issued / Petsa ng Pagkakaloob</div>
                   <div class="fld-val"><%= card.issuedDate %></div>
                 </div>
                 <div>
-                  <div class="fld-lbl">Valid Until</div>
+                  <div class="fld-lbl">Valid Until / Bisa Hanggang</div>
                   <div class="fld-val" style="color:#b91c1c;"><%= card.validUntil %></div>
                 </div>
               </div>
@@ -488,5 +488,19 @@
   <% } %>
 </script>
 
+<script>
+// Emergency contact: type on the card before printing; it is saved to the resident's record.
+document.querySelectorAll('[data-emergency]').forEach((el) => {
+  let before = el.textContent.trim();
+  el.addEventListener('blur', () => {
+    const value = el.textContent.trim();
+    if (!el.dataset.emergency || value === before) return;
+    before = value;
+    fetch('/residents/' + el.dataset.emergency + '/emergency-contact', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ value }),
+    }).catch(() => {});
+  });
+});
+</script>
 </body>
 </html>

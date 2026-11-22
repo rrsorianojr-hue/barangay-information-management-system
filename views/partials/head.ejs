@@ -26,14 +26,6 @@
   </a>
   <div class="ms-auto d-flex align-items-center gap-2">
     <a class="btn btn-sm btn-outline-light" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
-    <% if (user && user.role !== 'resident') { %>
-      <select class="form-select form-select-sm w-auto d-none d-md-inline-block" title="Language for AI-written text" aria-label="AI writing language"
-              onchange="document.cookie='ai_lang='+this.value+'; path=/; max-age=31536000; samesite=lax'">
-        <% [['en','AI: English'],['tl','AI: Tagalog'],['ceb','AI: Bisaya']].forEach(([v, l]) => { %>
-          <option value="<%= v %>" <%= locals.aiLanguage === v ? 'selected' : '' %>><%= l %></option>
-        <% }) %>
-      </select>
-    <% } %>
     <% if (user) { %>
       <a class="btn btn-sm btn-outline-light" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
       <form method="post" action="/logout" class="m-0"><button class="btn btn-sm btn-gold"><i class="fa-solid fa-right-from-bracket"></i><span class="d-none d-sm-inline ms-1">Sign out</span></button></form>

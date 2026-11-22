@@ -8,6 +8,7 @@ const u = require('../lib/util');
 const fields = require('../lib/resident-fields');
 const letterhead = require('../lib/letterhead');
 const docs = require('../lib/docs');
+const households = require('../lib/households');
 
 function getAllowedSitioIds(user) {
   if (!user || user.role === 'resident') return [];
@@ -229,6 +230,29 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             extra: Object.keys(extraObj).length ? JSON.stringify(extraObj) : null,
           });
 
+          // Household placement, same rules as the online form. Numbers are given now, on sync.
+          const role = String(payload.hh_role || 'none');
+          if (role === 'new_head' && sitioId) {
+            const hhNo = await households.nextNo(sitioId);
+            const h = await db.ins('households', { household_no: hhNo, sitio_id: sitioId, address: u.clean(payload.address), head_resident_id: row.id });
+            const fam = await db.ins('families', { household_id: h.id, head_resident_id: row.id });
+            await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL WHERE id=$3', [h.id, fam.id, row.id]);
+            await households.syncLabels(h.id);
+          } else if (role === 'member') {
+            let hid = u.toInt(payload.household_id) || null;
+            if (!hid && payload.household_ref) {
+              const rec = await db.one("SELECT server_id FROM offline_sync_receipts WHERE client_uuid=$1 AND entity_type='resident_create'", [String(payload.household_ref)]);
+              const head = rec ? await db.one('SELECT household_id FROM residents WHERE id=$1', [rec.server_id]) : null;
+              hid = head ? head.household_id : null;
+            }
+            const h = hid ? await db.one('SELECT id, sitio_id, head_resident_id FROM households WHERE id=$1', [hid]) : null;
+            if (h) {
+              const fam = await db.one('SELECT id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id LIMIT 1', [h.id, h.head_resident_id || 0]);
+              await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=$3, sitio_id=coalesce($4, sitio_id) WHERE id=$5',
+                [h.id, fam ? fam.id : null, u.clean(payload.relation_to_head), h.sitio_id, row.id]);
+            }
+          }
+
           await db.ins('offline_sync_receipts', {
             client_uuid: uuid,
             entity_type: type,
@@ -277,7 +301,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           if (!u.canEditModule(req.user, 'households')) throw new Error('No permission to add households.');
           const sitioId = u.toInt(payload.sitio_id) || null;
           if (!u.canEditSitio(req.user, sitioId)) throw new Error('Sitio access denied.');
-          const hhNo = u.clean(payload.household_no) || `HH-${Date.now().toString().slice(-6)}`;
+          const hhNo = u.clean(payload.household_no) || (sitioId ? await households.nextNo(sitioId) : `HH-TEMP-${Date.now().toString().slice(-6)}`);
           const row = await db.ins('households', {
             household_no: hhNo,
             address: u.clean(payload.address),

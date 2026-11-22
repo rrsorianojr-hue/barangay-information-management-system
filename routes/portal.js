@@ -69,6 +69,15 @@ const notVerified = (req, resident) => {
   return true;
 };
 
+// A printed ID card may be requested once. Another request is allowed only when the last one
+// was rejected, or an administrator allowed a new one (for example, the card was lost).
+async function idCardRequestState(resident) {
+  const last = await db.one("SELECT status FROM requests WHERE resident_id=$1 AND kind='barangay_id' ORDER BY id DESC LIMIT 1", [resident.id]);
+  const allowed = Boolean(fields.extraOf(resident)._id_reissue_allowed);
+  const active = last && ['pending', 'approved', 'released'].includes(last.status);
+  return { blocked: Boolean(active && !allowed), status: last ? last.status : null, allowed };
+}
+
 async function buildPortalEidCard(resident, settings, baseUrl) {
   if (!resident) return null;
   const idCode = resident.barangay_id_no || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
@@ -77,6 +86,7 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
   const qrSrc = await u.qrDataUrl(verifyUrl, { width: 240, margin: 1 });
   const extra = fields.extraOf(resident);
 
+  const card = await idCardRequestState(resident);
   const issuedDate = u.today();
   const validUntil = `${Number(issuedDate.slice(0, 4)) + 3}${issuedDate.slice(4)}`;
 
@@ -86,6 +96,8 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
     qrSrc,
     isActivated: Boolean(resident.barangay_id_no || resident.barangay_id_token),
     physicalRequested: Boolean(resident.e_id_requested),
+    cardBlocked: card.blocked,
+    cardStatus: card.status,
     photoId: resident.photo_id || null,
     lastName: (resident.last_name || '').toUpperCase(),
     firstName: (resident.first_name || '').toUpperCase(),
@@ -204,17 +216,21 @@ router.post('/request-eid', async (req, res) => {
   });
 
   if (mode === 'physical') {
-    // A printed ID card is its own request type, never a certificate template.
-    const existingReq = await db.one(
-      "SELECT id FROM requests WHERE resident_id=$1 AND kind='barangay_id' AND status IN ('pending','approved')",
-      [resident.id]
-    );
-    if (!existingReq) {
-      await db.ins('requests', {
-        resident_id: resident.id,
-        kind: 'barangay_id',
-        purpose: `Official Printed Barangay ID Card (${idNo})`,
-      });
+    // A printed ID card is its own request type, and can be requested only once (see idCardRequestState).
+    const state = await idCardRequestState(resident);
+    if (state.blocked) {
+      u.flash(req, 'warning', `You already requested a printed ID card (${state.status}). If your card was lost, please ask the barangay office to allow a new request.`);
+      return res.redirect('/portal?tab=id');
+    }
+    await db.ins('requests', {
+      resident_id: resident.id,
+      kind: 'barangay_id',
+      purpose: `Official Printed Barangay ID Card (${idNo})${state.allowed ? ' - replacement' : ''}`,
+    });
+    if (state.allowed) {
+      const ex = fields.extraOf(resident);
+      delete ex._id_reissue_allowed;
+      await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), resident.id]);
     }
     await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
     u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted. You can also use or print your digital e-ID below right now.`);

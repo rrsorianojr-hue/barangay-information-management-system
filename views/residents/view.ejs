@@ -62,6 +62,11 @@
     </div>
 
     <a class="btn btn-outline-secondary" href="/residents/print?id=<%= r.id %>"><i class="fa-solid fa-print me-1"></i>Print record</a>
+    <% if (user.role === 'admin') { %>
+      <form method="post" action="/residents/<%= r.id %>/allow-id-request" class="d-inline" onsubmit="return confirm('Allow this resident to request a new printed ID card (e.g. the old one was lost)?')">
+        <button class="btn btn-outline-secondary" title="For a lost card"><i class="fa-solid fa-id-card me-1"></i>Allow new ID request</button>
+      </form>
+    <% } %>
     <% if (editable && r.status === 'pending') { %>
       <form method="post" action="/residents/<%= r.id %>/status"><input type="hidden" name="status" value="active"><button class="btn btn-success">Verify resident</button></form>
     <% } %>

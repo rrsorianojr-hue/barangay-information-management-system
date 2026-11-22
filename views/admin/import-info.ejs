@@ -1,0 +1,84 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Barangay information from a file</h1>
+    <span class="text-muted small">Upload the barangay profile (Word, PDF or Excel). AI reads it and fills in the details; you review everything before it is saved.</span>
+  </div>
+  <a class="btn btn-outline-secondary" href="/settings">Back to settings</a>
+</div>
+
+<% if (!locals.proposal) { %>
+  <form class="card p-4" method="post" action="/settings/import-info" enctype="multipart/form-data" style="max-width:720px">
+    <label class="form-label fw-semibold">Files</label>
+    <input class="form-control" type="file" name="info_files" accept=".docx,.pdf,.xlsx,.xls,.csv" multiple required>
+    <div class="form-text mb-3">You may choose several files. Scanned pictures cannot be read; use typed documents.</div>
+    <button class="btn btn-primary"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Read the files</button>
+  </form>
+<% } else { const P = proposal; const cur = locals.current || {}; %>
+  <form method="post" action="/settings/import-info/apply">
+    <div class="alert alert-info small">Tick what to save. You can edit any value first. Nothing has been saved yet.</div>
+
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Barangay details and website pages</h2>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:40px"></th><th style="width:200px">Field</th><th>Now</th><th>From the file</th></tr></thead>
+        <tbody>
+        <% fields.forEach(([k, label, long]) => { const v = String(P[k] || '').trim(); if (!v) return; %>
+          <tr>
+            <td><input class="form-check-input" type="checkbox" name="apply" value="<%= k %>" <%= cur[k] ? '' : 'checked' %>></td>
+            <td class="small fw-semibold"><%= label %></td>
+            <td class="small text-muted"><%= String(cur[k] || '').replace(/<[^>]+>/g, ' ').slice(0, 160) || '—' %></td>
+            <td><% if (long) { %><textarea class="form-control form-control-sm" name="v_<%= k %>" rows="3"><%= v %></textarea><% } else { %><input class="form-control form-control-sm" name="v_<%= k %>" value="<%= v %>"><% } %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <% const offs = Array.isArray(P.officials) ? P.officials.filter((o) => o && o.name) : []; %>
+    <% if (offs.length) { %>
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Officials and staff <span class="text-muted small fw-normal">(added to Website › Officials; existing names are skipped)</span></h2>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:40px"></th><th>Name</th><th>Position</th></tr></thead>
+        <tbody>
+        <% offs.forEach((o, i) => { const exists = existingOfficials.includes(String(o.name).trim().toLowerCase()); %>
+          <tr class="<%= exists ? 'text-muted' : '' %>">
+            <td><input class="form-check-input" type="checkbox" name="off_<%= i %>" value="1" <%= exists ? 'disabled' : 'checked' %>></td>
+            <td><input class="form-control form-control-sm" name="off_name_<%= i %>" value="<%= o.name %>"><% if (exists) { %><span class="small">Already listed</span><% } %></td>
+            <td><input class="form-control form-control-sm" name="off_pos_<%= i %>" value="<%= o.position || '' %>"></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+      <input type="hidden" name="off_count" value="<%= offs.length %>">
+    </div>
+    <% } %>
+
+    <% const sits = Array.isArray(P.sitios) ? P.sitios.filter((x) => x && x.name) : []; %>
+    <% if (sits.length) { %>
+    <div class="card p-3 mb-3">
+      <h2 class="h6">Sitios <span class="text-muted small fw-normal">(new ones are added; existing names are skipped)</span></h2>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:40px"></th><th>Name</th><th style="width:140px">Number</th></tr></thead>
+        <tbody>
+        <% sits.forEach((x, i) => { const exists = existingSitios.includes(String(x.name).replace(/^sitio\s+/i, '').trim().toLowerCase()); %>
+          <tr class="<%= exists ? 'text-muted' : '' %>">
+            <td><input class="form-check-input" type="checkbox" name="sit_<%= i %>" value="1" <%= exists ? 'disabled' : 'checked' %>></td>
+            <td><input class="form-control form-control-sm" name="sit_name_<%= i %>" value="<%= String(x.name).replace(/^sitio\s+/i, '') %>"><% if (exists) { %><span class="small">Already exists</span><% } %></td>
+            <td><input class="form-control form-control-sm" name="sit_no_<%= i %>" value="<%= x.number || '' %>"></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+      <input type="hidden" name="sit_count" value="<%= sits.length %>">
+    </div>
+    <% } %>
+
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary" onclick="return confirm('Save the ticked items?')"><i class="fa-solid fa-check me-1"></i>Save ticked items</button>
+      <a class="btn btn-outline-secondary" href="/settings/import-info">Cancel</a>
+    </div>
+  </form>
+<% } %>
+<%- include('../partials/foot') %>

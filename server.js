@@ -9,10 +9,10 @@ const useSecureCookie = process.env.HTTPS === 'true';
 
 async function main() {
   await db.init();
-  // One-time switch of existing residents to household-based ID numbers.
-  if (!(await db.one("SELECT value FROM settings WHERE key='_resident_ids_v2'"))) {
-    const n = await require('./lib/numbering').syncAll();
-    await db.q("INSERT INTO settings (key, value) VALUES ('_resident_ids_v2','1') ON CONFLICT (key) DO NOTHING");
+  // One-time switch of existing residents to MAN-01-003 ID numbers (order added, per sitio).
+  if (!(await db.one("SELECT value FROM settings WHERE key='_resident_ids_v3'"))) {
+    const n = await require('./lib/numbering').renumberAll();
+    await db.q("INSERT INTO settings (key, value) VALUES ('_resident_ids_v3','1') ON CONFLICT (key) DO NOTHING");
     console.log(`Resident ID numbers organized (${n} updated).`);
   }
   const app = express();
@@ -87,8 +87,6 @@ async function main() {
   });
 
   app.use(require('./lib/letterhead').middleware);
-  // AI writing language (English, Tagalog or Bisaya), picked in the staff top bar.
-  app.use(require('./lib/ai').languageMiddleware);
 
   app.use(require('./lib/files').router);
   app.use(require('./routes/site'));

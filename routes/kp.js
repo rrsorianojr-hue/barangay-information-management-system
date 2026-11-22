@@ -215,6 +215,29 @@ function formatTime12(timeStr) {
   return { clock: `${h}:${min}`, period };
 }
 
+// Signatory names typed on a KP form are remembered for the whole barangay.
+const SIG_KEYS = ['captain', 'secretary', 'lupon_secretary', 'pangkat_chairman', 'pangkat_secretary'];
+function kpSignatories(settings) {
+  try {
+    const o = JSON.parse((settings && settings.kp_signatories) || '{}');
+    return o && typeof o === 'object' ? o : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+router.post('/barangay-forms/kp-signatories', require('express').json(), async (req, res) => {
+  const key = String((req.body && req.body.key) || '');
+  if (!SIG_KEYS.includes(key)) return res.status(400).json({ ok: false, error: 'Unknown signatory.' });
+  const settings = await u.getSettings();
+  const sigs = kpSignatories(settings);
+  sigs[key] = String(req.body.value || '').trim().slice(0, 120);
+  await db.q("INSERT INTO settings (key, value) VALUES ('kp_signatories', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(sigs)]);
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  await u.audit(req, 'updated', 'kp signatory', null, `${key}: ${sigs[key]}`);
+  res.json({ ok: true });
+});
+
 function defaultDatePlusDays(days) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -277,7 +300,8 @@ router.get('/barangay-forms/kp/:formKey', async (req, res, next) => {
     await u.audit(req, 'generated', 'barangay_form', null, `${meta.code} (${meta.title})`);
   }
 
-  res.render('incidents/kp-print', {
+  res.render('incidents/kp-official', {
+    sigs: kpSignatories(settings),
     title: `${meta.code} — ${meta.title}`,
     mode: 'admin',
     formKey,
@@ -366,7 +390,8 @@ router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
     await u.audit(req, 'generated', 'kp_form', inc.id, `${meta.code} for ${data.caseNo}`);
   }
 
-  res.render('incidents/kp-print', {
+  res.render('incidents/kp-official', {
+    sigs: kpSignatories(settings),
     title: `${meta.code} — ${meta.title} (${data.caseNo})`,
     mode: 'case',
     formKey,

@@ -149,15 +149,16 @@ router.post('/website/home-links', async (req, res) => {
 
 router.post('/website/ai/key', u.requireAdmin, express.json(), async (req, res) => {
   const key = String(req.body.api_key || '').trim();
-  const isClaude = /^sk-ant-/.test(key) || req.body.provider === 'claude';
-  const name = isClaude ? '_anthropic_api_key' : '_ai_api_key';
+  // Groq keys start with gsk_; anything else is treated as a Google AI Studio (Gemini) key.
+  const isGroq = /^gsk_/.test(key) || req.body.provider === 'groq';
+  const name = isGroq ? '_ai_api_key' : '_gemini_api_key';
   if (key) {
     await db.q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=$2', [name, key]);
   } else {
-    await db.q("DELETE FROM settings WHERE key IN ('_anthropic_api_key','_ai_api_key','ai_api_key')");
+    await db.q('DELETE FROM settings WHERE key=$1', [name]);
   }
   u.clearSettingsCache();
-  await u.audit(req, 'updated', 'website', null, key ? `Configured ${isClaude ? 'Claude' : 'Groq'} AI key` : 'Cleared AI keys');
+  await u.audit(req, 'updated', 'website', null, key ? `Configured ${isGroq ? 'Groq' : 'Gemini'} AI key` : `Cleared ${isGroq ? 'Groq' : 'Gemini'} AI key`);
   res.json({ ok: true, configured: await ai.hasApiKey(), provider: await ai.provider() });
 });
 

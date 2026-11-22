@@ -462,6 +462,63 @@
   <div class="mt-4"><button class="btn btn-primary">Save settings</button></div>
 </form>
 
+<div class="card p-4 mt-3" style="max-width:940px">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div><h2 class="h6 mb-1"><i class="fa-solid fa-file-import text-primary me-1"></i>Fill in from a file</h2>
+      <p class="small text-muted mb-0">Upload the barangay profile (Word, PDF or Excel). AI fills in the details, officials and sitios; you confirm before saving.</p></div>
+    <a class="btn btn-outline-primary" href="/settings/import-info">Upload a file</a>
+  </div>
+</div>
+<div class="card p-4 mt-3" style="max-width:940px" id="ai-keys">
+  <h2 class="h6"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i>AI keys (free)</h2>
+  <p class="small text-muted mb-2">AI writing help uses free keys. Gemini is tried first; when its free daily allowance runs out, Groq takes over. Keys are stored privately and never shown again.</p>
+  <ol class="small text-muted mb-3">
+    <li><b>Gemini:</b> go to <b>aistudio.google.com</b>, sign in with the barangay Google account, click <b>Get API key</b> &rarr; <b>Create API key</b>, and copy it. New keys no longer start with "AIza"; that is normal.</li>
+    <li><b>Groq:</b> go to <b>console.groq.com</b> &rarr; <b>API Keys</b> &rarr; <b>Create API Key</b>, and copy it (starts with <code>gsk_</code>).</li>
+  </ol>
+  <div class="row g-2 align-items-end">
+    <% [['gemini', 'Gemini key', aiKeys.gemini], ['groq', 'Groq key', aiKeys.groq]].forEach(([prov, label, state]) => { %>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1"><%= label %>
+          <span class="badge <%= state ? 'text-bg-success' : 'text-bg-secondary' %> ms-1"><%= state === 'env' ? 'Set on Render' : state ? 'Saved' : 'Not set' %></span></label>
+        <div class="input-group input-group-sm">
+          <input type="password" class="form-control ai-key-input" data-provider="<%= prov %>" autocomplete="off" placeholder="<%= state ? 'Paste a new key to replace it' : 'Paste the key' %>">
+          <button type="button" class="btn btn-primary ai-key-save" data-provider="<%= prov %>">Save</button>
+          <% if (state === true) { %><button type="button" class="btn btn-outline-danger ai-key-clear" data-provider="<%= prov %>">Remove</button><% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+  <div class="d-flex align-items-center gap-2 mt-3">
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="aiKeyTest"><i class="fa-solid fa-plug-circle-check me-1"></i>Test keys</button>
+    <span class="small" id="aiKeyMsg"></span>
+  </div>
+</div>
+<script>
+(function () {
+  const msg = document.getElementById('aiKeyMsg');
+  const post = (body) => fetch('/website/ai/key', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  document.querySelectorAll('.ai-key-save').forEach((b) => b.addEventListener('click', async () => {
+    const input = document.querySelector('.ai-key-input[data-provider="' + b.dataset.provider + '"]');
+    if (!input.value.trim()) { msg.textContent = 'Paste the key first.'; return; }
+    const d = await post({ provider: b.dataset.provider, api_key: input.value.trim() });
+    msg.textContent = d.ok ? 'Saved. Click Test keys to check it.' : (d.error || 'Not saved.');
+    input.value = '';
+  }));
+  document.querySelectorAll('.ai-key-clear').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this key?')) return;
+    await post({ provider: b.dataset.provider, api_key: '' });
+    location.reload();
+  }));
+  document.getElementById('aiKeyTest').addEventListener('click', async () => {
+    msg.textContent = 'Testing...';
+    const d = await fetch('/settings/ai-test', { method: 'POST', headers: { Accept: 'application/json' } }).then((r) => r.json()).catch(() => ({}));
+    if (!d.results || !d.results.length) { msg.textContent = 'No key is set yet.'; return; }
+    msg.innerHTML = d.results.map((x) => (x.ok ? '<span class="text-success">' + x.name + ': working (' + x.model + ')</span>' : '<span class="text-danger">' + x.name + ': ' + String(x.error).replace(/</g, '&lt;') + '</span>')).join(' &middot; ');
+  });
+})();
+</script>
+
 <form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:940px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
   <h2 class="h6">Reset control number</h2>
   <p class="small text-muted">For a new year or after revisions. Already issued documents keep their numbers; to give one document a new number, open it and choose "Assign next number".</p>
