@@ -358,6 +358,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
       return { id: t.id, name: t.name, fee: t.fee, options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
     selected: u.toInt(req.query.resident),
+    selectedTemplate: u.toInt(req.query.template),
   });
 });
 

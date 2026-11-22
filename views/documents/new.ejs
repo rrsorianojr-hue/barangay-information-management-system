@@ -10,7 +10,7 @@
       </select></div>
     <div class="col-md-6"><label class="form-label">Document *</label>
       <select class="form-select" name="template_id" required data-layout-source>
-        <% templates.forEach(t => { %><option value="<%= t.id %>" data-options="<%= JSON.stringify(t.options) %>"><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+        <% templates.forEach(t => { %><option value="<%= t.id %>" data-options="<%= JSON.stringify(t.options) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
       </select></div>
     <div class="col-md-6"><label class="form-label">Purpose *</label><input class="form-control" name="purpose" placeholder="e.g. employment, scholarship" required></div>
     <div class="col-md-6"><label class="form-label">O.R. number</label><input class="form-control" name="or_no"></div>

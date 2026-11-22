@@ -9,7 +9,17 @@
   <link href="/css/style.css" rel="stylesheet">
   <% const pageSize = { a4: 'A4', legal: 'legal', letter: 'letter' }[layout.paper] || 'letter'; %>
   <style>
+    <% if (layout.original_layout) { %>
+    @page { size: <%= layout.page_w || '8.5in' %> <%= layout.page_h || '11in' %>; margin: <%= layout.page_margins || '1in' %>; }
+    .docx-body { font-family: <%- layout.docx_font || "'Times New Roman', serif" %>; font-size: <%= layout.docx_size || 11 %>pt; line-height: 1.15; color: #000; }
+    .docx-body p { margin: 0; text-indent: 0; text-align: left; line-height: 1.15; }
+    .docx-body table { border-collapse: collapse; width: 100%; }
+    .docx-body td { vertical-align: top; padding: 1px 5px; }
+    .docx-body .blank { display: inline-block; min-width: 1.5in; border-bottom: 1px solid #000; text-align: center; }
+    @media print { .paper-original { padding: 0 !important; width: auto !important; min-height: 0 !important; } }
+    <% } else { %>
     @page { size: <%= pageSize %>; margin: .6in .75in; }
+    <% } %>
     .paper { font-size: <%= Number(layout.font_size) || 13 %>pt; font-family: <%- layout.font_css %>; }
     .photo-box { width: <%= layout.photo_w %>; height: <%= layout.photo_h %>; }
     .paper-with-sidebar {
@@ -70,6 +80,12 @@
   <%- include('partials/print-tools', { sheet: '.paper', defaults: [0.6, 0.75, 0.6, 0.75], docName: title }) %>
   <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print / Save as PDF</button>
 </div>
+<% if (layout.original_layout) { %>
+  <%# Uploaded Word form: printed as laid out in the original file, with its own size and margins. %>
+  <div class="paper paper-original" style="width:<%= layout.page_w || '8.5in' %>;min-height:<%= layout.page_h || '11in' %>;padding:<%= layout.page_margins || '1in' %>;display:block">
+    <div class="docx-body"><%- body %></div>
+  </div>
+<% } else { %>
 <div class="paper paper-<%= layout.paper %>">
   <% if (layout.watermark && settings.logo_barangay) { %><img class="watermark" src="<%= settings.logo_barangay %>" alt=""><% } %>
   <div class="paper-head">
@@ -138,5 +154,6 @@
     <% } %>
   </div>
 </div>
+<% } %>
 </body>
 </html>

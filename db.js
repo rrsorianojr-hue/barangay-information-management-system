@@ -88,6 +88,22 @@ async function ensureMigrations() {
     'ALTER TABLE sitios ADD COLUMN IF NOT EXISTS description TEXT',
     'ALTER TABLE households ADD COLUMN IF NOT EXISTS head_name TEXT',
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
+    // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
+    'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Templates may use any category (Forms & Templates library), not only certificate/permit.
+    'ALTER TABLE templates DROP CONSTRAINT IF EXISTS templates_category_check',
+    `CREATE TABLE IF NOT EXISTS form_layouts (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT,
+      subcategory TEXT,
+      pages TEXT NOT NULL DEFAULT '[]',
+      fields TEXT NOT NULL DEFAULT '[]',
+      active BOOLEAN DEFAULT true,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      updated_at TIMESTAMPTZ DEFAULT now()
+    )`,
     "ALTER TABLE requests ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'document'",
     'ALTER TABLE requests ALTER COLUMN template_id DROP NOT NULL',
     "UPDATE requests SET kind='barangay_id', template_id=NULL WHERE coalesce(kind,'document')='document' AND purpose LIKE 'Official Printed Barangay ID Card%' AND status='pending'",

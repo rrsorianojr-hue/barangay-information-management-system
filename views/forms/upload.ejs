@@ -1,0 +1,124 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div><a class="small" href="/forms-library">← Forms &amp; Templates</a><h1 class="mb-0">Upload a form</h1></div>
+</div>
+
+<form class="card p-4" id="uploadForm" method="post" action="/forms-library/upload-docx" enctype="multipart/form-data" style="max-width:760px">
+  <div class="mb-3">
+    <label class="form-label fw-semibold">Form file</label>
+    <input class="form-control" type="file" name="form_file" id="formFile" accept=".docx,.pdf,.png,.jpg,.jpeg,.webp" required>
+    <div class="form-text">
+      <b>Word (.docx):</b> becomes an editable template that keeps the layout (tables, lines, bold, spacing).<br>
+      <b>PDF, scan or photo:</b> keeps the original look; fill-in boxes are placed on the blanks and you can adjust them.
+    </div>
+  </div>
+  <div class="row g-2 mb-3">
+    <div class="col-md-6"><label class="form-label">Name</label><input class="form-control" name="name" id="formName" placeholder="e.g. Barangay Business Clearance Form" required></div>
+    <div class="col-md-6">
+      <label class="form-label">Category</label>
+      <select class="form-select" name="catsub" id="catsub">
+        <% cats.forEach((c) => { %>
+          <option value="<%= c.name %>|"><%= c.name %></option>
+          <% c.subs.forEach((s) => { %><option value="<%= c.name %>|<%= s %>">&nbsp;&nbsp;› <%= s %></option><% }) %>
+        <% }) %>
+      </select>
+      <input type="hidden" name="category" id="catField"><input type="hidden" name="subcategory" id="subField">
+    </div>
+  </div>
+  <div id="uploadStatus" class="small mb-2"></div>
+  <button class="btn btn-primary" id="uploadBtn"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Upload and build</button>
+</form>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function () {
+  const form = document.getElementById('uploadForm');
+  const fileInput = document.getElementById('formFile');
+  const status = document.getElementById('uploadStatus');
+  const btn = document.getElementById('uploadBtn');
+  const say = (t, bad) => { status.textContent = t; status.className = 'small mb-2 ' + (bad ? 'text-danger' : 'text-muted'); };
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files[0];
+    if (f && !document.getElementById('formName').value) document.getElementById('formName').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  });
+  const toBlob = (canvas) => new Promise((r) => canvas.toBlob(r, 'image/png'));
+
+  // PDF: each page becomes a picture; text lines of underscores become blanks (with the label beside them).
+  async function readPdf(file) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = []; const dims = []; const blanks = [];
+    for (let n = 1; n <= Math.min(pdf.numPages, 10); n++) {
+      say(`Reading page ${n} of ${pdf.numPages}...`);
+      const page = await pdf.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: 2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = vp.width; canvas.height = vp.height;
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      pages.push(await toBlob(canvas));
+      dims.push({ w: +(base.width / 72).toFixed(2), h: +(base.height / 72).toFixed(2) });
+      const text = await page.getTextContent();
+      const items = text.items.map((it) => {
+        const [x, y] = [it.transform[4], it.transform[5]];
+        return { str: it.str, x, y: base.height - y, w: it.width, h: Math.abs(it.transform[3]) || 10 };
+      });
+      items.forEach((it, idx) => {
+        const m = /_{3,}/.exec(it.str);
+        if (!m) return;
+        // Position of the underscores inside this text piece.
+        const per = it.str.length ? it.w / it.str.length : 5;
+        const x = it.x + per * m.index;
+        const w = per * m[0].length;
+        // Label: text before the blank on the same line, or text just under the line (e.g. "(Name)").
+        const sameLine = items.filter((o) => o !== it && Math.abs(o.y - it.y) < 4 && o.x < x).sort((a, b) => a.x - b.x).map((o) => o.str).join(' ');
+        let label = (it.str.slice(0, m.index) || sameLine.split(/\s{2,}|_{3,}/).pop() || '').trim();
+        if (!label) {
+          const under = items.find((o) => o.y > it.y && o.y - it.y < 16 && o.x < x + w && o.x + o.w > x);
+          label = under ? under.str.replace(/[()]/g, '').trim() : '';
+        }
+        blanks.push({ page: n - 1, label: label.replace(/[:.\s]+$/, '').slice(-40), x: x / base.width * 100, y: (it.y - it.h) / base.height * 100, w: w / base.width * 100, h: (it.h + 2) / base.height * 100 });
+        void idx;
+      });
+    }
+    return { pages, dims, blanks };
+  }
+
+  async function readImage(file) {
+    const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = URL.createObjectURL(file); });
+    const scale = Math.min(1, 1800 / img.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { pages: [await toBlob(canvas)], dims: [{ w: 8.5, h: +(8.5 * img.height / img.width).toFixed(2) }], blanks: [] };
+  }
+
+  form.addEventListener('submit', async (e) => {
+    const [cat, sub] = document.getElementById('catsub').value.split('|');
+    document.getElementById('catField').value = cat; document.getElementById('subField').value = sub || '';
+    const f = fileInput.files[0];
+    if (!f) return;
+    if (/\.docx$/i.test(f.name)) { say('Copying the Word layout...'); btn.disabled = true; return; }
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      const data = /\.pdf$/i.test(f.name) ? await readPdf(f) : await readImage(f);
+      say(data.blanks.length ? `Found ${data.blanks.length} blank(s). Saving...` : 'Asking the AI to find the blanks on the page...');
+      const fd = new FormData();
+      fd.append('name', document.getElementById('formName').value);
+      fd.append('category', cat); fd.append('subcategory', sub || '');
+      fd.append('dims', JSON.stringify(data.dims));
+      fd.append('blanks', JSON.stringify(data.blanks));
+      data.pages.forEach((b, i) => fd.append('pages', b, `page-${i + 1}.png`));
+      const r = await fetch('/forms-library/upload-pages', { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
+      const out = await r.json();
+      if (!out.ok) throw new Error(out.error || 'Upload failed.');
+      location.href = out.redirect;
+    } catch (err) {
+      say('Could not read this file: ' + err.message, true);
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+<%- include('../partials/foot') %>

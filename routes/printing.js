@@ -1636,3 +1636,6 @@ async function sendFilledWithSheetJS(req, res, { session, rows, colMappings, sta
 }
 
 module.exports = router;
+
+// Shared with the Forms & Templates library (fill-in boxes on uploaded forms).
+module.exports.formHelpers = { COLUMNS, findResidents, choicesFrom, cellValue, detectFormField };

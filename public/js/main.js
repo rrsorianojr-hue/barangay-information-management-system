@@ -342,3 +342,43 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
     }, labelFor(field), true);
   });
 })();
+
+// Search bars for long lists: any list table (more than 6 rows) on a page without its own
+// search gets a search box that filters the rows as you type. Card lists marked with
+// data-search-items (e.g. online requests, KP forms) work the same way.
+(function () {
+  if (!document.querySelector('.app-shell')) return;
+  function addSearch(before, items, label) {
+    var wrap = document.createElement('div');
+    wrap.className = 'input-group mb-3 list-search';
+    wrap.style.maxWidth = '520px';
+    wrap.innerHTML = '<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>';
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'form-control';
+    input.placeholder = label || 'Search this list...';
+    wrap.appendChild(input);
+    before.parentNode.insertBefore(wrap, before);
+    input.addEventListener('input', function () {
+      var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      items().forEach(function (el) {
+        var text = el.textContent.toLowerCase();
+        el.style.display = words.every(function (w) { return text.indexOf(w) >= 0; }) ? '' : 'none';
+      });
+    });
+  }
+  var pageHasSearch = !!document.querySelector('main input[name="q"], #libSearch');
+  if (!pageHasSearch) {
+    document.querySelectorAll('main table.table').forEach(function (table) {
+      var body = table.tBodies[0];
+      if (!body || body.rows.length <= 6 || table.closest('form') || table.dataset.noSearch !== undefined) return;
+      var host = table.closest('.card, .table-responsive') || table;
+      addSearch(host, function () { return Array.prototype.slice.call(body.rows); });
+    });
+  }
+  document.querySelectorAll('[data-search-items]').forEach(function (box) {
+    var sel = box.getAttribute('data-search-items');
+    if (box.querySelectorAll(sel).length < 4) return;
+    addSearch(box, function () { return Array.prototype.slice.call(box.querySelectorAll(sel)); }, box.getAttribute('data-search-label'));
+  });
+})();

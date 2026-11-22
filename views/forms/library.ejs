@@ -1,0 +1,103 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Forms &amp; Templates</h1>
+    <span class="text-muted small">Certificates, permits, uploaded forms and the official KP forms in one place.</span>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary" href="/forms-library/upload"><i class="fa-solid fa-upload me-1"></i>Upload a form</a>
+    <a class="btn btn-outline-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <aside class="col-lg-3">
+    <div class="card p-2">
+      <button type="button" class="btn btn-sm text-start lib-cat active" data-cat=""><i class="fa-solid fa-layer-group me-1"></i>All <span class="badge text-bg-light float-end"><%= items.length %></span></button>
+      <% cats.forEach((c) => { const n = items.filter((i) => i.category === c.name).length; %>
+        <button type="button" class="btn btn-sm text-start lib-cat" data-cat="<%= c.name %>"><i class="fa-regular fa-folder me-1"></i><%= c.name %> <span class="badge text-bg-light float-end"><%= n %></span></button>
+        <% c.subs.forEach((s) => { const m = items.filter((i) => i.category === c.name && i.subcategory === s).length; %>
+          <button type="button" class="btn btn-sm text-start lib-cat ps-4 small text-muted" data-cat="<%= c.name %>" data-sub="<%= s %>"><%= s %> <span class="float-end"><%= m %></span></button>
+        <% }) %>
+      <% }) %>
+    </div>
+    <% if (isAdmin) { %>
+      <details class="card p-3 mt-3">
+        <summary class="small fw-semibold">Manage categories</summary>
+        <form method="post" action="/forms-library/categories" class="mt-2">
+          <div class="small text-muted mb-1">One category per line. Sub-categories after a colon, separated by commas.</div>
+          <textarea class="form-control form-control-sm" name="categories" rows="8" data-no-ai><%= cats.map((c) => c.name + (c.subs.length ? ': ' + c.subs.join(', ') : '')).join('\n') %></textarea>
+          <button class="btn btn-sm btn-primary mt-2">Save categories</button>
+        </form>
+      </details>
+    <% } %>
+  </aside>
+
+  <section class="col-lg-9">
+    <div class="input-group mb-3">
+      <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+      <input type="search" class="form-control" id="libSearch" placeholder="Search forms and templates (name, type, category)...">
+    </div>
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Name</th><th>Type</th><th>Category</th><th class="text-end"></th></tr></thead>
+          <tbody>
+          <% items.forEach((it) => { %>
+            <tr class="lib-row" data-cat="<%= it.category %>" data-sub="<%= it.subcategory %>" data-text="<%= (it.name + ' ' + it.kind + ' ' + it.category + ' ' + it.subcategory).toLowerCase() %>">
+              <td class="fw-semibold"><%= it.name %><% if (it.active === false) { %> <span class="badge text-bg-secondary">inactive</span><% } %></td>
+              <td><span class="badge text-bg-light border"><%= it.kind %></span></td>
+              <td class="small">
+                <% if (it.ref) { %>
+                  <select class="form-select form-select-sm lib-move d-inline-block w-auto" data-ref="<%= it.ref %>" title="Change category">
+                    <% cats.forEach((c) => { %>
+                      <option value="<%= c.name %>|" <%= it.category === c.name && !it.subcategory ? 'selected' : '' %>><%= c.name %></option>
+                      <% c.subs.forEach((s) => { %><option value="<%= c.name %>|<%= s %>" <%= it.category === c.name && it.subcategory === s ? 'selected' : '' %>>&nbsp;&nbsp;› <%= s %></option><% }) %>
+                    <% }) %>
+                  </select>
+                <% } else { %><%= it.category %><%= it.subcategory ? ' › ' + it.subcategory : '' %><% } %>
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="<%= it.open %>" target="_blank" title="Open / preview"><i class="fa-solid fa-eye"></i></a>
+                <% if (it.edit) { %><a class="btn btn-sm btn-outline-secondary" href="<%= it.edit %>" title="Edit"><i class="fa-solid fa-pen"></i></a><% } %>
+                <a class="btn btn-sm btn-primary" href="<%= it.use %>">Use</a>
+              </td>
+            </tr>
+          <% }) %>
+          <tr id="libEmpty" style="display:none"><td colspan="4" class="text-center text-muted py-4">Nothing matches.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  let cat = '', sub = '';
+  const search = document.getElementById('libSearch');
+  const apply = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('.lib-row').forEach((r) => {
+      const ok = (!cat || r.dataset.cat === cat) && (!sub || r.dataset.sub === sub) && (!q || q.split(/\s+/).every((w) => r.dataset.text.includes(w)));
+      r.style.display = ok ? '' : 'none';
+      if (ok) shown += 1;
+    });
+    document.getElementById('libEmpty').style.display = shown ? 'none' : '';
+  };
+  document.querySelectorAll('.lib-cat').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.lib-cat').forEach((x) => x.classList.remove('active', 'btn-primary'));
+    b.classList.add('active', 'btn-primary');
+    cat = b.dataset.cat || ''; sub = b.dataset.sub || '';
+    apply();
+  }));
+  search.addEventListener('input', apply);
+  document.querySelectorAll('.lib-move').forEach((s) => s.addEventListener('change', async () => {
+    const [category, subcategory] = s.value.split('|');
+    await fetch('/forms-library/move', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ref: s.dataset.ref, category, subcategory }) });
+    const row = s.closest('tr'); row.dataset.cat = category; row.dataset.sub = subcategory || '';
+  }));
+})();
+</script>
+<%- include('../partials/foot') %>
