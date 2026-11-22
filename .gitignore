@@ -4,3 +4,6 @@ data/
 
 # Screen recordings
 *.mp4
+
+# Sample files for testing (not part of the app)
+sample-test-files/
