@@ -1341,12 +1341,25 @@ router.post('/ai/field-write', u.requireStaff, express.json(), async (req, res) 
 
 router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res) => {
   try {
-    const result = await ai.suggestFieldValue(req.body || {});
+    const { moduleName = 'Newsletter', fieldName = 'message', fieldLabel = 'Newsletter content', context = {}, currentValue = '', long = false } = req.body || {};
+    // Use the suggestFieldValue function but adapt for newsletter context
+    // If moduleName is Newsletter, generate full message content instead of per-field suggestion
+    let result;
+    if (moduleName === 'Newsletter' || moduleName === 'Newsletter Email') {
+      // Generate full message content using improveText
+      result = await ai.improveText({
+        text: currentValue,
+        mode: 'expand',
+        fieldLabel: fieldLabel,
+      });
+    } else {
+      result = await ai.suggestFieldValue(req.body);
+    }
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(err instanceof u.UserError ? 400 : 500).json({
       ok: false,
-      error: err.message || 'Could not generate field suggestion.',
+      error: err.message || 'Could not generate suggestion.',
     });
   }
 });
