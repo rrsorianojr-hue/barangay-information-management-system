@@ -65,8 +65,8 @@ jobs:
       - name: Android SDK 35 platform
         if: steps.key.outputs.ready == 'yes'
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: Install app tools
         if: steps.key.outputs.ready == 'yes'
