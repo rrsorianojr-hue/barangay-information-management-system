@@ -182,29 +182,18 @@
       </div>
     </div>
 
-    <div class="card mb-4">
+<!-- SMTP section disabled on Render free plan - use Gmail relay or Brevo instead -->
+<div class="card mb-4 border-secondary">
       <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-solid fa-envelope me-1"></i> 2c. Email server / SMTP (blocked on Render free)</span>
-        <span class="badge <%= smtpReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smtpReady ? 'Connected' : 'Not connected' %></span>
+        <span><i class="fa-solid fa-envelope me-1"></i> 2c. Email server / SMTP</span>
+        <span class="badge text-bg-secondary">Render free plan blocks SMTP ports</span>
       </div>
       <div class="card-body">
-        <p class="small text-muted">For Gmail: turn on 2-Step Verification on the barangay Google account, create an <strong>App password</strong> (Google Account &rarr; Security &rarr; App passwords), and paste it below. Use server <code>smtp.gmail.com</code>, port <code>587</code>.</p>
-        <form method="post" action="/newsletter/email-settings">
-          <div class="row g-2">
-            <div class="col-8"><label class="form-label small mb-0">Email server</label><input name="smtp_host" class="form-control form-control-sm" value="<%= settings.smtp_host || '' %>" placeholder="smtp.gmail.com"></div>
-            <div class="col-4"><label class="form-label small mb-0">Port</label><input name="smtp_port" class="form-control form-control-sm" value="<%= settings.smtp_port || '587' %>"></div>
-            <div class="col-12"><label class="form-label small mb-0">Email address (username)</label><input name="smtp_user" type="email" class="form-control form-control-sm" value="<%= settings.smtp_user || '' %>" placeholder="barangay@gmail.com"></div>
-            <div class="col-12">
-              <label class="form-label small mb-0">App password</label>
-              <input name="smtp_pass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<%= smtpPassSet ? 'Saved. Leave blank to keep it.' : 'Paste the app password' %>">
-            </div>
-            <div class="col-12"><label class="form-label small mb-0">Sender name (optional)</label><input name="smtp_from" class="form-control form-control-sm" value="<%= settings.smtp_from || '' %>" placeholder="Barangay <%= settings.barangay %> &lt;barangay@gmail.com&gt;"></div>
-          </div>
-          <div class="d-flex gap-2 mt-3">
-            <button class="btn btn-sm btn-primary">Save email</button>
-            <% if (smtpPassSet) { %><button class="btn btn-sm btn-outline-danger" name="clear_pass" value="1" onclick="return confirm('Remove the saved password?')">Remove password</button><% } %>
-          </div>
-        </form>
+        <p class="small text-muted">This option is <strong>not available</strong> on Render's free plan (SMTP ports are blocked). Use the <b>Barangay Gmail (free, recommended)</b> or <b>Brevo</b> instead.<br><br>For Gmail: turn on 2-Step Verification on the barangay Google account, create an <strong>App password</strong> (Google Account &rarr; Security &rarr; App passwords), and paste it below. Use server <code>smtp.gmail.com</code>, port <code>587</code>.</p>
+        <p class="small text-muted">Brevo free plan: about 300 emails a day. Requires a verified sender email on the barangay's own domain (for example a free <code>gov.ph</code> domain from DICT).</p>
+        <div class="alert alert-info small">
+          <i class="fa-solid fa-info-circle me-1"></i> <strong>Recommended:</strong> Use the Barangay Gmail relay (Option 1) for truly free email sending (about 100 recipients per day, rest sent automatically the next day).
+        </div>
       </div>
     </div>
 
