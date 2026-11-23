@@ -112,13 +112,35 @@ router.post('/sms/send', async (req, res) => {
   try {
     // Residents of chosen sitios (limited staff: only their own sitios), plus typed numbers that this
     // user may text (limited staff: only numbers of residents in their sitios).
-    let residents = [];
-    if (req.body.audience === 'residents') residents = await residentNumbers(messaging.scopeSitios(req.user, req.body.sitio_ids));
-    const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
-    if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
-    const r = await sms.queue({ text: req.body.message, recipients: typed.allowed, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
-    await u.audit(req, 'sent text message', String(req.body.kind || 'sms'), null, `${r.total} number(s)`);
-    u.flash(req, r.error ? 'warning' : 'success', sms.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
+    // Text, email, or both (forms without the choice send a text).
+    const byEmail = !!req.body.send_email;
+    const bySms = req.body.send_sms !== undefined ? !!req.body.send_sms : !byEmail;
+    if (!bySms && !byEmail) throw new u.UserError('Tick "Text" or "Email" (or both).');
+    if (!String(req.body.message || '').trim()) throw new u.UserError('Please write the message.');
+    const sitioIds = req.body.audience === 'residents' ? messaging.scopeSitios(req.user, req.body.sitio_ids) : null;
+    const out = [];
+    let bad = false;
+    if (bySms) {
+      const residents = sitioIds ? await residentNumbers(sitioIds) : [];
+      const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
+      if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
+      if (typed.allowed.length) {
+        const r = await sms.queue({ text: req.body.message, recipients: typed.allowed, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
+        await u.audit(req, 'sent text message', String(req.body.kind || 'sms'), null, `${r.total} number(s)`);
+        out.push(sms.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
+        bad = bad || !!r.error;
+      } else out.push('Text: no mobile numbers to send to.');
+    }
+    if (byEmail) {
+      const typedEmails = String(`${req.body.emails || ''},${req.body.numbers || ''}`).split(/[,;\s]+/).filter((x) => x.includes('@'));
+      const residentEmails = sitioIds ? (await db.q(`SELECT email FROM residents WHERE status='active' AND email IS NOT NULL AND email <> ''
+        AND (cardinality($1::int[]) = 0 OR sitio_id = ANY($1::int[]))`, [sitioIds])).map((x) => x.email) : [];
+      const r = await messaging.emailMany(req.user, { subject: u.clean(req.body.subject), body: String(req.body.message).trim().slice(0, 5000), emails: [...typedEmails, ...residentEmails] });
+      if (r.total) await u.audit(req, 'sent email', String(req.body.kind || 'email'), null, `${r.total} address(es)`);
+      out.push(messaging.emailSummary(r));
+      bad = bad || !!r.error || !r.total;
+    }
+    u.flash(req, bad ? 'warning' : 'success', out.join(' '));
   } catch (err) {
     u.flash(req, 'danger', err.message);
   }

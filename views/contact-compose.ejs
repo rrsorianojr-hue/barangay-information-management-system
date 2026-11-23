@@ -92,7 +92,7 @@
       <% } else if (!withPhone.length) { %>
         <div class="alert alert-warning">None of the selected residents has a mobile number.</div>
       <% } else { %>
-        <%- include('partials/sms-box', { title: 'Text ' + withPhone.length + ' resident(s)', numbers: withPhone.map((p) => p.phone).join(', '), message: '', kind: 'group', ref: 'residents:' + withPhone.map((p) => p.id).join(','), back }) %>
+        <%- include('partials/sms-box', { title: 'Text ' + withPhone.length + ' resident(s)', numbers: withPhone.map((p) => p.phone).join(', '), emails: withEmail.map((p) => p.email).join(', '), message: '', kind: 'group', ref: 'residents:' + withPhone.map((p) => p.id).join(','), back }) %>
         <script>document.querySelectorAll('.collapse').forEach((c) => c.classList.add('show'));</script>
       <% } %>
     <% } %>

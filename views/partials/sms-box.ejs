@@ -1,30 +1,47 @@
 <%
-  // A "send a text message" box. Pass: title, message, numbers, kind, ref, back, sitios (to offer residents by sitio).
+  // A "send a text message and/or email" box. Pass: title, message, numbers, emails, kind, ref, back, sitios
+  // (to offer residents by sitio), noEmail (text only, when an email box is already beside it).
   const boxId = 'sms' + Math.random().toString(36).slice(2, 8);
+  const withEmail = !locals.noEmail;
   const sitioList = locals.sitios || null;
 %>
 <div class="card mb-3 no-print">
   <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-    <span><i class="fa-solid fa-comment-sms me-1"></i><%= locals.title || 'Send a text message' %></span>
-    <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#<%= boxId %>">Write text</button>
+    <span><i class="fa-solid <%= withEmail ? 'fa-paper-plane' : 'fa-comment-sms' %> me-1"></i><%= locals.title || 'Send a text message' %><% if (withEmail) { %> <span class="small text-muted fw-normal">· text or email</span><% } %></span>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#<%= boxId %>">Write message</button>
   </div>
   <div class="collapse" id="<%= boxId %>">
-    <form method="post" action="/sms/send" class="card-body" onsubmit="return confirm('Send this text message now?')">
+    <form method="post" action="/sms/send" class="card-body" onsubmit="if (this.send_email && !this.send_email.checked && !this.send_sms.checked) { alert('Tick Text or Email (or both).'); return false; } return confirm('Send this message now?')">
+      <% if (withEmail) { %>
+        <div class="d-flex flex-wrap gap-3 mb-2 small">
+          <span class="fw-semibold">Send by:</span>
+          <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_sms" value="1" checked data-ch="sms"> <span class="form-check-label"><i class="fa-solid fa-comment-sms me-1"></i>Text</span></label>
+          <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_email" value="1" data-ch="email"> <span class="form-check-label"><i class="fa-solid fa-envelope me-1"></i>Email</span></label>
+        </div>
+      <% } %>
       <input type="hidden" name="kind" value="<%= locals.kind || 'manual' %>">
       <input type="hidden" name="ref" value="<%= locals.ref || '' %>">
       <input type="hidden" name="back" value="<%= locals.back || '' %>">
       <% if (sitioList) { %>
         <div class="mb-2">
-          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="residents" checked> <span class="form-check-label">Residents with a mobile number</span></label>
+          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="residents" checked> <span class="form-check-label">Residents<%= withEmail ? ' (their mobile number / email on record)' : ' with a mobile number' %></span></label>
           <div class="d-flex flex-wrap gap-2 ms-4 small">
             <% sitioList.forEach((s) => { %><label class="form-check"><input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %>
             <span class="text-muted">(none ticked = all sitios)</span>
           </div>
-          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="numbers"> <span class="form-check-label">Only the numbers below</span></label>
+          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="numbers"> <span class="form-check-label">Only the <%= withEmail ? 'numbers / addresses' : 'numbers' %> below</span></label>
         </div>
       <% } %>
       <label class="form-label small mb-0"><%= sitioList ? 'Other numbers (optional)' : 'Mobile number(s)' %></label>
-      <input name="numbers" class="form-control form-control-sm mb-2" value="<%= locals.numbers || '' %>" placeholder="0917 123 4567, 0998 765 4321">
+      <input name="numbers" class="form-control form-control-sm mb-2" value="<%= locals.numbers || '' %>" placeholder="0917 123 4567, 0998 765 4321" data-for="sms">
+      <% if (withEmail) { %>
+        <div data-for="email" hidden>
+          <label class="form-label small mb-0"><%= sitioList ? 'Other email addresses (optional)' : 'Email address(es)' %></label>
+          <input name="emails" class="form-control form-control-sm mb-2" value="<%= locals.emails || '' %>" placeholder="juan@example.com, maria@example.com">
+          <label class="form-label small mb-0">Email subject</label>
+          <input name="subject" class="form-control form-control-sm mb-2" maxlength="150" value="<%= locals.title || '' %>">
+        </div>
+      <% } %>
       <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
         <label class="form-label small mb-0">Message <span class="text-muted">(type notes in any language)</span></label>
         <span class="d-flex flex-wrap align-items-center gap-2 small">
@@ -37,9 +54,9 @@
       <div class="small text-muted sms-ai-msg"></div>
       <div class="d-flex justify-content-between small text-muted mt-1">
         <span class="sms-count"></span>
-        <span>Sent by the barangay phone using its text promo.</span>
+        <span data-for="sms">Texts go out from the barangay phone using its text promo.</span>
       </div>
-      <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send text</button>
+      <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send</button>
     </form>
   </div>
 </div>
@@ -55,6 +72,17 @@
     };
     ta.addEventListener('input', show);
     show();
+    // Show the text or email parts for what is ticked.
+    const f0 = ta.closest('form');
+    const syncCh = () => {
+      const s = f0.querySelector('[data-ch=sms]'), e = f0.querySelector('[data-ch=email]');
+      if (!s || !e) return;
+      f0.querySelectorAll('[data-for=sms]').forEach((x) => { x.hidden = !s.checked; });
+      f0.querySelectorAll('[data-for=email]').forEach((x) => { x.hidden = !e.checked; });
+      out.hidden = !s.checked;
+    };
+    f0.querySelectorAll('[data-ch]').forEach((c) => c.addEventListener('change', syncCh));
+    syncCh();
     // AI help: write a short text from the notes (or shorten it), or translate it, in the "AI writes in" language.
     const form = ta.closest('form');
     const msg = form.querySelector('.sms-ai-msg');

@@ -236,7 +236,7 @@
     <% } else if (!locals.smsReady) { %>
       <div class="card p-3 small text-muted"><b class="text-dark"><i class="fa-solid fa-comment-sms me-1"></i>Text message</b><br>Texting is not connected yet<%= user.role === 'admin' ? '' : ' (ask an administrator)' %>. <% if (user.role === 'admin') { %><a href="/settings/connections#sms">Connect the phone</a><% } %></div>
     <% } else { %>
-      <%- include('../partials/sms-box', { title: 'Text ' + fullName(r) + ' (' + r.phone + ')', numbers: r.phone, message: '', kind: 'resident', ref: 'resident:' + r.id, back: '/residents/' + r.id + '#contact' }) %>
+      <%- include('../partials/sms-box', { title: 'Text ' + fullName(r) + ' (' + r.phone + ')', numbers: r.phone, message: '', kind: 'resident', ref: 'resident:' + r.id, back: '/residents/' + r.id + '#contact', noEmail: true }) %>
     <% } %>
   </div>
   <div class="col-lg-6">

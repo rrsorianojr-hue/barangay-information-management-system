@@ -1,5 +1,5 @@
 // Offline-First Service Worker for Barangay Information Management System (Android, iOS & Laptop)
-const CACHE_NAME = 'bims-offline-v7';
+const CACHE_NAME = 'bims-offline-v8';
 const PRECACHE_URLS = [
   '/offline-app',
   'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js',

@@ -372,6 +372,15 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.id, username: req.user.username });
           results.push({ client_uuid: uuid, ok: true, server_id: out.id });
 
+        } else if (type === 'email') {
+          const messaging = require('../lib/messaging');
+          if (!messaging.canSend(req.user)) throw new Error(messaging.DENIED);
+          const r = await messaging.emailMany(req.user, { subject: u.clean(payload.subject), body: String(payload.message || '').trim().slice(0, 5000), emails: Array.isArray(payload.emails) ? payload.emails : [] });
+          if (!r.total) throw new Error(r.refused ? 'You can only email residents of your assigned sitio(s).' : 'No email addresses to send to.');
+          if (r.error && !r.sent && !/Waiting/.test(r.error)) throw new Error(r.error);
+          await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: 0, username: req.user.username });
+          results.push({ client_uuid: uuid, ok: true, server_id: 0 });
+
         } else if (type === 'incident_create') {
           if (!u.canEditModule(req.user, 'incidents')) throw new Error('No permission to record blotter/incidents.');
           const year = new Date().getFullYear();
