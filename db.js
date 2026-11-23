@@ -204,7 +204,13 @@ async function ensureMigrations() {
     try {
       await q(sql);
     } catch (e) {
-      console.error('Migration notice (' + sql.split('\n')[0] + '): ' + e.message);
+      const firstLine = sql.split('\n')[0]?.substring(0, 80) || sql;
+      console.error(`Migration error (${firstLine}): ${e.message}`);
+      // Re-throw critical errors (syntax, failed) but allow non-critical to pass
+      if (e.message.includes('failed') || e.message.includes('syntax') || e.message.includes('permission')) {
+        console.error('Critical migration failure - stopping initialization');
+        throw e;
+      }
     }
   }
 }

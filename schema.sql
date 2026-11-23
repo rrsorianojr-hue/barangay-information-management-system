@@ -187,11 +187,14 @@ CREATE TABLE IF NOT EXISTS files (
 CREATE TABLE IF NOT EXISTS content (
   id SERIAL PRIMARY KEY,
   type TEXT NOT NULL,
-  data TEXT NOT NULL DEFAULT '{}',
+  data JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
+  updated_at TIMESTAMPTZ DEFAULT now(),
+  CONSTRAINT valid_json CHECK (data::text ~ '^\{.*\}$')
 );
 CREATE INDEX IF NOT EXISTS content_type_idx ON content(type);
+-- JSONB operator class for efficient key/value lookups
+CREATE INDEX IF NOT EXISTS content_data_idx ON content USING GIN (data jsonb_path_ops);
 
 CREATE TABLE IF NOT EXISTS feedback (
   id SERIAL PRIMARY KEY,
@@ -291,3 +294,36 @@ CREATE TABLE IF NOT EXISTS org_chart_nodes (
 );
 ALTER TABLE org_chart_nodes ADD COLUMN IF NOT EXISTS branch_role TEXT NOT NULL DEFAULT 'line';
 CREATE INDEX IF NOT EXISTS org_chart_nodes_chart_idx ON org_chart_nodes(chart_id);
+-- Resident query indexes
+CREATE INDEX IF NOT EXISTS idx_residents_status ON residents(status);
+CREATE INDEX IF NOT EXISTS idx_residents_barangay_id_no ON residents(barangay_id_no) WHERE barangay_id_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_residents_sitio_id ON residents(sitio_id);
+CREATE INDEX IF NOT EXISTS idx_residents_is_pwd ON residents(is_pwd) WHERE is_pwd;
+CREATE INDEX IF NOT EXISTS idx_residents_is_4ps ON residents(is_4ps) WHERE is_4ps;
+CREATE INDEX IF NOT EXISTS idx_residents_voter ON residents(voter) WHERE voter;
+
+-- Household query indexes
+CREATE INDEX IF NOT EXISTS idx_households_head_resident_id ON households(head_resident_id);
+
+-- Permit query indexes
+CREATE INDEX IF NOT EXISTS idx_permits_status ON permits(status);
+CREATE INDEX IF NOT EXISTS idx_permits_template_id ON permits(template_id);
+
+-- Incident query indexes
+CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status);
+CREATE INDEX IF NOT EXISTS idx_incidents_type ON incidents(type);
+CREATE INDEX IF NOT EXISTS idx_incidents_respondent_resident_id ON incidents(respondent_resident_id);
+
+-- Request query indexes
+CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
+CREATE INDEX IF NOT EXISTS idx_requests_template_id ON requests(template_id);
+CREATE INDEX IF NOT EXISTS idx_requests_resident_id ON requests(resident_id);
+
+-- Feedback query indexes
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
+CREATE INDEX IF NOT EXISTS idx_feedback_type ON feedback(type);
+
+-- Audit log indexes
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
+
