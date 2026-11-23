@@ -80,6 +80,11 @@
     </div>
     <div class="col-md-6"><label class="form-label">Respondent mobile number</label><input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= i.respondent_phone || '' %>"></div>
     <div class="col-md-6"><label class="form-label">Respondent email</label><input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= i.respondent_email || '' %>"></div>
+    <div class="col-md-6"><label class="form-label">Notice language</label>
+      <select class="form-select" name="notice_lang">
+        <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= (i.notice_lang || defaultLang) === k ? 'selected' : '' %>><%= label %><%= k === defaultLang ? ' (barangay default)' : '' %></option><% }) %>
+      </select>
+      <div class="form-text">The language of the texts and emails both parties receive.</div></div>
     <div class="col-12"><input type="hidden" name="notify_parties_shown" value="1"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" <%= i.notify_parties !== false ? 'checked' : '' %>> <span class="form-check-label">Notify both parties by text / email about hearings and status changes</span></label></div>
 
     <div class="col-12">

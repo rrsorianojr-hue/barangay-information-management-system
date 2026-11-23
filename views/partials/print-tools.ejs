@@ -42,6 +42,8 @@
     const page = document.querySelector(SHEET);
     if (!page) return;
     const clone = page.cloneNode(true);
+    // Signatures switched off for hand signing are left out of the Word copy too.
+    clone.querySelectorAll('img[data-esig]').forEach((im) => { if (im.style.visibility === 'hidden') im.remove(); });
     clone.querySelectorAll('.no-print, .no-print-bar, script, button').forEach((el) => el.remove());
     clone.querySelectorAll('img').forEach((img) => { if (img.getAttribute('src') && !/^data:/.test(img.getAttribute('src'))) img.src = new URL(img.getAttribute('src'), location.href).href; });
     const styles = Array.from(document.querySelectorAll('style')).filter((s) => s.id !== 'ptDynamicPage').map((s) => s.textContent).join('\n');

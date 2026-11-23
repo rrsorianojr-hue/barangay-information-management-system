@@ -1887,6 +1887,49 @@ router.post('/residents/import/review/skip-all', async (req, res) => {
 
 /* ---------- Resident View (with Forward/Backward Navigation), Edit & Merge ---------- */
 
+// The resident's own signature for the Barangay ID (drawn on a phone/tablet or uploaded; background removed).
+router.post('/residents/:id/signature', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT id, sitio_id, signature_id, signature_pending_id FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, '/residents/' + id);
+  const back = req.body.back === 'requests' ? '/requests' : '/residents/' + id + '#signature';
+  if (req.body.review) {
+    if (!r.signature_pending_id) { u.flash(req, 'warning', 'There is no signature waiting for approval.'); return res.redirect(back); }
+    if (req.body.review === 'approve') {
+      await db.q('UPDATE residents SET signature_id=$1, signature_pending_id=NULL WHERE id=$2', [r.signature_pending_id, id]);
+      if (r.signature_id) await files.remove(r.signature_id);
+      await u.audit(req, 'approved signature', 'resident', id, 'sent by the resident');
+      await u.notifyResident(id, 'Your signature was approved and will be printed on your Barangay ID.');
+      u.flash(req, 'success', 'Signature approved; it now prints on the Barangay ID.');
+    } else {
+      await db.q('UPDATE residents SET signature_pending_id=NULL WHERE id=$1', [id]);
+      await files.remove(r.signature_pending_id);
+      await u.audit(req, 'rejected signature', 'resident', id, 'sent by the resident');
+      await u.notifyResident(id, 'Your signature could not be used. Please sign again clearly in the portal, or sign at the Barangay Hall.');
+      u.flash(req, 'success', 'Signature rejected; the resident was told.');
+    }
+    return res.redirect(back);
+  }
+  if (req.body.remove) {
+    if (r.signature_id) { await db.q('UPDATE residents SET signature_id=NULL WHERE id=$1', [id]); await files.remove(r.signature_id); }
+    await u.audit(req, 'removed signature', 'resident', id, '');
+    u.flash(req, 'success', 'Signature removed.');
+    return res.redirect(back);
+  }
+  try {
+    const fileId = await require('../lib/signatures').saveDataUrl(req.body.signature_data, `signature-resident-${id}.png`);
+    await db.q('UPDATE residents SET signature_id=$1 WHERE id=$2', [fileId, id]);
+    if (r.signature_id) await files.remove(r.signature_id);
+    await u.audit(req, 'saved signature', 'resident', id, 'for the Barangay ID');
+    u.flash(req, 'success', 'Signature saved. It prints on the Barangay ID (and above "Signature of applicant" on documents).');
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect(back);
+});
+
 // A photo the resident uploaded in the portal: approve (it becomes their photo) or reject.
 router.post('/residents/:id/photo-review', async (req, res, next) => {
   const id = u.toInt(req.params.id);
@@ -1911,6 +1954,14 @@ router.post('/residents/:id/photo-review', async (req, res, next) => {
   }
   res.redirect(back);
 });
+
+// Other residents with the same mobile number (a shared family phone), for a warning on the resident page.
+async function samePhone(r) {
+  const d = String(r.phone || '').replace(/\D/g, '').slice(-10);
+  if (d.length < 10) return [];
+  return db.q(`SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE id <> $1 AND status <> 'archived'
+    AND right(regexp_replace(coalesce(phone,''), '[^0-9]', '', 'g'), 10) = $2 ORDER BY last_name, first_name LIMIT 10`, [r.id, d]);
+}
 
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
@@ -1964,6 +2015,7 @@ router.get('/residents/:id', async (req, res, next) => {
   const smsReady = !!(await require('../lib/sms').config(res.locals.settings));
   const mailReady = !!(await require('../lib/mailer').config(res.locals.settings));
   res.render('residents/view', {
+    sharedPhone: await samePhone(r),
     smsReady,
     mailReady,
     emergencyLine: require('../lib/emergency').contactLine(ecView),
@@ -2216,7 +2268,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p>
   </div>`;
   try {
-    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html, source: 'resident', userId: req.user.id, senderId: cfg.senderId || null });
+    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html, source: 'resident', userId: req.user.id, senderId: cfg.senderId || null, residentId: id });
     await u.audit(req, 'emailed', 'resident', id, `"${subject}"`);
     u.flash(req, 'success', `Email sent to ${u.fullName(r)} (${to}).`);
   } catch (err) {
@@ -2479,6 +2531,7 @@ async function partyFields(b) {
     complainant_email: u.clean(b.complainant_email) || (c && c.email) || null,
     respondent_phone: u.clean(b.respondent_phone) || (r && r.phone) || null,
     respondent_email: u.clean(b.respondent_email) || (r && r.email) || null,
+    ...(b.notice_lang !== undefined ? { notice_lang: require('../lib/kp-notices').langOk(b.notice_lang) } : {}),
   };
 }
 const kpNotices = require('../lib/kp-notices');
@@ -2507,7 +2560,7 @@ router.get('/incidents/new', async (req, res) => {
     residentOptions(),
     db.q('SELECT * FROM blotter_statutes WHERE active=true ORDER BY code NULLS LAST, title'),
   ]);
-  res.render('incidents/form', { title: 'Record blotter entry', residents, types: INCIDENT_TYPES, statutes, today: u.today() });
+  res.render('incidents/form', { title: 'Record blotter entry', residents, types: INCIDENT_TYPES, statutes, today: u.today(), LANGS: kpNotices.LANGS, defaultLang: await kpNotices.defaultLang() });
 });
 
 router.post('/incidents', async (req, res) => {
@@ -2570,9 +2623,14 @@ router.get('/incidents/:id', async (req, res, next) => {
   if (!inc) return next();
   const logs = await db.q('SELECT * FROM incident_logs WHERE incident_id=$1 ORDER BY id DESC', [id]);
   // Mobile numbers of residents named as parties (for "Text the parties").
-  const parties = await db.q(
-    `SELECT phone, email FROM residents WHERE ((phone IS NOT NULL AND phone <> '') OR (email IS NOT NULL AND email <> '')) AND (id = $1 OR lower(trim(first_name || ' ' || last_name)) IN (lower(trim($2)), lower(trim($3))))`,
-    [inc.respondent_resident_id || 0, inc.complainant || '', inc.respondent || '']);
+  // The parties' contacts for "Text the parties": typed on the case, or from the linked resident records
+  // (never matched by name, since two people can share a name).
+  const linked = await db.q('SELECT phone, email FROM residents WHERE id = ANY($1::int[])', [[inc.complainant_resident_id, inc.respondent_resident_id].filter(Boolean)]);
+  const parties = [
+    { phone: inc.complainant_phone, email: inc.complainant_email },
+    { phone: inc.respondent_phone, email: inc.respondent_email },
+    ...linked,
+  ];
   const partyNumbers = [...new Set(parties.map((p) => p.phone).filter(Boolean))].join(', ');
   const partyEmails = [...new Set(parties.map((p) => p.email).filter(Boolean))].join(', ');
   res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today(), partyNumbers, partyEmails });
@@ -2596,6 +2654,8 @@ router.get('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) =
     statuses: INCIDENT_STATUSES,
     residents: await residentOptions(),
     today: u.today(),
+    LANGS: kpNotices.LANGS,
+    defaultLang: await kpNotices.defaultLang(),
   });
 });
 
@@ -2711,21 +2771,33 @@ router.post('/incidents/:id/hearing', async (req, res, next) => {
   res.redirect('/incidents/' + id);
 });
 
-// Notice texts for the complainant and the respondent (admin).
+// Notice texts for the complainant and the respondent, per language (admin).
 router.get('/incidents/notices', u.requireAdmin, async (req, res) => {
-  res.render('incidents/notices', { title: 'Blotter notice texts', t: await kpNotices.templates(), DEFAULTS: kpNotices.DEFAULTS, EVENTS: kpNotices.EVENTS, on: await kpNotices.enabled() });
+  const lang = kpNotices.langOk(req.query.lang) || await kpNotices.defaultLang();
+  const all = await kpNotices.templates();
+  const sample = { id: 0, case_no: 'CASE-2026-0001', type: 'Noise / disturbance', complainant: 'Juan Dela Cruz', respondent: 'Pedro Santos', hearing_date: u.today(), hearing_time: '14:00', hearing_venue: 'Barangay Hall', status: 'under mediation' };
+  const settings = await u.getSettings();
+  const preview = Object.fromEntries(kpNotices.KEYS.map((k) => [k, kpNotices.render(all[lang][k], sample, settings, lang, k.startsWith('status') ? '' : '')]));
+  res.render('incidents/notices', {
+    title: 'Blotter notice texts', t: all[lang], lang, LANGS: kpNotices.LANGS, EVENTS: kpNotices.EVENTS,
+    on: await kpNotices.enabled(), defaultLang: await kpNotices.defaultLang(), preview,
+    prefix: settings.sms_prefix !== undefined && settings.sms_prefix !== null && settings.sms_prefix !== '' ? settings.sms_prefix : `Brgy ${settings.barangay || ''}:`,
+  });
 });
 router.post('/incidents/notices', u.requireAdmin, async (req, res) => {
   const put = (k, v) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [k, v]);
-  for (const k of Object.keys(kpNotices.DEFAULTS)) {
+  const lang = kpNotices.langOk(req.body.lang) || 'fil';
+  for (const k of kpNotices.KEYS) {
     const v = String(req.body[k] || '').trim().slice(0, 600);
-    await put('kp_msg_' + k, req.body.reset || v === kpNotices.DEFAULTS[k] ? '' : v);
+    await put(`kp_msg_${lang}_${k}`, req.body.reset || v === kpNotices.DEFAULTS[lang][k] ? '' : v);
+    if (lang === 'fil') await put('kp_msg_' + k, ''); // older single-language setting
   }
   await put('kp_notify', req.body.kp_notify ? '1' : '0');
+  if (kpNotices.langOk(req.body.default_lang)) await put('kp_lang', req.body.default_lang);
   if (u.clearSettingsCache) u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Blotter notice texts');
-  u.flash(req, 'success', req.body.reset ? 'Notice texts set back to the standard wording.' : 'Notice texts saved.');
-  res.redirect('/incidents/notices');
+  await u.audit(req, 'updated', 'settings', null, `Blotter notice texts (${kpNotices.LANGS[lang]})`);
+  u.flash(req, 'success', req.body.reset ? `${kpNotices.LANGS[lang]} notices set back to the standard wording.` : `${kpNotices.LANGS[lang]} notice texts saved.`);
+  res.redirect('/incidents/notices?lang=' + lang);
 });
 
 router.post('/incidents/:id/update', async (req, res, next) => {

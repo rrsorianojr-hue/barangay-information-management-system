@@ -131,6 +131,7 @@ router.post('/sms/send', async (req, res) => {
       if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
       if (typed.allowed.length) {
         const r = await sms.queue({ text: req.body.message, recipients: typed.allowed, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
+        // (a text from one resident's page is recorded under that resident, see sms.queue ref 'resident:N')
         await u.audit(req, 'sent text message', String(req.body.kind || 'sms'), null, `${r.total} number(s)`);
         out.push(sms.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
         bad = bad || !!r.error;
@@ -225,12 +226,14 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   if (picked) {
     messages = await inbox.thread(channel, contact);
     current = conv.find((c) => c.channel === channel && c.contact === contact) || { channel, contact };
+    current.sharedBy = await inbox.peopleWith(channel, contact);
     await inbox.markRead(channel, contact);
     res.locals.inboxUnread = await inbox.unreadCount();
   } else if (conv.length) {
     // On a computer the latest conversation shows right away (not marked read until opened).
     current = conv[0];
     messages = await inbox.thread(current.channel, current.contact);
+    current.sharedBy = await inbox.peopleWith(current.channel, current.contact);
   }
   const settings = res.locals.settings || {};
   res.render('inbox', {

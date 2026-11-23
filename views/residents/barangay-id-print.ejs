@@ -123,6 +123,8 @@
       margin-top: 2px;
     }
     .id-sig-line { border-top: 1px solid #334155; font-size: 5pt; color: #475569; padding-top: 1px; }
+    .id-esig { display: block; max-height: 0.2in; max-width: 100%; margin: 0 auto -3px; }
+    .id-cap-esig { display: block; max-height: 0.24in; max-width: 1.3in; margin: 0 auto -5px; position: relative; z-index: 1; }
     .id-fields {
       flex: 1;
       display: flex;
@@ -362,6 +364,7 @@
               <% } %>
             </div>
             <div class="id-sig-box">
+              <% if (card.bearerSig) { %><img class="id-esig" data-esig="person" src="<%= card.bearerSig %>" alt=""><% } %>
               <div class="id-sig-line">Bearer's Signature</div>
             </div>
           </div>
@@ -464,6 +467,7 @@
             </div>
 
             <div class="id-captain-block">
+              <% if (locals.captainSig) { %><img class="id-cap-esig" data-esig="official" src="<%= captainSig %>" alt=""><% } %>
               <div class="id-captain-name"><%= settings.captain || 'PUNONG BARANGAY' %></div>
               <div class="id-captain-title">Punong Barangay</div>
             </div>
@@ -569,5 +573,6 @@
 })();
 </script>
 <script src="/js/quick-valid.js"></script>
+<script src="/js/esign-toggle.js"></script>
 </body>
 </html>

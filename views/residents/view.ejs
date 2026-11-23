@@ -1,6 +1,14 @@
 <%- include('../partials/head') %>
 <% const editable = canEdit(r.sitio_id) && canEditModule('residents');
    const gone = ['deceased', 'transferred', 'archived'].includes(r.status); %>
+<% if (r.signature_pending_id && editable) { %>
+  <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 no-print">
+    <img src="/resident-signature/<%= r.id %>?pending=1" alt="Signature sent by the resident" style="max-height:56px;max-width:200px;background:#fff;border-radius:6px;padding:2px">
+    <div class="flex-grow-1"><b>New signature sent by the resident</b><br><span class="small">Check it before it is printed on the Barangay ID.</span></div>
+    <form method="post" action="/residents/<%= r.id %>/signature"><input type="hidden" name="review" value="approve"><button class="btn btn-sm btn-success"><i class="fa-solid fa-check me-1"></i>Use this signature</button></form>
+    <form method="post" action="/residents/<%= r.id %>/signature"><input type="hidden" name="review" value="reject"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
+  </div>
+<% } %>
 <% if (r.photo_pending_id && editable) { %>
   <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 no-print">
     <img src="/files/<%= r.photo_pending_id %>" alt="Uploaded photo" style="width:72px;height:72px;object-fit:cover;border-radius:8px">
@@ -145,7 +153,8 @@
         <dt>Civil status</dt><dd><%= r.civil_status %></dd>
         <dt>Citizenship</dt><dd><%= r.citizenship %></dd>
         <dt>Occupation</dt><dd><%= r.occupation %></dd>
-        <dt>Mobile</dt><dd><%= r.phone %></dd>
+        <dt>Mobile</dt><dd><%= r.phone %><% if (locals.sharedPhone && sharedPhone.length) { %>
+          <div class="small text-warning-emphasis"><i class="fa-solid fa-people-arrows me-1"></i>Same number as <% sharedPhone.forEach((p, ix) => { %><a href="/residents/<%= p.id %>"><%= fullName(p) %></a><%= ix < sharedPhone.length - 1 ? ', ' : '' %><% }) %>. Texts to this number reach the same phone; messages are filed under the person they were sent to.</div><% } %></dd>
         <dt>Blood type</dt><dd><%= r.blood_type || '—' %></dd>
         <dt>Emergency contact</dt><dd><%= locals.emergencyLine || '—' %></dd>
         <dt>Email</dt><dd><%= r.email %></dd>
@@ -233,6 +242,23 @@
     </div>
   </div>
 </div>
+
+<!-- The resident's signature (printed on the Barangay ID) -->
+<h2 class="h6 text-navy mt-4 mb-2" id="signature"><i class="fa-solid fa-signature me-1"></i>Signature <span class="text-muted small fw-normal">(printed on the Barangay ID)</span></h2>
+<div class="card p-3 mb-3 d-flex flex-row flex-wrap align-items-center gap-3 no-print">
+  <div class="border rounded d-flex align-items-center justify-content-center" style="width:240px;height:80px;background:repeating-conic-gradient(#f1f5f9 0% 25%, #fff 0% 50%) 50% / 14px 14px">
+    <% if (r.signature_id) { %><img id="resSigPrev" src="/resident-signature/<%= r.id %>?v=<%= r.signature_id %>" alt="Signature" style="max-height:72px;max-width:230px"><% } else { %><img id="resSigPrev" hidden alt=""><span class="small text-muted">No signature yet</span><% } %>
+  </div>
+  <% if (editable) { %>
+    <form method="post" action="/residents/<%= r.id %>/signature" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="signature_data" id="resSigData">
+      <button type="button" class="btn btn-sm btn-primary" data-signature-for="resSigData" data-signature-preview="resSigPrev" data-signature-title="Signature of <%= fullName(r) %>" data-signature-submit><i class="fa-solid fa-signature me-1"></i><%= r.signature_id ? 'Change signature' : 'Add signature' %></button>
+      <% if (r.signature_id) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1" onclick="return confirm('Remove this signature?')">Remove</button><% } %>
+    </form>
+    <div class="small text-muted w-100">Let the resident sign on this phone or tablet, or upload a photo of their signature on white paper (the background is removed automatically).</div>
+  <% } %>
+</div>
+<script src="/js/signature-pad.js"></script>
 
 <!-- Contact this resident: one text message or email, only to this person -->
 <% if (canMessage()) { %>

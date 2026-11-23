@@ -25,6 +25,11 @@
       <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div></div>
     <div class="col-md-6"><label class="form-label">Respondent mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="respondent_phone" id="respondentPhone" placeholder="0917 123 4567"></div>
     <div class="col-md-6"><label class="form-label">Respondent email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="respondent_email" id="respondentEmail"></div>
+    <div class="col-md-6"><label class="form-label">Notice language</label>
+      <select class="form-select" name="notice_lang">
+        <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= defaultLang === k ? 'selected' : '' %>><%= label %><%= k === defaultLang ? ' (barangay default)' : '' %></option><% }) %>
+      </select>
+      <div class="form-text">The language of the texts and emails both parties receive.</div></div>
     <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" checked> <span class="form-check-label">Notify both parties by text / email (when recorded, when a hearing is set, and when the status changes)</span></label></div>
     <div class="col-12"><label class="form-label">Location</label><input class="form-control" name="location"></div>
     <div class="col-12"><label class="form-label">Details *</label><textarea class="form-control" name="details" rows="5" required></textarea></div>

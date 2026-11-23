@@ -169,7 +169,8 @@
       <div class="small text-muted mt-2">
         Notices go to: complainant <%= i.complainant_phone || i.complainant_email ? '(' + [i.complainant_phone, i.complainant_email].filter(Boolean).join(', ') + ')' : (i.complainant_resident_id ? '(from resident record)' : '(no contact yet)') %>,
         respondent <%= i.respondent_phone || i.respondent_email ? '(' + [i.respondent_phone, i.respondent_email].filter(Boolean).join(', ') + ')' : (i.respondent_resident_id ? '(from resident record)' : '(no contact yet)') %>.
-        <a href="/incidents/<%= i.id %>/edit">Change contacts</a><% if (user.role === 'admin') { %> · <a href="/incidents/notices">Notice texts</a><% } %><%= i.notify_parties === false ? ' · Notices are turned off for this case.' : '' %>
+        <% const NL = { fil: 'Filipino', en: 'English', ceb: 'Cebuano' }; %>Language: <%= NL[i.notice_lang] || 'barangay default' %>.
+        <a href="/incidents/<%= i.id %>/edit">Change contacts or language</a><% if (user.role === 'admin') { %> · <a href="/incidents/notices">Notice texts</a><% } %><%= i.notify_parties === false ? ' · Notices are turned off for this case.' : '' %>
       </div>
     </div>
   </div>

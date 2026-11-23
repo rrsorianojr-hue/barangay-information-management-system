@@ -3,13 +3,30 @@
   <div>
     <a class="small" href="/incidents">← Blotter and incidents</a>
     <h1 class="mb-0">Blotter notice texts</h1>
-    <span class="text-muted small">Sent by text (barangay phone), email and the resident portal. The complainant and the respondent each get their own wording.</span>
+    <span class="text-muted small">Sent by text (barangay phone), email and the resident portal. The complainant and the respondent each get their own wording, in the language chosen for the case.</span>
   </div>
 </div>
-<form method="post" action="/incidents/notices" class="card p-3" style="max-width:980px">
-  <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="kp_notify" value="1" <%= on ? 'checked' : '' %>> <span class="form-check-label fw-semibold">Send notices to both parties automatically</span>
-    <span class="d-block small text-muted">When a case is recorded (or a portal report is accepted), when a hearing is set or moved, and when the status changes. Printing a KP form does not send anything. A single case can also be switched off on its Edit page.</span></label>
-  <div class="small text-muted mb-2">You can use: {case_no} {complainant} {respondent} {type} {hearing_date} {hearing_time} {hearing_venue} {status} {note} {barangay}</div>
+<form method="post" action="/incidents/notices" class="card p-3" style="max-width:1040px">
+  <input type="hidden" name="lang" value="<%= lang %>">
+  <div class="row g-3 mb-2">
+    <div class="col-md-7">
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="kp_notify" value="1" <%= on ? 'checked' : '' %>> <span class="form-check-label fw-semibold">Send notices to both parties automatically</span>
+        <span class="d-block small text-muted">When a case is recorded (or a portal report is accepted), when a hearing is set or moved, and when the status changes. Printing a KP form sends nothing. One case can be switched off on its Edit page.</span></label>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label small mb-0 fw-semibold">Barangay default language</label>
+      <select class="form-select form-select-sm" name="default_lang">
+        <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= defaultLang === k ? 'selected' : '' %>><%= label %></option><% }) %>
+      </select>
+      <div class="form-text">Used for new cases; each case can use another language (on its form).</div>
+    </div>
+  </div>
+  <ul class="nav nav-tabs mb-2">
+    <% Object.entries(LANGS).forEach(([k, label]) => { %>
+      <li class="nav-item"><a class="nav-link <%= lang === k ? 'active' : '' %>" href="/incidents/notices?lang=<%= k %>"><%= label %></a></li>
+    <% }) %>
+  </ul>
+  <div class="small text-muted mb-2">You can use: {case_no} {complainant} {respondent} {type} {hearing_date} {hearing_time} {hearing_venue} {status} {note} {barangay}. Texts start with "<%= prefix %>" automatically.</div>
   <% Object.entries(EVENTS).forEach(([ev, label]) => { %>
     <h2 class="h6 text-navy mt-3 mb-1"><%= label %></h2>
     <div class="row g-2">
@@ -18,19 +35,21 @@
           <label class="form-label small mb-0">To the <b><%= side %></b></label>
           <textarea class="form-control form-control-sm" name="<%= k %>" rows="4" maxlength="600"><%= t[k] %></textarea>
           <div class="form-text"><span data-count="<%= k %>"></span></div>
+          <div class="small border rounded bg-light p-2 mt-1"><span class="text-muted">Example:</span> <%= prefix %> <%= preview[k] %></div>
         </div>
       <% }) %>
     </div>
   <% }) %>
-  <div class="d-flex gap-2 mt-3">
-    <button class="btn btn-primary">Save notice texts</button>
-    <button class="btn btn-outline-secondary" name="reset" value="1" onclick="return confirm('Use the standard wording again for all notices?')">Use standard wording</button>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <button class="btn btn-primary">Save <%= LANGS[lang] %> texts</button>
+    <button class="btn btn-outline-secondary" name="reset" value="1" onclick="return confirm('Use the standard <%= LANGS[lang] %> wording again for all six notices?')">Use standard <%= LANGS[lang] %> wording</button>
   </div>
 </form>
 <script>
 document.querySelectorAll('textarea[name]').forEach((ta) => {
   const out = document.querySelector(`[data-count="${ta.name}"]`);
-  const show = () => { out.textContent = `${ta.value.length} characters · about ${Math.max(1, Math.ceil(ta.value.length / 160))} text(s)`; };
+  const extra = <%= JSON.stringify(String(prefix).length + 1) %>;
+  const show = () => { const n = ta.value.length + extra; out.textContent = `about ${n} characters · ${Math.max(1, Math.ceil(n / (/[^\x00-\x7F]/.test(ta.value) ? 70 : 160)))} text(s)`; };
   ta.addEventListener('input', show); show();
 });
 </script>

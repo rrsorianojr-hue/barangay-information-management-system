@@ -1,0 +1,43 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <div>
+    <a class="small" href="/settings#signatures">← Settings</a>
+    <h1 class="mb-0">Signatures of officials</h1>
+    <span class="text-muted small">Printed above the official's name wherever they sign: documents and certificates, KP forms, and the Barangay ID (Punong Barangay). Each template can turn this off (Print options › "Print saved signatures").</span>
+  </div>
+</div>
+<div class="alert alert-info small" style="max-width:980px"><i class="fa-solid fa-shield-halved me-1"></i>Only administrators can add or change signatures. Signature pictures are never public; they are shown only to signed-in accounts. Remove a signature when the official leaves office.</div>
+<div class="row g-3" style="max-width:1000px">
+  <% people.forEach((p, ix) => { %>
+    <div class="col-md-6">
+      <div class="card p-3 h-100">
+        <div class="d-flex justify-content-between gap-2">
+          <div><div class="fw-semibold"><%= p.name %></div><div class="small text-muted"><%= p.position || '' %></div></div>
+          <span class="badge <%= p.sig && p.sig.file_id ? 'text-bg-success' : 'text-bg-secondary' %> align-self-start"><%= p.sig && p.sig.file_id ? 'Saved' : 'No signature yet' %></span>
+        </div>
+        <div class="border rounded my-2 d-flex align-items-center justify-content-center" style="height:90px;background:repeating-conic-gradient(#f1f5f9 0% 25%, #fff 0% 50%) 50% / 14px 14px">
+          <img id="sigPrev<%= ix %>" <%= p.sig && p.sig.file_id ? '' : 'hidden' %> src="<%= p.sig && p.sig.file_id ? '/signature/' + p.sig.id + '?v=' + new Date(p.sig.updated_at).getTime() : '' %>" alt="Signature" style="max-height:80px;max-width:100%">
+          <% if (!(p.sig && p.sig.file_id)) { %><span class="small text-muted">—</span><% } %>
+        </div>
+        <form method="post" action="/settings/signatures" class="d-flex flex-wrap gap-2">
+          <input type="hidden" name="name" value="<%= p.name %>"><input type="hidden" name="position" value="<%= p.position || '' %>">
+          <input type="hidden" name="signature_data" id="sigData<%= ix %>">
+          <button type="button" class="btn btn-sm btn-primary" data-signature-for="sigData<%= ix %>" data-signature-preview="sigPrev<%= ix %>" data-signature-title="Signature of <%= p.name %>" data-signature-submit><i class="fa-solid fa-signature me-1"></i><%= p.sig && p.sig.file_id ? 'Change' : 'Add' %> signature</button>
+          <% if (p.sig && p.sig.file_id) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1" onclick="return confirm('Remove the signature of <%= p.name %>?')">Remove</button><% } %>
+        </form>
+      </div>
+    </div>
+  <% }) %>
+  <div class="col-md-6">
+    <form method="post" action="/settings/signatures" class="card p-3 h-100 border-dashed">
+      <div class="fw-semibold mb-1">Another official</div>
+      <div class="small text-muted mb-2">Type the name exactly as it appears on the documents (for example a Kagawad who signs certificates).</div>
+      <input class="form-control form-control-sm mb-2" name="name" placeholder="Full name" required>
+      <input class="form-control form-control-sm mb-2" name="position" placeholder="Position, e.g. Barangay Kagawad">
+      <input type="hidden" name="signature_data" id="sigDataNew">
+      <button type="button" class="btn btn-sm btn-outline-primary align-self-start" data-signature-for="sigDataNew" data-signature-title="New signature" data-signature-submit><i class="fa-solid fa-signature me-1"></i>Add signature</button>
+    </form>
+  </div>
+</div>
+<script src="/js/signature-pad.js"></script>
+<%- include('partials/foot') %>

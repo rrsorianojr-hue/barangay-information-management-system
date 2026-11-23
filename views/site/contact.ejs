@@ -2,7 +2,7 @@
 <%- include('_banner', { heading: 'Contact Us', sub: 'Visit, call or message the barangay hall' }) %>
 <% const socials = [['social_facebook', 'fa-facebook', 'Facebook'], ['social_youtube', 'fa-youtube', 'YouTube'], ['social_tiktok', 'fa-tiktok', 'TikTok'], ['social_x', 'fa-x-twitter', 'X (Twitter)']].filter(([k]) => settings[k]); %>
 <div class="container py-5">
-  <div class="row g-5">
+  <div class="row g-4 g-lg-5">
     <div class="col-lg-5">
       <div class="contact-list">
         <div><i class="fa-solid fa-location-dot"></i><span><small>Barangay hall</small><b><%= settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province %></b></span></div>

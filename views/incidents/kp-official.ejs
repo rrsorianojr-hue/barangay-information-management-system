@@ -7,6 +7,8 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
   <style>
+  .ks-esig{display:block;max-height:48px;max-width:190px;margin:0 auto -14px;position:relative;z-index:1;pointer-events:none}
+
     @page { size: letter portrait; margin: 0.7in 0.9in; }
     body { background: #e2e8f0; color: #000; }
     .kp-bar { position: sticky; top: 0; z-index: 10; background: #0f2a4a; color: #fff; padding: 8px 14px; }
@@ -62,6 +64,7 @@
       .kf:empty::after { content: '\00a0'; }
     }
   </style>
+<script src="/js/esign-toggle.js"></script>
 </head>
 <body>
 <%
@@ -81,7 +84,10 @@
   // Editable blank, write-in area, signature, date line, names.
   const f = (v, w, cls) => `<span class="kf${cls ? ' ' + cls : ''}" contenteditable="true" spellcheck="false" style="min-width:${w || 10}em">${esc(v)}</span>`;
   const area = (v, lines) => `<div class="kf-area" contenteditable="true" style="min-height:calc(${lines} * 1.75em)">${esc(v)}</div>`;
-  const ks = (name, title, key, pos) => `<div class="ks ${pos || 'right'}"><div class="ks-name" contenteditable="true"${key ? ` data-sig="${key}"` : ''}>${esc(name)}</div><div class="ks-title kp-edit" contenteditable="true">${esc(title)}</div></div>`;
+  // Saved signature of the official (Settings › Signatures) above the name.
+  const ES = locals.esigs || {};
+  const esKey = (n) => String(n || '').replace(/[^a-z0-9ñ]+/gi, ' ').trim().toLowerCase();
+  const ks = (name, title, key, pos) => `<div class="ks ${pos || 'right'}">${ES[esKey(name)] ? `<img class="ks-esig" data-esig="official" src="${ES[esKey(name)]}" alt="">` : ''}<div class="ks-name" contenteditable="true"${key ? ` data-sig="${key}"` : ''}>${esc(name)}</div><div class="ks-title kp-edit" contenteditable="true">${esc(title)}</div></div>`;
   const yr = (p) => `20${f(p && p.yearShort, 2.2)}`;
   const dayOf = (p) => `${f(p && p.dayOrdinal, 4)} day of ${f(p && p.month, 9)}, ${yr(p)}`;
   const lines = (v) => String(v || '').split(/\n|;/).map((x) => x.trim()).filter(Boolean);

@@ -65,6 +65,8 @@
       flex-direction: column;
     }
   </style>
+<style>.esig{display:block;max-height:52px;max-width:200px;margin:0 auto -14px;position:relative;z-index:1;pointer-events:none}.applicant .esig{margin-left:0}</style>
+<script src="/js/esign-toggle.js"></script>
 </head>
 <body class="print-page">
 <div class="no-print text-center pt-3 d-flex flex-wrap justify-content-center align-items-center gap-2">
@@ -125,12 +127,12 @@
   </div>
   <div class="paper-sign">
     <div class="applicant">
-      <% if (layout.show_applicant_signature) { %><div class="line">Signature of applicant</div><% } %>
+      <% if (layout.show_applicant_signature) { %><% if (locals.applicantSig) { %><img class="esig" data-esig="person" src="<%= applicantSig %>" alt=""><% } %><div class="line">Signature of applicant</div><% } %>
       <% if (layout.show_thumbmark) { %><div class="thumb-box">Right thumbmark</div><% } %>
     </div>
     <div class="signatories">
       <% signatories.forEach(s => { %>
-        <div class="line signer"><div class="sig-name"><%= s.name.toUpperCase() %></div><% if (s.position) { %><div class="sig-pos"><%= s.position %></div><% } %></div>
+        <div class="line signer"><% if (s.sig) { %><img class="esig" data-esig="official" src="<%= s.sig %>" alt=""><% } %><div class="sig-name"><%= s.name.toUpperCase() %></div><% if (s.position) { %><div class="sig-pos"><%= s.position %></div><% } %></div>
       <% }) %>
     </div>
   </div>

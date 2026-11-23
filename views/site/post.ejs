@@ -1,7 +1,7 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: p.title, parent: ['/news', 'News'] }) %>
 <div class="container py-5">
-  <div class="row g-5">
+  <div class="row g-4 g-lg-5">
     <article class="col-lg-8">
       <div class="post-meta mb-3"><span class="post-cat"><%= p.category %></span> · <%= fmtDate(p.date) %></div>
       <% if (p.event_date) { %>

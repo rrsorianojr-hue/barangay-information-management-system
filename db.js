@@ -306,6 +306,20 @@ async function ensureMigrations() {
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_email TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_venue TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_parties BOOLEAN DEFAULT true',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notice_lang TEXT',
+    // The resident a text was meant for (a number can be shared by family members).
+    'ALTER TABLE sms_queue ADD COLUMN IF NOT EXISTS resident_id INT',
+    // Signatures (drawn or uploaded, background removed): officials by name, and each resident's own.
+    `CREATE TABLE IF NOT EXISTS signatures (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      position TEXT,
+      file_id INT,
+      updated_by INT,
+      updated_at TIMESTAMPTZ DEFAULT now()
+    )`,
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_id INT',
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_pending_id INT',
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',

@@ -75,6 +75,7 @@
       <% signatories.forEach(s => { %>
         <div class="u-sig-box">
           <div><%= s.label || '\u00A0' %></div>
+          <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display:block;max-height:46px;max-width:180px;margin:0 auto -12px;position:relative"><% } %>
           <div class="u-sig-line"><%= s.name || '\u00A0' %></div>
           <% if (s.title) { %><div class="small"><%= s.title %></div><% } %>
         </div>

@@ -302,6 +302,7 @@ router.get('/barangay-forms/kp/:formKey', async (req, res, next) => {
 
   res.render('incidents/kp-official', {
     sigs: kpSignatories(settings),
+    esigs: await require('../lib/signatures').byName(),
     title: `${meta.code} — ${meta.title}`,
     mode: 'admin',
     formKey,
@@ -392,6 +393,7 @@ router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
 
   res.render('incidents/kp-official', {
     sigs: kpSignatories(settings),
+    esigs: await require('../lib/signatures').byName(),
     title: `${meta.code} — ${meta.title} (${data.caseNo})`,
     mode: 'case',
     formKey,

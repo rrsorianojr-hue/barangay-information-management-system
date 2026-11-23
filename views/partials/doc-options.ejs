@@ -16,4 +16,5 @@
   </div>
   <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_thumbmark" value="1" id="o_thumb" data-opt="show_thumbmark" <%= L.show_thumbmark ? 'checked' : '' %>><label class="form-check-label" for="o_thumb">Thumbmark box</label></div></div>
   <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_applicant_signature" value="1" id="o_sig" data-opt="show_applicant_signature" <%= L.show_applicant_signature ? 'checked' : '' %>><label class="form-check-label" for="o_sig">Applicant's signature line</label></div></div>
+  <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="show_esign" value="1" id="o_esign" data-opt="show_esign" <%= L.show_esign !== false ? 'checked' : '' %>><label class="form-check-label" for="o_esign">Print saved signatures <a href="/settings/signatures" target="_blank" class="small">(manage)</a></label></div></div>
 </div>

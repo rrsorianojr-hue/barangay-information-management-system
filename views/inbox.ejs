@@ -93,6 +93,11 @@
           <span class="fw-semibold"><i class="fa-solid <%= current.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= current.name || current.contact %>
             <span class="text-muted small ms-1"><%= current.contact %></span>
             <% if (current.channel === 'email' && accounts.length && current.account !== undefined) { %><span class="badge text-bg-light border fw-normal ms-1"><i class="fa-brands fa-google me-1"></i>via <%= acctName(current.account) %></span><% } %></span>
+          <% if (current.sharedBy && current.sharedBy.length > 1) { %>
+            <div class="w-100 alert alert-warning small py-1 px-2 mb-0 order-last"><i class="fa-solid fa-people-arrows me-1"></i>This <%= current.channel === 'sms' ? 'number' : 'address' %> is used by <%= current.sharedBy.length %> residents:
+              <% current.sharedBy.forEach((p, ix) => { %><a href="/residents/<%= p.id %>"><%= fullName(p) %></a><%= ix < current.sharedBy.length - 1 ? ', ' : '' %><% }) %>.
+              Check who you are talking to before replying.</div>
+          <% } %>
           <span class="d-flex align-items-center gap-2">
             <% if (current.resident_id) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= current.resident_id %>">Resident record</a><% } else { %><span class="small text-muted">Not matched to a resident</span><% } %>
             <form method="post" action="/inbox/conversation/delete" class="m-0" onsubmit="return confirm('Delete this whole conversation from the Inbox? (The phone and Gmail keep their own copies.)')">

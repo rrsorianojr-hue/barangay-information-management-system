@@ -10,16 +10,25 @@
 </ul>
 <% if (pendingPhotos && pendingPhotos.length) { %>
   <div class="card p-3 mb-3 border-warning">
-    <h2 class="h6 mb-2"><i class="fa-solid fa-camera me-1"></i>Photos uploaded by residents (<%= pendingPhotos.length %>)</h2>
+    <h2 class="h6 mb-2"><i class="fa-solid fa-camera me-1"></i>Photos and signatures sent by residents (<%= pendingPhotos.length %>)</h2>
     <div class="d-flex flex-wrap gap-3">
       <% pendingPhotos.forEach((p) => { %>
-        <div class="border rounded p-2 small text-center" style="width:170px">
-          <img src="/files/<%= p.photo_pending_id %>" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px">
-          <div class="fw-semibold mt-1"><a href="/residents/<%= p.id %>"><%= fullName(p) %></a></div>
-          <div class="d-flex gap-1 justify-content-center mt-1">
-            <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-success">Use</button></form>
-            <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="reject"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
-          </div>
+        <div class="border rounded p-2 small text-center" style="width:190px">
+          <div class="fw-semibold"><a href="/residents/<%= p.id %>"><%= fullName(p) %></a></div>
+          <% if (p.photo_pending_id) { %>
+            <img src="/files/<%= p.photo_pending_id %>" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px" class="mt-1">
+            <div class="d-flex gap-1 justify-content-center mt-1">
+              <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-success">Use photo</button></form>
+              <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="reject"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
+            </div>
+          <% } %>
+          <% if (p.signature_pending_id) { %>
+            <div class="border rounded bg-white mt-1 p-1"><img src="/resident-signature/<%= p.id %>?pending=1" alt="" style="max-height:50px;max-width:170px"></div>
+            <div class="d-flex gap-1 justify-content-center mt-1">
+              <form method="post" action="/residents/<%= p.id %>/signature"><input type="hidden" name="back" value="requests"><input type="hidden" name="review" value="approve"><button class="btn btn-sm btn-success">Use signature</button></form>
+              <form method="post" action="/residents/<%= p.id %>/signature"><input type="hidden" name="back" value="requests"><input type="hidden" name="review" value="reject"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
+            </div>
+          <% } %>
         </div>
       <% }) %>
     </div>

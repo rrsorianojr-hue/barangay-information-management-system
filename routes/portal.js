@@ -388,6 +388,29 @@ router.post('/photo', require('../lib/files').upload, async (req, res) => {
   res.redirect('/portal#myPhoto');
 });
 
+// The resident's signature for their Barangay ID: drawn or uploaded in the portal, checked by staff first.
+router.post('/signature', async (req, res) => {
+  const files = require('../lib/files');
+  const resident = await myResident(req);
+  if (!resident) { u.flash(req, 'danger', 'Your account is not linked to a resident record yet.'); return res.redirect('/portal'); }
+  if (req.body.cancel) {
+    if (resident.signature_pending_id) { await db.q('UPDATE residents SET signature_pending_id=NULL WHERE id=$1', [resident.id]); await files.remove(resident.signature_pending_id); }
+    u.flash(req, 'success', 'Signature removed.');
+    return res.redirect('/portal#mySignature');
+  }
+  try {
+    const id = await require('../lib/signatures').saveDataUrl(req.body.signature_data, `signature-resident-${resident.id}.png`);
+    if (resident.signature_pending_id) await files.remove(resident.signature_pending_id);
+    await db.q('UPDATE residents SET signature_pending_id=$1 WHERE id=$2', [id, resident.id]);
+    await u.audit(req, 'sent signature', 'resident', resident.id, 'waiting for approval');
+    u.flash(req, 'success', 'Signature sent. The barangay will check it before printing it on your Barangay ID.');
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect('/portal#mySignature');
+});
+
 router.post('/notifications/read', async (req, res) => {
   await db.q('UPDATE notifications SET is_read=true WHERE user_id=$1', [req.user.id]);
   res.redirect('/portal?tab=notifications');

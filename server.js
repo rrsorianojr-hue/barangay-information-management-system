@@ -100,6 +100,32 @@ async function main() {
   app.use('/portal', u.requireResident, require('./routes/portal'));
 
   // Incoming texts from the SMS Gateway phone app (no sign-in; the address has a private token).
+  // Signature pictures: an official's (for printing documents, KP forms and IDs) to any signed-in account;
+  // a resident's own to staff and to that resident. Never public, never cached by shared caches.
+  app.get('/signature/:id', async (req, res, next) => {
+    if (!req.user) return res.status(404).end();
+    const s = await db.one('SELECT file_id FROM signatures WHERE id=$1', [u.toInt(req.params.id)]);
+    if (!s || !s.file_id) return next();
+    const f = await db.one('SELECT mime, data FROM files WHERE id=$1', [s.file_id]);
+    if (!f) return next();
+    res.set('Content-Type', f.mime);
+    res.set('Cache-Control', 'private, max-age=300');
+    res.send(Buffer.from(f.data));
+  });
+  app.get('/resident-signature/:rid', async (req, res, next) => {
+    const user = req.user;
+    const rid = u.toInt(req.params.rid);
+    if (!user || (user.role === 'resident' && user.resident_id !== rid)) return res.status(404).end();
+    const pending = req.query.pending === '1';
+    const r = await db.one(`SELECT ${pending ? 'signature_pending_id' : 'signature_id'} AS f FROM residents WHERE id=$1`, [rid]);
+    if (!r || !r.f) return next();
+    const f = await db.one('SELECT mime, data FROM files WHERE id=$1', [r.f]);
+    if (!f) return next();
+    res.set('Content-Type', f.mime);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(Buffer.from(f.data));
+  });
+
   app.post('/hooks/sms/:token', async (req, res) => {
     const inbox = require('./lib/inbox');
     if (req.params.token !== await inbox.hookToken()) return res.status(404).json({ ok: false });

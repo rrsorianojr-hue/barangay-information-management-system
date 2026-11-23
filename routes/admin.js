@@ -768,6 +768,57 @@ const pickedSitios = async (body) => {
   return [...new Set([].concat(body.sitio_ids || []).map(Number).filter((x) => valid.includes(x)))];
 };
 
+// Officials' signatures: drawn or uploaded (background removed in the browser), printed above their names.
+router.get('/settings/signatures', async (req, res) => {
+  const sigs = require('../lib/signatures');
+  const settings = res.locals.settings || {};
+  const saved = await sigs.list();
+  const byKey = Object.fromEntries(saved.map((x) => [sigs.keyOf(x.name), x]));
+  const people = [];
+  const add = (name, position) => {
+    const k = sigs.keyOf(name);
+    if (!k || people.some((p) => p.key === k)) return;
+    people.push({ key: k, name: String(name).trim(), position, sig: byKey[k] || null });
+  };
+  add(settings.captain, 'Punong Barangay');
+  add(settings.secretary, 'Barangay Secretary');
+  add(settings.treasurer, 'Barangay Treasurer');
+  add(settings.lupon_chairman, 'Lupon Chairman');
+  add(settings.lupon_secretary, 'Lupon Secretary');
+  try {
+    for (const o of await require('../lib/content').list('official')) add(o.name || o.title, o.position || o.subtitle || 'Barangay Official');
+  } catch (e) { /* website officials not set up */ }
+  for (const x of saved) add(x.name, x.position || '');
+  res.render('settings-signatures', { title: 'Signatures', people });
+});
+router.post('/settings/signatures', async (req, res) => {
+  const sigs = require('../lib/signatures');
+  const name = u.clean(req.body.name);
+  if (!name) { u.flash(req, 'danger', 'Type the name of the official.'); return res.redirect('/settings/signatures'); }
+  const old = (await sigs.list()).find((x) => sigs.keyOf(x.name) === sigs.keyOf(name));
+  if (req.body.remove) {
+    if (old) { await db.q('DELETE FROM signatures WHERE id=$1', [old.id]); if (old.file_id) await files.remove(old.file_id); }
+    await u.audit(req, 'removed signature', 'settings', null, name);
+    u.flash(req, 'success', `Signature of ${name} removed.`);
+    return res.redirect('/settings/signatures');
+  }
+  try {
+    const fileId = await sigs.saveDataUrl(req.body.signature_data, `signature-${sigs.keyOf(name).replace(/ /g, '-')}.png`);
+    if (old) {
+      await db.q('UPDATE signatures SET file_id=$1, position=$2, name=$3, updated_by=$4, updated_at=now() WHERE id=$5', [fileId, u.clean(req.body.position) || old.position, name, req.user.id, old.id]);
+      if (old.file_id) await files.remove(old.file_id);
+    } else {
+      await db.ins('signatures', { name, position: u.clean(req.body.position), file_id: fileId, updated_by: req.user.id });
+    }
+    await u.audit(req, 'saved signature', 'settings', null, name);
+    u.flash(req, 'success', `Signature of ${name} saved. It now prints above the name on documents, KP forms and IDs.`);
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect('/settings/signatures');
+});
+
 router.post('/settings/email-notify', async (req, res) => {
   await saveSetting('email_notify_requests', req.body.email_notify_requests ? '1' : '0');
   if (u.clearSettingsCache) u.clearSettingsCache();

@@ -5,7 +5,7 @@
    const requestUrl = t ? '/portal?tab=request&template=' + t.id : '/portal';
    const portal = user ? (user.role === 'resident' ? requestUrl : '/documents/new?template=' + (t ? t.id : '')) : '/login?next=' + encodeURIComponent(requestUrl); %>
 <div class="container py-5">
-  <div class="row g-5">
+  <div class="row g-4 g-lg-5">
     <div class="col-lg-8">
       <div class="facts mb-5">
         <div><small>Fee</small><b><%= fee %></b></div>

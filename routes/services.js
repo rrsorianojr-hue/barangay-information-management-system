@@ -119,7 +119,7 @@ async function buildQrDataUrl(req, verifyMeta) {
   }
 }
 
-async function renderPrint(req, res, { template, docLayout, title, body, values, photoId, back, editUrl, verifyMeta }) {
+async function renderPrint(req, res, { template, docLayout, title, body, values, photoId, back, editUrl, verifyMeta, residentId }) {
   const layout = docs.layoutOf(template, docLayout);
   const settings = await u.getSettings();
   const qrDataUrl = await buildQrDataUrl(req, verifyMeta);
@@ -128,9 +128,11 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
   res.render('print', {
     title: layout.title || title,
     body, layout, back, editUrl,
-    signatories: docs.signatories(layout, settings),
+    signatories: layout.show_esign === false ? docs.signatories(layout, settings) : await require('../lib/signatures').attach(docs.signatories(layout, settings)),
     leftOfficials,
     photo: photoId ? '/files/' + photoId : null,
+    // The applicant's own saved signature, above "Signature of applicant".
+    applicantSig: residentId && (await db.one('SELECT signature_id FROM residents WHERE id=$1', [residentId]) || {}).signature_id ? '/resident-signature/' + residentId : null,
     meta: metaRows(layout, values),
     qrDataUrl,
     showQr,
@@ -422,10 +424,11 @@ router.get('/documents/:id/print', async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const template = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
-  const r = await db.one('SELECT photo_id FROM residents WHERE id=$1', [d.resident_id]);
+  const r = await db.one('SELECT id, photo_id FROM residents WHERE id=$1', [d.resident_id]);
   await renderPrint(req, res, {
     template, docLayout: d.layout, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
     photoId: r && r.photo_id,
+    residentId: r && r.id,
     values: { control_no: d.control_no, or_no: d.or_no, ctc_no: d.ctc_no, amount: d.amount, date: u.fmtDate(d.issued_at) },
     verifyMeta: { kind: 'doc', id: d.id, controlNo: d.control_no, issued: d.issued_at, validUntil: d.valid_until, revoked: d.status === 'revoked' },
   });
@@ -518,7 +521,7 @@ router.get('/requests', async (req, res) => {
   const stages = require('../lib/stages');
   // Photos residents uploaded in the portal, waiting for approval (only sitios this account handles).
   const scope = u.getUserSitioIds(req.user);
-  const pendingPhotos = (await db.q('SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at FROM residents WHERE photo_pending_id IS NOT NULL ORDER BY photo_pending_at LIMIT 50'))
+  const pendingPhotos = (await db.q('SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at, signature_pending_id FROM residents WHERE photo_pending_id IS NOT NULL OR signature_pending_id IS NOT NULL ORDER BY photo_pending_at NULLS LAST, id LIMIT 50'))
     .filter((p) => scope === null || scope.includes(p.sitio_id));
   res.render('requests/list', { title: 'Online requests', rows, status, pendingPermits, STAGES: stages.STAGES, STAGE_LABEL: stages.LABEL, pendingPhotos });
 });
@@ -698,10 +701,11 @@ router.get('/permits/:id/print', async (req, res, next) => {
     u.flash(req, 'danger', 'Only approved permits can be printed.');
     return res.redirect('/permits/' + p.id);
   }
-  const r = p.resident_id ? await db.one('SELECT photo_id FROM residents WHERE id=$1', [p.resident_id]) : null;
+  const r = p.resident_id ? await db.one('SELECT id, photo_id FROM residents WHERE id=$1', [p.resident_id]) : null;
   await renderPrint(req, res, {
     template, title: p.type, body: await docs.permitBody(p, template), back: '/permits/' + p.id,
     photoId: r && r.photo_id,
+    residentId: r && r.id,
     values: { control_no: p.permit_no, or_no: p.or_no, amount: p.fee, date: u.fmtDate(p.applied_at), extra: [['Valid until', u.fmtDate(p.valid_until)]] },
     verifyMeta: { kind: 'permit', id: p.id, controlNo: p.permit_no },
   });

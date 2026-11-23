@@ -781,7 +781,7 @@ async function renderPrintReport(req, res) {
     printDate: c.print_date,
     customFields: c.customFields,
     disclosure: c.disclosure,
-    signatories: c.signatories,
+    signatories: await require('../lib/signatures').attach(c.signatories),
     rows,
     groups,
     cols,
@@ -843,6 +843,7 @@ async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
     emergencyContact,
     contact,
     contactMembers,
+    bearerSig: r.signature_id ? `/resident-signature/${r.id}` : null,
     issuedDate: formatBirthdate(issuedDate, 'short').toUpperCase(),
     validUntil: formatBirthdate(validUntil, 'short').toUpperCase(),
   };
@@ -918,7 +919,9 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     `Generated ${cards.length} Barangay ID card(s) [side=${sideMode}, page=${pageMode}]`
   );
 
+  const captainSig = (await require('../lib/signatures').byName())[require('../lib/signatures').keyOf((res.locals.settings || {}).captain)] || null;
   res.render('residents/barangay-id-print', {
+    captainSig,
     title: isSingle ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
     cards,
     isSingle,

@@ -442,7 +442,7 @@ router.post('/print-report/:module', async (req, res, next) => {
     rows,
     cols: selectedCols,
     labels,
-    signatories,
+    signatories: await require('../lib/signatures').attach(signatories),
     disclosure: u.clean(b.disclosure) || '',
     lh,
     pageWidth,
