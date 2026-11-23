@@ -2704,8 +2704,11 @@ router.get('/incidents/:id', async (req, res, next) => {
   res.render('incidents/view', {
     title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today(), partyNumbers, partyEmails,
     kpForms: kpf.FORMS, kpTexts: await kpf.texts(noticeLang), kpHow: kpf.HOW,
-    services: await db.q('SELECT * FROM kp_service WHERE incident_id=$1 ORDER BY served_date DESC, id DESC', [inc.id]),
+    services: await db.q("SELECT * FROM kp_service WHERE incident_id=$1 ORDER BY (status='pending') DESC, served_date DESC NULLS FIRST, id DESC", [inc.id]),
     partiesKnown: await kpNotices.parties(inc),
+    roster: await require('../lib/kp-people').roster(),
+    pangkat: await require('../lib/kp-people').pangkatNames(inc),
+    witnessOptions: await residentOptions(),
   });
 });
 
@@ -2821,6 +2824,101 @@ router.post('/incidents/:id/log-print', async (req, res, next) => {
   res.json({ ok: true });
 });
 
+// Lupon members and Barangay Tanods: residents picked from the records (used for the Pangkat, serving notices, KP forms).
+router.get('/incidents/roster', async (req, res) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
+  const kpp = require('../lib/kp-people');
+  res.render('incidents/roster', { title: 'Lupon & Tanods', people: await kpp.roster(), ROLES: kpp.ROLES, residents: await residentOptions() });
+});
+router.post('/incidents/roster', async (req, res) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
+  const kpp = require('../lib/kp-people');
+  const rid = u.toInt(req.body.resident_id) || u.toInt(String(req.body.resident || '').split('#').pop());
+  const role = kpp.ROLES[req.body.role] ? req.body.role : null;
+  const r = rid ? await db.one("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE id=$1 AND status <> 'archived'", [rid]) : null;
+  if (!r || !role) { u.flash(req, 'danger', 'Choose a resident from the list and a role.'); return res.redirect('/incidents/roster'); }
+  if (await db.one('SELECT id FROM kp_people WHERE resident_id=$1 AND role=$2', [r.id, role])) { u.flash(req, 'warning', `${u.fullName(r)} is already listed as ${kpp.ROLES[role]}.`); return res.redirect('/incidents/roster'); }
+  await db.ins('kp_people', { resident_id: r.id, role });
+  await u.audit(req, 'added to roster', 'resident', r.id, kpp.ROLES[role]);
+  u.flash(req, 'success', `${u.fullName(r)} added as ${kpp.ROLES[role]}.`);
+  res.redirect('/incidents/roster');
+});
+router.post('/incidents/roster/:pid/delete', async (req, res) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
+  await db.q('DELETE FROM kp_people WHERE id=$1', [u.toInt(req.params.pid)]);
+  u.flash(req, 'success', 'Removed from the list.');
+  res.redirect('/incidents/roster');
+});
+
+// The Pangkat ng Tagapagkasundo for this case (chosen from the Lupon members); optionally send KP 11 to them.
+router.post('/incidents/:id/pangkat', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
+  const kpp = require('../lib/kp-people');
+  const id = u.toInt(req.params.id);
+  const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  if (!inc) return next();
+  const lupon = new Set(kpp.byRole(await kpp.roster(), 'lupon', 'lupon_secretary').map((x) => x.resident_id));
+  const pick = (v) => (lupon.has(u.toInt(v)) ? u.toInt(v) : null);
+  const p = { chair: pick(req.body.chair), secretary: pick(req.body.secretary), member: pick(req.body.member) };
+  const ids = [p.chair, p.secretary, p.member].filter(Boolean);
+  if (new Set(ids).size !== ids.length) { u.flash(req, 'danger', 'Choose three different Lupon members.'); return res.redirect('/incidents/' + id + '#tab-pangkat'); }
+  await db.upd('incidents', id, { pangkat: JSON.stringify(p) });
+  const fresh = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  const names = await kpp.pangkatNames(fresh);
+  await db.ins('incident_logs', { incident_id: id, action: 'Pangkat constituted', note: `Chairman: ${names.chair || '—'}; Secretary: ${names.secretary || '—'}; Member: ${names.member || '—'}`, username: req.user.username });
+  let sent = '';
+  if (req.body.notify) {
+    const kpf = require('../lib/kp-forms-notices');
+    const lang = kpNotices.langOk(inc.notice_lang) || await kpNotices.defaultLang();
+    const text = kpNotices.render((await kpf.texts(lang))['kp-11'].other, fresh, await u.getSettings(), lang);
+    const notify = require('../lib/notify');
+    let n = 0;
+    for (const rid of ids) { const ways = await notify.person({ residentId: rid }, { text, subject: `KP 11: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id }); if (ways.length) n++; }
+    sent = ` KP 11 notice sent to ${n} of ${ids.length}.`;
+    await db.ins('incident_logs', { incident_id: id, action: 'notice: KP 11 Notice to Chosen Pangkat Member', note: `Notified ${n} of ${ids.length} Pangkat member(s)`, username: req.user.username });
+  }
+  u.flash(req, 'success', 'Pangkat saved; KP forms now fill in their names.' + sent);
+  res.redirect('/incidents/' + id + '#tab-pangkat');
+});
+
+// Give a notice to a Tanod (or whoever serves) and tell them it is ready to serve. It stays "to serve"
+// until the officer's return is recorded.
+router.post('/incidents/:id/assign', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
+  const kpf = require('../lib/kp-forms-notices');
+  const kpp = require('../lib/kp-people');
+  const id = u.toInt(req.params.id);
+  const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  if (!inc) return next();
+  const f = kpf.FORMS[req.body.form];
+  const server = (await kpp.roster()).find((x) => x.resident_id === u.toInt(req.body.server_id));
+  if (!f || !f.serve || !server) { u.flash(req, 'danger', 'Choose the notice and who will serve it.'); return res.redirect('/incidents/' + id + '#tab-service'); }
+  const to = ['complainant', 'respondent', 'other'].includes(req.body.served_to) ? req.body.served_to : (f.serveTo === 'complainant' ? 'complainant' : 'respondent');
+  const toName = u.clean(req.body.served_to_name) || (to === 'complainant' ? inc.complainant : to === 'respondent' ? inc.respondent : '') || '';
+  const row = await db.ins('kp_service', { incident_id: id, form: req.body.form, served_to: to, served_to_name: toName, status: 'pending', assigned_to: server.resident_id, assigned_at: new Date(), served_by: server.name, note: u.clean(req.body.note), created_by: req.user.id });
+  // where to find them: the respondent's address on record / the case
+  let address = '';
+  if (to === 'respondent' && inc.respondent_resident_id) { const r = await db.one('SELECT address FROM residents WHERE id=$1', [inc.respondent_resident_id]); address = (r && r.address) || ''; }
+  if (to === 'respondent' && !address) address = inc.respondent_address || '';
+  if (to === 'complainant') address = inc.complainant_address || '';
+  const lang = await kpNotices.defaultLang();
+  const text = kpp.ASSIGN[lang].replace('{form}', `${f.code} ${f.name}`).replace('{served_to}', toName || to).replace('{address}', address ? ` (${address})` : '').replace('{case_no}', inc.case_no || '#' + id);
+  const ways = await require('../lib/notify').person({ residentId: server.resident_id }, { text, subject: `${f.code} to serve: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id });
+  await db.ins('incident_logs', { incident_id: id, action: `${f.code} given to serve`, note: `${server.name} (${kpp.ROLES[server.role]}) to serve ${toName || to}; told by ${ways.length ? ways.join(', ') : 'nothing (no phone or email)'}`, username: req.user.username });
+  await u.audit(req, 'assigned service', 'incident', id, `${f.code} → ${server.name}`);
+  u.flash(req, 'success', `${f.code} given to ${server.name} to serve.` + (ways.length ? ` They were told by ${ways.join(' and ')}.` : ' They have no phone or email on record; tell them in person.'));
+  res.redirect('/incidents/' + id + '#tab-service');
+});
+
+// Printable return of service (officer's return) for any served notice.
+router.get('/incidents/:id/service/:sid/return', async (req, res, next) => {
+  const kpf = require('../lib/kp-forms-notices');
+  const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [u.toInt(req.params.id)]);
+  const s = inc && await db.one('SELECT * FROM kp_service WHERE id=$1 AND incident_id=$2', [u.toInt(req.params.sid), inc.id]);
+  if (!s) return next();
+  res.render('incidents/service-return', { title: 'Officer\'s Return', inc, s, f: kpf.FORMS[s.form] || { code: s.form, name: '' }, HOW: kpf.HOW, bare: true, esigs: await require('../lib/signatures').byName() });
+});
+
 // Notice for one KP form (only the people that form concerns): texts edited on the case page, then sent.
 router.post('/incidents/:id/kp-notice', async (req, res, next) => {
   if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
@@ -2852,12 +2950,17 @@ router.post('/incidents/:id/kp-notice', async (req, res, next) => {
     const subject = `${f.code} ${f.name}: case ${inc.case_no}`;
     if (side === 'other') {
       const numbers = String(req.body.other_contacts || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
+      const rids = [...new Set([].concat(req.body.other_residents || []).map(u.toInt).filter(Boolean))].slice(0, 20);
       let n = 0;
+      for (const rid of rids) {
+        const ways = await notify.person({ residentId: rid }, { text: message, subject, kind: 'kp', ref: 'incident:' + id });
+        if (ways.length) n++;
+      }
       for (const c of numbers) {
         const ways = await notify.person(c.includes('@') ? { email: c } : { phone: c }, { text: message, subject, kind: 'kp', ref: 'incident:' + id, portal: false });
         if (ways.length) n++;
       }
-      parts.push(`${f.otherLabel || 'others'} (${n} of ${numbers.length})`);
+      parts.push(`${f.otherLabel || 'others'} (${n} of ${numbers.length + rids.length})`);
     } else {
       const p = who[side];
       if (!p.residentId && !p.phone && !p.email) { parts.push(`${side} (no phone or email on record)`); continue; }
@@ -2887,11 +2990,14 @@ router.post('/incidents/:id/service', async (req, res, next) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(b.served_date || '') ? b.served_date : u.today();
   const to = ['complainant', 'respondent', 'other'].includes(b.served_to) ? b.served_to : 'respondent';
   const toName = u.clean(b.served_to_name) || (to === 'complainant' ? inc.complainant : to === 'respondent' ? inc.respondent : '') || '';
-  const row = await db.ins('kp_service', {
-    incident_id: id, form: b.form, served_to: to, served_to_name: toName, served_date: date, served_time: u.clean(b.served_time),
+  const fields = {
+    form: b.form, served_to: to, served_to_name: toName, served_date: date, served_time: u.clean(b.served_time),
     how: b.how, received_by: u.clean(b.received_by) || (b.how === 'personal' ? toName : null), relation: u.clean(b.relation),
-    served_by: u.clean(b.served_by) || req.user.full_name || req.user.username, note: u.clean(b.note), created_by: req.user.id,
-  });
+    served_by: u.clean(b.served_by) || req.user.full_name || req.user.username, note: u.clean(b.note), status: b.how === 'not_found' ? 'pending' : 'done',
+  };
+  // completing a notice that was given to a Tanod to serve
+  const pending = u.toInt(b.service_id) ? await db.one("SELECT id FROM kp_service WHERE id=$1 AND incident_id=$2 AND status='pending'", [u.toInt(b.service_id), id]) : null;
+  const row = pending ? await db.upd('kp_service', pending.id, fields) : await db.ins('kp_service', { incident_id: id, ...fields, created_by: req.user.id });
   const how = kpf.HOW[b.how];
   await db.ins('incident_logs', { incident_id: id, action: `served ${f.code}`, note: `${toName || to}: ${how}${row.received_by ? ' — received by ' + row.received_by + (row.relation ? ' (' + row.relation + ')' : '') : ''} on ${u.fmtDate(date)}${row.served_time ? ' ' + row.served_time : ''}; served by ${row.served_by}`, username: req.user.username });
   await u.audit(req, 'recorded service', 'incident', id, `${f.code} ${how}`);

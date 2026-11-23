@@ -307,6 +307,20 @@ async function ensureMigrations() {
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_venue TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_parties BOOLEAN DEFAULT true',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notice_lang TEXT',
+    // Edits of blotter entries record when they were last changed (was missing on older databases).
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now()',
+    // Lupon members and Barangay Tanods (residents), the Pangkat chosen for a case, and notices given to a
+    // Tanod to serve (pending until the officer's return is recorded).
+    `CREATE TABLE IF NOT EXISTS kp_people (
+      id SERIAL PRIMARY KEY,
+      resident_id INT REFERENCES residents(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS pangkat TEXT',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'done\'',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_to INT',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ',
     // Service of KP notices (officer's return): who received a summons / notice / subpoena, when and how.
     `CREATE TABLE IF NOT EXISTS kp_service (
       id SERIAL PRIMARY KEY,

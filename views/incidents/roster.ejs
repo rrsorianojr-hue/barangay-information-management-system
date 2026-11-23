@@ -1,0 +1,42 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <a class="small" href="/incidents">← Blotter and incidents</a>
+    <h1 class="mb-0">Lupon &amp; Tanods</h1>
+    <span class="text-muted small">Residents who serve in the Lupong Tagapamayapa and as Barangay Tanods. The Pangkat of each case is chosen from the Lupon members, and notices are given to a Tanod (or a Lupon member) to serve. KP forms fill in their names, and they are texted from their resident record.</span>
+  </div>
+</div>
+<div class="row g-3" style="max-width:1100px">
+  <div class="col-lg-4">
+    <form method="post" action="/incidents/roster" class="card p-3">
+      <h2 class="h6 mb-2">Add a resident</h2>
+      <label class="form-label small mb-0">Resident</label>
+      <input class="form-control form-control-sm mb-2" name="resident" list="rosterResidents" placeholder="Type a name, then pick from the list" required autocomplete="off">
+      <datalist id="rosterResidents"><% residents.forEach((r) => { %><option value="<%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> #<%= r.id %>"><% }) %></datalist>
+      <label class="form-label small mb-0">Role</label>
+      <select class="form-select form-select-sm mb-3" name="role" required>
+        <% Object.entries(ROLES).forEach(([k, label]) => { %><option value="<%= k %>"><%= label %></option><% }) %>
+      </select>
+      <button class="btn btn-sm btn-primary"><i class="fa-solid fa-user-plus me-1"></i>Add</button>
+      <div class="small text-muted mt-2">The Punong Barangay is the Lupon Chairman (Settings). Add a mobile number on each person's resident record so they can be texted.</div>
+    </form>
+  </div>
+  <div class="col-lg-8">
+    <% Object.entries(ROLES).forEach(([role, label]) => { const list = people.filter((p) => p.role === role); %>
+      <div class="card mb-3">
+        <div class="card-header fw-semibold d-flex justify-content-between"><span><%= label %>s</span><span class="badge text-bg-light border"><%= list.length %></span></div>
+        <div class="list-group list-group-flush">
+          <% list.forEach((p) => { %>
+            <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+              <span><a href="/residents/<%= p.resident_id %>" class="fw-semibold"><%= p.name %></a><%= p.sitio ? ' · Sitio ' + p.sitio : '' %>
+                <% if (p.phone) { %><span class="text-muted"> · <%= p.phone %></span><% } else { %><span class="text-danger"> · no mobile number</span><% } %></span>
+              <form method="post" action="/incidents/roster/<%= p.id %>/delete" onsubmit="return confirm('Remove <%= p.name %> from the <%= label %> list?')"><button class="btn btn-link btn-sm text-danger p-0">Remove</button></form>
+            </div>
+          <% }) %>
+          <% if (!list.length) { %><div class="list-group-item small text-muted">None yet.</div><% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

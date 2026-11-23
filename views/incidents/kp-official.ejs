@@ -272,13 +272,14 @@
 <div class="kp-sheet">
   <div class="kp-no"><%= kpNo %> &mdash; Page 2</div>
   <div class="kp-title">OFFICER'S RETURN</div>
-  <p class="ind">I served this summons upon respondent <%- f('', 10) %> on the <%- dayOf({}) %>, and upon respondent <%- f('', 10) %> on the <%- dayOf({}) %>, by: (Write name/s of respondent/s before mode by which he/they was/were served.)</p>
+  <% const SV = data.service || {}; const mark = (m) => (SV.how === m ? SV.name || '✔' : ''); %>
+  <p class="ind">I served this summons upon respondent <%- f(SV.name || '', 10) %> on the <%- dayOf(SV.parts || {}) %>, and upon respondent <%- f('', 10) %> on the <%- dayOf({}) %>, by: (Write name/s of respondent/s before mode by which he/they was/were served.)</p>
   <div>Respondent/s</div>
-  <p><%- f('', 9) %> 1. handing to him/them said summons in person, or</p>
-  <p><%- f('', 9) %> 2. handing to him/them said summons and he/they refused to receive it, or</p>
-  <p><%- f('', 9) %> 3. leaving said summons at his/their dwelling with <%- f('', 12) %> (name), a person of suitable age and discretion residing therein, or</p>
-  <p><%- f('', 9) %> 4. leaving said summons at his/their office/place of business with <%- f('', 12) %> (name), a competent person in charge thereof.</p>
-  <%- ks('', 'Officer') %>
+  <p><%- f(mark('personal'), 9) %> 1. handing to him/them said summons in person, or</p>
+  <p><%- f(mark('refused'), 9) %> 2. handing to him/them said summons and he/they refused to receive it, or</p>
+  <p><%- f(mark('substituted'), 9) %> 3. leaving said summons at his/their dwelling with <%- f(SV.how === 'substituted' ? SV.receivedBy + (SV.relation ? ' (' + SV.relation + ')' : '') : '', 12) %> (name), a person of suitable age and discretion residing therein, or</p>
+  <p><%- f(mark('posted'), 9) %> 4. leaving said summons at his/their office/place of business with <%- f('', 12) %> (name), a competent person in charge thereof.</p>
+  <%- ks(SV.servedBy || '', 'Officer') %>
   <div style="margin-top:16px">Received by Respondent/s/representative/s:</div>
   <div class="two-col"><div><%- ks('', '(Signature)', null, 'left') %></div><div><%- ks('', '(Date)', null, 'left') %></div></div>
   <div class="two-col"><div><%- ks('', '(Signature)', null, 'left') %></div><div><%- ks('', '(Date)', null, 'left') %></div></div>

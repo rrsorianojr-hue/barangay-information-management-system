@@ -341,8 +341,12 @@ router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
   const respondentAddress = [inc.res_address, inc.res_sitio ? `Sitio ${inc.res_sitio}` : ''].filter(Boolean).join(', ') || inc.location || '';
 
   const q = req.query;
+  // The Pangkat chosen for this case (Lupon members) fills the Pangkat names on the forms.
+  const pk = await require('../lib/kp-people').pangkatNames(inc);
+  // The officer's return (KP 9 page 2) comes from the recorded service of this summons.
+  const svcRow = await db.one("SELECT * FROM kp_service WHERE incident_id=$1 AND form=$2 AND status='done' ORDER BY served_date DESC, id DESC LIMIT 1", [id, formKey]);
   const issueDate = q.issue_date || u.today();
-  const hearingDate = q.hearing_date || defaultDatePlusDays(5);
+  const hearingDate = q.hearing_date || inc.hearing_date || defaultDatePlusDays(5);
   const hearingTime = q.hearing_time || '09:00';
   const priorDate = q.prior_date || u.fmtDate(inc.incident_date) || u.today();
 
@@ -363,7 +367,7 @@ router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
     priorDate,
     priorParts: formatLongDateParts(priorDate),
     witnessNames: String(q.witness_names || '').trim(),
-    pangkatMemberName: String(q.pangkat_member_name || '').trim(),
+    pangkatMemberName: String(q.pangkat_member_name || pk.member || pk.secretary || '').trim(),
     arbitrationBody: String(q.arbitration_body || 'Punong Barangay').trim(), // 'Punong Barangay' | 'Pangkat ng Tagapagkasundo'
     settlementTerms: String(q.settlement_terms || '').trim(),
     awardText: String(q.award_text || '').trim(),
@@ -373,11 +377,12 @@ router.get('/incidents/:id/kp/:formKey', async (req, res, next) => {
     obligedParty: String(q.obliged_party || '').trim(),
     executionAmount: String(q.execution_amount || '').trim(),
     movantParty: String(q.movant_party || 'Complainant/s').trim(),
-    pangkatChair: String(q.pangkat_chair || '').trim(),
-    pangkatSec: String(q.pangkat_sec || '').trim(),
-    pangkatMember1: String(q.pangkat_member1 || '').trim(),
-    pangkatMember2: String(q.pangkat_member2 || '').trim(),
+    pangkatChair: String(q.pangkat_chair || pk.chair || '').trim(),
+    pangkatSec: String(q.pangkat_sec || pk.secretary || '').trim(),
+    pangkatMember1: String(q.pangkat_member1 || pk.secretary || '').trim(),
+    pangkatMember2: String(q.pangkat_member2 || pk.member || '').trim(),
     captainName: String(q.captain_name || settings.captain || '').trim(),
+    service: svcRow ? { name: svcRow.served_to_name || '', how: svcRow.how, receivedBy: svcRow.received_by || '', relation: svcRow.relation || '', servedBy: svcRow.served_by || '', parts: formatLongDateParts(svcRow.served_date) } : null,
     secretaryName: String(q.secretary_name || settings.secretary || '').trim(),
   };
 
