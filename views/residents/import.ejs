@@ -84,7 +84,7 @@
       <div class="col-md-4">
         <label class="form-label small fw-semibold mb-1">Default Sitio (when Sitio column is blank or unmapped)</label>
         <select class="form-select form-select-sm" name="default_sitio_id">
-          <option value="">— Leave blank (add the sitio later; flagged as Incomplete) —</option>
+          <option value="">— Leave blank (add the sitio later; flagged under Needs attention) —</option>
           <% sitios.forEach(s => { %>
             <option value="<%= s.id %>"><%= s.name %></option>
           <% }) %>

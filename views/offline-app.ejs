@@ -947,9 +947,17 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!all.size || !msg.value.trim()) { alert('Add at least one number and write the message.'); return; }
     const body = encodeURIComponent(msg.value.trim());
     const list = document.getElementById('txtSendList');
-    list.innerHTML = '<div class="small mb-1">Tap each one, then press Send in your messaging app and come back:</div>'
-      + Array.from(all.entries()).map(([num, name]) => `<a class="btn btn-sm btn-outline-success me-1 mb-1 sms-now" href="sms:${num}?body=${body}"><i class="fa-solid fa-paper-plane me-1"></i>${String(name).replace(/</g, '&lt;')}</a>`).join('');
-    list.querySelectorAll('.sms-now').forEach((a) => a.addEventListener('click', () => { a.classList.replace('btn-outline-success', 'btn-success'); a.insertAdjacentHTML('beforeend', ' ✓'); }));
+    const entries = Array.from(all.entries());
+    // Many at once: one message addressed to a group (groups of 20 so the messaging app accepts it).
+    const GROUP = 20;
+    const groups = [];
+    for (let i = 0; i < entries.length; i += GROUP) groups.push(entries.slice(i, i + GROUP));
+    list.innerHTML = '<div class="small fw-semibold mb-1">Send to many at once</div>'
+      + groups.map((g, i) => `<a class="btn btn-sm btn-success me-1 mb-1 sms-now" href="sms:${g.map(([n]) => n).join(',')}?body=${body}"><i class="fa-solid fa-users me-1"></i>${groups.length > 1 ? `Group ${i + 1}: ` : 'All '}${g.length} people</a>`).join('')
+      + '<div class="small text-muted mb-2">Opens your messaging app with everyone as recipients; press Send there. Tip: in the messaging app settings, turn off "Group messaging / MMS" so each person gets a normal text, not a group chat.</div>'
+      + '<div class="small fw-semibold mb-1">Or one by one</div>'
+      + entries.map(([num, name]) => `<a class="btn btn-sm btn-outline-success me-1 mb-1 sms-now" href="sms:${num}?body=${body}"><i class="fa-solid fa-paper-plane me-1"></i>${String(name).replace(/</g, '&lt;')}</a>`).join('');
+    list.querySelectorAll('.sms-now').forEach((a) => a.addEventListener('click', () => { a.classList.add('active'); if (!a.textContent.includes('✓')) a.insertAdjacentHTML('beforeend', ' ✓'); }));
   });
 });
 </script>

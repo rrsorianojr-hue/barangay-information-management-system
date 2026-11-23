@@ -531,6 +531,8 @@ router.get('/residents', async (req, res) => {
   const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
   const dupOnly = req.query.dupes === '1';
   const incompleteOnly = !dupOnly && req.query.incomplete === '1';
+  // "Needs attention": possible duplicates and missing details together (with filters for each).
+  const attentionOnly = !dupOnly && !incompleteOnly && req.query.attention === '1';
   const crossSearch = req.query.cross === '1' && search.length > 0;
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
@@ -560,8 +562,9 @@ router.get('/residents', async (req, res) => {
 
   let total;
   let rows;
-  if (dupOnly || incompleteOnly) {
-    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupOnly ? dupClause : incompleteClause} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
+  if (dupOnly || incompleteOnly || attentionOnly) {
+    const flagSql = dupOnly ? `(${dupClause})` : incompleteOnly ? incompleteClause : `((${dupClause}) OR ${incompleteClause})`;
+    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${flagSql} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
     const baseParams = hasSitioScope ? [search, sitio, scopeList] : [search, sitio];
     total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
     const listParams = [...baseParams, (page - 1) * PER_PAGE];
@@ -617,16 +620,20 @@ router.get('/residents', async (req, res) => {
     ? "SELECT count(*)::int n FROM residents WHERE status='pending' AND sitio_id = ANY($1::int[])"
     : "SELECT count(*)::int n FROM residents WHERE status='pending'";
   const dupCountSql = assignedSitios !== null
-    ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND ${dupClause}`
-    : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${dupClause}`;
+    ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND (${dupClause})`
+    : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND (${dupClause})`;
+  const attentionSql = assignedSitios !== null
+    ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND ((${dupClause}) OR ${incompleteClause})`
+    : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ((${dupClause}) OR ${incompleteClause})`;
 
   const incompleteSql = assignedSitios !== null
     ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND ${incompleteClause}`
     : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${incompleteClause}`;
-  const [pendingCount, duplicateCount, incompleteCount, opts] = await Promise.all([
+  const [pendingCount, duplicateCount, incompleteCount, attentionCount, opts] = await Promise.all([
     count(pendingSql, assignedSitios !== null ? [scopeList] : []),
     count(dupCountSql, assignedSitios !== null ? [scopeList] : []),
     count(incompleteSql, assignedSitios !== null ? [scopeList] : []),
+    count(attentionSql, assignedSitios !== null ? [scopeList] : []),
     placementOptions(req.user),
   ]);
   const settings = res.locals.settings || {};
@@ -658,6 +665,8 @@ router.get('/residents', async (req, res) => {
     dupOnly,
     incompleteOnly,
     incompleteCount,
+    attentionOnly,
+    attentionCount,
     crossSearch,
     hasSitioScope: assignedSitios !== null,
     pendingCount,
@@ -1720,9 +1729,9 @@ router.post('/residents/import/commit', async (req, res) => {
   const dupes = items.filter((i) => i.duplicateMatch || perKey.get(keyOf(i.data)) > 1).length;
   const noName = items.filter((i) => i.data.first_name === MISSING_NAME || i.data.last_name === MISSING_NAME).length;
   const summary = `Imported ${items.length} resident${items.length === 1 ? '' : 's'}.` +
-    (noSitio ? ` ${noSitio} have no sitio yet: they are flagged under Residents > Incomplete so you can add it later.` : '') +
-    (noName ? ` ${noName} have a missing name: see Residents > Incomplete.` : '') +
-    (dupes ? ` ${dupes} may be the same person as someone already listed: check them under Residents > Duplicates (merge, or mark "Not the same person").` : '') +
+    (noSitio ? ` ${noSitio} have no sitio yet: they are flagged under Residents > Needs attention so you can add it later.` : '') +
+    (noName ? ` ${noName} have a missing name: see Residents > Needs attention.` : '') +
+    (dupes ? ` ${dupes} may be the same person as someone already listed: check them under Residents > Needs attention (merge, or mark "Not the same person").` : '') +
     (skipped ? ` Skipped ${skipped} row${skipped === 1 ? '' : 's'}${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : '');
   u.flash(req, 'success', summary);
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));

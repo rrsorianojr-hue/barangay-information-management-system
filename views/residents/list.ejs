@@ -23,7 +23,7 @@
 <ul class="nav nav-tabs mb-3">
   <% statuses.forEach(s => { %>
     <li class="nav-item">
-      <a class="nav-link <%= status === s && !dupOnly && !locals.incompleteOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
+      <a class="nav-link <%= status === s && !dupOnly && !locals.incompleteOnly && !locals.attentionOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
         <%= statusLabel[s] %>
         <% if (s === 'pending' && pendingCount > 0) { %>
           <span class="badge text-bg-danger ms-1"><%= pendingCount %></span>
@@ -31,29 +31,38 @@
       </a>
     </li>
   <% }) %>
+  <% const inAttention = dupOnly || locals.incompleteOnly || locals.attentionOnly; %>
   <li class="nav-item">
-    <a class="nav-link <%= dupOnly ? 'active' : '' %>" href="/residents?dupes=1<%= sitio ? '&sitio=' + sitio : '' %>">
-      <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>Duplicates
-      <% if (duplicateCount > 0) { %>
-        <span class="badge text-bg-warning text-dark ms-1"><%= duplicateCount %></span>
-      <% } %>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link <%= locals.incompleteOnly ? 'active' : '' %>" href="/residents?incomplete=1<%= sitio ? '&sitio=' + sitio : '' %>" title="No sitio, birthdate or sex yet">
-      <i class="fa-solid fa-circle-exclamation text-danger me-1"></i>Incomplete
-      <% if (locals.incompleteCount > 0) { %>
-        <span class="badge text-bg-danger ms-1"><%= incompleteCount %></span>
-      <% } %>
+    <a class="nav-link <%= inAttention ? 'active' : '' %>" href="/residents?attention=1<%= sitio ? '&sitio=' + sitio : '' %>" title="Possible duplicates and records with missing details">
+      <i class="fa-solid fa-circle-exclamation <%= inAttention ? '' : 'text-danger' %> me-1"></i>Needs attention
+      <% if (locals.attentionCount > 0) { %><span class="badge text-bg-danger ms-1"><%= attentionCount %></span><% } %>
     </a>
   </li>
 </ul>
+
+<% if (dupOnly || locals.incompleteOnly || locals.attentionOnly) { %>
+  <div class="card card-body py-2 mb-3 small">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold me-1">Show:</span>
+      <% [['attention=1', 'Everything', attentionCount, locals.attentionOnly],
+          ['dupes=1', 'Possible duplicates', duplicateCount, dupOnly],
+          ['incomplete=1', 'Missing details', incompleteCount, locals.incompleteOnly]].forEach(([q, label, n, on]) => { %>
+        <a class="btn btn-sm <%= on ? 'btn-primary' : 'btn-outline-secondary' %>" href="/residents?<%= q %><%= sitio ? '&sitio=' + sitio : '' %>"><%= label %> <span class="badge <%= on ? 'text-bg-light' : 'text-bg-secondary' %>"><%= n %></span></a>
+      <% }) %>
+    </div>
+    <div class="text-muted mt-2">
+      <b>Possible duplicates</b>: same name (and same or unknown birthdate). Open one to <b>merge</b> them, or tick them and choose <b>Not the same person</b>.
+      <b>Missing details</b>: no sitio, birthdate, sex or name yet. Open and <b>Edit</b> to complete; it leaves this list once filled in.
+    </div>
+  </div>
+<% } %>
 
 <!-- Search & Sitio Filter (with Cross-Sitio Search for Staff) -->
 <form class="row g-2 mb-3 align-items-center" method="get" action="/residents">
   <input type="hidden" name="status" value="<%= status %>">
   <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %>
   <% if (locals.incompleteOnly) { %><input type="hidden" name="incomplete" value="1"><% } %>
+  <% if (locals.attentionOnly) { %><input type="hidden" name="attention" value="1"><% } %>
   <div class="col-sm-6 col-lg-4">
     <input class="form-control" name="q" value="<%= search %>" placeholder="Search name, landmark, or household no.">
   </div>
@@ -92,7 +101,7 @@
           <span class="small fw-semibold text-muted"><i class="fa-solid fa-tags me-1"></i>Bulk action:</span>
           <select class="form-select form-select-sm" name="bulk_action" id="bulkActionSelect" style="width:auto;">
             <option value="">— Choose bulk action —</option>
-            <% if (dupOnly) { %>
+            <% if (dupOnly || locals.attentionOnly) { %>
               <optgroup label="Duplicates">
                 <option value="not_duplicate">Not the same person (clear duplicate flag)</option>
               </optgroup>
@@ -264,7 +273,7 @@
         </table>
       </div>
 
-      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&incomplete=${locals.incompleteOnly ? '1' : ''}&cross=${crossSearch ? '1' : ''}&page=${p}`; %>
+      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&incomplete=${locals.incompleteOnly ? '1' : ''}&attention=${locals.attentionOnly ? '1' : ''}&cross=${crossSearch ? '1' : ''}&page=${p}`; %>
         <div class="d-flex justify-content-between align-items-center mt-3">
           <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
           <span class="text-muted">Page <%= page %> of <%= pages %></span>
