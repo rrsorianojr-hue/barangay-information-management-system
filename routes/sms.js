@@ -19,6 +19,7 @@ async function setupData(settings) {
     connected: !!cfg,
     userSet: !!(await privateSetting('_sms_user')),
     usedToday: await sms.usedToday(),
+    simChoice: settings.sms_sim || '',
     prefix: cfg ? cfg.prefix : (settings.sms_prefix || `Brgy ${settings.barangay || ''}:`),
     withPhone: (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND regexp_replace(phone, '[^0-9]', '', 'g') ~ '9[0-9]{9}$'")).n,
     smsQueue: await db.q('SELECT q.*, us.username FROM sms_queue q LEFT JOIN users us ON us.id=q.created_by ORDER BY q.id DESC LIMIT 15'),
@@ -37,6 +38,7 @@ router.post('/sms/settings', u.requireAdmin, async (req, res) => {
   if (pass) await saveSetting('_sms_pass', pass);
   await saveSetting('sms_prefix', String(req.body.sms_prefix || '').trim().slice(0, 30));
   await saveSetting('sms_notify_requests', req.body.sms_notify_requests ? '1' : '0');
+  await saveSetting('sms_sim', ['1', '2'].includes(String(req.body.sms_sim)) ? String(req.body.sms_sim) : '');
   const url = String(req.body.sms_url || '').trim();
   // Own server: https, or http only on this computer (local testing / a server on the same machine).
   await saveSetting('sms_url', /^(https:\/\/[\w.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?(\/.*)?$/.test(url) ? url : '');
@@ -67,6 +69,15 @@ router.post('/sms/test', u.requireAdmin, async (req, res) => {
     u.flash(req, 'danger', err.message);
   }
   res.redirect('/settings/connections#sms');
+});
+
+// Status of one text message from the phone app (shown on Settings > Connections).
+router.get('/sms/:id/status', u.requireAdmin, async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await sms.statusOf(u.toInt(req.params.id))) });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
 });
 
 router.post('/sms/run', u.requireAdmin, async (req, res) => {

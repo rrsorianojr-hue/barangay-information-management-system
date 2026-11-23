@@ -130,6 +130,8 @@ async function ensureMigrations() {
       done_at TIMESTAMPTZ
     )`,
     'CREATE TABLE IF NOT EXISTS sms_usage (day TEXT PRIMARY KEY, count INT DEFAULT 0)',
+    // The phone app's message ids, to show whether each text was sent / delivered / failed.
+    'ALTER TABLE sms_queue ADD COLUMN IF NOT EXISTS gateway_ids TEXT',
     // Events and QR attendance (scanned online or offline, synced later).
     `CREATE TABLE IF NOT EXISTS events (
       id SERIAL PRIMARY KEY,

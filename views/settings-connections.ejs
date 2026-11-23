@@ -15,21 +15,21 @@
 </ul>
 
 <h2 class="h5 mt-2" id="sms"><i class="fa-solid fa-comment-sms me-1"></i>Text messages (SMS) <span class="badge <%= connected ? 'text-bg-success' : 'text-bg-secondary' %> align-middle"><%= connected ? 'Connected' : 'Not connected' %></span></h2>
-<p class="text-muted small">Texts are sent by the barangay's own Android phone and SIM, so they use its text promo (e.g. TM unli all-net texts), not regular load. <%= withPhone %> active resident(s) have a mobile number.</p>
+<p class="text-muted small">Texts are sent by the barangay's own Android phone and SIM, so they use that SIM's text promo (any network), not regular load. <%= withPhone %> active resident(s) have a mobile number.</p>
 <div class="row g-4">
   <div class="col-lg-6">
     <div class="card mb-4">
       <div class="card-header fw-semibold"><i class="fa-solid fa-mobile-screen-button me-1"></i> 1. Set up the phone (once, about 10 minutes)</div>
       <div class="card-body small">
         <ol class="mb-2">
-          <li>Use an <b>Android phone</b> with the <b>TM SIM</b> and an active <b>unli all-net text promo</b>. Keep it plugged in, with signal and mobile data or Wi-Fi.</li>
+          <li>Use an <b>Android phone</b> with a SIM from <b>any network</b> (Smart, TNT, Globe, TM, DITO or others) and an active <b>unli all-net text promo</b>. Keep it plugged in, with signal and mobile data or Wi-Fi.</li>
           <li>Install the free app <b>SMS Gateway for Android</b> (by capcom6) from the Google Play Store, or from <a href="https://sms-gate.app" target="_blank" rel="noopener">sms-gate.app</a>.</li>
           <li>Open the app, allow it to send SMS, and turn on <b>Cloud server</b>. Tap <b>Online</b> / start the service.</li>
           <li>In the app's <b>Cloud server</b> section, copy the <b>Username</b> and <b>Password</b> it shows and paste them below.</li>
           <li>In the app's <b>Settings &rsaquo; Messages</b>, set <b>Delay between messages</b> to about <b>5 to 10 seconds</b> (so the network doesn't treat it as spam), and turn off battery saving for the app.</li>
         </ol>
         <div class="alert alert-light border mb-0">
-          <b>Good to know:</b> each text over 160 characters counts as 2 or more texts. Check that your promo is still active (dial <b>*143#</b>); if it runs out, texts use regular load. Sending very many texts in a short time can get a SIM blocked by the network, so keep the app's delay between messages at 5 to 10 seconds.
+          <b>Good to know:</b> each text over 160 characters counts as 2 or more texts. Check that your promo is still active (with your network's balance code or app); if it runs out, texts use regular load. Sending very many texts in a short time can get a SIM blocked by the network, so keep the app's delay between messages at 5 to 10 seconds.
         </div>
       </div>
     </div>
@@ -42,6 +42,15 @@
             <input name="sms_user" class="form-control form-control-sm" autocomplete="off" placeholder="<%= userSet ? 'Saved. Leave blank to keep it.' : 'e.g. ABCDEF' %>"></div>
           <div class="col-6"><label class="form-label small mb-0">Password (from the app)</label>
             <input name="sms_pass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<%= userSet ? 'Saved. Leave blank to keep it.' : '' %>"></div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Which SIM sends the texts (dual-SIM phone)</label>
+            <div class="d-flex flex-wrap gap-3 small">
+              <% [['', "Phone's default SIM for texts"], ['1', 'SIM 1'], ['2', 'SIM 2']].forEach(([val, label]) => { %>
+                <label class="form-check"><input class="form-check-input" type="radio" name="sms_sim" value="<%= val %>" <%= simChoice === val ? 'checked' : '' %>> <%= label %></label>
+              <% }) %>
+            </div>
+            <div class="form-text">Leave it on the phone's default to let the phone decide; or pick the slot with the unli-text promo. Any network works.</div>
+          </div>
           <div class="col-12"><label class="form-label small mb-0">Start every text with</label>
             <input name="sms_prefix" class="form-control form-control-sm" maxlength="30" value="<%= prefix %>">
             <div class="form-text">So residents know it is from the barangay.</div></div>
@@ -85,6 +94,7 @@
             <div class="text-muted"><%= fmtDate(q.created_at, true) %> · <%= q.kind %><%= q.username ? ' · ' + q.username : '' %>
               <% if (!q.done_at) { %> · <form method="post" action="/sms/<%= q.id %>/cancel" class="d-inline" onsubmit="return confirm('Cancel the texts that were not sent yet?')"><button class="btn btn-link btn-sm p-0 text-danger align-baseline">Cancel the rest</button></form><% } %></div>
             <% if (q.last_error && !q.done_at) { %><div class="text-danger"><%= q.last_error %></div><% } %>
+            <% if (q.gateway_ids) { %><button type="button" class="btn btn-link btn-sm p-0 sms-status" data-id="<%= q.id %>">Check on the phone</button><div class="sms-status-out"></div><% } %>
           </li>
         <% }) %>
         <% if (!smsQueue.length) { %><li class="list-group-item text-muted">No texts sent yet.</li><% } %>
@@ -173,5 +183,22 @@ document.getElementById('copyRelay').addEventListener('click', async (e) => {
   try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
   e.target.textContent = 'copied';
 });
+</script>
+<script>
+// "Check on the phone": what the phone app did with each number (sent, delivered, failed and why).
+document.querySelectorAll('.sms-status').forEach((btn) => btn.addEventListener('click', async () => {
+  const out = btn.nextElementSibling;
+  out.textContent = 'Checking...';
+  try {
+    const d = await fetch('/sms/' + btn.dataset.id + '/status', { headers: { Accept: 'application/json' } }).then((r) => r.json());
+    if (!d.ok) throw new Error(d.error || 'Could not check.');
+    const esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    out.innerHTML = d.states.length
+      ? d.states.map((s) => `<div class="${s.state === 'Failed' ? 'text-danger' : s.state === 'Delivered' || s.state === 'Sent' ? 'text-success' : 'text-warning-emphasis'}">${esc(s.number)} ${esc(s.text)}${s.error ? ': ' + esc(s.error) : ''}</div>`).join('')
+      : esc(d.note || 'No status yet.');
+  } catch (e) {
+    out.textContent = e.message;
+  }
+}));
 </script>
 <%- include('partials/foot') %>
