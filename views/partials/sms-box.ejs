@@ -29,6 +29,7 @@
             <% sitioList.forEach((s) => { %><label class="form-check"><input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %>
             <span class="text-muted">(none ticked = all sitios)</span>
           </div>
+          <div class="ms-4 mt-1"><%- include('audience-filters', { orgs: locals.audienceOrgs || [] }) %></div>
           <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="numbers"> <span class="form-check-label">Only the <%= withEmail ? 'numbers / addresses' : 'numbers' %> below</span></label>
         </div>
       <% } %>

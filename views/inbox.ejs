@@ -17,66 +17,59 @@
     <% } else { %>checked every 30 seconds (needs the updated Gmail script, version 2)<% } %></span>
 </div>
 
+<%
+  // "2:15 PM" today, "Mon" this week, else "Nov 3"
+  const whenShort = (d) => {
+    if (!d) return '';
+    const t = new Date(d), now = new Date();
+    const ph = (x) => new Date(x.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+    if (ph(t) === ph(now)) return t.toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
+    if (now - t < 6 * 86400000) return t.toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'short' });
+    return t.toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+  };
+%>
+<style>
+  .inbox-avatar { width: 38px; height: 38px; border-radius: 50%; background: #e3e9f3; color: var(--navy); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  .list-group-item.active .inbox-avatar { background: #fff; }
+  #threadBox .rounded-3 { border-radius: 18px !important; }
+</style>
 <% const SOURCE = { newsletter: 'Newsletter', event: 'Event reminder', kp: 'KP notice', notice: 'Request update', resident: 'Message', group: 'Group message', 'inbox reply': 'Reply', 'field app': 'Field app', scheduled: 'Scheduled message', test: 'Test', manual: 'Message' }; %>
 <ul class="nav nav-tabs mb-3">
   <% [['sms', 'fa-comment-sms', 'Text messages (phone)', counts.sms], ['email', 'fa-envelope', 'Emails', counts.email]].forEach(([t, icon, label, n]) => { %>
-    <li class="nav-item"><a class="nav-link <%= tab === t ? 'active' : '' %>" href="/inbox?tab=<%= t %><%= repliesOnly ? '&replies=1' : '' %><%= view === 'people' ? '&view=people' : '' %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (n) { %> <span class="badge text-bg-danger"><%= n %> new</span><% } %></a></li>
+    <li class="nav-item"><a class="nav-link <%= tab === t ? 'active' : '' %>" href="/inbox?tab=<%= t %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (n) { %> <span class="badge text-bg-danger"><%= n %> new</span><% } %></a></li>
   <% }) %>
-  <li class="nav-item ms-auto d-flex align-items-center">
-    <div class="btn-group btn-group-sm me-2" role="group" aria-label="How to list messages">
-      <a class="btn <%= view === 'time' ? 'btn-primary' : 'btn-outline-primary' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid fa-list-ol me-1"></i>In time order</a>
-      <a class="btn <%= view === 'people' ? 'btn-primary' : 'btn-outline-primary' %>" href="/inbox?tab=<%= tab %>&view=people<%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid fa-user-group me-1"></i>By person</a>
-    </div>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link small <%= repliesOnly ? 'fw-semibold' : '' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '' : '&replies=1' %><%= view === 'people' ? '&view=people' : '' %>"><i class="fa-solid fa-filter me-1"></i><%= repliesOnly ? 'Showing: with replies only (show all)' : 'Showing: all sent and received (only with replies)' %></a>
+  <li class="nav-item ms-auto">
+    <a class="nav-link small <%= repliesOnly ? 'fw-semibold' : '' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '' : '&replies=1' %>"><i class="fa-solid fa-filter me-1"></i><%= repliesOnly ? 'Showing: with replies only (show all)' : 'Showing: all sent and received (only with replies)' %></a>
   </li>
 </ul>
 
-<% if (view === 'time') { %>
-<!-- Every message in the order it happened (sent, then the reply...), latest at the bottom -->
-<div class="card">
-  <div class="card-body" style="max-height:72vh; overflow:auto; background:#f7f9fc" id="feedBox">
-    <% let lastDay = ''; feed.forEach((m) => { const mine = m.direction === 'out'; const who = m.name || m.contact;
-         const day = new Date(m.created_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); %>
-      <% if (day !== lastDay) { lastDay = day; %><div class="text-center small text-muted my-2"><span class="badge text-bg-light border"><%= day %></span></div><% } %>
-      <div class="d-flex <%= mine ? 'justify-content-end' : '' %> mb-2">
-        <div class="p-2 rounded-3 <%= mine ? 'text-white' : 'bg-white border' %>" style="max-width:80%; <%= mine ? 'background:var(--navy)' : '' %>">
-          <div class="small fw-semibold"><%= mine ? 'Barangay → ' + who : who + ' → Barangay' %><% if (!mine && !m.read_at) { %> <span class="badge text-bg-danger">new</span><% } %></div>
-          <% if (m.subject && tab === 'email') { %><div class="small"><%= m.subject %></div><% } %>
-          <div style="white-space:pre-wrap"><%= m.body %></div>
-          <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>">
-            <%= new Date(m.created_at).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }) %><%= mine && m.source ? ' · ' + (SOURCE[m.source] || m.source) : '' %><%= mine && m.username ? ' · ' + m.username : '' %>
-            · <a class="<%= mine ? 'text-white' : '' %>" href="/inbox?tab=<%= m.channel %>&channel=<%= m.channel %>&contact=<%= encodeURIComponent(m.contact) %>"><%= mine ? 'Open conversation' : 'Reply' %></a>
-          </div>
-        </div>
-      </div>
-    <% }) %>
-    <% if (!feed.length) { %><div class="text-muted small text-center py-4"><%= repliesOnly ? 'No replies yet.' : 'Nothing sent or received yet by ' + (tab === 'sms' ? 'text.' : 'email.') %></div><% } %>
-  </div>
-  <div class="card-footer small text-muted">Oldest at the top, latest at the bottom (last 300 messages). Click "Reply" to answer that person.</div>
-</div>
-<script>document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('feedBox'); if (b) b.scrollTop = b.scrollHeight; });</script>
-<% } else { %>
-<div class="row g-3">
-  <div class="col-lg-4">
+<div class="row g-3 inbox-app">
+  <div class="col-lg-4 <%= picked ? 'd-none d-lg-block' : '' %>">
     <div class="card">
       <div class="list-group list-group-flush" style="max-height:70vh; overflow:auto">
         <% conv.forEach((c) => { const on = current && current.channel === c.channel && current.contact === c.contact; %>
-          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?tab=<%= c.channel %>&view=people&channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %><%= repliesOnly ? '&replies=1' : '' %>">
-            <div class="d-flex justify-content-between gap-2">
-              <span class="fw-semibold text-truncate"><i class="fa-solid <%= c.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= c.name || c.contact %></span>
-              <% if (c.unread) { %><span class="badge text-bg-danger"><%= c.unread %> new</span><% } %>
+          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?tab=<%= c.channel %>&channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %><%= repliesOnly ? '&replies=1' : '' %>">
+            <div class="d-flex gap-2 align-items-start">
+              <span class="inbox-avatar flex-shrink-0"><%= String(c.name || c.contact || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 1).toUpperCase() || '#' %></span>
+              <span class="flex-grow-1 overflow-hidden">
+                <span class="d-flex justify-content-between gap-2">
+                  <span class="text-truncate <%= c.unread ? 'fw-bold' : 'fw-semibold' %>"><%= c.name || c.contact %></span>
+                  <span class="small text-nowrap <%= on ? '' : 'text-muted' %>"><%= whenShort(c.last_at) %></span>
+                </span>
+                <span class="d-flex justify-content-between gap-2">
+                  <span class="small text-truncate <%= on ? '' : (c.unread ? 'text-dark fw-semibold' : 'text-muted') %>"><%= c.last_dir === 'out' ? 'You: ' : '' %><%= c.channel === 'email' && c.subject ? c.subject + ' – ' : '' %><%= String(c.last_body || '').slice(0, 90) %></span>
+                  <% if (c.unread) { %><span class="badge rounded-pill text-bg-danger"><%= c.unread %></span><% } %>
+                </span>
+              </span>
             </div>
-            <div class="small <%= on ? '' : 'text-muted' %> text-truncate"><%= c.last_dir === 'out' ? 'You: ' : '' %><%= c.subject ? c.subject + ' · ' : '' %><%= String(c.last_body || '').slice(0, 90) %></div>
-            <div class="small <%= on ? '' : 'text-muted' %>"><%= fmtDate(c.last_at, true) %><%= c.last_dir === 'out' && c.last_source ? ' · ' + (SOURCE[c.last_source] || c.last_source) : '' %><%= c.has_reply ? '' : ' · no reply yet' %></div>
           </a>
         <% }) %>
         <% if (!conv.length) { %><div class="list-group-item text-muted small"><%= repliesOnly ? 'No replies yet.' : 'Nothing sent or received yet by ' + (tab === 'sms' ? 'text.' : 'email.') %></div><% } %>
       </div>
     </div>
   </div>
-  <div class="col-lg-8">
+  <div class="col-lg-8 <%= picked ? '' : 'd-none d-lg-block' %>">
+    <% if (picked) { %><a class="d-lg-none small d-inline-block mb-2" href="/inbox?tab=<%= tab %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid fa-arrow-left me-1"></i>All conversations</a><% } %>
     <% if (!current) { %>
       <div class="card p-4 text-muted text-center">Choose a conversation on the left.</div>
     <% } else { %>
@@ -93,14 +86,16 @@
           </span>
         </div>
         <div class="card-body" style="max-height:55vh; overflow:auto; background:#f7f9fc" id="threadBox">
-          <% messages.forEach((m) => { const mine = m.direction === 'out'; %>
+          <% let lastDay = ''; messages.forEach((m) => { const mine = m.direction === 'out';
+               const day = new Date(m.created_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); %>
+            <% if (day !== lastDay) { lastDay = day; %><div class="text-center my-2"><span class="badge rounded-pill text-bg-light border fw-normal"><%= day %></span></div><% } %>
             <div class="d-flex <%= mine ? 'justify-content-end' : '' %> mb-2">
               <div class="p-2 rounded-3 <%= mine ? 'text-white' : 'bg-white border' %>" style="max-width:80%; <%= mine ? 'background:var(--navy)' : '' %>">
-                <% if (m.subject && current.channel === 'email') { %><div class="small fw-semibold"><%= m.subject %></div><% } %>
+                <% if (current.channel === 'email') { %><div class="small <%= mine ? 'text-white-50' : 'text-muted' %>"><%= mine ? 'Barangay → ' + (current.name || current.contact) : (current.name || current.contact) + ' → Barangay' %></div><% if (m.subject) { %><div class="small fw-semibold"><%= m.subject %></div><% } %><% } %>
                 <div style="white-space:pre-wrap"><%= m.body %></div>
                 <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>">
                   <form method="post" action="/inbox/message/<%= m.id %>/delete" class="d-inline float-end ms-2" onsubmit="return confirm('Delete this message from the Inbox?')"><button class="btn btn-link btn-sm p-0 <%= mine ? 'text-white-50' : 'text-muted' %>" title="Delete message"><i class="fa-solid fa-trash-can"></i></button></form>
-                  <%= fmtDate(m.created_at, true) %><%= mine && m.source ? ' · ' + (SOURCE[m.source] || m.source) : '' %><%= mine && m.username ? ' · ' + m.username : '' %></div>
+                  <%= new Date(m.created_at).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }) %><%= mine && m.source ? ' · ' + (SOURCE[m.source] || m.source) : '' %><%= mine && m.username ? ' · ' + m.username : '' %></div>
               </div>
             </div>
           <% }) %>
@@ -149,7 +144,6 @@
     <% } %>
   </div>
 </div>
-<% } %>
 <script>
 // Live: when a new text or email arrives, the page refreshes itself (unless you are typing a reply).
 (function () {

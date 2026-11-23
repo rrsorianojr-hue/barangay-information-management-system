@@ -753,6 +753,63 @@ router.post('/newsletter/queue/run', async (req, res) => {
   res.redirect('/newsletter#queueList');
 });
 
+// ---------- Extra Gmail accounts assigned to sitios ----------
+const senders = require('../lib/senders');
+// A sitio belongs to one Gmail account only: taking it here removes it from the others.
+async function claimSitios(id, ids) {
+  for (const o of await senders.list()) {
+    if (o.id === id) continue;
+    const keep = senders.sitiosOf(o).filter((x) => !ids.includes(x));
+    if (keep.length !== senders.sitiosOf(o).length) await db.q('UPDATE email_senders SET sitio_ids=$1 WHERE id=$2', [keep.join(',') || null, o.id]);
+  }
+}
+const pickedSitios = async (body) => {
+  const valid = (await db.q('SELECT id FROM sitios')).map((x) => x.id);
+  return [...new Set([].concat(body.sitio_ids || []).map(Number).filter((x) => valid.includes(x)))];
+};
+
+router.post('/settings/email-senders', async (req, res) => {
+  const ids = await pickedSitios(req.body);
+  const row = await db.ins('email_senders', { label: u.clean(req.body.label) || 'Sitio Gmail', secret: senders.newSecret(), sitio_ids: ids.join(',') || null });
+  await claimSitios(row.id, ids);
+  await u.audit(req, 'added', 'settings', row.id, `Gmail account for sitios: ${row.label}`);
+  u.flash(req, 'success', `"${row.label}" added. Now set up its Gmail script (steps below) and paste its Web app link.`);
+  res.redirect('/settings/connections#sender' + row.id);
+});
+
+router.post('/settings/email-senders/:id', async (req, res) => {
+  const s = await senders.get(req.params.id);
+  if (!s) return res.redirect('/settings/connections#gmailRelay');
+  if (req.body.remove) {
+    await db.q('DELETE FROM email_senders WHERE id=$1', [s.id]);
+    // anything still waiting for this account goes out from the main barangay Gmail
+    await db.q('UPDATE email_queue SET sender_id=NULL WHERE sender_id=$1 AND done_at IS NULL', [s.id]);
+    await u.audit(req, 'removed', 'settings', s.id, `Gmail account for sitios: ${s.label}`);
+    u.flash(req, 'success', `"${s.label}" removed. Its sitios use the main barangay Gmail again.`);
+    return res.redirect('/settings/connections#gmailRelay');
+  }
+  const ids = await pickedSitios(req.body);
+  const url = String(req.body.url || '').trim();
+  if (url && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) {
+    u.flash(req, 'danger', 'Paste the "Web app" link from Google Apps Script. It starts with https://script.google.com/macros/s/');
+    return res.redirect('/settings/connections#sender' + s.id);
+  }
+  await db.upd('email_senders', s.id, { label: u.clean(req.body.label) || s.label, sitio_ids: ids.join(',') || null, ...(url ? { url } : {}) });
+  await claimSitios(s.id, ids);
+  const fresh = await senders.get(s.id);
+  if (fresh.url) {
+    try {
+      const d = await mailer.relay({ url: fresh.url, secret: fresh.secret }, { action: 'quota' });
+      if (d.email) await db.q('UPDATE email_senders SET email=$1 WHERE id=$2', [d.email, s.id]);
+      u.flash(req, 'success', `Saved. Connected to ${d.email || 'the Gmail account'}; emails left today: ${d.remaining}.`);
+    } catch (err) {
+      u.flash(req, 'warning', `Saved, but the Gmail script did not answer correctly: ${mailer.explain(err)}`);
+    }
+  } else u.flash(req, 'success', 'Saved. Paste the Web app link to start using this Gmail.');
+  await u.audit(req, 'updated', 'settings', s.id, `Gmail account for sitios: ${fresh.label}`);
+  res.redirect('/settings/connections#sender' + s.id);
+});
+
 router.get('/settings/connections', async (req, res) => {
   const settings = res.locals.settings || {};
   const cfg = await mailConfig(settings);
@@ -765,6 +822,8 @@ router.get('/settings/connections', async (req, res) => {
     fbPageId: await privateSetting('_fb_page_id'),
     fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
     ...(await require('./sms').setupData(settings)),
+    emailSenders: (await senders.list()).map((x) => ({ ...x, script: mailer.relayScript(x.secret), sitios: senders.sitiosOf(x) })),
+    allSitios: await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name'),
   });
 });
 
@@ -789,6 +848,7 @@ router.get('/newsletter', async (req, res) => {
     alerts: await db.q('SELECT a.*, us.username FROM portal_alerts a LEFT JOIN users us ON us.id=a.created_by ORDER BY a.id DESC LIMIT 10'),
     fbPageId: await privateSetting('_fb_page_id'),
     fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
+    audienceOrgs: await require('../lib/audience').orgNames(),
   });
 });
 
@@ -879,6 +939,11 @@ router.post('/newsletter', files.upload, async (req, res) => {
   const sendPortal = !!req.body.send_portal;
   const sendSms = !!req.body.send_sms;
   const settings = await u.getSettings();
+  // Optional filters (sex, age, sectors, household heads, organizations) for the text and email.
+  const audienceLib = require('../lib/audience');
+  const nlFilters = audienceLib.parse(req.body);
+  const filtered = !audienceLib.isEmpty(nlFilters);
+  const matched = await audienceLib.find(sitioIds, nlFilters);
 
   if (!subject || (!message && !inline.length)) {
     u.flash(req, 'danger', 'Please provide both a subject and a message.');
@@ -921,12 +986,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
       failed = true;
       results.push('Email not sent: connect the barangay email first.');
     } else {
-      const recipients = await db.q(
-        `SELECT DISTINCT lower(trim(email)) AS email FROM residents
-         WHERE status='active' AND email LIKE '%_@_%'
-           AND (cardinality($1::int[]) = 0 OR sitio_id = ANY($1::int[]))`,
-        [sitioIds]
-      );
+      const recipients = [...new Set(matched.map((r) => String(r.email || '').trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].map((email) => ({ email }));
       if (!recipients.length) {
         results.push('No active residents with an email address matched.');
       } else {
@@ -944,8 +1004,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
         const html = newsletterHtml(settings, subject, bodyHtml, true);
         // Into the waiting list, then send what today's allowance permits (the rest goes out automatically later).
         const queue = require('../lib/email-queue');
-        const item = await queue.add({ subject, html, text: message, attachments: [...inlineParts, ...attached], recipients: recipients.map((r) => r.email) });
-        const out = (await queue.run()).find((r) => r.id === item.id) || { sent: 0, total: recipients.length, waiting: recipients.length };
+        const out = await queue.sendNow({ subject, html, text: message, attachments: [...inlineParts, ...attached], recipients: recipients.map((r) => r.email) });
         const sent = out.sent;
         results.push(`Email sent to ${sent} of ${recipients.length} resident address(es).`);
         if (out.waiting && !out.error) results.push(`${out.waiting} more will be sent automatically when the daily email allowance resets.`);
@@ -963,7 +1022,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
     const sms = require('../lib/sms');
     try {
       const smsBody = String(req.body.sms_text || '').trim() || `${subject}: ${message}`.replace(/[ \t]+/g, ' ').trim();
-      const numbers = await require('./sms').residentNumbers(sitioIds);
+      const numbers = matched.map((r) => r.phone).filter(Boolean);
       const r = await sms.queue({ text: (req.body.urgent ? 'URGENT: ' : '') + smsBody, recipients: numbers, kind: 'newsletter', userId: req.user.id });
       results.push(sms.summary(r));
       if (r.error) failed = true;
@@ -986,6 +1045,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
     }
   }
 
+  if (filtered && (sendSms || sendEmail)) results.unshift(`Text and email filters: ${audienceLib.describe(nlFilters)} (${matched.length} resident(s)).${sendPortal ? ' The portal post goes to the chosen sitios.' : ''}`);
   u.flash(req, failed ? 'warning' : 'success', results.join(' '));
   res.redirect('/newsletter');
 });

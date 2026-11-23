@@ -1,0 +1,77 @@
+<%
+  // Optional filters for "send to residents": sex, age, sectors, household heads, organizations.
+  // Pass: f (saved filters in form shape, optional), orgs (organization names), note (optional text).
+  const fv = locals.f || {};
+  const fSectors = [].concat(fv.f_sector || []);
+  const fOrgs = [].concat(fv.f_org || []);
+  const orgList = locals.orgs || locals.audienceOrgs || [];
+  const fid = 'flt' + Math.random().toString(36).slice(2, 8);
+  const hasAny = fv.f_sex || (fv.f_age_min !== undefined && fv.f_age_min !== null && fv.f_age_min !== '') || (fv.f_age_max !== undefined && fv.f_age_max !== null && fv.f_age_max !== '') || fSectors.length || fv.f_heads || fOrgs.length;
+  const SECT = [['senior', 'Senior citizens (60+)'], ['pwd', 'PWD'], ['4ps', '4Ps members'], ['solo_parent', 'Solo parents'], ['voter', 'Registered voters'], ['youth', 'Youth (15–30)'], ['children', 'Children (below 18)']];
+%>
+<details class="audience-filters border rounded px-2 py-1 mb-2 small" <%= hasAny ? 'open' : '' %> id="<%= fid %>">
+  <summary class="fw-semibold"><i class="fa-solid fa-filter me-1"></i>Filters (optional): only some residents</summary>
+  <div class="row g-2 mt-1">
+    <div class="col-sm-4">
+      <label class="form-label mb-0">Sex</label>
+      <select name="f_sex" class="form-select form-select-sm">
+        <option value="">Everyone</option>
+        <option value="Female" <%= fv.f_sex === 'Female' ? 'selected' : '' %>>Female</option>
+        <option value="Male" <%= fv.f_sex === 'Male' ? 'selected' : '' %>>Male</option>
+      </select>
+    </div>
+    <div class="col-sm-8">
+      <label class="form-label mb-0">Age</label>
+      <div class="input-group input-group-sm">
+        <span class="input-group-text">from</span>
+        <input type="number" min="0" max="130" name="f_age_min" class="form-control" value="<%= fv.f_age_min ?? '' %>" placeholder="any">
+        <span class="input-group-text">to</span>
+        <input type="number" min="0" max="130" name="f_age_max" class="form-control" value="<%= fv.f_age_max ?? '' %>" placeholder="any">
+      </div>
+    </div>
+    <div class="col-12">
+      <div class="mb-0">Sectors <span class="text-muted">(any of the ticked)</span></div>
+      <div class="d-flex flex-wrap gap-2">
+        <% SECT.forEach(([k, label]) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_sector" value="<%= k %>" <%= fSectors.includes(k) ? 'checked' : '' %>> <%= label %></label><% }) %>
+      </div>
+    </div>
+    <div class="col-12">
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_heads" value="1" <%= fv.f_heads ? 'checked' : '' %>> Household heads only</label>
+    </div>
+    <% if (orgList.length) { %>
+      <div class="col-12">
+        <div class="mb-0">Organizations <span class="text-muted">(members of any ticked)</span></div>
+        <div class="d-flex flex-wrap gap-2">
+          <% orgList.forEach((o) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_org" value="<%= o %>" <%= fOrgs.includes(o) ? 'checked' : '' %>> <%= o %></label><% }) %>
+        </div>
+      </div>
+    <% } %>
+    <div class="col-12 d-flex flex-wrap align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-outline-secondary audience-count"><i class="fa-solid fa-calculator me-1"></i>Count who will receive it</button>
+      <span class="audience-count-out text-muted"></span>
+    </div>
+    <% if (locals.note) { %><div class="col-12 text-muted"><%= note %></div><% } %>
+  </div>
+</details>
+<script>
+(() => {
+  const box = document.getElementById('<%= fid %>');
+  const form = box.closest('form');
+  const btn = box.querySelector('.audience-count');
+  const out = box.querySelector('.audience-count-out');
+  btn.addEventListener('click', async () => {
+    const fd = new FormData(form);
+    const body = {};
+    for (const [k, v] of fd.entries()) {
+      if (!/^(f_|sitio_ids$)/.test(k) || typeof v !== 'string') continue;
+      if (body[k] === undefined) body[k] = v; else body[k] = [].concat(body[k], v);
+    }
+    out.textContent = 'Counting...';
+    try {
+      const d = await fetch('/audience/count', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+      if (!d.ok) throw new Error(d.error || 'Could not count.');
+      out.textContent = `${d.people} resident(s) match: ${d.numbers} with a mobile number, ${d.emails} with an email address.`;
+    } catch (e) { out.textContent = e.message; }
+  });
+})();
+</script>

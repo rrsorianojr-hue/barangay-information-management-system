@@ -97,14 +97,16 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       ? await db.q(`
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                  citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                 relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
+                 relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                 EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
         `)
       : (allowedSitios.length
           ? await db.q(`
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                      citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                     relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
+                     relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                     EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
             `)
           : []);

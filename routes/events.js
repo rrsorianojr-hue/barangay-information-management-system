@@ -144,7 +144,7 @@ router.get('/events/:id', async (req, res, next) => {
   // Text reminders: staff limited to certain sitios only see (and can only text) those sitios.
   const scope = u.getUserSitioIds(req.user);
   const sitios = (await db.q('SELECT id, name FROM sitios ORDER BY name')).filter((s) => scope === null || scope.includes(s.id));
-  res.render('events/show', { title: ev.title, ev, rows, bySitio, sitios, print: req.query.print === '1' });
+  res.render('events/show', { title: ev.title, ev, rows, bySitio, sitios, audienceOrgs: await require('../lib/audience').orgNames(), print: req.query.print === '1' });
 });
 
 router.get('/events/:id/edit', async (req, res, next) => {

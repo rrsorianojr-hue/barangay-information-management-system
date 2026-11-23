@@ -45,6 +45,7 @@
         <% }) %>
         <% if (!sitios.length) { %><div class="text-danger">No sitios assigned to you.</div><% } %>
       </div>
+      <div id="schFilters"><%- include('partials/audience-filters', { f: editFilters, orgs: audienceOrgs }) %></div>
       <div id="schTyped" class="mb-2">
         <textarea class="form-control" name="contacts" rows="3" placeholder="09171234567, 09181234567, juan@example.com"><%= f.contacts || '' %></textarea>
         <% if (limited) { %><div class="form-text">Only residents of your assigned sitios will receive it.</div><% } %>
@@ -95,7 +96,7 @@
               <td>
                 <div class="fw-semibold"><%= s.title %></div>
                 <div class="small"><%= chanLabel[s.channel] || s.channel %> ·
-                  <%= s.audience === 'typed' ? 'typed numbers/addresses' : (s.sitio_ids ? String(s.sitio_ids).split(',').map((id) => sitioNames[id] || '?').join(', ') : 'all residents') %>
+                  <%= s.audience === 'typed' ? 'typed numbers/addresses' : (s.sitio_ids ? String(s.sitio_ids).split(',').map((id) => sitioNames[id] || '?').join(', ') : 'all residents') %><%= s.audience !== 'typed' && s.filterText ? ' · ' + s.filterText : '' %>
                   <% if (user.role === 'admin' && s.username) { %> · by <%= s.username %><% } %></div>
                 <% if (s.last_result) { %><div class="small text-muted">Last: <%= phTime(s.last_run_at) %> — <%= s.last_result %></div><% } %>
               </td>
@@ -127,7 +128,7 @@
   const $ = (id) => document.getElementById(id);
   const sync = () => {
     const typed = $('schAudience').value === 'typed';
-    $('schSitios').hidden = typed; $('schTyped').hidden = !typed;
+    $('schSitios').hidden = typed; $('schFilters').hidden = typed; $('schTyped').hidden = !typed;
     $('schSubject').hidden = $('schChannel').value === 'sms';
     const once = $('schFreq').value === 'once';
     $('schEnd').hidden = once; $('schStartLabel').textContent = once ? 'Date' : 'Starting';

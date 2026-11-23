@@ -2180,7 +2180,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
   }
   const mailer = require('../lib/mailer');
   const settings = await u.getSettings();
-  const cfg = await mailer.config(settings);
+  const cfg = await require('../lib/senders').cfgForSitio(r.sitio_id);
   if (!cfg) {
     u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
     return res.redirect('/residents/' + id + '#contact');
@@ -2191,7 +2191,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p>
   </div>`;
   try {
-    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html, source: 'resident', userId: req.user.id });
+    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html, source: 'resident', userId: req.user.id, senderId: cfg.senderId || null });
     await u.audit(req, 'emailed', 'resident', id, `"${subject}"`);
     u.flash(req, 'success', `Email sent to ${u.fullName(r)} (${to}).`);
   } catch (err) {

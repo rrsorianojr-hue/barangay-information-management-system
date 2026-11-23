@@ -107,6 +107,18 @@ async function ensureMigrations() {
       sent_by INT REFERENCES users(id) ON DELETE SET NULL
     )`,
     'ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS source TEXT',
+    // Extra Gmail accounts assigned to sitios (each has its own daily allowance and reads its own replies).
+    `CREATE TABLE IF NOT EXISTS email_senders (
+      id SERIAL PRIMARY KEY,
+      label TEXT,
+      url TEXT,
+      secret TEXT NOT NULL,
+      email TEXT,
+      sitio_ids TEXT,
+      inbox_since TEXT,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
+    'ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS sender_id INT',
     // Scheduled and recurring text messages / emails.
     `CREATE TABLE IF NOT EXISTS scheduled_messages (
       id SERIAL PRIMARY KEY,
@@ -275,6 +287,9 @@ async function ensureMigrations() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     'CREATE INDEX IF NOT EXISTS idx_health_cases_status ON health_cases(status)',
+    // Added after their tables exist: Gmail account per waiting-list item, filters of scheduled messages.
+    'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
+    'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',
   ];
   for (const sql of statements) {
     try {

@@ -387,8 +387,27 @@
           <label class="form-label small mb-0">Add residents</label>
           <div class="input-group input-group-sm mb-1">
             <select class="form-select" id="txtSitio"><option value="">All sitios</option></select>
-            <button type="button" class="btn btn-outline-secondary" id="txtAddSitio">Add everyone in sitio</button>
+            <button type="button" class="btn btn-outline-secondary" id="txtAddSitio">Add everyone matching</button>
           </div>
+          <details class="border rounded px-2 py-1 mb-2 small" id="txtFilters">
+            <summary class="fw-semibold"><i class="fa-solid fa-filter me-1"></i>Filters (optional): only some residents</summary>
+            <div class="row g-2 mt-1">
+              <div class="col-5"><select class="form-select form-select-sm" id="txtFSex"><option value="">Everyone</option><option>Female</option><option>Male</option></select></div>
+              <div class="col-7"><div class="input-group input-group-sm"><span class="input-group-text">Age</span><input type="number" min="0" max="130" class="form-control" id="txtFAgeMin" placeholder="from"><input type="number" min="0" max="130" class="form-control" id="txtFAgeMax" placeholder="to"></div></div>
+              <div class="col-12 d-flex flex-wrap gap-2" id="txtFSectors">
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="senior"> Senior (60+)</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="pwd"> PWD</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="4ps"> 4Ps</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="solo_parent"> Solo parent</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="voter"> Voter</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="youth"> Youth (15–30)</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="children"> Children (below 18)</label>
+              </div>
+              <div class="col-12"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="txtFHeads"> Household heads only</label></div>
+              <div class="col-12 d-flex flex-wrap gap-2" id="txtFOrgs"></div>
+              <div class="col-12 text-muted" id="txtFCount"></div>
+            </div>
+          </details>
           <input class="form-control form-control-sm" id="txtSearch" placeholder="Type a name, then pick from the list" list="txtNames">
           <datalist id="txtNames"></datalist>
           <label class="form-label small mb-0 mt-2">Other numbers / email addresses</label>
@@ -913,6 +932,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // Texting lists
     residents = (await B.getResidents()) || [];
     const sitios = (await B.getSitios()) || [];
+    // Organization choices for the filters
+    document.getElementById('txtFOrgs').innerHTML = (info.org_categories || []).map((o) => `<label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="${String(o).replace(/"/g, '&quot;')}"> ${String(o).replace(/</g, '&lt;')}</label>`).join('');
     const sel = document.getElementById('txtSitio');
     sel.innerHTML = '<option value="">All sitios</option>' + sitios.map((s) => `<option value="${s.id}">${String(s.name).replace(/</g, '&lt;')}</option>`).join('');
     document.getElementById('txtNames').innerHTML = residents.filter((r) => norm(r.phone) || emailOk(r.email)).slice(0, 5000)
@@ -958,9 +979,45 @@ document.addEventListener('DOMContentLoaded', function () {
     e.target.value = '';
     showTo();
   });
-  document.getElementById('txtAddSitio').addEventListener('click', () => {
+  // Filters on this device's copy: sex, age, sectors (any), household heads, organizations (any).
+  const ageOf = (b) => {
+    if (!b || !/^\d{4}-\d{2}-\d{2}/.test(b)) return null;
+    const t = new Date(), d = new Date(b.slice(0, 10) + 'T00:00:00');
+    let a = t.getFullYear() - d.getFullYear();
+    if (t.getMonth() < d.getMonth() || (t.getMonth() === d.getMonth() && t.getDate() < d.getDate())) a--;
+    return a;
+  };
+  const orgKey = (n) => String(n || '').replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+  const matches = (r) => {
     const sid = document.getElementById('txtSitio').value;
-    residents.filter((r) => (!sid || String(r.sitio_id) === sid)).forEach(pick);
+    if (sid && String(r.sitio_id) !== sid) return false;
+    const sex = document.getElementById('txtFSex').value;
+    if (sex && String(r.sex || '').toLowerCase() !== sex.toLowerCase()) return false;
+    const age = ageOf(r.birthdate);
+    const mn = document.getElementById('txtFAgeMin').value, mx = document.getElementById('txtFAgeMax').value;
+    if (mn !== '' && (age === null || age < Number(mn))) return false;
+    if (mx !== '' && (age === null || age > Number(mx))) return false;
+    const sectors = Array.from(document.querySelectorAll('#txtFSectors input:checked')).map((c) => c.value);
+    if (sectors.length && !sectors.some((s) => (s === 'senior' && age !== null && age >= 60) || (s === 'pwd' && r.is_pwd) || (s === '4ps' && r.is_4ps)
+      || (s === 'solo_parent' && r.is_solo_parent) || (s === 'voter' && r.voter) || (s === 'youth' && age !== null && age >= 15 && age <= 30) || (s === 'children' && age !== null && age < 18))) return false;
+    if (document.getElementById('txtFHeads').checked && !r.is_head) return false;
+    const orgs = Array.from(document.querySelectorAll('#txtFOrgs input:checked')).map((c) => orgKey(c.value));
+    if (orgs.length) {
+      let ex = {};
+      try { ex = typeof r.extra === 'object' && r.extra ? r.extra : JSON.parse(r.extra || '{}'); } catch (e) { ex = {}; }
+      const mine = (Array.isArray(ex._orgs) ? ex._orgs : []).map(orgKey);
+      if (!orgs.some((o) => mine.includes(o))) return false;
+    }
+    return true;
+  };
+  const countMatches = () => {
+    const m = residents.filter(matches);
+    document.getElementById('txtFCount').textContent = `${m.length} resident(s) match: ${m.filter((r) => norm(r.phone)).length} with a mobile number, ${m.filter((r) => emailOk(r.email)).length} with an email.`;
+  };
+  document.getElementById('txtFilters').addEventListener('input', countMatches);
+  document.getElementById('txtSitio').addEventListener('change', countMatches);
+  document.getElementById('txtAddSitio').addEventListener('click', () => {
+    residents.filter(matches).forEach(pick);
     showTo();
   });
   document.getElementById('txtClear').addEventListener('click', (e) => { e.preventDefault(); chosen.clear(); chosenEmails.clear(); document.getElementById('txtNumbers').value = ''; document.getElementById('txtSendList').innerHTML = ''; showTo(); });

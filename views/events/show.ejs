@@ -20,7 +20,7 @@
   const evWhen = [ev.event_date ? fmtDate(ev.event_date) : '', ev.start_time || '', ev.venue ? 'sa ' + ev.venue : ''].filter(Boolean).join(', ');
   const evMsg = `Paalala: ${ev.title}${evWhen ? ' - ' + evWhen : ''}. Inaanyayahan po ang lahat na dumalo. Dalhin ang inyong Barangay ID para sa attendance.`;
 %>
-<% if (canMessage()) { %><%- include('../partials/sms-box', { title: 'Text a reminder to residents', message: evMsg, sitios, kind: 'event', ref: 'event:' + ev.id, back: '/events/' + ev.id }) %><% } %>
+<% if (canMessage()) { %><%- include('../partials/sms-box', { title: 'Text a reminder to residents', message: evMsg, sitios, audienceOrgs, kind: 'event', ref: 'event:' + ev.id, back: '/events/' + ev.id }) %><% } %>
 
 <div class="row g-3 mb-3">
   <div class="col-md-3"><div class="card p-3 text-center"><div class="display-6 fw-bold"><%= rows.length %></div><div class="small text-muted">attendees</div></div></div>

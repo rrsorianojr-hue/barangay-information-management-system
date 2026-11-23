@@ -128,7 +128,7 @@
         <span class="badge <%= mailProvider === 'gmail' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'gmail' ? 'In use' : 'Not connected' %></span>
       </div>
       <div class="card-body">
-        <p class="small text-muted mb-2">Emails are sent by the barangay's own Gmail account, so they reach the inbox. Free: about <b>100 recipients a day</b>; anything above that is sent automatically the next day. Set up once (about 5 minutes):</p>
+        <p class="small text-muted mb-2">Emails are sent by the barangay's own Gmail account, so they reach the inbox. The website sends as many as Google allows each day and sends the rest automatically the next day. Google allows about <b>100 recipients a day</b> for emails sent through this script from a free Gmail account (the 500 a day applies only when you send from the Gmail app or website yourself; a Google Workspace account allows 1,500). Set up once (about 5 minutes):</p>
         <ol class="small">
           <li>Sign in to the <b>barangay Gmail</b> and open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com &rsaquo; New project</a>.</li>
           <li>Delete what is in the editor and paste the script below (<button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="copyRelay">copy it</button>). Click <b>Save</b>.</li>
@@ -156,6 +156,53 @@
             <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
           </form>
         <% } %>
+
+        <!-- More Gmail accounts, each for certain sitios (each has its own daily allowance) -->
+        <hr class="my-4">
+        <h3 class="h6 mb-1"><i class="fa-solid fa-users-viewfinder me-1"></i>More Gmail accounts for sitios <span class="badge text-bg-light border fw-normal">optional</span></h3>
+        <p class="small text-muted mb-2">Give a sitio its own Gmail (for example the sitio leader's or a sitio office account). Emails to residents of that sitio then go out from that Gmail, using its own daily allowance, and replies to it appear in the Inbox. Sitios without their own Gmail use the barangay Gmail above. Each Gmail is set up the same way, with its own script.</p>
+        <% const taken = {}; emailSenders.forEach((x) => x.sitios.forEach((id) => { taken[id] = x.label; })); %>
+        <% emailSenders.forEach((x) => { %>
+          <div class="border rounded p-2 mb-3" id="sender<%= x.id %>">
+            <form method="post" action="/settings/email-senders/<%= x.id %>">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <input name="label" class="form-control form-control-sm fw-semibold" style="max-width:260px" value="<%= x.label %>" maxlength="80">
+                <span class="small"><% if (x.url && x.email) { %><span class="badge text-bg-success">Connected</span> <%= x.email %><% } else if (x.url) { %><span class="badge text-bg-warning">Link saved, not answering</span><% } else { %><span class="badge text-bg-secondary">Not connected yet</span><% } %></span>
+              </div>
+              <div class="small mb-1">Sitios served by this Gmail:</div>
+              <div class="d-flex flex-wrap gap-2 small mb-2">
+                <% allSitios.forEach((st) => { const mine = x.sitios.includes(st.id); %>
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= st.id %>" <%= mine ? 'checked' : '' %>> <%= st.name %><% if (!mine && taken[st.id]) { %> <span class="text-muted">(now: <%= taken[st.id] %>)</span><% } %></label>
+                <% }) %>
+              </div>
+              <details class="small mb-2" <%= x.url ? '' : 'open' %>>
+                <summary>Set up this Gmail's script</summary>
+                <ol class="mt-1 mb-1">
+                  <li>Sign in to <b>this sitio's Gmail</b> (not the barangay one) and open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com › New project</a>.</li>
+                  <li>Paste the script below (<button type="button" class="btn btn-link btn-sm p-0 align-baseline copy-script" data-target="script<%= x.id %>">copy it</button>), Save, run <b>authorize</b>, then <b>Deploy › New deployment › Web app</b> (Execute as: Me, access: Anyone).</li>
+                  <li>Paste the Web app link here and click Save.</li>
+                </ol>
+                <textarea class="form-control form-control-sm font-monospace mb-1" id="script<%= x.id %>" rows="3" readonly><%= x.script %></textarea>
+                <div class="text-muted">This script has its own private code, different from the barangay Gmail's. Don't share it.</div>
+              </details>
+              <input name="url" class="form-control form-control-sm mb-2" placeholder="<%= x.url ? 'Connected. Paste a new link to replace it.' : 'https://script.google.com/macros/s/.../exec' %>">
+              <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-primary">Save</button>
+                <button class="btn btn-sm btn-outline-danger" name="remove" value="1" onclick="return confirm('Remove this Gmail account? Its sitios will use the barangay Gmail again.')">Remove</button>
+              </div>
+            </form>
+          </div>
+        <% }) %>
+        <form method="post" action="/settings/email-senders" class="border rounded p-2 bg-light">
+          <div class="small fw-semibold mb-1">Add a Gmail account for sitios</div>
+          <input name="label" class="form-control form-control-sm mb-2" maxlength="80" placeholder="Name, e.g. Sitio Alpha Gmail" required>
+          <div class="d-flex flex-wrap gap-2 small mb-2">
+            <% allSitios.forEach((st) => { %>
+              <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= st.id %>"> <%= st.name %><% if (taken[st.id]) { %> <span class="text-muted">(now: <%= taken[st.id] %>)</span><% } %></label>
+            <% }) %>
+          </div>
+          <button class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-plus me-1"></i>Add Gmail account</button>
+        </form>
       </div>
     </div>
 
@@ -185,6 +232,11 @@
   </div>
 </div>
 <script>
+document.querySelectorAll('.copy-script').forEach((b) => b.addEventListener('click', async () => {
+  const t = document.getElementById(b.dataset.target);
+  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
+  b.textContent = 'copied';
+}));
 document.getElementById('copyRelay').addEventListener('click', async (e) => {
   const t = document.getElementById('relayScript');
   try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }

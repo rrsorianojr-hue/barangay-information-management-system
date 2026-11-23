@@ -118,10 +118,15 @@ router.post('/sms/send', async (req, res) => {
     if (!bySms && !byEmail) throw new u.UserError('Tick "Text" or "Email" (or both).');
     if (!String(req.body.message || '').trim()) throw new u.UserError('Please write the message.');
     const sitioIds = req.body.audience === 'residents' ? messaging.scopeSitios(req.user, req.body.sitio_ids) : null;
+    // Residents of the sitios who match the filters (sex, age, sectors, household heads, organizations).
+    const audience = require('../lib/audience');
+    const filters = audience.parse(req.body);
+    const matched = sitioIds ? await audience.find(sitioIds, filters) : [];
     const out = [];
+    if (sitioIds && !audience.isEmpty(filters)) out.push(`Filters: ${audience.describe(filters)} (${matched.length} resident(s)).`);
     let bad = false;
     if (bySms) {
-      const residents = sitioIds ? await residentNumbers(sitioIds) : [];
+      const residents = matched.map((r) => r.phone).filter(Boolean);
       const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
       if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
       if (typed.allowed.length) {
@@ -133,8 +138,7 @@ router.post('/sms/send', async (req, res) => {
     }
     if (byEmail) {
       const typedEmails = String(`${req.body.emails || ''},${req.body.numbers || ''}`).split(/[,;\s]+/).filter((x) => x.includes('@'));
-      const residentEmails = sitioIds ? (await db.q(`SELECT email FROM residents WHERE status='active' AND email IS NOT NULL AND email <> ''
-        AND (cardinality($1::int[]) = 0 OR sitio_id = ANY($1::int[]))`, [sitioIds])).map((x) => x.email) : [];
+      const residentEmails = matched.map((r) => r.email).filter(Boolean);
       const r = await messaging.emailMany(req.user, { subject: u.clean(req.body.subject), body: String(req.body.message).trim().slice(0, 5000), emails: [...typedEmails, ...residentEmails] });
       if (r.total) await u.audit(req, 'sent email', String(req.body.kind || 'email'), null, `${r.total} address(es)`);
       out.push(messaging.emailSummary(r));
@@ -196,8 +200,7 @@ router.post('/contact/email', async (req, res) => {
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p></div>`;
   // Same waiting list as the newsletter: each resident gets a hidden (BCC) copy; over the Gmail allowance waits for tomorrow.
   const queue = require('../lib/email-queue');
-  const item = await queue.add({ subject, html, text: `${message}\n\nBarangay ${settings.barangay || ''}`, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
-  const out = (await queue.run()).find((x) => x.id === item.id) || { sent: 0, total: people.length, waiting: people.length };
+  const out = await queue.sendNow({ subject, html, text: `${message}\n\nBarangay ${settings.barangay || ''}`, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
   await u.audit(req, 'emailed', 'residents', null, `"${subject}" to ${people.length} resident(s)`);
   u.flash(req, out.error ? 'warning' : 'success', `Email sent to ${out.sent} of ${out.total} resident(s).${out.waiting && !out.error ? ` ${out.waiting} more will be sent automatically when the daily email allowance resets.` : ''}${out.error ? ' Not sent yet: ' + out.error : ''}`);
   res.redirect(back);
@@ -211,26 +214,25 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   // Tabs: text messages (phone) and emails; optionally only conversations where the person replied.
   const tab = ['sms', 'email'].includes(req.query.tab) ? req.query.tab : (channel || 'sms');
   const repliesOnly = req.query.replies === '1';
-  // Default: one list of all messages in the order they happened. "By person" groups them per contact.
-  const view = channel && contact ? 'people' : (req.query.view === 'people' ? 'people' : 'time');
+  // Like a phone's messaging app / Gmail: people on the left (latest on top), the conversation on the right.
   const conv = await inbox.conversations(tab, repliesOnly);
-  const feed = view === 'time' ? await inbox.timeline(tab, repliesOnly) : [];
-  if (view === 'time' && feed.some((m) => m.direction === 'in' && !m.read_at)) {
-    await db.q("UPDATE inbox_messages SET read_at=now() WHERE channel=$1 AND direction='in' AND read_at IS NULL", [tab]);
-    res.locals.inboxUnread = await inbox.unreadCount();
-  }
   let messages = [];
   let current = null;
-  if (channel && contact) {
+  const picked = !!(channel && contact);
+  if (picked) {
     messages = await inbox.thread(channel, contact);
     current = conv.find((c) => c.channel === channel && c.contact === contact) || { channel, contact };
     await inbox.markRead(channel, contact);
     res.locals.inboxUnread = await inbox.unreadCount();
+  } else if (conv.length) {
+    // On a computer the latest conversation shows right away (not marked read until opened).
+    current = conv[0];
+    messages = await inbox.thread(current.channel, current.contact);
   }
   const settings = res.locals.settings || {};
   res.render('inbox', {
     title: 'Inbox',
-    conv, messages, current, tab, repliesOnly, view, feed,
+    conv, messages, current, tab, repliesOnly, picked,
     counts: await inbox.status(),
     smsReady: !!(await sms.config(settings)),
     smsRepliesOn: settings.sms_replies_on === '1',
@@ -293,6 +295,15 @@ router.post('/inbox/check', u.requireAdmin, async (req, res) => {
   res.redirect('/inbox');
 });
 
+// How many residents a "send to residents" choice reaches (sitios + filters), for the Count button.
+router.post('/audience/count', express.json(), async (req, res) => {
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) return res.status(403).json({ ok: false, error: messaging.DENIED });
+  const audience = require('../lib/audience');
+  const rows = await audience.find(messaging.scopeSitios(req.user, (req.body || {}).sitio_ids), audience.parse(req.body || {}));
+  res.json({ ok: true, people: rows.length, numbers: rows.filter((r) => sms.normalize(r.phone)).length, emails: rows.filter((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || '').trim())).length });
+});
+
 // ---------- Scheduled and recurring texts / emails ----------
 const schedule = require('../lib/schedule');
 const canManage = (user, s) => user.role === 'admin' || s.created_by === user.id;
@@ -323,6 +334,7 @@ async function scheduleForm(req) {
     sitio_ids: sitioIds.join(',') || null, contacts: contacts || null,
     subject: u.clean(b.subject) || null, body: body.slice(0, 5000), frequency,
     start_date: b.start_date, send_time: sendTime, end_date: endDate,
+    filters: audience === 'residents' && !require('../lib/audience').isEmpty(require('../lib/audience').parse(b)) ? JSON.stringify(require('../lib/audience').parse(b)) : null,
   };
   row.next_run_at = schedule.firstRun(row);
   row.active = true;
@@ -339,8 +351,12 @@ router.get('/messages/scheduled', async (req, res) => {
   const sitios = (await db.q('SELECT id, name FROM sitios ORDER BY name')).filter((x) => scope === null || scope.includes(x.id));
   const edit = req.query.edit ? items.find((x) => String(x.id) === String(req.query.edit)) : null;
   const settings = await u.getSettings();
+  const audience = require('../lib/audience');
+  const parseF = (x) => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
+  items.forEach((x) => { x.filterText = audience.describe(parseF(x.filters)); });
   res.render('messages-scheduled', {
     title: 'Scheduled messages', items, sitios, edit, FREQ: schedule.FREQ, limited: scope !== null,
+    audienceOrgs: await audience.orgNames(), editFilters: edit ? audience.toForm(parseF(edit.filters)) : {},
     sitioNames: Object.fromEntries((await db.q('SELECT id, name FROM sitios')).map((x) => [x.id, x.name])),
     smsReady: !!(await sms.config(settings)), emailReady: !!(await require('../lib/mailer').config().catch(() => null)),
     today: schedule.phDate(new Date()),
