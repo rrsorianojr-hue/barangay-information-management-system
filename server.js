@@ -37,6 +37,9 @@ async function main() {
     secure: useSecureCookie,
   }));
 
+  // The "AI writes in" choice (cookie / header) applies to every AI request made while handling this request.
+  app.use(require('./lib/ai').languageMiddleware);
+
   app.use((req, res, next) => {
     res.set('X-Frame-Options', 'DENY');
     res.set('X-Content-Type-Options', 'nosniff');

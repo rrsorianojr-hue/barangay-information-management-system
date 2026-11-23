@@ -259,7 +259,7 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
   }
   function addButton(host, getText, setText, label, long) {
     var bar = document.createElement('div');
-    bar.className = 'd-flex gap-2 align-items-center mt-1 small';
+    bar.className = 'd-flex flex-wrap gap-2 align-items-center mt-1 small';
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-link btn-sm p-0 text-decoration-none';
@@ -320,7 +320,9 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
       });
     });
     bar.appendChild(guide);
-    bar.appendChild(btn); bar.appendChild(undo); bar.appendChild(msg);
+    bar.appendChild(btn); bar.appendChild(undo);
+    if (window.BimsAiLang) bar.appendChild(window.BimsAiLang.control());
+    bar.appendChild(msg);
     host.insertAdjacentElement('afterend', bar);
   }
   document.querySelectorAll('textarea:not([readonly]):not([disabled])').forEach(function (ta) {
@@ -334,7 +336,7 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
   document.querySelectorAll('.rich-wrap').forEach(function (wrap) {
     var ed = wrap.querySelector('.editor');
     var field = wrap.querySelector('textarea');
-    if (!ed || !field || document.getElementById('aiFormatTplBtn')) return;
+    if (!ed || !field || document.getElementById('aiFormatTplBtn') || wrap.closest('[data-no-ai]')) return;
     addButton(wrap, function () { return ed.innerText.trim(); }, function (v) {
       ed.innerHTML = String(v).split(/\n{2,}/).map(function (p) { return '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>'; }).join('');
       field.value = ed.innerHTML;

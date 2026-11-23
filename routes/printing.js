@@ -1341,28 +1341,25 @@ router.post('/ai/field-write', u.requireStaff, express.json(), async (req, res) 
 
 router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res) => {
   try {
-    const { moduleName = 'Newsletter', fieldName = 'message', fieldLabel = 'Newsletter content', currentValue = '', long = false } = req.body || {};
-    // Use the suggestFieldValue function but adapt for newsletter context
-    // If moduleName is Newsletter, generate full message content using improveText
-    let result;
-    if (moduleName === 'Newsletter' || moduleName === 'Newsletter Email') {
-      // Generate full message content using improveText
-      result = await ai.improveText({
-        text: currentValue,
-        mode: 'expand',
-        fieldLabel: fieldLabel,
-      });
-      // improveText returns { result: text }, but frontend expects { suggestion: ... }
-      result = { suggestion: result.result || String(result) };
-    } else {
-      result = await ai.suggestFieldValue(req.body);
-    }
-    res.json({ ok: true, ...result });
+    res.json({ ok: true, ...(await ai.suggestFieldValue(req.body || {})) });
   } catch (err) {
-    res.status(err instanceof u.UserError ? 400 : 500).json({
-      ok: false,
-      error: err.message || 'Could not generate suggestion.',
-    });
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not get a suggestion.' });
+  }
+});
+
+// Newsletter: subject suggestions, and writing / improving / translating the message.
+router.post('/ai/newsletter-subject', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await ai.newsletterSubjects(req.body || {})) });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not suggest a subject.' });
+  }
+});
+router.post('/ai/newsletter-write', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await ai.newsletterWrite(req.body || {})) });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not write the message.' });
   }
 });
 

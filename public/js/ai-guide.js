@@ -26,6 +26,7 @@
       panel.innerHTML = `
         <div class="small mb-1"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i><b>${esc(opts.label)}</b> &mdash; ${esc(q.intro || '')}</div>
         <div class="small text-muted mb-2">Answer what you can, in English, Tagalog or Bisaya. You may also skip and let the AI suggest.</div>
+        <div class="mb-2" data-ai-lang-slot></div>
         ${qs.map((t, i) => `<label class="d-block small mb-1">${esc(t)}
           <input class="form-control form-control-sm bims-guide-a" data-q="${esc(t)}" placeholder="${esc((q.examples || [])[i] ? 'e.g. ' + q.examples[i] : '')}"></label>`).join('')}
         <div class="d-flex flex-wrap gap-2 mt-2">
@@ -34,6 +35,7 @@
           <button type="button" class="btn btn-sm btn-link text-secondary bims-guide-close">Close</button>
         </div>
         <div class="bims-guide-out mt-2"></div>`;
+      panel.querySelectorAll('[data-ai-lang-slot]').forEach((slot) => { if (window.BimsAiLang) slot.appendChild(window.BimsAiLang.control()); });
       const out = panel.querySelector('.bims-guide-out');
       const write = (withAnswers) => {
         const answers = withAnswers ? Array.from(panel.querySelectorAll('.bims-guide-a')).map((i) => ({ q: i.dataset.q, a: i.value })) : [];

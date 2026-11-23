@@ -373,11 +373,15 @@ document.addEventListener('DOMContentLoaded', function () {
       <button type="button" class="bims-ai-pill" data-mode="shorten" title="Condense into a short summary">
         <i class="fa-solid fa-compress text-muted"></i>Shorten
       </button>
+      <button type="button" class="bims-ai-pill" data-mode="translate" title="Translate into the language chosen in 'AI writes in'">
+        <i class="fa-solid fa-language text-primary"></i>Translate
+      </button>
       <button type="button" class="bims-ai-pill bims-ai-undo d-none" title="Revert to text before AI edit">
         <i class="fa-solid fa-rotate-left"></i>Undo AI
       </button>
     `;
 
+    if (window.BimsAiLang) bar.appendChild(window.BimsAiLang.control());
     targetEl.parentNode.insertBefore(bar, targetEl);
 
     bar.querySelectorAll('[data-mode]').forEach((btn) => {

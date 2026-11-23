@@ -1,4 +1,9 @@
 <%- include('../partials/head') %>
+<style>
+  .nl-ai { background: #f5f9ff; border: 1px solid #dbeafe; border-radius: 8px; padding: 6px 8px; }
+  .nl-ai .btn { font-size: 13px; }
+  .nl-subject-pick { cursor: pointer; text-align: left; white-space: normal; }
+</style>
 
 <div class="page-head">
   <div>
@@ -10,21 +15,32 @@
 <div class="row g-4">
   <div class="col-lg-7">
     <div class="card">
-      <div class="card-header fw-semibold"><i class="fa-solid fa-paper-plane me-1"></i> 1. Write and send</div>
+      <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="fa-solid fa-paper-plane me-1"></i> 1. Write and send</span>
+        <span data-ai-lang-slot title="The AI writes the subject and message in this language, even if your notes are in Bisaya or Tagalog"></span>
+      </div>
       <div class="card-body">
         <form method="post" action="/newsletter" id="newsletterForm" enctype="multipart/form-data">
           <div class="mb-3">
-            <div class="d-flex justify-content-between align-items-end mb-1">
-              <label class="form-label mb-0">Subject</label>
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="aiSubject"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Suggest subject</button>
+            <label class="form-label mb-1" for="subjectInput">Subject</label>
+            <div class="input-group">
+              <input name="subject" id="subjectInput" class="form-control" maxlength="150" required placeholder="What is this email about? (any language)">
+              <button type="button" class="btn btn-outline-primary" id="aiSubject"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Suggest subject</button>
             </div>
-            <input name="subject" id="subjectInput" class="form-control" maxlength="150" required>
+            <div id="subjectPicks" class="d-flex flex-column gap-1 mt-2"></div>
           </div>
-          <div class="mb-3">
-            <div class="d-flex justify-content-between align-items-end">
-              <label class="form-label mb-1">Message</label>
-              <button type="button" class="btn btn-sm btn-outline-secondary mb-1" id="aiDraft"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Help me write</button>
+
+          <div class="mb-3" data-no-ai>
+            <label class="form-label mb-1">Message</label>
+            <div class="nl-ai d-flex flex-wrap align-items-center gap-2 mb-2">
+              <button type="button" class="btn btn-sm btn-primary" id="aiDraft" title="The AI asks a few questions, then writes the message"><i class="fa-solid fa-lightbulb me-1"></i>Help me write</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" data-nl-ai="draft" title="Write the email from the subject and the notes typed in the message box"><i class="fa-solid fa-pen-nib me-1"></i>Write from my notes</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-nl-ai="improve" title="Make the message clearer and fix grammar"><i class="fa-solid fa-spell-check me-1"></i>Improve</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-nl-ai="translate" title="Translate the message into the language chosen above"><i class="fa-solid fa-language me-1"></i>Translate</button>
+              <button type="button" class="btn btn-sm btn-link text-secondary d-none" id="aiUndo"><i class="fa-solid fa-rotate-left me-1"></i>Undo</button>
+              <span class="small text-muted" id="aiMsg">Type notes in any language (English, Tagalog or Bisaya); the AI writes in the language you choose.</span>
             </div>
+            <div id="aiGuideAnchor"></div>
             <%- include('../partials/rich', { name: 'message', value: '' }) %>
             <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
               <label class="btn btn-sm btn-outline-secondary mb-0"><i class="fa-regular fa-image me-1"></i>Insert picture
@@ -37,7 +53,6 @@
             <label class="form-label"><i class="fa-solid fa-paperclip me-1"></i>Attachments <span class="text-muted small">(optional, up to 10 MB each)</span></label>
             <input type="file" name="attachments" class="form-control" multiple>
           </div>
-
           <div class="mb-3">
             <label class="form-label">Send to</label>
             <div class="small text-muted mb-1">Leave all unticked to send to every sitio.</div>
@@ -150,113 +165,131 @@
         <% } %>
       </div>
     </div>
-    <script>
-      document.getElementById('copyRelay').addEventListener('click', async (e) => {
-        const t = document.getElementById('relayScript');
-        try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
-        e.target.textContent = 'copied';
-<!-- Gmail relay only - Brevo and SMTP require domains not available on free plan -->
-<div class="card mb-4 border-primary">
+
+    <div class="card">
       <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-brands fa-google me-1"></i> 2. Barangay Gmail (free, recommended)</span>
-        <span class="badge <%= mailProvider === 'gmail' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'gmail' ? 'In use' : 'Not connected' %></span>
+        <span><i class="fa-brands fa-facebook me-1"></i> 3. Facebook Page</span>
+        <span class="badge <%= fbReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= fbReady ? 'Connected' : 'Not connected' %></span>
       </div>
       <div class="card-body">
-        <p class="small text-muted">Emails are sent by the barangay's own Gmail account, so they reach the inbox. Free: about <b>100 recipients a day</b>; anything above that is sent automatically the next day. Set up once (about 5 minutes):</p>
-        <ol class="small">
-          <li>Sign in to the <b>barangay Gmail</b> and open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com &rsaquo; New project</a>.</li>
-          <li>Delete what is in the editor and paste the script below (<button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="copyRelay">copy it</button>). Click <b>Save</b>.</li>
-          <li>At the top, choose the function <b>authorize</b> and click <b>Run</b>. Allow access (if Google says "unverified app", click <i>Advanced &rsaquo; Go to project</i>; it is your own script).</li>
-          <li>Click <b>Deploy &rsaquo; New deployment</b>, type <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click Deploy.</li>
-          <li>Copy the <b>Web app URL</b> and paste it below.</li>
-        </ol>
-        <textarea class="form-control form-control-sm font-monospace mb-2" id="relayScript" rows="4" readonly><%= relayScript %></textarea>
-        <div class="small text-muted mb-2">The script contains this website's private code. Don't share it.</div>
-        <form method="post" action="/newsletter/gmail-relay">
-          <label class="form-label small mb-0">Web app URL</label>
-          <input name="relay_url" class="form-control form-control-sm mb-2" placeholder="<%= relaySet ? 'Connected. Paste a new link to replace it.' : 'https://script.google.com/macros/s/.../exec' %>">
-          <label class="form-label small mb-0">Sender name</label>
-          <input name="sender_name" class="form-control form-control-sm mb-2" value="<%= settings.mail_sender_name || ('Barangay ' + (settings.barangay || '')) %>">
-          <% if (settings.gmail_relay_email && relaySet) { %><div class="small mb-2">Sending as <b><%= settings.gmail_relay_email %></b></div><% } %>
-          <div class="d-flex gap-2">
-            <button class="btn btn-sm btn-primary">Connect Gmail</button>
-            <% if (relaySet) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1">Disconnect</button><% } %>
+        <p class="small text-muted">Needs a <strong>Page access token</strong> with the <code>pages_manage_posts</code> permission, made by a Page admin in Meta for Developers (Graph API Explorer &rarr; choose the Page &rarr; generate token, then extend it to a long-lived token). The Page ID is under the Page's About &rarr; Page transparency.</p>
+        <form method="post" action="/newsletter/facebook">
+          <label class="form-label small mb-0">Page ID</label>
+          <input name="fb_page_id" class="form-control form-control-sm mb-2" value="<%= fbPageId %>">
+          <label class="form-label small mb-0">Page access token</label>
+          <input name="fb_page_token" type="password" class="form-control form-control-sm" autocomplete="off" placeholder="<%= fbReady ? 'Saved. Leave blank to keep it.' : 'Paste the token' %>">
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-sm btn-primary">Save and check</button>
+            <% if (fbReady) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect the Facebook Page?')">Disconnect</button><% } %>
           </div>
         </form>
-        <% if (smtpReady) { %>
-          <form method="post" action="/newsletter/test-email" class="d-flex gap-2 mt-3">
-            <input name="to" type="email" class="form-control form-control-sm" placeholder="Send a test to (default: the barangay email)">
-            <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
-          </form>
-        <% } %>
+        <hr>
+        <p class="small mb-2"><b>Using a personal Facebook account?</b> Facebook does not let any app post to a personal account by itself. Use this button: it copies the message and opens Facebook's share box, where you paste it and click Post.</p>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="fbPersonalShare"><i class="fa-brands fa-facebook me-1"></i>Copy message and open Facebook</button>
+        <p class="small text-muted mt-3 mb-0">The Facebook link shown on the public website is set in Website content.</p>
       </div>
     </div>
+  </div>
 </div>
 
 <script>
-(function() {
+document.getElementById('copyRelay').addEventListener('click', async (e) => {
+  const t = document.getElementById('relayScript');
+  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
+  e.target.textContent = 'copied';
+});
+</script>
+
+<script>
+// AI for the newsletter: subject suggestions; guided writing; write / improve / translate the message.
+// The result language follows "AI writes in" (even when the notes are in Bisaya or Tagalog).
+document.addEventListener('DOMContentLoaded', function () {
   const form = document.getElementById('newsletterForm');
-  const subjectInput = document.getElementById('subjectInput');
-  const aiDraftBtn = document.getElementById('aiDraft');
-  const aiSubjectBtn = document.getElementById('aiSubject');
+  const subject = document.getElementById('subjectInput');
+  const editor = form.querySelector('.rich-wrap .editor');
+  const field = form.querySelector('.rich-wrap textarea');
+  const msg = document.getElementById('aiMsg');
+  const undo = document.getElementById('aiUndo');
+  const picks = document.getElementById('subjectPicks');
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let before = null;
 
-  // AI draft for the message body
-  aiDraftBtn?.addEventListener('click', async (e) => {
-    const editor = form.querySelector('.rich-wrap .editor');
-    if (!editor) { alert('Rich text editor not found.'); return; }
-    const notes = (subjectInput.value + '\n' + editor.innerText).trim();
-    if (!notes) { alert('Type a subject or a few notes first.'); return; }
-
-    aiDraftBtn.disabled = true;
-    const originalHtml = aiDraftBtn.innerHTML;
-    aiDraftBtn.innerHTML = 'Writing...';
-
-    try {
-      const r = await fetch('/ai/field-suggest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter message', currentValue: notes, long: true }),
-      });
-      const data = await r.json();
-      if (!data.ok) throw new Error(data.error || 'No suggestion.');
-      const html = String(data.suggestion || '').split(/\n{2,}/).map((p) => '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('');
-      editor.innerHTML = html;
-      form.message.value = html;
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      aiDraftBtn.disabled = false;
-      aiDraftBtn.innerHTML = originalHtml;
-    }
+  const post = async (url, body) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({ ok: false, error: 'The server did not answer. Please try again.' }));
+    if (!data.ok) throw new Error(data.error || 'The AI could not help this time.');
+    return data;
+  };
+  const busy = (btn, on, label) => {
+    if (on) { btn.dataset.html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>' + label; }
+    else { btn.disabled = false; if (btn.dataset.html) btn.innerHTML = btn.dataset.html; }
+  };
+  const setMessage = (html) => {
+    before = editor.innerHTML;
+    editor.innerHTML = html;
+    field.value = html;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    undo.classList.remove('d-none');
+  };
+  undo.addEventListener('click', () => {
+    if (before === null) return;
+    editor.innerHTML = before; field.value = before; before = null;
+    undo.classList.add('d-none');
+    msg.textContent = 'Back to your text.';
   });
 
-  // AI suggestion for the subject
-  aiSubjectBtn?.addEventListener('click', async (e) => {
-    const editor = form.querySelector('.rich-wrap .editor');
-    const notes = (subjectInput.value + '\n' + (editor ? editor.innerText : '')).trim();
-    if (!notes) { alert('Type a few notes in the message area first.'); return; }
-
-    aiSubjectBtn.disabled = true;
-    const originalHtml = aiSubjectBtn.innerHTML;
-    aiSubjectBtn.innerHTML = 'Thinking...';
-
+  // Suggest subject: three choices; click one to use it.
+  document.getElementById('aiSubject').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (!subject.value.trim() && !editor.innerText.trim()) { msg.textContent = 'Type a few words in the subject or the message first.'; subject.focus(); return; }
+    busy(btn, true, 'Thinking...');
+    picks.innerHTML = '';
     try {
-      const r = await fetch('/ai/field-suggest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter subject line', currentValue: notes, long: false }),
-      });
-      const data = await r.json();
-      if (!data.ok) throw new Error(data.error || 'No suggestion.');
-      subjectInput.value = data.suggestion;
+      const data = await post('/ai/newsletter-subject', { subject: subject.value, notes: editor.innerText });
+      picks.innerHTML = '<div class="small text-muted">Click a subject to use it:</div>' + data.subjects.map((s) =>
+        `<button type="button" class="btn btn-sm btn-outline-secondary nl-subject-pick" data-s="${esc(s)}">${esc(s)}</button>`).join('');
     } catch (err) {
-      alert(err.message);
-    } finally {
-      aiSubjectBtn.disabled = false;
-      aiSubjectBtn.innerHTML = originalHtml;
-    }
+      picks.innerHTML = `<div class="small text-danger">${esc(err.message)}</div>`;
+    } finally { busy(btn, false); }
   });
-})();
+  picks.addEventListener('click', (e) => {
+    const b = e.target.closest('.nl-subject-pick');
+    if (!b) return;
+    subject.value = b.dataset.s;
+    picks.innerHTML = '';
+  });
+
+  // Help me write: the AI asks a few questions about the email, then writes it (reviewed before use).
+  document.getElementById('aiDraft').addEventListener('click', () => {
+    if (!window.BimsAiGuide) { msg.textContent = 'The AI helper did not load. Reload the page.'; return; }
+    window.BimsAiGuide.open({
+      anchor: document.getElementById('aiGuideAnchor'),
+      section: 'Newsletter email to residents',
+      label: 'Email message' + (subject.value ? ' about: ' + subject.value : ''),
+      long: true,
+      html: true,
+      getContext: () => ({ Subject: subject.value }),
+      getCurrent: () => editor.innerText,
+      apply: (html) => { setMessage(html); msg.textContent = 'Review the message before sending.'; },
+    });
+  });
+
+  // Write from my notes / Improve / Translate.
+  form.querySelectorAll('[data-nl-ai]').forEach((btn) => btn.addEventListener('click', async () => {
+    const mode = btn.dataset.nlAi;
+    if (mode === 'draft' && !subject.value.trim() && !editor.innerText.trim()) { msg.textContent = 'Type the subject or a few notes in the message box first.'; return; }
+    if (mode !== 'draft' && !editor.innerText.trim()) { msg.textContent = 'Write or paste the message first.'; return; }
+    busy(btn, true, mode === 'translate' ? 'Translating...' : 'Writing...');
+    msg.textContent = '';
+    try {
+      const data = await post('/ai/newsletter-write', { subject: subject.value, notes: editor.innerHTML, mode });
+      setMessage(data.html);
+      msg.textContent = 'Review the message before sending. "Undo" brings back your text.';
+    } catch (err) {
+      msg.textContent = err.message;
+    } finally { busy(btn, false); }
+  }));
+});
 </script>
 
 <script>
@@ -293,9 +326,8 @@
 <script>
 document.getElementById('fbPersonalShare').addEventListener('click', async () => {
   const f = document.getElementById('newsletterForm');
-  const text = [f.subject.value, f.message.value].filter(Boolean).join('
-
-');
+  const editor = f.querySelector('.rich-wrap .editor');
+  const text = [f.subject.value, editor ? editor.innerText : ''].filter(Boolean).join('\n\n');
   if (!text.trim()) { alert('Write the subject and message first.'); return; }
   try { await navigator.clipboard.writeText(text); } catch (e) { /* clipboard blocked */ }
   window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(location.origin + '/news'), 'fbshare', 'width=640,height=560');
