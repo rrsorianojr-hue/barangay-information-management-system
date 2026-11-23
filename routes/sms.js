@@ -211,7 +211,14 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   // Tabs: text messages (phone) and emails; optionally only conversations where the person replied.
   const tab = ['sms', 'email'].includes(req.query.tab) ? req.query.tab : (channel || 'sms');
   const repliesOnly = req.query.replies === '1';
+  // Default: one list of all messages in the order they happened. "By person" groups them per contact.
+  const view = channel && contact ? 'people' : (req.query.view === 'people' ? 'people' : 'time');
   const conv = await inbox.conversations(tab, repliesOnly);
+  const feed = view === 'time' ? await inbox.timeline(tab, repliesOnly) : [];
+  if (view === 'time' && feed.some((m) => m.direction === 'in' && !m.read_at)) {
+    await db.q("UPDATE inbox_messages SET read_at=now() WHERE channel=$1 AND direction='in' AND read_at IS NULL", [tab]);
+    res.locals.inboxUnread = await inbox.unreadCount();
+  }
   let messages = [];
   let current = null;
   if (channel && contact) {
@@ -223,7 +230,7 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   const settings = res.locals.settings || {};
   res.render('inbox', {
     title: 'Inbox',
-    conv, messages, current, tab, repliesOnly,
+    conv, messages, current, tab, repliesOnly, view, feed,
     counts: await inbox.status(),
     smsReady: !!(await sms.config(settings)),
     smsRepliesOn: settings.sms_replies_on === '1',

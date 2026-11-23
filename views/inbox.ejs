@@ -17,22 +17,53 @@
     <% } else { %>checked every 30 seconds (needs the updated Gmail script, version 2)<% } %></span>
 </div>
 
-<% const SOURCE = { newsletter: 'Newsletter', event: 'Event reminder', kp: 'KP notice', notice: 'Request update', resident: 'Message', group: 'Group message', 'inbox reply': 'Reply', 'field app': 'Field app', test: 'Test', manual: 'Message' }; %>
+<% const SOURCE = { newsletter: 'Newsletter', event: 'Event reminder', kp: 'KP notice', notice: 'Request update', resident: 'Message', group: 'Group message', 'inbox reply': 'Reply', 'field app': 'Field app', scheduled: 'Scheduled message', test: 'Test', manual: 'Message' }; %>
 <ul class="nav nav-tabs mb-3">
   <% [['sms', 'fa-comment-sms', 'Text messages (phone)', counts.sms], ['email', 'fa-envelope', 'Emails', counts.email]].forEach(([t, icon, label, n]) => { %>
-    <li class="nav-item"><a class="nav-link <%= tab === t ? 'active' : '' %>" href="/inbox?tab=<%= t %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (n) { %> <span class="badge text-bg-danger"><%= n %> new</span><% } %></a></li>
+    <li class="nav-item"><a class="nav-link <%= tab === t ? 'active' : '' %>" href="/inbox?tab=<%= t %><%= repliesOnly ? '&replies=1' : '' %><%= view === 'people' ? '&view=people' : '' %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (n) { %> <span class="badge text-bg-danger"><%= n %> new</span><% } %></a></li>
   <% }) %>
-  <li class="nav-item ms-auto">
-    <a class="nav-link small <%= repliesOnly ? 'fw-semibold' : '' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '' : '&replies=1' %>"><i class="fa-solid fa-filter me-1"></i><%= repliesOnly ? 'Showing: with replies only (show all)' : 'Showing: all sent and received (only with replies)' %></a>
+  <li class="nav-item ms-auto d-flex align-items-center">
+    <div class="btn-group btn-group-sm me-2" role="group" aria-label="How to list messages">
+      <a class="btn <%= view === 'time' ? 'btn-primary' : 'btn-outline-primary' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid fa-list-ol me-1"></i>In time order</a>
+      <a class="btn <%= view === 'people' ? 'btn-primary' : 'btn-outline-primary' %>" href="/inbox?tab=<%= tab %>&view=people<%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid fa-user-group me-1"></i>By person</a>
+    </div>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link small <%= repliesOnly ? 'fw-semibold' : '' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '' : '&replies=1' %><%= view === 'people' ? '&view=people' : '' %>"><i class="fa-solid fa-filter me-1"></i><%= repliesOnly ? 'Showing: with replies only (show all)' : 'Showing: all sent and received (only with replies)' %></a>
   </li>
 </ul>
 
+<% if (view === 'time') { %>
+<!-- Every message in the order it happened (sent, then the reply...), latest at the bottom -->
+<div class="card">
+  <div class="card-body" style="max-height:72vh; overflow:auto; background:#f7f9fc" id="feedBox">
+    <% let lastDay = ''; feed.forEach((m) => { const mine = m.direction === 'out'; const who = m.name || m.contact;
+         const day = new Date(m.created_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); %>
+      <% if (day !== lastDay) { lastDay = day; %><div class="text-center small text-muted my-2"><span class="badge text-bg-light border"><%= day %></span></div><% } %>
+      <div class="d-flex <%= mine ? 'justify-content-end' : '' %> mb-2">
+        <div class="p-2 rounded-3 <%= mine ? 'text-white' : 'bg-white border' %>" style="max-width:80%; <%= mine ? 'background:var(--navy)' : '' %>">
+          <div class="small fw-semibold"><%= mine ? 'Barangay → ' + who : who + ' → Barangay' %><% if (!mine && !m.read_at) { %> <span class="badge text-bg-danger">new</span><% } %></div>
+          <% if (m.subject && tab === 'email') { %><div class="small"><%= m.subject %></div><% } %>
+          <div style="white-space:pre-wrap"><%= m.body %></div>
+          <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>">
+            <%= new Date(m.created_at).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }) %><%= mine && m.source ? ' · ' + (SOURCE[m.source] || m.source) : '' %><%= mine && m.username ? ' · ' + m.username : '' %>
+            · <a class="<%= mine ? 'text-white' : '' %>" href="/inbox?tab=<%= m.channel %>&channel=<%= m.channel %>&contact=<%= encodeURIComponent(m.contact) %>"><%= mine ? 'Open conversation' : 'Reply' %></a>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+    <% if (!feed.length) { %><div class="text-muted small text-center py-4"><%= repliesOnly ? 'No replies yet.' : 'Nothing sent or received yet by ' + (tab === 'sms' ? 'text.' : 'email.') %></div><% } %>
+  </div>
+  <div class="card-footer small text-muted">Oldest at the top, latest at the bottom (last 300 messages). Click "Reply" to answer that person.</div>
+</div>
+<script>document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('feedBox'); if (b) b.scrollTop = b.scrollHeight; });</script>
+<% } else { %>
 <div class="row g-3">
   <div class="col-lg-4">
     <div class="card">
       <div class="list-group list-group-flush" style="max-height:70vh; overflow:auto">
         <% conv.forEach((c) => { const on = current && current.channel === c.channel && current.contact === c.contact; %>
-          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?tab=<%= c.channel %>&channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %><%= repliesOnly ? '&replies=1' : '' %>">
+          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?tab=<%= c.channel %>&view=people&channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %><%= repliesOnly ? '&replies=1' : '' %>">
             <div class="d-flex justify-content-between gap-2">
               <span class="fw-semibold text-truncate"><i class="fa-solid <%= c.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= c.name || c.contact %></span>
               <% if (c.unread) { %><span class="badge text-bg-danger"><%= c.unread %> new</span><% } %>
@@ -118,6 +149,7 @@
     <% } %>
   </div>
 </div>
+<% } %>
 <script>
 // Live: when a new text or email arrives, the page refreshes itself (unless you are typing a reply).
 (function () {
