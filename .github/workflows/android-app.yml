@@ -58,10 +58,6 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Android SDK
-        if: steps.key.outputs.ready == 'yes'
-        uses: android-actions/setup-android@v3
-
       - name: Android SDK 35 platform
         if: steps.key.outputs.ready == 'yes'
         run: |
