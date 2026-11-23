@@ -307,6 +307,23 @@ async function ensureMigrations() {
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_venue TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_parties BOOLEAN DEFAULT true',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notice_lang TEXT',
+    // Service of KP notices (officer's return): who received a summons / notice / subpoena, when and how.
+    `CREATE TABLE IF NOT EXISTS kp_service (
+      id SERIAL PRIMARY KEY,
+      incident_id INT REFERENCES incidents(id) ON DELETE CASCADE,
+      form TEXT,
+      served_to TEXT,
+      served_to_name TEXT,
+      served_date TEXT,
+      served_time TEXT,
+      how TEXT,
+      received_by TEXT,
+      relation TEXT,
+      served_by TEXT,
+      note TEXT,
+      created_by INT,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
     // The resident a text was meant for (a number can be shared by family members).
     'ALTER TABLE sms_queue ADD COLUMN IF NOT EXISTS resident_id INT',
     // Signatures (drawn or uploaded, background removed): officials by name, and each resident's own.

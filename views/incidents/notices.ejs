@@ -40,6 +40,23 @@
       <% }) %>
     </div>
   <% }) %>
+  <h2 class="h6 text-navy mt-4 mb-1">Notices for each KP form</h2>
+  <div class="small text-muted mb-2">Offered on the case page when that form is chosen, only to the people the form concerns. Open one form to change its wording.</div>
+  <div class="accordion" id="kpFormAcc">
+    <% Object.entries(kpForms).forEach(([key, f], ix) => { %>
+      <div class="accordion-item">
+        <h3 class="accordion-header"><button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#acc<%= ix %>"><b class="me-1"><%= f.code %></b> <%= f.name %> <span class="text-muted ms-2">→ <%= f.who.map((w) => w === 'other' ? (f.otherLabel || 'others') : w).join(', ') %></span></button></h3>
+        <div id="acc<%= ix %>" class="accordion-collapse collapse" data-bs-parent="#kpFormAcc">
+          <div class="accordion-body row g-2">
+            <% f.who.forEach((w) => { %>
+              <div class="col-md-6"><label class="form-label small mb-0">To the <b><%= w === 'other' ? (f.otherLabel || 'others') : w %></b></label>
+                <textarea class="form-control form-control-sm" name="form__<%= key %>__<%= w %>" rows="3" maxlength="600"><%= kpFormTexts[key][w] %></textarea></div>
+            <% }) %>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
   <div class="d-flex flex-wrap gap-2 mt-3">
     <button class="btn btn-primary">Save <%= LANGS[lang] %> texts</button>
     <button class="btn btn-outline-secondary" name="reset" value="1" onclick="return confirm('Use the standard <%= LANGS[lang] %> wording again for all six notices?')">Use standard <%= LANGS[lang] %> wording</button>

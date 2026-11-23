@@ -136,6 +136,67 @@
       <div class="small text-muted mt-2">
         Need Lupon Appointment or Oath forms (KP Forms 1–6)? <a href="/barangay-forms">Open Barangay Forms</a>.
       </div>
+
+      <!-- Notice for the chosen form: only the people this form concerns -->
+      <form method="post" action="/incidents/<%= i.id %>/kp-notice" class="border-top mt-3 pt-3" id="kpNotice">
+        <input type="hidden" name="form" id="kpNoticeForm">
+        <input type="hidden" name="hearing_date" id="kpNoticeDate"><input type="hidden" name="hearing_time" id="kpNoticeTime">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="fw-semibold small"><i class="fa-solid fa-paper-plane me-1"></i>Text / email for <span id="kpNoticeTitle">this form</span></span>
+          <span class="small text-muted"><%= ({ fil: 'Filipino', en: 'English', ceb: 'Cebuano' })[i.notice_lang] || 'default language' %></span>
+        </div>
+        <div id="kpNoticeBody" class="small"></div>
+        <button class="btn btn-sm btn-outline-primary mt-2" id="kpNoticeSend"><i class="fa-solid fa-paper-plane me-1"></i>Send notice</button>
+        <div class="small text-muted mt-1">Edit the text before sending. A hearing date on the form also becomes the case's hearing schedule.</div>
+      </form>
+    </div>
+
+    <!-- SERVICE OF NOTICES (officer's return) -->
+    <div class="card p-4 mb-3" id="service">
+      <h2 class="h5 mb-1"><i class="fa-solid fa-hand-holding me-1"></i>Service of notices</h2>
+      <p class="small text-muted mb-2">Record when a summons, notice of hearing, subpoena or other KP notice was served: who received it, how, and who served it. The complainant is told, and so is the person it was for when someone else received it.</p>
+      <% if (services.length) { %>
+        <div class="table-responsive mb-2"><table class="table table-sm small align-middle mb-0">
+          <thead><tr><th>Form</th><th>For</th><th>Served</th><th>Received by</th><th></th></tr></thead>
+          <tbody>
+            <% services.forEach((s) => { const F = kpForms[s.form] || { code: s.form }; %>
+              <tr>
+                <td class="text-nowrap"><%= F.code %></td>
+                <td><%= s.served_to_name || s.served_to %></td>
+                <td><span class="badge <%= s.how === 'personal' || s.how === 'substituted' ? 'text-bg-success' : s.how === 'refused' ? 'text-bg-danger' : 'text-bg-warning' %>"><%= kpHow[s.how] || s.how %></span><br><%= fmtDate(s.served_date) %><%= s.served_time ? ' ' + s.served_time : '' %> · by <%= s.served_by %></td>
+                <td><%= s.received_by || '—' %><%= s.relation ? ' (' + s.relation + ')' : '' %><%= s.note ? ' · ' + s.note : '' %></td>
+                <td><form method="post" action="/incidents/<%= i.id %>/service/<%= s.id %>/delete" onsubmit="return confirm('Remove this service record?')"><button class="btn btn-link btn-sm text-danger p-0" title="Remove"><i class="fa-solid fa-trash-can"></i></button></form></td>
+              </tr>
+            <% }) %>
+          </tbody></table></div>
+      <% } %>
+      <form method="post" action="/incidents/<%= i.id %>/service" class="row g-2">
+        <div class="col-sm-7"><label class="form-label small mb-0">Notice served</label>
+          <select class="form-select form-select-sm" name="form" id="svcForm" required>
+            <% Object.entries(kpForms).filter(([, f]) => f.serve).forEach(([k, f]) => { %><option value="<%= k %>" data-to="<%= f.serveTo %>"><%= f.code %> — <%= f.name %></option><% }) %>
+          </select></div>
+        <div class="col-sm-5"><label class="form-label small mb-0">Served to</label>
+          <select class="form-select form-select-sm" name="served_to" id="svcTo">
+            <option value="respondent">Respondent (<%= i.respondent || '—' %>)</option>
+            <option value="complainant">Complainant (<%= i.complainant || '—' %>)</option>
+            <option value="other">Someone else (witness / Pangkat member)</option>
+          </select></div>
+        <div class="col-12" id="svcOtherName" hidden><input class="form-control form-control-sm" name="served_to_name" placeholder="Name of the witness / Pangkat member"></div>
+        <div class="col-sm-6"><label class="form-label small mb-0">How</label>
+          <select class="form-select form-select-sm" name="how" id="svcHow" required>
+            <% Object.entries(kpHow).forEach(([k, label]) => { %><option value="<%= k %>"><%= label %></option><% }) %>
+          </select></div>
+        <div class="col-sm-3"><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" name="served_date" value="<%= today %>" max="<%= today %>"></div>
+        <div class="col-sm-3"><label class="form-label small mb-0">Time</label><input type="time" class="form-control form-control-sm" name="served_time"></div>
+        <div class="col-sm-6" id="svcRecv"><label class="form-label small mb-0">Received by</label><input class="form-control form-control-sm" name="received_by" placeholder="Name of the person who received it"></div>
+        <div class="col-sm-6" id="svcRel"><label class="form-label small mb-0">Relationship</label><input class="form-control form-control-sm" name="relation" placeholder="e.g. spouse, son, household helper"></div>
+        <div class="col-sm-6"><label class="form-label small mb-0">Served by</label><input class="form-control form-control-sm" name="served_by" value="<%= user.full_name || user.username %>"></div>
+        <div class="col-sm-6"><label class="form-label small mb-0">Note</label><input class="form-control form-control-sm" name="note" placeholder="Optional"></div>
+        <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+          <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="notify" value="1" checked> Tell the complainant (and the person it was for, if someone else received it)</label>
+          <button class="btn btn-sm btn-primary"><i class="fa-solid fa-check me-1"></i>Record service</button>
+        </div>
+      </form>
     </div>
 
     <!-- UPDATE STATUS / RECORD ACTION -->
@@ -195,6 +256,50 @@
       select.addEventListener('change', updateAction);
       updateAction();
     }
+
+    // Notice for the chosen form: show only the people that form concerns, with its own wording.
+    const FORMS = <%- JSON.stringify(kpForms) %>;
+    const TEXTS = <%- JSON.stringify(kpTexts) %>;
+    const KNOWN = <%- JSON.stringify({ complainant: !!(partiesKnown.complainant.residentId || partiesKnown.complainant.phone || partiesKnown.complainant.email), respondent: !!(partiesKnown.respondent.residentId || partiesKnown.respondent.phone || partiesKnown.respondent.email) }) %>;
+    const NAMES = <%- JSON.stringify({ complainant: i.complainant || 'Complainant', respondent: i.respondent || 'Respondent' }) %>;
+    const body = document.getElementById('kpNoticeBody');
+    const esc = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function showNotice() {
+      const key = select ? select.value : '';
+      const f = FORMS[key];
+      document.getElementById('kpNoticeForm').value = key;
+      document.getElementById('kpNoticeTitle').textContent = f ? `${f.code} ${f.name}` : 'this form';
+      if (!f) { body.innerHTML = '<span class="text-muted">This form does not send a notice.</span>'; return; }
+      body.innerHTML = f.who.map((w) => {
+        const label = w === 'other' ? (f.otherLabel || 'Others') : `${w[0].toUpperCase() + w.slice(1)}: ${NAMES[w]}`;
+        const known = w === 'other' || KNOWN[w];
+        return `<div class="border rounded p-2 mb-2">
+          <label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="send_${w}" value="1" ${known ? 'checked' : ''}> <b>${esc(label)}</b>${known ? '' : ' <span class="text-danger">(no phone or email yet)</span>'}</label>
+          ${w === 'other' ? '<input class="form-control form-control-sm mb-1" name="other_contacts" placeholder="Mobile numbers or emails, separated by commas">' : ''}
+          <textarea class="form-control form-control-sm" name="text_${w}" rows="3" maxlength="600">${esc(TEXTS[key][w])}</textarea></div>`;
+      }).join('');
+      const d = form && form.querySelector('[name=hearing_date]'); const t = form && form.querySelector('[name=hearing_time]');
+      document.getElementById('kpNoticeDate').value = f.hearing && d ? d.value : '';
+      document.getElementById('kpNoticeTime').value = f.hearing && t ? t.value : '';
+    }
+    if (select) { select.addEventListener('change', showNotice); showNotice(); }
+    if (form) form.addEventListener('input', () => {
+      const f = FORMS[select.value];
+      document.getElementById('kpNoticeDate').value = f && f.hearing ? form.querySelector('[name=hearing_date]').value : '';
+      document.getElementById('kpNoticeTime').value = f && f.hearing ? form.querySelector('[name=hearing_time]').value : '';
+    });
+
+    // Service form: pick who it was for from the chosen notice; "received by" only when someone received it.
+    const svcForm = document.getElementById('svcForm'); const svcTo = document.getElementById('svcTo'); const svcHow = document.getElementById('svcHow');
+    function syncSvc() {
+      const to = svcForm.selectedOptions[0] && svcForm.selectedOptions[0].dataset.to;
+      if (to && to !== 'both') svcTo.value = to;
+      document.getElementById('svcOtherName').hidden = svcTo.value !== 'other';
+      const recv = svcHow.value === 'personal' || svcHow.value === 'substituted';
+      document.getElementById('svcRecv').hidden = !recv;
+      document.getElementById('svcRel').hidden = svcHow.value !== 'substituted';
+    }
+    if (svcForm) { svcForm.addEventListener('change', syncSvc); svcTo.addEventListener('change', syncSvc); svcHow.addEventListener('change', syncSvc); syncSvc(); }
   })();
 </script>
 <%- include('../partials/foot') %>
