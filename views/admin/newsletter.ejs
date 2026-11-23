@@ -78,6 +78,19 @@
               <span class="form-check-label small text-danger fw-semibold">Urgent alert (shown as a red banner at the top of the portal)</span>
             </label>
             <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="send_sms" value="1" id="sendSms" <%= smsReady ? '' : 'disabled' %>>
+              <span class="form-check-label">Text message (SMS) to residents' mobile numbers <span class="text-muted small">(<%= phoneCount %> on record<%= smsReady ? '; sent by the barangay phone using its promo' : '' %>)</span>
+                <% if (!smsReady) { %><a class="small" href="/sms">connect the phone first</a><% } %></span>
+            </label>
+            <div id="smsBox" class="ms-4 mb-2" style="display:none">
+              <div class="d-flex justify-content-between align-items-end">
+                <label class="form-label small mb-0" for="smsText">Text message (short; leave blank to use the subject and the start of the message)</label>
+                <button type="button" class="btn btn-sm btn-link p-0" id="aiSms"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Make a text version</button>
+              </div>
+              <textarea class="form-control form-control-sm" name="sms_text" id="smsText" rows="3" maxlength="640" data-no-ai></textarea>
+              <div class="small text-muted" id="smsCount"></div>
+            </div>
+            <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_email" value="1" <%= smtpReady ? 'checked' : 'disabled' %>>
               <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect the email in step 2 first)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Gmail: about 100 a day; the rest are sent automatically the next day)</span><% } %></span>
             </label>
@@ -289,6 +302,45 @@ document.addEventListener('DOMContentLoaded', function () {
       msg.textContent = err.message;
     } finally { busy(btn, false); }
   }));
+});
+</script>
+
+<script>
+// Text message (SMS) part: show the box when ticked, count characters, and let the AI shorten the message.
+document.addEventListener('DOMContentLoaded', function () {
+  const tick = document.getElementById('sendSms');
+  const box = document.getElementById('smsBox');
+  const ta = document.getElementById('smsText');
+  const count = document.getElementById('smsCount');
+  const form = document.getElementById('newsletterForm');
+  const show = () => { box.style.display = tick.checked ? '' : 'none'; };
+  const counter = () => {
+    const n = ta.value.length;
+    const per = /[^\x00-\x7F]/.test(ta.value) ? 70 : 160;
+    count.textContent = n ? n + ' characters · about ' + Math.max(1, Math.ceil((n + 20) / per)) + ' text(s) per person' : '';
+  };
+  tick.addEventListener('change', show);
+  ta.addEventListener('input', counter);
+  show();
+  document.getElementById('aiSms').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const editor = form.querySelector('.rich-wrap .editor');
+    btn.disabled = true;
+    const old = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Writing...';
+    try {
+      const r = await fetch('/ai/sms-text', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ subject: form.subject.value, notes: editor ? editor.innerText : '' }) });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'Could not write the text message.');
+      ta.value = data.text;
+      counter();
+    } catch (err) {
+      count.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
+  });
 });
 </script>
 

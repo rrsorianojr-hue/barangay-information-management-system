@@ -1355,6 +1355,13 @@ router.post('/ai/newsletter-subject', u.requireStaff, express.json(), async (req
     res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not suggest a subject.' });
   }
 });
+router.post('/ai/sms-text', u.requireStaff, express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await ai.smsText(req.body || {})) });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Could not write the text message.' });
+  }
+});
 router.post('/ai/newsletter-write', u.requireStaff, express.json(), async (req, res) => {
   try {
     res.json({ ok: true, ...(await ai.newsletterWrite(req.body || {})) });

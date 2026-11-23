@@ -2368,7 +2368,12 @@ router.get('/incidents/:id', async (req, res, next) => {
   );
   if (!inc) return next();
   const logs = await db.q('SELECT * FROM incident_logs WHERE incident_id=$1 ORDER BY id DESC', [id]);
-  res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today() });
+  // Mobile numbers of residents named as parties (for "Text the parties").
+  const parties = await db.q(
+    `SELECT phone FROM residents WHERE phone IS NOT NULL AND phone <> '' AND (id = $1 OR lower(trim(first_name || ' ' || last_name)) IN (lower(trim($2)), lower(trim($3))))`,
+    [inc.respondent_resident_id || 0, inc.complainant || '', inc.respondent || '']);
+  const partyNumbers = [...new Set(parties.map((p) => p.phone))].join(', ');
+  res.render('incidents/view', { title: inc.case_no, inc, i: inc, logs, statuses: INCIDENT_STATUSES, today: u.today(), partyNumbers });
 });
 
 requireIncidentsEdit = (req, res, next) => {

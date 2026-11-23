@@ -141,7 +141,8 @@ router.get('/events/:id', async (req, res, next) => {
   const bySitio = await db.q(
     `SELECT coalesce(s.name, 'No sitio') AS sitio, count(*)::int n FROM event_attendance a JOIN residents r ON r.id=a.resident_id
      LEFT JOIN sitios s ON s.id=r.sitio_id WHERE a.event_id=$1 GROUP BY 1 ORDER BY 2 DESC`, [ev.id]);
-  res.render('events/show', { title: ev.title, ev, rows, bySitio, print: req.query.print === '1' });
+  const sitios = await db.q('SELECT id, name FROM sitios ORDER BY name');
+  res.render('events/show', { title: ev.title, ev, rows, bySitio, sitios, print: req.query.print === '1' });
 });
 
 router.get('/events/:id/edit', async (req, res, next) => {

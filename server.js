@@ -120,6 +120,7 @@ async function main() {
   app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/forms'));
   app.use(u.requireStaff, require('./routes/events'));
+  app.use(u.requireStaff, require('./routes/sms').router);
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
   app.use(u.requireStaff, require('./routes/offline-sync'));
@@ -159,7 +160,8 @@ async function main() {
   });
 
   const port = process.env.PORT || 3000;
-  require('./lib/email-queue').start(); // sends waiting newsletter emails as the daily allowance allows
+  require('./lib/email-queue').start();
+  require('./lib/sms').start(); // sends waiting text messages within the daily limit // sends waiting newsletter emails as the daily allowance allows
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 

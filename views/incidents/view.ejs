@@ -153,6 +153,14 @@
   </div>
 </div>
 
+<div class="mt-3">
+<%
+  const kpWhen = [i.hearing_date ? fmtDate(i.hearing_date) : '[date]', i.hearing_time || '[time]'].join(', ');
+  const kpMsg = `Paalala sa Kaso Blg. ${i.case_no || ''}: may pagdinig (hearing) sa ${kpWhen} sa Barangay Hall. Mangyaring dumalo. Salamat.`;
+%>
+<%- include('../partials/sms-box', { title: 'Text the parties (hearing notice)', message: kpMsg, numbers: locals.partyNumbers || '', kind: 'kp', ref: 'incident:' + i.id, back: '/incidents/' + i.id }) %>
+</div>
+
 <script>
   (function () {
     const form = document.getElementById('kpFormLauncher');

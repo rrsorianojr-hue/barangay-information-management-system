@@ -113,6 +113,21 @@ async function ensureMigrations() {
       created_at TIMESTAMPTZ DEFAULT now(),
       done_at TIMESTAMPTZ
     )`,
+    // Text messages through the barangay's Android phone (SMS Gateway app): waiting list and daily count.
+    `CREATE TABLE IF NOT EXISTS sms_queue (
+      id SERIAL PRIMARY KEY,
+      kind TEXT,
+      ref TEXT,
+      text TEXT,
+      recipients TEXT,
+      sent_count INT DEFAULT 0,
+      total INT DEFAULT 0,
+      last_error TEXT,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      done_at TIMESTAMPTZ
+    )`,
+    'CREATE TABLE IF NOT EXISTS sms_usage (day TEXT PRIMARY KEY, count INT DEFAULT 0)',
     // Events and QR attendance (scanned online or offline, synced later).
     `CREATE TABLE IF NOT EXISTS events (
       id SERIAL PRIMARY KEY,

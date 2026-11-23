@@ -1,0 +1,51 @@
+<%
+  // A "send a text message" box. Pass: title, message, numbers, kind, ref, back, sitios (to offer residents by sitio).
+  const boxId = 'sms' + Math.random().toString(36).slice(2, 8);
+  const sitioList = locals.sitios || null;
+%>
+<div class="card mb-3 no-print">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="fa-solid fa-comment-sms me-1"></i><%= locals.title || 'Send a text message' %></span>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#<%= boxId %>">Write text</button>
+  </div>
+  <div class="collapse" id="<%= boxId %>">
+    <form method="post" action="/sms/send" class="card-body" onsubmit="return confirm('Send this text message now?')">
+      <input type="hidden" name="kind" value="<%= locals.kind || 'manual' %>">
+      <input type="hidden" name="ref" value="<%= locals.ref || '' %>">
+      <input type="hidden" name="back" value="<%= locals.back || '' %>">
+      <% if (sitioList) { %>
+        <div class="mb-2">
+          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="residents" checked> <span class="form-check-label">Residents with a mobile number</span></label>
+          <div class="d-flex flex-wrap gap-2 ms-4 small">
+            <% sitioList.forEach((s) => { %><label class="form-check"><input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= s.id %>"> <%= s.name %></label><% }) %>
+            <span class="text-muted">(none ticked = all sitios)</span>
+          </div>
+          <label class="form-check"><input class="form-check-input" type="radio" name="audience" value="numbers"> <span class="form-check-label">Only the numbers below</span></label>
+        </div>
+      <% } %>
+      <label class="form-label small mb-0"><%= sitioList ? 'Other numbers (optional)' : 'Mobile number(s)' %></label>
+      <input name="numbers" class="form-control form-control-sm mb-2" value="<%= locals.numbers || '' %>" placeholder="0917 123 4567, 0998 765 4321">
+      <label class="form-label small mb-0">Message</label>
+      <textarea name="message" class="form-control form-control-sm sms-text" rows="4" maxlength="640" data-no-ai><%= locals.message || '' %></textarea>
+      <div class="d-flex justify-content-between small text-muted mt-1">
+        <span class="sms-count"></span>
+        <span>Sent by the barangay phone using its text promo.</span>
+      </div>
+      <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send text</button>
+    </form>
+  </div>
+</div>
+<script>
+  // Characters and number of texts (160 per text; Filipino letters like ñ make it 70 per text).
+  document.querySelectorAll('#<%= boxId %> .sms-text').forEach((ta) => {
+    const out = ta.closest('form').querySelector('.sms-count');
+    const show = () => {
+      const n = ta.value.length + <%= JSON.stringify(((settings.sms_prefix !== undefined && settings.sms_prefix !== null && settings.sms_prefix !== '') ? settings.sms_prefix : 'Brgy ' + (settings.barangay || '') + ':').length + 1) %>;
+      const uni = /[^\x00-\x7F]/.test(ta.value);
+      const per = uni ? 70 : 160;
+      out.textContent = n + ' characters · ' + Math.max(1, Math.ceil(n / per)) + ' text(s) per person';
+    };
+    ta.addEventListener('input', show);
+    show();
+  });
+</script>

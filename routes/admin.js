@@ -722,6 +722,8 @@ router.get('/newsletter', async (req, res) => {
     brevoSet: !!(await privateSetting('_brevo_api_key')),
     smtpPassSet: !!(await privateSetting('_smtp_pass')),
     relaySet: !!(await privateSetting('_gmail_relay_url')),
+    smsReady: !!(await require('../lib/sms').config(res.locals.settings || {})),
+    phoneCount: (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND regexp_replace(phone, '[^0-9]', '', 'g') ~ '9[0-9]{9}$'")).n,
     relayScript: mailer.relayScript(await relaySecret()),
     queue: await db.q('SELECT id, subject, sent_count, total, last_error, created_at, done_at FROM email_queue ORDER BY id DESC LIMIT 8'),
     alerts: await db.q('SELECT a.*, us.username FROM portal_alerts a LEFT JOIN users us ON us.id=a.created_by ORDER BY a.id DESC LIMIT 10'),
@@ -815,14 +817,15 @@ router.post('/newsletter', files.upload, async (req, res) => {
   const sendEmail = !!req.body.send_email;
   const sendFacebook = !!req.body.send_facebook;
   const sendPortal = !!req.body.send_portal;
+  const sendSms = !!req.body.send_sms;
   const settings = await u.getSettings();
 
   if (!subject || (!message && !inline.length)) {
     u.flash(req, 'danger', 'Please provide both a subject and a message.');
     return res.redirect('/newsletter');
   }
-  if (!sendEmail && !sendFacebook && !sendPortal) {
-    u.flash(req, 'danger', 'Choose at least one way to send: residents portal, email or Facebook.');
+  if (!sendEmail && !sendFacebook && !sendPortal && !sendSms) {
+    u.flash(req, 'danger', 'Choose at least one way to send: residents portal, text message, email or Facebook.');
     return res.redirect('/newsletter');
   }
 
@@ -892,6 +895,22 @@ router.post('/newsletter', files.upload, async (req, res) => {
         }
         await u.audit(req, 'sent newsletter', 'newsletter', null, `"${subject}" emailed to ${sent} of ${recipients.length}`);
       }
+    }
+  }
+
+  if (sendSms) {
+    // Text message to residents' mobile numbers (same sitios as chosen above).
+    const sms = require('../lib/sms');
+    try {
+      const smsBody = u.clean(req.body.sms_text) || `${subject}: ${message}`.replace(/\s+/g, ' ').slice(0, 300);
+      const numbers = await require('./sms').residentNumbers(sitioIds);
+      const r = await sms.queue({ text: (req.body.urgent ? 'URGENT: ' : '') + smsBody, recipients: numbers, kind: 'newsletter', userId: req.user.id });
+      results.push(sms.summary(r));
+      if (r.error) failed = true;
+      await u.audit(req, 'sent text message', 'newsletter', null, `"${subject}" to ${r.total} number(s)`);
+    } catch (err) {
+      failed = true;
+      results.push(`Text message not sent: ${err.message}`);
     }
   }
 
