@@ -96,14 +96,14 @@ router.get('/api/offline/bootstrap', async (req, res) => {
     const residents = allowedSitios === null
       ? await db.q(`
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
-                 citizenship, occupation, phone, email, address, purok, sitio_id, household_id,
+                 citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                  relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
         `)
       : (allowedSitios.length
           ? await db.q(`
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
-                     citizenship, occupation, phone, email, address, purok, sitio_id, household_id,
+                     citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                      relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
             `)
@@ -221,6 +221,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             civil_status: u.clean(payload.civil_status),
             citizenship: u.clean(payload.citizenship) || 'Filipino',
             occupation: u.clean(payload.occupation),
+            blood_type: require('../lib/emergency').cleanBloodType(payload.blood_type),
             phone: u.clean(payload.phone),
             email: u.clean(payload.email),
             address: u.clean(payload.address),
@@ -284,6 +285,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : existing.sex,
             civil_status: payload.civil_status !== undefined ? u.clean(payload.civil_status) : existing.civil_status,
             occupation: payload.occupation !== undefined ? u.clean(payload.occupation) : existing.occupation,
+            blood_type: payload.blood_type !== undefined ? require('../lib/emergency').cleanBloodType(payload.blood_type) : existing.blood_type,
             phone: payload.phone !== undefined ? u.clean(payload.phone) : existing.phone,
             address: payload.address !== undefined ? u.clean(payload.address) : existing.address,
             sitio_id: payload.sitio_id !== undefined ? (u.toInt(payload.sitio_id) || null) : existing.sitio_id,

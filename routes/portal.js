@@ -118,7 +118,8 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
     ].filter(Boolean).join(', ').toUpperCase(),
     householdNo: (resident.family_hh_no || resident.household_no || 'N/A').toUpperCase(),
     bloodType: (extra._blood_type || extra.blood_type || 'N/A').toUpperCase(),
-    emergencyContact: extra._emergency_contact || extra.emergency_contact || resident.phone || 'Barangay Hall Hotline',
+    emergencyContact: require('../lib/emergency').contactLine(require('../lib/emergency').contactOf(extra, resident)) || 'Barangay Hall Hotline',
+    bloodType: resident.blood_type || extra._blood_type || '',
     issuedDate: u.fmtDate(issuedDate).toUpperCase(),
     validUntil: u.fmtDate(validUntil).toUpperCase(),
   };

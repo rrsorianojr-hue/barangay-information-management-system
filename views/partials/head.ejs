@@ -89,7 +89,7 @@
   const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h))
     .filter((h) => path === h || path.startsWith(h + '/'))
     .sort((a, b) => b.length - a.length)[0];
-  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/sms', 'fa-comment-sms', 'Text messages (SMS)'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
+  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
 <div class="app-shell">
   <aside class="sidebar">

@@ -7,17 +7,25 @@
 <form class="card p-4" method="post" action="/settings/reset" style="max-width:820px" data-confirm="Last check: permanently delete the selected data now?">
   <h2 class="h6">Always deleted</h2>
   <ul class="mb-3">
-    <li><%= counts.residents %> residents, <%= counts.households %> households and their families</li>
+    <li><%= counts.residents %> residents, <%= counts.households %> households and their families, residents' photos</li>
     <li><%= counts.documents %> issued documents, <%= counts.requests %> online requests and permits</li>
-    <li><%= counts.incidents %> blotter entries and community concerns, notifications</li>
-    <li><%= counts.residentAccounts %> resident portal accounts, residents' photos, and the audit log</li>
+    <li><%= counts.incidents %> KP / blotter entries and community concerns, health cases</li>
+    <li><%= counts.events %> events and their attendance, supplies inventory, portal alerts, notifications</li>
+    <li><%= counts.residentAccounts %> resident portal accounts, email and text message history, and the audit log</li>
     <li>The control number count restarts at 1</li>
   </ul>
-  <h2 class="h6">Also delete</h2>
-  <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="include_staff" value="1" id="incStaff"><label class="form-check-label" for="incStaff"><%= counts.staff %> staff accounts</label></div>
-  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="include_website" value="1" id="incWeb"><label class="form-check-label" for="incWeb"><%= counts.content %> website items (news, officials, services, transparency files, projects, hotlines, gallery) and <%= counts.committees %> committees</label></div>
-  <h2 class="h6">Always kept</h2>
-  <p class="small text-muted">The <%= counts.admins %> administrator account<%= counts.admins === 1 ? '' : 's' %>, Settings (name, logos, officials' names, control number format), sitios, document templates and page content (history, vision, mission, policies).</p>
+  <h2 class="h6">Also delete <span class="small text-muted fw-normal">(all ticked: untick what you want to keep)</span></h2>
+  <% [
+    ['staff', counts.staff + ' staff accounts'],
+    ['website', counts.content + ' website items (news, officials, services, transparency files, projects, hotlines, gallery), ' + counts.committees + ' committees and org charts'],
+    ['templates', counts.templates + ' document templates and Forms & Templates library'],
+    ['sitios', counts.sitios + ' sitios / puroks'],
+    ['lists', counts.fields + ' custom resident fields and ' + counts.statutes + ' blotter offenses'],
+  ].forEach(([k, label]) => { %>
+    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="include_<%= k %>" value="1" id="inc_<%= k %>" checked><label class="form-check-label" for="inc_<%= k %>"><%= label %></label></div>
+  <% }) %>
+  <h2 class="h6 mt-3">Always kept</h2>
+  <p class="small text-muted">The <%= counts.admins %> administrator account<%= counts.admins === 1 ? '' : 's' %> and Settings: barangay name, logos, officials' names, letterhead, control number format, and the AI, Gmail, text message and Facebook connections.</p>
   <hr>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Type <code><%= phrase %></code> to confirm</label><input class="form-control" name="phrase" autocomplete="off" required></div>

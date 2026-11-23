@@ -436,7 +436,8 @@
               </div>
               <div style="margin-bottom:3px;">
                 <div class="fld-lbl">In Case of Emergency / Sa Oras ng Emergency</div>
-                <div class="fld-val" contenteditable="true" data-emergency="<%= card.id %>" title="Click to change before printing"><%= card.emergencyContact %></div>
+                <div class="fld-val" data-ec-line="<%= card.id %>"><%= card.emergencyContact %></div>
+                <button type="button" class="ec-edit no-print" data-ec-open="<%= card.id %>" title="Change the emergency contact before printing"><i class="fa-solid fa-pen"></i> Edit</button>
               </div>
               <div class="fld-grid">
                 <div>
@@ -488,19 +489,68 @@
   <% } %>
 </script>
 
+<!-- Emergency contact editor (not printed): pick a household member or type someone else. -->
+<div class="modal fade no-print" id="ecModal" tabindex="-1">
+  <div class="modal-dialog"><form class="modal-content" id="ecForm">
+    <div class="modal-header"><h5 class="modal-title">In case of emergency (for the ID)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <label class="form-label small mb-0">Pick from the household</label>
+      <select class="form-select form-select-sm mb-2" id="ecPick"></select>
+      <label class="form-label small mb-0">Name</label>
+      <input class="form-control form-control-sm mb-2" id="ecName" maxlength="80">
+      <label class="form-label small mb-0">Relationship</label>
+      <input class="form-control form-control-sm mb-2" id="ecRel" list="ecRelList" maxlength="40">
+      <datalist id="ecRelList"><% (locals.relationships || []).forEach((x) => { %><option value="<%= x %>"><% }) %></datalist>
+      <label class="form-label small mb-0">Phone number</label>
+      <input class="form-control form-control-sm" id="ecPhone" maxlength="40" placeholder="09XX XXX XXXX">
+      <div class="small text-danger mt-2" id="ecErr"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save on the card</button></div>
+  </form></div>
+</div>
+<style>.ec-edit { border: 1px dashed #94a3b8; background: #f8fafc; color: #334155; font-size: 6pt; border-radius: 4px; padding: 0 4px; margin-top: 1px; cursor: pointer; } @media print { .ec-edit { display: none !important; } }</style>
 <script>
-// Emergency contact: type on the card before printing; it is saved to the resident's record.
-document.querySelectorAll('[data-emergency]').forEach((el) => {
-  let before = el.textContent.trim();
-  el.addEventListener('blur', () => {
-    const value = el.textContent.trim();
-    if (!el.dataset.emergency || value === before) return;
-    before = value;
-    fetch('/residents/' + el.dataset.emergency + '/emergency-contact', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ value }),
-    }).catch(() => {});
+// Emergency contact: name, relationship (worked out when picked from the household) and phone; saved to the record.
+(function () {
+  const cards = <%- JSON.stringify(cards.map((c) => ({ id: c.id, contact: c.contact, members: c.contactMembers }))) %>;
+  const modalEl = document.getElementById('ecModal');
+  if (!modalEl || !window.bootstrap) return;
+  const modal = new bootstrap.Modal(modalEl);
+  const pick = document.getElementById('ecPick');
+  let current = null;
+  document.querySelectorAll('[data-ec-open]').forEach((btn) => btn.addEventListener('click', () => {
+    current = cards.find((c) => String(c.id) === btn.dataset.ecOpen);
+    if (!current) return;
+    pick.innerHTML = '<option value="">Someone else (type below)</option>' + current.members.map((m) => `<option value="${m.id}">${m.name}${m.relationship ? ' (' + m.relationship + ')' : ''}${m.phone ? ' - ' + m.phone : ''}</option>`).join('');
+    pick.value = current.contact.residentId || '';
+    document.getElementById('ecName').value = current.contact.name || '';
+    document.getElementById('ecRel').value = current.contact.relationship || '';
+    document.getElementById('ecPhone').value = current.contact.phone || '';
+    document.getElementById('ecErr').textContent = '';
+    modal.show();
+  }));
+  pick.addEventListener('change', () => {
+    const m = current && current.members.find((x) => String(x.id) === pick.value);
+    if (!m) return;
+    document.getElementById('ecName').value = m.name;
+    document.getElementById('ecRel').value = m.relationship || '';
+    if (m.phone) document.getElementById('ecPhone').value = m.phone;
   });
-});
+  document.getElementById('ecForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { name: document.getElementById('ecName').value, relationship: document.getElementById('ecRel').value, phone: document.getElementById('ecPhone').value, resident_id: pick.value || null };
+    try {
+      const r = await fetch('/residents/' + current.id + '/emergency-contact', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Not saved.');
+      current.contact = { name: body.name, relationship: body.relationship, phone: body.phone, residentId: body.resident_id };
+      document.querySelectorAll(`[data-ec-line="${current.id}"]`).forEach((el) => { el.textContent = d.line || 'Barangay Hall Hotline'; });
+      modal.hide();
+    } catch (err) {
+      document.getElementById('ecErr').textContent = err.message;
+    }
+  });
+})();
 </script>
 </body>
 </html>

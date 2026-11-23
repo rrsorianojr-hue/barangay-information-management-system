@@ -90,6 +90,8 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
     // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Blood type (optional), shown on the Barangay ID.
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS blood_type TEXT',
     // Alerts and announcements shown inside the resident portal (no email limit).
     `CREATE TABLE IF NOT EXISTS portal_alerts (
       id SERIAL PRIMARY KEY,

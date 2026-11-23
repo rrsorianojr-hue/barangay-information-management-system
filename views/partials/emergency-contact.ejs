@@ -1,0 +1,37 @@
+<%
+  // Emergency contact for the Barangay ID: pick a household member (relationship and phone fill in) or type someone else.
+  const ec = locals.contact || {};
+  const mem = locals.members || [];
+%>
+<h2 class="h6 text-navy mt-4 mb-2">In case of emergency <span class="text-muted small fw-normal">(printed on the Barangay ID; optional)</span></h2>
+<div class="row g-3 align-items-end" id="ecFields">
+  <% if (mem.length) { %>
+    <div class="col-md-12">
+      <label class="form-label small mb-0">Pick from the household</label>
+      <select class="form-select" name="ec_resident_id" id="ecPickForm">
+        <option value="">Someone else (type below)</option>
+        <% mem.forEach((m) => { %><option value="<%= m.id %>" data-name="<%= m.name %>" data-rel="<%= m.relationship %>" data-phone="<%= m.phone %>" <%= String(ec.residentId || '') === String(m.id) ? 'selected' : '' %>><%= m.name %><%= m.relationship ? ' (' + m.relationship + ')' : '' %><%= m.phone ? ' - ' + m.phone : '' %></option><% }) %>
+      </select>
+    </div>
+  <% } else { %>
+    <input type="hidden" name="ec_resident_id" value="">
+  <% } %>
+  <div class="col-md-5"><label class="form-label small mb-0">Contact person's name</label><input class="form-control" name="ec_name" id="ecNameForm" value="<%= ec.name || '' %>" maxlength="80"></div>
+  <div class="col-md-3"><label class="form-label small mb-0">Relationship</label>
+    <input class="form-control" name="ec_relationship" id="ecRelForm" list="ecRelOptions" value="<%= ec.relationship || '' %>" maxlength="40" placeholder="e.g. Mother">
+    <datalist id="ecRelOptions"><% (locals.relationships || []).forEach((x) => { %><option value="<%= x %>"><% }) %></datalist></div>
+  <div class="col-md-4"><label class="form-label small mb-0">Contact person's phone</label><input class="form-control" name="ec_phone" id="ecPhoneForm" value="<%= ec.phone || '' %>" maxlength="40" placeholder="09XX XXX XXXX"></div>
+</div>
+<script>
+  (function () {
+    const pick = document.getElementById('ecPickForm');
+    if (!pick) return;
+    pick.addEventListener('change', () => {
+      const o = pick.selectedOptions[0];
+      if (!o || !o.value) return;
+      document.getElementById('ecNameForm').value = o.dataset.name || '';
+      document.getElementById('ecRelForm').value = o.dataset.rel || '';
+      if (o.dataset.phone) document.getElementById('ecPhoneForm').value = o.dataset.phone;
+    });
+  })();
+</script>

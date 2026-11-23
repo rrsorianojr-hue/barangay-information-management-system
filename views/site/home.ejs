@@ -8,15 +8,21 @@
      voters: 0, pwd: 0, four_ps: 0, households: 0, families: 0, sitiosCount: 0, sitios: []
    }; %>
 
-<section class="gov-hero">
+<section class="gov-hero<%= showcasePhotos.length ? ' has-photo' : '' %>"<% if (showcasePhotos.length) { %> style="--hero-photo:url('/files/<%= showcasePhotos[0].id %>')"<% } %>>
   <div class="container">
-    <p class="gov-kicker">Official Website of Barangay <%= settings.barangay %></p>
+    <p class="gov-kicker"><i class="fa-solid fa-landmark me-2"></i>Official website of Barangay <%= settings.barangay %><%= settings.municipality ? ', ' + settings.municipality : '' %></p>
     <h1>Welcome to Barangay <%= settings.barangay %></h1>
     <p class="hero-tagline"><%= settings.tagline || 'Serbisyong Tapat, Mabilis, at Online' %></p>
     <div class="d-flex flex-wrap gap-2 mt-4">
       <a class="btn btn-gold btn-lg" href="/services"><i class="fa-solid fa-list-check me-2"></i>View services</a>
       <a class="btn btn-light btn-lg" href="<%= portal %>"><i class="fa-solid fa-file-circle-plus me-2"></i>Request a document</a>
       <a class="btn btn-outline-light btn-lg" href="/track"><i class="fa-solid fa-magnifying-glass me-2"></i>Track my request</a>
+    </div>
+    <div class="hero-facts">
+      <span><b><%= Number(demo.total || 0).toLocaleString() %></b> residents</span>
+      <span><b><%= Number(demo.households || 0).toLocaleString() %></b> households</span>
+      <span><b><%= Number(demo.sitiosCount || 0).toLocaleString() %></b> sitios / puroks</span>
+      <a href="/verify"><i class="fa-solid fa-shield-halved me-1"></i>Verify a document</a>
     </div>
   </div>
 </section>
@@ -119,80 +125,68 @@
   <div class="container">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
       <div>
-        <h2 class="gov-title mb-1">Barangay Demographic Snapshot</h2>
-        <p class="text-muted small mb-0">Live aggregated community profile of Barangay <%= settings.barangay %></p>
+        <p class="section-kicker mb-1">Barangay <%= settings.barangay %> in numbers</p>
+        <h2 class="gov-title mb-1">Community at a glance</h2>
+        <p class="text-muted mb-0">Live summary from the barangay records. No personal details are shown.</p>
       </div>
-      <a class="more-link" href="/population">Detailed population profile <i class="fa-solid fa-arrow-right"></i></a>
+      <a class="more-link" href="/population">Full population profile <i class="fa-solid fa-arrow-right"></i></a>
     </div>
 
     <div class="row g-3 mb-4">
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-primary mb-1"><i class="fa-solid fa-users fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.total || 0).toLocaleString() %></div>
-          <div class="small text-muted">Active Residents</div>
+      <% [
+        ['fa-users', 'Residents', demo.total, 'navy'],
+        ['fa-house-chimney', 'Households', demo.households, 'green'],
+        ['fa-people-roof', 'Families', demo.families, 'teal'],
+        ['fa-check-to-slot', 'Registered voters', demo.voters, 'gold'],
+        ['fa-person-cane', 'Senior citizens', demo.seniors, 'rose'],
+        ['fa-map-location-dot', 'Sitios / Puroks', demo.sitiosCount, 'slate'],
+      ].forEach(([icon, label, n, tone]) => { %>
+        <div class="col-6 col-md-4 col-xl-2">
+          <div class="stat-tile tone-<%= tone %>">
+            <span class="stat-tile-icon"><i class="fa-solid <%= icon %>"></i></span>
+            <b><%= Number(n || 0).toLocaleString() %></b>
+            <span><%= label %></span>
+          </div>
         </div>
-      </div>
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-success mb-1"><i class="fa-solid fa-house-chimney fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.households || 0).toLocaleString() %></div>
-          <div class="small text-muted">Households</div>
-        </div>
-      </div>
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-info mb-1"><i class="fa-solid fa-people-roof fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.families || 0).toLocaleString() %></div>
-          <div class="small text-muted">Families</div>
-        </div>
-      </div>
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-warning mb-1"><i class="fa-solid fa-check-to-slot fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.voters || 0).toLocaleString() %></div>
-          <div class="small text-muted">Registered Voters</div>
-        </div>
-      </div>
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-danger mb-1"><i class="fa-solid fa-person-cane fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.seniors || 0).toLocaleString() %></div>
-          <div class="small text-muted">Senior Citizens</div>
-        </div>
-      </div>
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="card border-0 shadow-sm h-100 p-3 text-center">
-          <div class="text-secondary mb-1"><i class="fa-solid fa-map-location-dot fs-4"></i></div>
-          <div class="fs-3 fw-bold text-navy"><%= Number(demo.sitiosCount || 0).toLocaleString() %></div>
-          <div class="small text-muted">Sitios / Puroks</div>
-        </div>
-      </div>
+      <% }) %>
     </div>
 
     <div class="row g-4">
+      <div class="col-lg-7">
+        <div class="chart-card h-100">
+          <div class="chart-card-head"><h3><i class="fa-solid fa-map-pin me-2"></i>Residents and households per sitio</h3></div>
+          <% const sitioRows = (demo.sitios || []).filter((s) => s.population || s.households); %>
+          <% if (sitioRows.length) { %>
+            <div style="position:relative; height:<%= Math.max(220, sitioRows.length * 34 + 60) %>px;"><canvas id="homeSitioChart" aria-label="Residents and households per sitio"></canvas></div>
+          <% } else { %><p class="text-muted small mb-0">No residents recorded yet.</p><% } %>
+        </div>
+      </div>
       <div class="col-lg-5">
-        <div class="card border-0 shadow-sm p-3 h-100">
-          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-chart-bar me-2 text-primary"></i>Residents &amp; Households by Sitio</h3>
-          <div style="position:relative; height:260px;">
-            <canvas id="homeSitioChart"></canvas>
+        <div class="chart-card h-100">
+          <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
+          <div style="position:relative; height:280px;"><canvas id="homeAgeChart" aria-label="Residents by age group"></canvas></div>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <div class="chart-card h-100">
+          <div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Sex and sectors</h3></div>
+          <% const mf = (demo.male || 0) + (demo.female || 0); const malePct = mf ? Math.round(demo.male * 100 / mf) : 50; %>
+          <div class="d-flex justify-content-between small fw-semibold mb-1"><span class="text-navy"><i class="fa-solid fa-mars me-1"></i>Male <%= Number(demo.male || 0).toLocaleString() %></span><span style="color:#be185d">Female <%= Number(demo.female || 0).toLocaleString() %><i class="fa-solid fa-venus ms-1"></i></span></div>
+          <div class="sex-bar mb-4" role="img" aria-label="Male <%= malePct %> percent, female <%= 100 - malePct %> percent"><span style="width:<%= malePct %>%"></span></div>
+          <div class="row g-2">
+            <% [['fa-check-to-slot', 'Voters', demo.voters], ['fa-person-cane', 'Seniors (60+)', demo.seniors], ['fa-wheelchair', 'PWD', demo.pwd], ['fa-hand-holding-heart', '4Ps', demo.four_ps]].forEach(([icon, label, n]) => { %>
+              <div class="col-6"><div class="sector-chip"><i class="fa-solid <%= icon %>"></i><span><b><%= Number(n || 0).toLocaleString() %></b><%= label %></span></div></div>
+            <% }) %>
           </div>
         </div>
       </div>
-      <div class="col-md-6 col-lg-3">
-        <div class="card border-0 shadow-sm p-3 h-100">
-          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-chart-pie me-2 text-success"></i>Age Group Distribution</h3>
-          <div style="position:relative; height:260px;">
-            <canvas id="homeAgeChart"></canvas>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="card border-0 shadow-sm p-3 h-100">
-          <h3 class="h6 text-navy mb-3"><i class="fa-solid fa-venus-mars me-2 text-warning"></i>Gender &amp; Sectoral Composition</h3>
-          <div style="position:relative; height:260px;">
-            <canvas id="homeSectorChart"></canvas>
-          </div>
+      <div class="col-lg-7">
+        <div class="chart-card h-100">
+          <div class="chart-card-head"><h3><i class="fa-solid fa-people-group me-2"></i>Organizations and associations</h3></div>
+          <% const orgs = locals.orgStats || []; %>
+          <% if (orgs.length) { %>
+            <div style="position:relative; height:<%= Math.max(200, Math.min(orgs.length, 12) * 34 + 50) %>px;"><canvas id="homeOrgChart" aria-label="Members per organization"></canvas></div>
+          <% } else { %><p class="text-muted small mb-0">No organizations added yet.</p><% } %>
         </div>
       </div>
     </div>
@@ -292,95 +286,84 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
+  // Charts for "Community at a glance": one consistent style (website fonts and colors).
   (function () {
     if (typeof Chart === 'undefined') return;
     const demo = <%- JSON.stringify(demo) %>;
+    const orgs = <%- JSON.stringify((locals.orgStats || []).slice(0, 12)) %>;
+    const NAVY = '#0b2a5b', GOLD = '#d4a017', INK = '#475569', GRID = '#e8edf5';
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+    Chart.defaults.font.size = 13;
+    Chart.defaults.color = INK;
+    Chart.defaults.plugins.legend.labels.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    Chart.defaults.plugins.tooltip.backgroundColor = '#0f172a';
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 8;
+    const hbarScales = {
+      x: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { precision: 0 } },
+      y: { grid: { display: false }, border: { display: false }, ticks: { font: { weight: '600' } } },
+    };
 
+    const sitios = (demo.sitios || []).filter((s) => s.population || s.households);
     const sitioCtx = document.getElementById('homeSitioChart');
-    if (sitioCtx) {
-      const sitios = Array.isArray(demo.sitios) ? demo.sitios : [];
+    if (sitioCtx && sitios.length) {
       new Chart(sitioCtx, {
         type: 'bar',
         data: {
-          labels: sitios.length ? sitios.map(s => s.name) : ['No Sitios'],
+          labels: sitios.map((s) => s.name),
           datasets: [
-            {
-              label: 'Residents',
-              data: sitios.length ? sitios.map(s => Number(s.population) || 0) : [0],
-              backgroundColor: '#1e3a8a',
-              borderRadius: 6,
-            },
-            {
-              label: 'Households',
-              data: sitios.length ? sitios.map(s => Number(s.households) || 0) : [0],
-              backgroundColor: '#eab308',
-              borderRadius: 6,
-            }
-          ]
+            { label: 'Residents', data: sitios.map((s) => s.population), backgroundColor: NAVY, borderRadius: 6, maxBarThickness: 16 },
+            { label: 'Households', data: sitios.map((s) => s.households), backgroundColor: GOLD, borderRadius: 6, maxBarThickness: 16 },
+          ],
         },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom' } },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-        }
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbarScales, plugins: { legend: { position: 'top', align: 'end' } } },
       });
     }
 
     const ageCtx = document.getElementById('homeAgeChart');
     if (ageCtx) {
+      const ages = [demo.children || 0, demo.youth || 0, demo.adults || 0, demo.seniors || 0];
+      const total = ages.reduce((a, b) => a + b, 0);
       new Chart(ageCtx, {
         type: 'doughnut',
         data: {
-          labels: ['Children (0–14)', 'Youth (15–30)', 'Adults (31–59)', 'Seniors (60+)'],
-          datasets: [{
-            data: [
-              Number(demo.children) || 0,
-              Number(demo.youth) || 0,
-              Number(demo.adults) || 0,
-              Number(demo.seniors) || 0
-            ],
-            backgroundColor: ['#38bdf8', '#22c55e', '#1d4ed8', '#f59e0b'],
-            borderWidth: 2,
-            borderColor: '#ffffff'
-          }]
+          labels: ['Children (0-14)', 'Youth (15-29)', 'Adults (30-59)', 'Seniors (60+)'],
+          datasets: [{ data: ages, backgroundColor: ['#38bdf8', '#22c55e', NAVY, GOLD], borderWidth: 3, borderColor: '#fff', hoverOffset: 6 }],
         },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '58%',
-          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
-        }
+          responsive: true, maintainAspectRatio: false, cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: { callbacks: { label: (c) => ` ${c.label}: ${c.raw.toLocaleString()}${total ? ' (' + Math.round(c.raw * 100 / total) + '%)' : ''}` } },
+          },
+        },
+        plugins: [{
+          id: 'centerTotal',
+          afterDraw(chart) {
+            const { ctx, chartArea } = chart;
+            const x = (chartArea.left + chartArea.right) / 2;
+            const y = (chartArea.top + chartArea.bottom) / 2;
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = NAVY;
+            ctx.font = "700 26px 'Poppins', sans-serif";
+            ctx.fillText(total.toLocaleString(), x, y + 4);
+            ctx.fillStyle = INK;
+            ctx.font = "500 12px 'Inter', sans-serif";
+            ctx.fillText('with birthdate', x, y + 22);
+            ctx.restore();
+          },
+        }],
       });
     }
 
-    const sectorCtx = document.getElementById('homeSectorChart');
-    if (sectorCtx) {
-      new Chart(sectorCtx, {
+    const orgCtx = document.getElementById('homeOrgChart');
+    if (orgCtx && orgs.length) {
+      new Chart(orgCtx, {
         type: 'bar',
-        data: {
-          labels: ['Male', 'Female', 'Registered Voters', 'Senior Citizens', 'PWD', '4Ps'],
-          datasets: [{
-            label: 'Count',
-            data: [
-              Number(demo.male) || 0,
-              Number(demo.female) || 0,
-              Number(demo.voters) || 0,
-              Number(demo.seniors) || 0,
-              Number(demo.pwd) || 0,
-              Number(demo.four_ps) || 0
-            ],
-            backgroundColor: ['#2563eb', '#ec4899', '#16a34a', '#d97706', '#7c3aed', '#0d9488'],
-            borderRadius: 6
-          }]
-        },
-        options: {
-          indexAxis: 'y',
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
-        }
+        data: { labels: orgs.map((o) => o.name), datasets: [{ label: 'Members', data: orgs.map((o) => o.count), backgroundColor: '#0e7490', borderRadius: 6, maxBarThickness: 18 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbarScales, plugins: { legend: { display: false } } },
       });
     }
   })();

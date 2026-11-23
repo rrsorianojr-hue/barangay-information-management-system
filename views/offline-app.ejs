@@ -105,6 +105,10 @@
           <label class="form-label small mb-0">Occupation</label>
           <input class="form-control" name="occupation">
         </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-0">Blood type <span class="text-muted">(optional)</span></label>
+          <select class="form-select" name="blood_type"><option value="">Unknown</option><% ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].forEach((bt) => { %><option><%= bt %></option><% }) %></select>
+        </div>
 
         <div class="col-md-4">
           <label class="form-label small mb-0">Sitio / Purok *</label>
@@ -410,6 +414,10 @@
           <label class="form-label small mb-0">Occupation</label>
           <input class="form-control form-control-sm" name="occupation" id="editResOcc">
         </div>
+        <div class="col-6">
+          <label class="form-label small mb-0">Blood type</label>
+          <select class="form-select form-select-sm" name="blood_type" id="editResBlood"><option value="">Unknown</option><% ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].forEach((bt) => { %><option><%= bt %></option><% }) %></select>
+        </div>
         <div class="col-12">
           <label class="form-label small mb-0">Address</label>
           <input class="form-control form-control-sm" name="address" id="editResAddr">
@@ -620,6 +628,7 @@
       sex: fd.get('sex'),
       civil_status: fd.get('civil_status'),
       occupation: fd.get('occupation'),
+      blood_type: fd.get('blood_type'),
       sitio_id: fd.get('sitio_id'),
       hh_role: fd.get('hh_role') || 'none',
       household_id: fd.get('hh_role') === 'member' && !String(fd.get('household_id') || '').startsWith('ref:') ? fd.get('household_id') : '',
@@ -756,6 +765,7 @@
       document.getElementById('editResLast').value = r.last_name || '';
       document.getElementById('editResPhone').value = r.phone || '';
       document.getElementById('editResOcc').value = r.occupation || '';
+      document.getElementById('editResBlood').value = r.blood_type || '';
       document.getElementById('editResAddr').value = r.address || '';
       document.getElementById('editResRemarks').value = r.remarks || '';
       new bootstrap.Modal(document.getElementById('editOfflineResModal')).show();

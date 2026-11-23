@@ -7,7 +7,7 @@
 
 <div class="page-head">
   <div>
-    <h1 class="mb-0">Newsletter &amp; connections</h1>
+    <h1 class="mb-0">Newsletter</h1>
     <span class="text-muted small"><%= emailCount %> active resident email address<%= emailCount === 1 ? '' : 'es' %> on record</span>
   </div>
 </div>
@@ -80,7 +80,7 @@
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_sms" value="1" id="sendSms" <%= smsReady ? '' : 'disabled' %>>
               <span class="form-check-label">Text message (SMS) to residents' mobile numbers <span class="text-muted small">(<%= phoneCount %> on record<%= smsReady ? '; sent by the barangay phone using its promo' : '' %>)</span>
-                <% if (!smsReady) { %><a class="small" href="/sms">connect the phone first</a><% } %></span>
+                <% if (!smsReady) { %><a class="small" href="/settings/connections#sms">connect the phone in Settings</a><% } %></span>
             </label>
             <div id="smsBox" class="ms-4 mb-2" style="display:none">
               <div class="d-flex justify-content-between align-items-end">
@@ -92,11 +92,11 @@
             </div>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_email" value="1" <%= smtpReady ? 'checked' : 'disabled' %>>
-              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect the email in step 2 first)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Gmail: about 100 a day; the rest are sent automatically the next day)</span><% } %></span>
+              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect it in Settings &rsaquo; Connections)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Gmail: about 100 a day; the rest are sent automatically the next day)</span><% } %></span>
             </label>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_facebook" value="1" <%= fbReady ? '' : 'disabled' %>>
-              <span class="form-check-label">Post on the barangay Facebook Page <% if (!fbReady) { %><span class="text-muted small">(connect it in step 3 first)</span><% } %></span>
+              <span class="form-check-label">Post on the barangay Facebook Page <% if (!fbReady) { %><span class="text-muted small">(connect it in Settings &rsaquo; Connections)</span><% } %></span>
             </label>
             <label class="form-check ms-4">
               <input class="form-check-input" type="checkbox" name="fb_link" value="1" <%= fbReady ? '' : 'disabled' %>>
@@ -109,7 +109,26 @@
       </div>
     </div>
 
-    <div class="card mt-4" id="queueList">
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-4">
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-plug me-1"></i> Ways to send</span>
+        <a class="btn btn-sm btn-outline-secondary" href="/settings/connections">Set up in Settings</a>
+      </div>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item d-flex justify-content-between"><span><i class="fa-solid fa-bullhorn me-1"></i>Residents portal</span><span class="badge text-bg-success">Ready</span></li>
+        <li class="list-group-item d-flex justify-content-between"><span><i class="fa-solid fa-comment-sms me-1"></i>Text messages (SMS)</span><span class="badge <%= smsReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smsReady ? 'Ready' : 'Not connected' %></span></li>
+        <li class="list-group-item d-flex justify-content-between"><span><i class="fa-brands fa-google me-1"></i>Email (barangay Gmail)</span><span class="badge <%= smtpReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smtpReady ? 'Ready' : 'Not connected' %></span></li>
+        <li class="list-group-item d-flex justify-content-between"><span><i class="fa-brands fa-facebook me-1"></i>Facebook Page</span><span class="badge <%= fbReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= fbReady ? 'Ready' : 'Not connected' %></span></li>
+      </ul>
+      <div class="card-body small border-top">
+        <p class="small mb-2"><b>Using a personal Facebook account?</b> Facebook does not let any app post to a personal account by itself. Use this button: it copies the message and opens Facebook's share box, where you paste it and click Post.</p>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="fbPersonalShare"><i class="fa-brands fa-facebook me-1"></i>Copy message and open Facebook</button>
+      </div>
+    </div>
+    <div class="card mb-4" id="queueList">
       <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
         <span><i class="fa-solid fa-hourglass-half me-1"></i> Email sending progress</span>
         <form method="post" action="/newsletter/queue/run" class="m-0"><button class="btn btn-sm btn-outline-primary">Send waiting emails now</button></form>
@@ -127,7 +146,7 @@
       </ul>
     </div>
 
-    <div class="card mt-4" id="alertsList">
+    <div class="card mb-4" id="alertsList">
       <div class="card-header fw-semibold"><i class="fa-solid fa-bullhorn me-1"></i> Posted in the residents portal</div>
       <ul class="list-group list-group-flush small">
         <% alerts.forEach((a) => { %>
@@ -141,77 +160,8 @@
       </ul>
     </div>
   </div>
-
-  <div class="col-lg-5">
-    <div class="card mb-4 border-primary" id="gmailRelay">
-      <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-brands fa-google me-1"></i> 2. Barangay Gmail (free, recommended)</span>
-        <span class="badge <%= mailProvider === 'gmail' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'gmail' ? 'In use' : 'Not connected' %></span>
-      </div>
-      <div class="card-body">
-        <p class="small text-muted mb-2">Emails are sent by the barangay's own Gmail account, so they reach the inbox. Free: about <b>100 recipients a day</b>; anything above that is sent automatically the next day. Set up once (about 5 minutes):</p>
-        <ol class="small">
-          <li>Sign in to the <b>barangay Gmail</b> and open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com &rsaquo; New project</a>.</li>
-          <li>Delete what is in the editor and paste the script below (<button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="copyRelay">copy it</button>). Click <b>Save</b>.</li>
-          <li>At the top, choose the function <b>authorize</b> and click <b>Run</b>. Allow access (if Google says "unverified app", click <i>Advanced &rsaquo; Go to project</i>; it is your own script).</li>
-          <li>Click <b>Deploy &rsaquo; New deployment</b>, type <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click Deploy.</li>
-          <li>Copy the <b>Web app URL</b> and paste it below.</li>
-        </ol>
-        <textarea class="form-control form-control-sm font-monospace mb-2" id="relayScript" rows="4" readonly><%= relayScript %></textarea>
-        <div class="small text-muted mb-2">The script contains this website's private code. Don't share it.</div>
-        <form method="post" action="/newsletter/gmail-relay">
-          <label class="form-label small mb-0">Web app URL</label>
-          <input name="relay_url" class="form-control form-control-sm mb-2" placeholder="<%= relaySet ? 'Connected. Paste a new link to replace it.' : 'https://script.google.com/macros/s/.../exec' %>">
-          <label class="form-label small mb-0">Sender name</label>
-          <input name="sender_name" class="form-control form-control-sm mb-2" value="<%= settings.mail_sender_name || ('Barangay ' + (settings.barangay || '')) %>">
-          <% if (settings.gmail_relay_email && relaySet) { %><div class="small mb-2">Sending as <b><%= settings.gmail_relay_email %></b></div><% } %>
-          <div class="d-flex gap-2">
-            <button class="btn btn-sm btn-primary">Connect Gmail</button>
-            <% if (relaySet) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1">Disconnect</button><% } %>
-          </div>
-        </form>
-        <% if (smtpReady) { %>
-          <form method="post" action="/newsletter/test-email" class="d-flex gap-2 mt-3">
-            <input name="to" type="email" class="form-control form-control-sm" placeholder="Send a test to (default: the barangay email)">
-            <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
-          </form>
-        <% } %>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-brands fa-facebook me-1"></i> 3. Facebook Page</span>
-        <span class="badge <%= fbReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= fbReady ? 'Connected' : 'Not connected' %></span>
-      </div>
-      <div class="card-body">
-        <p class="small text-muted">Needs a <strong>Page access token</strong> with the <code>pages_manage_posts</code> permission, made by a Page admin in Meta for Developers (Graph API Explorer &rarr; choose the Page &rarr; generate token, then extend it to a long-lived token). The Page ID is under the Page's About &rarr; Page transparency.</p>
-        <form method="post" action="/newsletter/facebook">
-          <label class="form-label small mb-0">Page ID</label>
-          <input name="fb_page_id" class="form-control form-control-sm mb-2" value="<%= fbPageId %>">
-          <label class="form-label small mb-0">Page access token</label>
-          <input name="fb_page_token" type="password" class="form-control form-control-sm" autocomplete="off" placeholder="<%= fbReady ? 'Saved. Leave blank to keep it.' : 'Paste the token' %>">
-          <div class="d-flex gap-2 mt-3">
-            <button class="btn btn-sm btn-primary">Save and check</button>
-            <% if (fbReady) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect the Facebook Page?')">Disconnect</button><% } %>
-          </div>
-        </form>
-        <hr>
-        <p class="small mb-2"><b>Using a personal Facebook account?</b> Facebook does not let any app post to a personal account by itself. Use this button: it copies the message and opens Facebook's share box, where you paste it and click Post.</p>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="fbPersonalShare"><i class="fa-brands fa-facebook me-1"></i>Copy message and open Facebook</button>
-        <p class="small text-muted mt-3 mb-0">The Facebook link shown on the public website is set in Website content.</p>
-      </div>
-    </div>
-  </div>
 </div>
 
-<script>
-document.getElementById('copyRelay').addEventListener('click', async (e) => {
-  const t = document.getElementById('relayScript');
-  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
-  e.target.textContent = 'copied';
-});
-</script>
 
 <script>
 // AI for the newsletter: subject suggestions; guided writing; write / improve / translate the message.

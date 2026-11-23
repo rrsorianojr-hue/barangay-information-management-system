@@ -272,6 +272,10 @@ function applyStructuredExtra(b, data, extraObj) {
   if (orgList.includes('Other') && orgOther) out._org_other = orgOther;
   else delete out._org_other;
 
+  // Emergency contact for the Barangay ID (name, relationship, phone).
+  if (b.ec_name !== undefined || b.ec_phone !== undefined) {
+    return require('../lib/emergency').setContact(out, { name: b.ec_name, relationship: b.ec_relationship, phone: b.ec_phone, residentId: b.ec_resident_id });
+  }
   return out;
 }
 
@@ -286,6 +290,7 @@ function residentFromBody(b) {
     civil_status: u.clean(b.civil_status),
     citizenship: u.clean(b.citizenship),
     occupation: u.clean(b.occupation),
+    blood_type: require('../lib/emergency').cleanBloodType(b.blood_type),
     phone: u.clean(b.phone),
     email: u.clean(b.email),
     address: u.clean(b.address),
@@ -1151,6 +1156,12 @@ async function renderForm(req, res, r, title, extra = {}) {
     extraFields: await rf.active(),
     extraValues: rf.extraOf(r),
     nextHh: await nextHouseholdNo(u.toInt(r.sitio_id) || 0),
+    emergency: {
+      contact: require('../lib/emergency').contactOf(rf.extraOf(r), r),
+      members: r.id ? await require('../lib/emergency').householdOptions(r) : [],
+      relationships: require('../lib/emergency').RELATIONSHIPS,
+      bloodTypes: require('../lib/emergency').BLOOD_TYPES,
+    },
     current,
     ...extra,
   });
@@ -1861,7 +1872,9 @@ router.get('/residents/:id', async (req, res, next) => {
   const customExtras = (await rf.all()).map((f) => [f.label, rf.display(f, extraObj[f.id])]).filter(([, v]) => v);
   const extras = [...structuredExtras, ...customExtras];
 
+  const ecView = require('../lib/emergency').contactOf(rf.extraOf(r), r);
   res.render('residents/view', {
+    emergencyLine: require('../lib/emergency').contactLine(ecView),
     title: u.fullName(r), r, extras, placement: await placementOf(r),
     documents, permits, incidents, history, account, duplicates, today: u.today(),
     prevResident, nextResident,

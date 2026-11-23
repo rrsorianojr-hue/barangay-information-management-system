@@ -812,7 +812,10 @@ async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
   const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(idCode)}${sig ? `&sig=${encodeURIComponent(sig)}` : ''}`;
   const qrSrc = await u.qrDataUrl(verifyUrl, { width: 240, margin: 1 });
   const ex = rf.extraOf(r);
-  const emergencyContact = ex._emergency_contact || ex.emergency_contact || r.phone || 'Barangay Hall Hotline';
+  const em = require('../lib/emergency');
+  const contact = em.contactOf(ex, r);
+  const emergencyContact = em.contactLine(contact) || 'Barangay Hall Hotline';
+  const contactMembers = await em.householdOptions(r);
 
   return {
     id: r.id,
@@ -836,8 +839,10 @@ async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
       .toUpperCase(),
     sitio: r.sitio || '',
     householdNo: (r.family_hh_no || r.household_no || 'N/A').toUpperCase(),
-    bloodType: ex._blood_type || ex.blood_type || 'N/A',
+    bloodType: r.blood_type || ex._blood_type || ex.blood_type || 'N/A',
     emergencyContact,
+    contact,
+    contactMembers,
     issuedDate: formatBirthdate(issuedDate, 'short').toUpperCase(),
     validUntil: formatBirthdate(validUntil, 'short').toUpperCase(),
   };
@@ -913,6 +918,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     validUntil,
     sideMode,
     autoPrint,
+    relationships: require('../lib/emergency').RELATIONSHIPS,
   });
 }
 
@@ -920,11 +926,16 @@ router.post('/residents/:id/emergency-contact', express.json(), async (req, res)
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT id, sitio_id, extra FROM residents WHERE id=$1', [id]);
   if (!r || !u.canEditSitio(req.user, r.sitio_id)) return res.status(403).json({ ok: false, error: 'Not allowed.' });
-  const ex = rf.extraOf(r);
-  ex._emergency_contact = String((req.body && req.body.value) || '').trim().slice(0, 160);
+  const em = require('../lib/emergency');
+  const b = req.body || {};
+  // New form: name / relationship / phone; older screens send one "value" line.
+  const ex = b.value !== undefined && b.name === undefined
+    ? { ...rf.extraOf(r), _emergency_contact: String(b.value || '').trim().slice(0, 160) }
+    : em.setContact(rf.extraOf(r), { name: b.name, relationship: b.relationship, phone: b.phone, residentId: b.resident_id });
+  if (b.value !== undefined && b.name === undefined) delete ex._ec;
   await db.q('UPDATE residents SET extra=$1, updated_at=now() WHERE id=$2', [JSON.stringify(ex), id]);
   await u.audit(req, 'updated', 'resident', id, 'Emergency contact for Barangay ID');
-  res.json({ ok: true });
+  res.json({ ok: true, line: em.contactLine(em.contactOf(ex, {})) });
 });
 
 router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));

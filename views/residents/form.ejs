@@ -46,6 +46,9 @@
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
     <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>
+    <div class="col-md-3"><label class="form-label">Blood type <span class="text-muted small">(optional, for the ID)</span></label>
+      <select class="form-select" name="blood_type"><option value="">Unknown / not given</option>
+        <% emergency.bloodTypes.forEach((bt) => { %><option <%= v('blood_type') === bt ? 'selected' : '' %>><%= bt %></option><% }) %></select></div>
     <div class="col-md-4"><label class="form-label">Occupation</label><input class="form-control" name="occupation" value="<%= v('occupation') %>"></div>
     <div class="col-md-4"><label class="form-label">Mobile number</label><input class="form-control" name="phone" value="<%= v('phone') %>"></div>
     <div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" value="<%= v('email') %>"></div>
@@ -88,6 +91,8 @@
       <input class="form-control" name="address" value="<%= v('address') %>" placeholder="e.g. Near Barangay Chapel">
     </div>
   </div>
+
+  <%- include('../partials/emergency-contact', { contact: emergency.contact, members: emergency.members, relationships: emergency.relationships }) %>
 
   <h2 class="h6 text-navy mt-4 mb-2">Household</h2>
   <% if (current) { %>

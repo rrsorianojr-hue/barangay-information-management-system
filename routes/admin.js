@@ -672,12 +672,12 @@ router.post('/newsletter/gmail-relay', async (req, res) => {
   if (req.body.remove) {
     await db.q("DELETE FROM settings WHERE key='_gmail_relay_url'");
     u.flash(req, 'success', 'Gmail relay disconnected.');
-    return res.redirect('/newsletter');
+    return res.redirect('/settings/connections');
   }
   const url = String(req.body.relay_url || '').trim();
   if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) {
     u.flash(req, 'danger', 'Paste the "Web app" link from Google Apps Script. It starts with https://script.google.com/macros/s/');
-    return res.redirect('/newsletter#gmailRelay');
+    return res.redirect('/settings/connections#gmailRelay');
   }
   await saveSetting('_gmail_relay_url', url);
   if (req.body.sender_name !== undefined) await saveSetting('mail_sender_name', String(req.body.sender_name || '').trim());
@@ -690,7 +690,7 @@ router.post('/newsletter/gmail-relay', async (req, res) => {
     u.flash(req, 'warning', `Saved, but the relay did not answer correctly: ${mailer.explain(err)}`);
   }
   await u.audit(req, 'updated', 'settings', null, 'Gmail relay email connection');
-  res.redirect('/newsletter#gmailRelay');
+  res.redirect('/settings/connections#gmailRelay');
 });
 
 router.post('/newsletter/alerts/:id/delete', async (req, res) => {
@@ -708,12 +708,27 @@ router.post('/newsletter/queue/run', async (req, res) => {
   res.redirect('/newsletter#queueList');
 });
 
+router.get('/settings/connections', async (req, res) => {
+  const settings = res.locals.settings || {};
+  const cfg = await mailConfig(settings);
+  res.render('settings-connections', {
+    title: 'Connections',
+    smtpReady: !!cfg,
+    mailProvider: (cfg || {}).provider || '',
+    relaySet: !!(await privateSetting('_gmail_relay_url')),
+    relayScript: mailer.relayScript(await relaySecret()),
+    fbPageId: await privateSetting('_fb_page_id'),
+    fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
+    ...(await require('./sms').setupData(settings)),
+  });
+});
+
 router.get('/newsletter', async (req, res) => {
   const sitios = await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name');
   const emailCount = (await db.one("SELECT count(DISTINCT lower(trim(email)))::int n FROM residents WHERE status='active' AND email LIKE '%_@_%'")).n;
   const bySitio = await db.q("SELECT sitio_id, count(DISTINCT lower(trim(email)))::int n FROM residents WHERE status='active' AND email LIKE '%_@_%' GROUP BY sitio_id");
   res.render('admin/newsletter', {
-    title: 'Newsletter & connections',
+    title: 'Newsletter',
     sitios,
     emailCount,
     sitioCounts: Object.fromEntries(bySitio.map((r) => [r.sitio_id, r.n])),
@@ -742,14 +757,14 @@ router.post('/newsletter/email-settings', async (req, res) => {
   u.clearSettingsCache && u.clearSettingsCache();
   await u.audit(req, 'updated', 'settings', null, 'Newsletter email connection');
   u.flash(req, 'success', 'Email connection saved.');
-  res.redirect('/newsletter');
+  res.redirect('/settings/connections');
 });
 
 router.post('/newsletter/brevo', async (req, res) => {
   if (req.body.remove) {
     await db.q("DELETE FROM settings WHERE key='_brevo_api_key'");
     u.flash(req, 'success', 'Brevo disconnected.');
-    return res.redirect('/newsletter');
+    return res.redirect('/settings/connections');
   }
   const key = String(req.body.brevo_key || '').trim();
   if (key) await saveSetting('_brevo_api_key', key);
@@ -758,7 +773,7 @@ router.post('/newsletter/brevo', async (req, res) => {
   if (u.clearSettingsCache) u.clearSettingsCache();
   await u.audit(req, 'updated', 'settings', null, 'Brevo email connection');
   u.flash(req, 'success', 'Brevo saved. Click "Send test" to check it.');
-  res.redirect('/newsletter');
+  res.redirect('/settings/connections');
 });
 
 router.post('/newsletter/test-email', async (req, res) => {
@@ -766,7 +781,7 @@ router.post('/newsletter/test-email', async (req, res) => {
   const cfg = await mailConfig(settings);
   if (!cfg) {
     u.flash(req, 'danger', 'Connect an email first: the Gmail relay (recommended), Brevo, or an email server.');
-    return res.redirect('/newsletter');
+    return res.redirect('/settings/connections');
   }
   const to = String(req.body.to || '').trim() || cfg.senderEmail;
   try {
@@ -777,14 +792,14 @@ router.post('/newsletter/test-email', async (req, res) => {
     console.error('Test email failed: ' + err.message);
     u.flash(req, 'danger', `The test email failed: ${mailer.explain(err)} (details: ${String(err.message).slice(0, 160)})`);
   }
-  res.redirect('/newsletter');
+  res.redirect('/settings/connections');
 });
 
 router.post('/newsletter/facebook', async (req, res) => {
   if (req.body.disconnect) {
     await db.q("DELETE FROM settings WHERE key IN ('_fb_page_id','_fb_page_token')");
     u.flash(req, 'success', 'Facebook Page disconnected.');
-    return res.redirect('/newsletter');
+    return res.redirect('/settings/connections');
   }
   const pageId = String(req.body.fb_page_id || '').trim();
   const token = String(req.body.fb_page_token || '').trim();
@@ -803,7 +818,7 @@ router.post('/newsletter/facebook', async (req, res) => {
     }
   }
   await u.audit(req, 'updated', 'settings', null, 'Facebook Page connection');
-  res.redirect('/newsletter');
+  res.redirect('/settings/connections');
 });
 
 router.post('/newsletter', files.upload, async (req, res) => {
@@ -952,9 +967,27 @@ router.get('/settings/reset', async (req, res) => {
     admins: await n("SELECT count(*)::int n FROM users WHERE role='admin'"),
     content: await n('SELECT count(*)::int n FROM content'),
     committees: await n('SELECT count(*)::int n FROM committees'),
+    sitios: await n('SELECT count(*)::int n FROM sitios'),
+    events: await n('SELECT count(*)::int n FROM events'),
+    fields: await n('SELECT count(*)::int n FROM resident_fields'),
+    statutes: await n('SELECT count(*)::int n FROM blotter_statutes'),
   };
   res.render('reset', { title: 'Wipe data', counts, phrase: RESET_PHRASE });
 });
+
+// What "Wipe data" can delete (everything is ticked by default). Administrator accounts and
+// Settings (barangay name, logos, officials, letterhead, AI/Gmail/SMS/Facebook connections) are always kept.
+const WIPE_GROUPS = {
+  records: ['event_attendance', 'events', 'inventory_logs', 'inventory_items', 'notifications', 'portal_alerts', 'feedback_logs', 'feedback',
+    'incident_logs', 'incidents', 'permit_logs', 'permits', 'requests', 'documents', 'health_cases', 'offline_sync_receipts',
+    'email_queue', 'sms_queue', 'sms_usage', 'audit_log'],
+  residents: ['residents', 'families', 'households'],
+  staff: [],
+  website: ['org_chart_nodes', 'org_charts', 'committee_members', 'committees', 'content'],
+  templates: ['form_layouts', 'templates'],
+  sitios: ['sitios'],
+  lists: ['resident_fields', 'blotter_statutes'],
+};
 
 router.post('/settings/reset', async (req, res) => {
   const me = await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
@@ -966,42 +999,35 @@ router.post('/settings/reset', async (req, res) => {
     u.flash(req, 'danger', 'Nothing was deleted. Your password was incorrect.');
     return res.redirect('/settings/reset');
   }
-  const staff = !!req.body.include_staff;
-  const website = !!req.body.include_website;
-  const templates = !!req.body.include_templates;
+  const pick = (k) => !!req.body['include_' + k];
+  const chosen = { records: true, residents: true, staff: pick('staff'), website: pick('website'), templates: pick('templates'), sitios: pick('sitios'), lists: pick('lists') };
+  const exists = async (t) => !!(await db.one('SELECT to_regclass($1) AS t', [t])).t;
 
-  let sql = `
-    DELETE FROM notifications; DELETE FROM feedback_logs; DELETE FROM feedback;
-    DELETE FROM incident_logs; DELETE FROM incidents; DELETE FROM permit_logs; DELETE FROM permits;
-    DELETE FROM requests; DELETE FROM documents; DELETE FROM health_cases;
-    DELETE FROM users WHERE role = 'resident';
-    DELETE FROM residents; DELETE FROM families; DELETE FROM households;
-    DELETE FROM files WHERE is_public = false;
-    DELETE FROM audit_log;
-    UPDATE settings SET value = '1' WHERE key = 'control_next';
-    UPDATE sitios SET hh_next = 1;
-    ${RECORD_SEQUENCES.map((t) => `ALTER SEQUENCE IF EXISTS ${t}_id_seq RESTART WITH 1;`).join('\n')}`;
-
-  if (templates) {
-    sql += `
-      DELETE FROM templates;
-      ALTER SEQUENCE IF EXISTS templates_id_seq RESTART WITH 1;`;
+  const tables = [];
+  for (const [group, list] of Object.entries(WIPE_GROUPS)) if (chosen[group]) tables.push(...list);
+  const sql = ["DELETE FROM users WHERE role = 'resident';"];
+  if (chosen.staff) sql.push("DELETE FROM users WHERE role = 'staff';");
+  for (const t of tables) {
+    if (!(await exists(t))) continue;
+    sql.push(`DELETE FROM ${t};`, `ALTER SEQUENCE IF EXISTS ${t}_id_seq RESTART WITH 1;`);
   }
-  if (staff) {
-    sql += "\nDELETE FROM users WHERE role = 'staff';";
-  }
-  if (website) {
-    const keep = [(await u.getSettings()).org_chart].map(Number).filter(Boolean);
-    sql += `
-      DELETE FROM org_chart_nodes; DELETE FROM org_charts;
-      DELETE FROM committee_members; DELETE FROM committees; DELETE FROM content;
-      DELETE FROM files${keep.length ? ` WHERE id NOT IN (${keep.join(',')})` : ''};
-      INSERT INTO settings (key, value) VALUES ('_content_seeded', '1') ON CONFLICT (key) DO UPDATE SET value = '1';`;
-  }
-  await db.execScript(sql);
+  // Files: residents' photos and private uploads always; public website files too when website content goes.
+  // Keep every file that Settings or the letterhead still uses (logos, seals, signatures, org chart).
+  const used = (await db.q('SELECT value FROM settings')).map((r) => r.value || '').join(' ')
+    + ' ' + ((await exists('print_letterhead_config')) ? (await db.q('SELECT data::text AS d FROM print_letterhead_config')).map((r) => r.d).join(' ') : '');
+  const keepFiles = [...new Set([...used.matchAll(/\/files\/(\d+)/g)].map((m) => Number(m[1])))];
+  const orgChart = u.toInt(res.locals.settings.org_chart);
+  if (orgChart) keepFiles.push(orgChart);
+  sql.push(`DELETE FROM files WHERE ${chosen.website ? 'true' : 'is_public = false'}${keepFiles.length ? ` AND id NOT IN (${keepFiles.join(',')})` : ''};`);
+  sql.push("UPDATE settings SET value = '1' WHERE key = 'control_next';");
+  if (!chosen.sitios) sql.push('UPDATE sitios SET hh_next = 1;');
+  if (chosen.website) sql.push("INSERT INTO settings (key, value) VALUES ('_content_seeded', '1') ON CONFLICT (key) DO UPDATE SET value = '1';");
+  await db.execScript(sql.join('\n'));
   u.clearSettingsCache();
-  await u.audit(req, 'wiped data', 'system', null, `records${templates ? ', templates' : ''}${staff ? ', staff accounts' : ''}${website ? ', website content, personnel and committees' : ''}`);
-  u.flash(req, 'success', `Data wiped: all records${templates ? ', document templates' : ''}${staff ? ', staff accounts' : ''}${website ? ', website content, saved personnel and committees' : ''}. Administrator accounts were kept.`);
+  const labels = { staff: 'staff accounts', website: 'website content and committees', templates: 'templates and forms', sitios: 'sitios', lists: 'custom resident fields and blotter offense list' };
+  const extra = Object.keys(labels).filter((k) => chosen[k]).map((k) => labels[k]);
+  await u.audit(req, 'wiped data', 'system', null, ['all records', ...extra].join(', '));
+  u.flash(req, 'success', `Data wiped: all residents and records${extra.length ? ', ' + extra.join(', ') : ''}. Administrator accounts and Settings were kept.`);
   res.redirect('/dashboard');
 });
 

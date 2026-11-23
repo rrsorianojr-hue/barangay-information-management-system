@@ -9,33 +9,32 @@ const saveSetting = (key, value) => db.q('INSERT INTO settings (key, value) VALU
 const privateSetting = async (key) => ((await db.one('SELECT value FROM settings WHERE key=$1', [key])) || {}).value || '';
 const safeBack = (b, d) => (typeof b === 'string' && /^\/(?!\/)/.test(b) ? b : d);
 
-router.get('/sms', u.requireAdmin, async (req, res) => {
-  const settings = res.locals.settings || {};
+// Setup lives in Settings > Connections.
+router.get('/sms', u.requireAdmin, (req, res) => res.redirect('/settings/connections#sms'));
+
+// Data for the text-message part of Settings > Connections.
+async function setupData(settings) {
   const cfg = await sms.config(settings);
-  const withPhone = (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND regexp_replace(phone, '[^0-9]', '', 'g') ~ '9[0-9]{9}$'")).n;
-  res.render('admin/sms', {
-    title: 'Text messages (SMS)',
+  return {
     connected: !!cfg,
     userSet: !!(await privateSetting('_sms_user')),
     usedToday: await sms.usedToday(),
-    dailyLimit: cfg ? cfg.dailyLimit : Number(settings.sms_daily_limit) || 300,
     prefix: cfg ? cfg.prefix : (settings.sms_prefix || `Brgy ${settings.barangay || ''}:`),
-    withPhone,
-    queue: await db.q('SELECT q.*, us.username FROM sms_queue q LEFT JOIN users us ON us.id=q.created_by ORDER BY q.id DESC LIMIT 15'),
-  });
-});
+    withPhone: (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND regexp_replace(phone, '[^0-9]', '', 'g') ~ '9[0-9]{9}$'")).n,
+    smsQueue: await db.q('SELECT q.*, us.username FROM sms_queue q LEFT JOIN users us ON us.id=q.created_by ORDER BY q.id DESC LIMIT 15'),
+  };
+}
 
 router.post('/sms/settings', u.requireAdmin, async (req, res) => {
   if (req.body.disconnect) {
     await db.q("DELETE FROM settings WHERE key IN ('_sms_user','_sms_pass')");
     u.flash(req, 'success', 'Text messages disconnected.');
-    return res.redirect('/sms');
+    return res.redirect('/settings/connections#sms');
   }
   const user = String(req.body.sms_user || '').trim();
   const pass = String(req.body.sms_pass || '').trim();
   if (user) await saveSetting('_sms_user', user);
   if (pass) await saveSetting('_sms_pass', pass);
-  await saveSetting('sms_daily_limit', String(Math.max(1, Math.min(5000, u.toInt(req.body.sms_daily_limit) || 300))));
   await saveSetting('sms_prefix', String(req.body.sms_prefix || '').trim().slice(0, 30));
   await saveSetting('sms_notify_requests', req.body.sms_notify_requests ? '1' : '0');
   const url = String(req.body.sms_url || '').trim();
@@ -57,7 +56,7 @@ router.post('/sms/settings', u.requireAdmin, async (req, res) => {
   } else {
     u.flash(req, 'success', 'Saved.');
   }
-  res.redirect('/sms');
+  res.redirect('/settings/connections#sms');
 });
 
 router.post('/sms/test', u.requireAdmin, async (req, res) => {
@@ -67,22 +66,22 @@ router.post('/sms/test', u.requireAdmin, async (req, res) => {
   } catch (err) {
     u.flash(req, 'danger', err.message);
   }
-  res.redirect('/sms');
+  res.redirect('/settings/connections#sms');
 });
 
 router.post('/sms/run', u.requireAdmin, async (req, res) => {
   const out = await sms.run();
   const left = out.reduce((n, r) => n + r.waiting, 0);
   u.flash(req, out.some((r) => r.error) ? 'warning' : 'success', out.length
-    ? `Sent what today's limit allows. ${left ? left + ' text(s) still waiting.' : 'Nothing is waiting.'} ${out.map((r) => r.error).filter(Boolean)[0] || ''}`
+    ? `Tried the waiting texts again. ${left ? left + ' text(s) still waiting.' : 'Nothing is waiting.'} ${out.map((r) => r.error).filter(Boolean)[0] || ''}`
     : 'Nothing is waiting to be sent.');
-  res.redirect('/sms');
+  res.redirect('/settings/connections#sms');
 });
 
 router.post('/sms/:id/cancel', u.requireAdmin, async (req, res) => {
   await db.q('UPDATE sms_queue SET done_at=now(), last_error=$1 WHERE id=$2 AND done_at IS NULL', ['Cancelled', u.toInt(req.params.id)]);
   u.flash(req, 'success', 'The remaining texts of that message were cancelled.');
-  res.redirect('/sms');
+  res.redirect('/settings/connections#sms');
 });
 
 // Residents' mobile numbers, for everyone or chosen sitios.
@@ -109,4 +108,4 @@ router.post('/sms/send', async (req, res) => {
   res.redirect(back);
 });
 
-module.exports = { router, residentNumbers };
+module.exports = { router, residentNumbers, setupData };
