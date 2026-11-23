@@ -1341,9 +1341,9 @@ router.post('/ai/field-write', u.requireStaff, express.json(), async (req, res) 
 
 router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res) => {
   try {
-    const { moduleName = 'Newsletter', fieldName = 'message', fieldLabel = 'Newsletter content', context = {}, currentValue = '', long = false } = req.body || {};
+    const { moduleName = 'Newsletter', fieldName = 'message', fieldLabel = 'Newsletter content', currentValue = '', long = false } = req.body || {};
     // Use the suggestFieldValue function but adapt for newsletter context
-    // If moduleName is Newsletter, generate full message content instead of per-field suggestion
+    // If moduleName is Newsletter, generate full message content using improveText
     let result;
     if (moduleName === 'Newsletter' || moduleName === 'Newsletter Email') {
       // Generate full message content using improveText
@@ -1352,6 +1352,8 @@ router.post('/ai/field-suggest', u.requireStaff, express.json(), async (req, res
         mode: 'expand',
         fieldLabel: fieldLabel,
       });
+      // improveText returns { result: text }, but frontend expects { suggestion: ... }
+      result = { suggestion: result.result || String(result) };
     } else {
       result = await ai.suggestFieldValue(req.body);
     }
