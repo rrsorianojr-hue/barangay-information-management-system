@@ -768,6 +768,13 @@ const pickedSitios = async (body) => {
   return [...new Set([].concat(body.sitio_ids || []).map(Number).filter((x) => valid.includes(x)))];
 };
 
+router.post('/settings/email-notify', async (req, res) => {
+  await saveSetting('email_notify_requests', req.body.email_notify_requests ? '1' : '0');
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  u.flash(req, 'success', req.body.email_notify_requests ? 'Residents will also get request updates by email.' : 'Request updates by email turned off.');
+  res.redirect('/settings/connections#gmailRelay');
+});
+
 router.post('/settings/email-senders', async (req, res) => {
   const ids = await pickedSitios(req.body);
   const row = await db.ins('email_senders', { label: u.clean(req.body.label) || 'Sitio Gmail', secret: senders.newSecret(), sitio_ids: ids.join(',') || null });

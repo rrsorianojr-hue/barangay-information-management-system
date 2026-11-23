@@ -349,7 +349,9 @@
                     <td class="text-nowrap small"><%= fmtDate(r.created_at) %></td>
                     <td>
                       <%- badge(r.status) %>
-                      <% if (r.status === 'approved') { %><br><small class="text-success fw-semibold">Ready for pickup</small><% } %>
+                      <% const stageLabel = { received: 'Received', processing: 'Being prepared', signature: 'Waiting for signature', needs_info: 'Needs more information', ready: 'Ready for pickup', released: 'Released' }; %>
+                      <% if (r.stage && stageLabel[r.stage]) { %><br><small class="fw-semibold <%= r.stage === 'needs_info' ? 'text-danger' : 'text-success' %>"><%= stageLabel[r.stage] %></small><% if (r.stage_note) { %><br><small class="text-muted"><%= r.stage_note %></small><% } %>
+                      <% } else if (r.status === 'approved') { %><br><small class="text-success fw-semibold">Ready for pickup</small><% } %>
                       <% if (r.memo) { %><br><small class="text-muted"><%= r.memo %></small><% } %>
                     </td>
                   </tr>
@@ -462,11 +464,37 @@
             Verification Link: <a href="<%= eidCard.verifyUrl %>" target="_blank" rel="noopener noreferrer" class="font-monospace"><%= eidCard.idCode %></a>
           </div>
           <div>
-            <% if (!eidCard.photoId) { %>
-              <span class="text-warning-emphasis"><i class="fa-solid fa-camera me-1"></i>No 2×2 photo on file yet — visit the Barangay Hall to have your photo captured.</span>
+            <% if (!eidCard.photoId && !(resident && resident.photo_pending_id)) { %>
+              <span class="text-warning-emphasis"><i class="fa-solid fa-camera me-1"></i>No 2×2 photo on file yet. Upload one below, or have it taken at the Barangay Hall.</span>
             <% } %>
           </div>
         </div>
+      <% } %>
+    </div>
+  </div>
+  <% } %>
+
+  <% if (resident) { %>
+  <div class="card p-3 shadow-sm mb-3" id="myPhoto">
+    <h2 class="h6 mb-1"><i class="fa-solid fa-camera me-1"></i>My photo</h2>
+    <p class="small text-muted mb-2">Used on your resident record and Barangay ID. Use a clear, recent photo of your face (front view, plain background, no sunglasses or cap). The barangay checks it first.</p>
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+      <div class="text-center small">
+        <% if (resident.photo_id) { %><img src="/files/<%= resident.photo_id %>" alt="Current photo" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid #ddd"><% } else { %><div style="width:96px;height:96px;border-radius:8px;border:1px dashed #bbb" class="d-flex align-items-center justify-content-center text-muted"><i class="fa-solid fa-user fa-2x"></i></div><% } %>
+        <div class="text-muted">Current</div>
+      </div>
+      <% if (resident.photo_pending_id) { %>
+        <div class="text-center small">
+          <img src="/files/<%= resident.photo_pending_id %>" alt="Waiting for approval" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:2px solid #f0ad4e">
+          <div class="text-warning-emphasis fw-semibold">Waiting for approval</div>
+        </div>
+      <% } %>
+      <form method="post" action="/portal/photo" enctype="multipart/form-data" class="flex-grow-1" style="min-width:220px">
+        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="user" class="form-control form-control-sm mb-2" required>
+        <button class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i><%= resident.photo_id || resident.photo_pending_id ? 'Send a new photo' : 'Upload photo' %></button>
+      </form>
+      <% if (resident.photo_pending_id) { %>
+        <form method="post" action="/portal/photo"><input type="hidden" name="cancel" value="1"><button class="btn btn-sm btn-link text-danger p-0">Remove waiting photo</button></form>
       <% } %>
     </div>
   </div>

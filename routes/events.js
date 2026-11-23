@@ -14,6 +14,9 @@ const eventFromBody = (b) => ({
   end_time: u.clean(b.end_time),
   venue: u.clean(b.venue),
   active: b.active === undefined ? true : !!b.active,
+  // Text each attendee when their ID is scanned (or they are added by name).
+  scan_sms: !!b.scan_sms,
+  scan_sms_text: String(b.scan_sms_text || '').trim().slice(0, 300) || null,
 });
 
 router.get('/events', async (req, res) => {

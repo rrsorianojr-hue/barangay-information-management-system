@@ -23,7 +23,7 @@
       <% if (p.status === 'pending' || p.status === 'expired') { %>
         <form class="row g-2 align-items-end mb-3" method="post" action="/permits/<%= p.id %>/action">
           <input type="hidden" name="action" value="approve">
-          <div class="col-sm-4"><label class="form-label small mb-0">Valid until</label><input class="form-control" type="date" name="valid_until" value="<%= defaultValid %>" required></div>
+          <div class="col-sm-4"><label class="form-label small mb-0">Valid until</label><div class="d-flex gap-1"><input class="form-control" type="date" name="valid_until" value="<%= defaultValid %>" required data-quick-valid></div></div>
           <div class="col-sm-4"><label class="form-label small mb-0">O.R. no.</label><input class="form-control" name="or_no" value="<%= p.or_no || '' %>"></div>
           <div class="col-sm-4"><button class="btn btn-success w-100"><%= p.status === 'expired' ? 'Renew' : 'Approve' %></button></div>
           <div class="col-12"><input class="form-control" name="note" placeholder="Note (optional)"></div>

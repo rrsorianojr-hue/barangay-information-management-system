@@ -98,7 +98,8 @@ router.get('/api/offline/bootstrap', async (req, res) => {
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                  citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                  relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
-                 EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head
+                 EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
+                 EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
         `)
       : (allowedSitios.length
@@ -106,7 +107,8 @@ router.get('/api/offline/bootstrap', async (req, res) => {
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                      citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                      relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
-                     EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head
+                     EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
+                 EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
             `)
           : []);
@@ -393,6 +395,8 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             type: u.clean(payload.type) || 'Dispute / Complaint',
             complainant: u.clean(payload.complainant) || 'Walk-in / Field Complainant',
             respondent: u.clean(payload.respondent),
+            complainant_phone: u.clean(payload.complainant_phone),
+            respondent_phone: u.clean(payload.respondent_phone),
             location: u.clean(payload.location),
             incident_date: /^\d{4}-\d{2}-\d{2}$/.test(payload.incident_date || '') ? payload.incident_date : u.today(),
             incident_time: u.clean(payload.incident_time),
@@ -414,6 +418,8 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             username: req.user.username,
           });
           await u.audit(req, 'synced offline', 'incident', row.id, `${caseNo} — ${row.complainant}`);
+          // Same notices as a blotter entry made online (complainant and respondent, each their own text).
+          require('../lib/kp-notices').send(await db.one('SELECT * FROM incidents WHERE id=$1', [row.id]), 'filed').catch((e) => console.error('KP notice: ' + e.message));
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'document_log') {

@@ -214,8 +214,11 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   // Tabs: text messages (phone) and emails; optionally only conversations where the person replied.
   const tab = ['sms', 'email'].includes(req.query.tab) ? req.query.tab : (channel || 'sms');
   const repliesOnly = req.query.replies === '1';
+  // Emails: which Gmail account (the barangay Gmail = 0, or a sitio Gmail); empty = all accounts.
+  const accounts = tab === 'email' ? (await require('../lib/senders').list()).map((x) => ({ id: x.id, label: x.label, email: x.email })) : [];
+  const acct = tab === 'email' && accounts.length && /^\d+$/.test(String(req.query.acct || '')) ? Number(req.query.acct) : null;
   // Like a phone's messaging app / Gmail: people on the left (latest on top), the conversation on the right.
-  const conv = await inbox.conversations(tab, repliesOnly);
+  const conv = await inbox.conversations(tab, repliesOnly, acct);
   let messages = [];
   let current = null;
   const picked = !!(channel && contact);
@@ -232,7 +235,9 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   const settings = res.locals.settings || {};
   res.render('inbox', {
     title: 'Inbox',
-    conv, messages, current, tab, repliesOnly, picked,
+    conv, messages, current, tab, repliesOnly, picked, accounts, acct,
+    accountUnread: accounts.length ? await inbox.unreadByAccount() : {},
+    mainEmail: settings.gmail_relay_email || '',
     counts: await inbox.status(),
     smsReady: !!(await sms.config(settings)),
     smsRepliesOn: settings.sms_replies_on === '1',

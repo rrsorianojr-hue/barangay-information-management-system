@@ -1,6 +1,14 @@
 <%- include('../partials/head') %>
 <% const editable = canEdit(r.sitio_id) && canEditModule('residents');
    const gone = ['deceased', 'transferred', 'archived'].includes(r.status); %>
+<% if (r.photo_pending_id && editable) { %>
+  <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 no-print">
+    <img src="/files/<%= r.photo_pending_id %>" alt="Uploaded photo" style="width:72px;height:72px;object-fit:cover;border-radius:8px">
+    <div class="flex-grow-1"><b>New photo uploaded by the resident</b><br><span class="small">Check that it is a clear photo of this person's face before using it on the record and Barangay ID.</span></div>
+    <form method="post" action="/residents/<%= r.id %>/photo-review"><input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-success"><i class="fa-solid fa-check me-1"></i>Use this photo</button></form>
+    <form method="post" action="/residents/<%= r.id %>/photo-review" class="d-flex gap-1"><input type="hidden" name="decision" value="reject"><input class="form-control form-control-sm" name="reason" placeholder="Reason (optional)" style="width:180px"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
+  </div>
+<% } %>
 <div class="page-head">
   <div class="d-flex align-items-center gap-3">
     <% if (r.photo_id) { %><img src="/files/<%= r.photo_id %>" alt="" class="avatar-lg"><% } else { %><span class="avatar-lg avatar-empty"><i class="fa-solid fa-user"></i></span><% } %>

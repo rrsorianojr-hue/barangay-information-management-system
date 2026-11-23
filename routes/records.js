@@ -23,7 +23,7 @@ const FAMILY_LETTER = `CASE WHEN (SELECT count(*) FROM families f3 WHERE f3.hous
 
 const LIVING = "('active','pending')";
 const sitioOptions = () => db.q(`SELECT s.id, s.name, s.sitio_no FROM sitios s ORDER BY ${SITIO_ORDER}`);
-const residentOptions = () => db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
+const residentOptions = () => db.q("SELECT id, first_name, middle_name, last_name, suffix, phone, email FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
 const editableSitios = async (user) => (await sitioOptions()).filter((s) => u.canEditSitio(user, s.id));
 
 function deny(req, res, back) {
@@ -1887,6 +1887,31 @@ router.post('/residents/import/review/skip-all', async (req, res) => {
 
 /* ---------- Resident View (with Forward/Backward Navigation), Edit & Merge ---------- */
 
+// A photo the resident uploaded in the portal: approve (it becomes their photo) or reject.
+router.post('/residents/:id/photo-review', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT id, sitio_id, photo_id, photo_pending_id FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, '/residents/' + id);
+  const back = req.body.back === 'requests' ? '/requests' : '/residents/' + id;
+  if (!r.photo_pending_id) { u.flash(req, 'warning', 'There is no photo waiting for approval.'); return res.redirect(back); }
+  if (req.body.decision === 'approve') {
+    await db.q('UPDATE residents SET photo_id=$1, photo_pending_id=NULL, photo_pending_at=NULL WHERE id=$2', [r.photo_pending_id, id]);
+    if (r.photo_id) await files.remove(r.photo_id);
+    await u.audit(req, 'approved photo', 'resident', id, 'uploaded by the resident');
+    await u.notifyResident(id, 'Your photo was approved and will be used on your resident record and Barangay ID.');
+    u.flash(req, 'success', 'Photo approved and now used on the record and ID.');
+  } else {
+    const why = (u.clean(req.body.reason) || '').slice(0, 200);
+    await db.q('UPDATE residents SET photo_pending_id=NULL, photo_pending_at=NULL WHERE id=$1', [id]);
+    await files.remove(r.photo_pending_id);
+    await u.audit(req, 'rejected photo', 'resident', id, why || 'uploaded by the resident');
+    await u.notifyResident(id, `Your uploaded photo could not be used${why ? ': ' + why : ''}. Please upload a clear photo of your face (front view, plain background).`);
+    u.flash(req, 'success', 'Photo rejected; the resident was told.');
+  }
+  res.redirect(back);
+});
+
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT r.*, s.name AS sitio, s.sitio_no FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
@@ -2442,6 +2467,22 @@ router.post('/households/:id/delete', u.requireAdmin, async (req, res) => {
 
 /* ---------- Incidents and blotter ---------- */
 
+// Both parties' contact details for notices (typed, or from the linked resident record).
+async function partyFields(b) {
+  const cid = u.toInt(b.complainant_resident_id);
+  const c = cid ? await db.one('SELECT id, phone, email FROM residents WHERE id=$1', [cid]) : null;
+  const rid = u.toInt(b.respondent_resident_id);
+  const r = rid ? await db.one('SELECT id, phone, email FROM residents WHERE id=$1', [rid]) : null;
+  return {
+    complainant_resident_id: c ? c.id : null,
+    complainant_phone: u.clean(b.complainant_phone) || (c && c.phone) || null,
+    complainant_email: u.clean(b.complainant_email) || (c && c.email) || null,
+    respondent_phone: u.clean(b.respondent_phone) || (r && r.phone) || null,
+    respondent_email: u.clean(b.respondent_email) || (r && r.email) || null,
+  };
+}
+const kpNotices = require('../lib/kp-notices');
+
 const INCIDENT_STATUSES = ['reported', 'open', 'under mediation', 'resolved', 'dismissed'];
 const INCIDENT_TYPES = ['Complaint', 'Dispute', 'Noise / disturbance', 'Theft', 'Physical injury', 'Property damage', 'Domestic', 'Other'];
 
@@ -2463,7 +2504,7 @@ router.get('/incidents', async (req, res) => {
 router.get('/incidents/new', async (req, res) => {
   if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
   const [residents, statutes] = await Promise.all([
-    db.q("SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000"),
+    residentOptions(),
     db.q('SELECT * FROM blotter_statutes WHERE active=true ORDER BY code NULLS LAST, title'),
   ]);
   res.render('incidents/form', { title: 'Record blotter entry', residents, types: INCIDENT_TYPES, statutes, today: u.today() });
@@ -2492,11 +2533,15 @@ router.post('/incidents', async (req, res) => {
     status: 'open',
     source: 'staff',
     created_by: req.user.id,
+    ...(await partyFields(b)),
+    notify_parties: !!b.notify_parties,
   });
   inc = await db.upd('incidents', inc.id, { case_no: `CASE-${year()}-${pad(inc.id)}` });
   await db.ins('incident_logs', { incident_id: inc.id, action: 'recorded', note: 'Entered in the barangay blotter', username: req.user.username });
   await u.audit(req, 'logged', 'incident', inc.id, inc.case_no);
-  u.flash(req, 'success', 'Blotter entry recorded.');
+  // Tell the complainant the report was recorded, and the respondent that a complaint was filed.
+  const sent = await kpNotices.send(inc, 'filed').catch((e) => { console.error('KP notice: ' + e.message); return ''; });
+  u.flash(req, 'success', 'Blotter entry recorded.' + (sent ? ' ' + sent + '.' : ''));
   res.redirect('/incidents/' + inc.id);
 });
 
@@ -2582,7 +2627,13 @@ router.post('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) 
     details: u.clean(b.details),
     status: nextStatus,
     updated_at: new Date(),
+    ...(await partyFields(b)),
+    ...(b.notify_parties_shown ? { notify_parties: !!b.notify_parties } : {}),
   });
+  if (nextStatus !== existing.status) {
+    const fresh = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+    await kpNotices.send(fresh, existing.status === 'reported' ? 'filed' : 'status').catch((e) => console.error('KP notice: ' + e.message));
+  }
 
   await db.ins('incident_logs', {
     incident_id: id,
@@ -2637,6 +2688,46 @@ router.post('/incidents/:id/log-print', async (req, res, next) => {
   res.json({ ok: true });
 });
 
+// Set or move the hearing: saved on the case, logged, and both parties are notified (each with its own text).
+router.post('/incidents/:id/hearing', async (req, res, next) => {
+  if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
+  const id = u.toInt(req.params.id);
+  const inc = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+  if (!inc) return next();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.hearing_date || '') ? req.body.hearing_date : null;
+  if (!date) { u.flash(req, 'danger', 'Choose the hearing date.'); return res.redirect('/incidents/' + id + '#hearing'); }
+  const time = /^\d{2}:\d{2}$/.test(req.body.hearing_time || '') ? req.body.hearing_time : '09:00';
+  const venue = u.clean(req.body.hearing_venue) || 'Barangay Hall';
+  const moved = inc.hearing_date && (inc.hearing_date !== date || inc.hearing_time !== time);
+  await db.upd('incidents', id, { hearing_date: date, hearing_time: time, hearing_venue: venue });
+  await db.ins('incident_logs', { incident_id: id, action: moved ? 'hearing moved' : 'hearing scheduled', note: `${u.fmtDate(date)} ${time}, ${venue}${u.clean(req.body.note) ? ' — ' + u.clean(req.body.note) : ''}`, username: req.user.username });
+  await u.audit(req, moved ? 'moved hearing' : 'scheduled hearing', 'incident', id, `${inc.case_no} ${date} ${time}`);
+  let sent = '';
+  if ([].concat(req.body.notify || []).includes('1')) {
+    const fresh = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+    sent = await kpNotices.send(fresh, 'hearing').catch((e) => { console.error('KP notice: ' + e.message); return ''; });
+  }
+  u.flash(req, 'success', `Hearing ${moved ? 'moved to' : 'set for'} ${u.fmtDate(date)} at ${time}.` + (sent ? ' ' + sent + '.' : ''));
+  res.redirect('/incidents/' + id);
+});
+
+// Notice texts for the complainant and the respondent (admin).
+router.get('/incidents/notices', u.requireAdmin, async (req, res) => {
+  res.render('incidents/notices', { title: 'Blotter notice texts', t: await kpNotices.templates(), DEFAULTS: kpNotices.DEFAULTS, EVENTS: kpNotices.EVENTS, on: await kpNotices.enabled() });
+});
+router.post('/incidents/notices', u.requireAdmin, async (req, res) => {
+  const put = (k, v) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [k, v]);
+  for (const k of Object.keys(kpNotices.DEFAULTS)) {
+    const v = String(req.body[k] || '').trim().slice(0, 600);
+    await put('kp_msg_' + k, req.body.reset || v === kpNotices.DEFAULTS[k] ? '' : v);
+  }
+  await put('kp_notify', req.body.kp_notify ? '1' : '0');
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  await u.audit(req, 'updated', 'settings', null, 'Blotter notice texts');
+  u.flash(req, 'success', req.body.reset ? 'Notice texts set back to the standard wording.' : 'Notice texts saved.');
+  res.redirect('/incidents/notices');
+});
+
 router.post('/incidents/:id/update', async (req, res, next) => {
   if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents/' + req.params.id);
   const id = u.toInt(req.params.id);
@@ -2656,7 +2747,16 @@ router.post('/incidents/:id/update', async (req, res, next) => {
   if (inc.reported_by && status !== inc.status) {
     await db.ins('notifications', { user_id: inc.reported_by, message: `Your incident report ${inc.case_no} is now "${status}".` });
   }
-  u.flash(req, 'success', 'Incident updated.');
+  // Notices: a status change always; a note only when "also notify" is ticked. (A report sent through the
+  // portal is told to the respondent only once staff accept it.)
+  let sent = '';
+  if (status !== inc.status || req.body.notify_note) {
+    const fresh = await db.one('SELECT * FROM incidents WHERE id=$1', [id]);
+    const event = inc.status === 'reported' && status !== 'reported' && status !== 'dismissed' ? 'filed' : 'status';
+    const msgNote = req.body.notify_note ? [note, resolution && 'Resolution: ' + resolution].filter(Boolean).join(' ') : (resolution ? 'Resolution: ' + resolution : '');
+    sent = await kpNotices.send(fresh, event, { note: msgNote }).catch((e) => { console.error('KP notice: ' + e.message); return ''; });
+  }
+  u.flash(req, 'success', 'Incident updated.' + (sent ? ' ' + sent + '.' : ''));
   res.redirect('/incidents/' + id);
 });
 

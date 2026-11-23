@@ -17,7 +17,7 @@
     <div class="col-md-6"><label class="form-label">CTC (cedula) number</label><input class="form-control" name="ctc_no"></div>
     <div class="col-md-6"><label class="form-label">Date issued</label><input class="form-control" value="<%= fmtDate(new Date()) %> (today)" disabled></div>
     <div class="col-md-6"><label class="form-label">Valid until <span class="text-muted small" id="validHint"></span></label>
-      <div class="input-group"><input class="form-control" type="date" name="valid_until" id="validUntil">
+      <div class="input-group"><input class="form-control" type="date" name="valid_until" id="validUntil" data-quick-valid>
         <span class="input-group-text"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="no_expiry" value="1" id="noExpiry"> No expiry</label></span></div></div>
     <div class="col-12">
       <div class="form-check"><input class="form-check-input" type="checkbox" id="override" name="override" value="1"><label class="form-check-label" for="override">Issue despite unsettled case <span class="text-muted">(only needed when the resident is a respondent in an open incident)</span></label></div>

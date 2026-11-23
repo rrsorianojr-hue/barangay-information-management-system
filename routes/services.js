@@ -345,7 +345,7 @@ router.get('/documents', async (req, res) => {
      ORDER BY d.id DESC LIMIT 300`,
     [search]
   );
-  res.render('documents/list', { title: 'Issued documents', rows, search, today: u.today() });
+  res.render('documents/list', { title: 'Issued documents', rows, search, today: u.today(), STAGES: require('../lib/stages').STAGES, STAGE_LABEL: require('../lib/stages').LABEL });
 });
 
 router.get('/documents/new', requireServicesEdit, async (req, res) => {
@@ -389,6 +389,22 @@ router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next)
   await u.audit(req, undo ? 'restored' : 'revoked', 'document', d.id, d.control_no);
   u.flash(req, 'success', undo ? `${d.control_no} is valid again.` : `${d.control_no} was revoked. Verification now shows it is not valid.`);
   res.redirect('/documents');
+});
+
+// Tell the resident about an issued document (being prepared, waiting for signature, ready, released).
+router.post('/documents/:id/notify', requireServicesEdit, async (req, res, next) => {
+  const stages = require('../lib/stages');
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const stage = req.body.stage;
+  const back = req.body.back === 'list' ? '/documents' : '/documents';
+  if (!stages.valid(stage) || !d.resident_id) { u.flash(req, 'danger', d.resident_id ? 'Choose the status to send.' : 'This document is not linked to a resident.'); return res.redirect(back); }
+  const note = (u.clean(req.body.note) || '').slice(0, 300);
+  await db.upd('documents', d.id, { stage, stage_at: new Date() });
+  await u.notifyResident(d.resident_id, stages.message(d.template_name || 'document', d.control_no ? `control no. ${d.control_no}` : '', stage, note, 0));
+  await u.audit(req, 'sent status update', 'document', d.id, `${d.template_name}: ${stages.LABEL[stage]}`);
+  u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
+  res.redirect(back);
 });
 
 // Change the "valid until" date of an issued document.
@@ -499,7 +515,31 @@ router.get('/requests', async (req, res) => {
     [status]
   );
   const pendingPermits = (await db.one("SELECT count(*)::int n FROM permits WHERE status='pending'")).n;
-  res.render('requests/list', { title: 'Online requests', rows, status, pendingPermits });
+  const stages = require('../lib/stages');
+  // Photos residents uploaded in the portal, waiting for approval (only sitios this account handles).
+  const scope = u.getUserSitioIds(req.user);
+  const pendingPhotos = (await db.q('SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at FROM residents WHERE photo_pending_id IS NOT NULL ORDER BY photo_pending_at LIMIT 50'))
+    .filter((p) => scope === null || scope.includes(p.sitio_id));
+  res.render('requests/list', { title: 'Online requests', rows, status, pendingPermits, STAGES: stages.STAGES, STAGE_LABEL: stages.LABEL, pendingPhotos });
+});
+
+// Tell the resident how their request is going (received, being prepared, waiting for signature, needs more
+// information, ready for pickup, released). Shown in their portal and sent by text / email.
+router.post('/requests/:id/stage', requireServicesEdit, async (req, res, next) => {
+  const stages = require('../lib/stages');
+  const id = u.toInt(req.params.id);
+  const r = await db.one("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS doc_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.id=$1", [id]);
+  if (!r) return next();
+  const stage = req.body.stage;
+  if (!stages.valid(stage)) { u.flash(req, 'danger', 'Choose the status to send.'); return res.redirect('/requests?status=' + r.status); }
+  const note = (u.clean(req.body.note) || '').slice(0, 300);
+  const patch = { stage, stage_note: note || null, stage_at: new Date() };
+  if (stage === 'released' && r.status === 'approved') Object.assign(patch, { status: 'released', handled_by: req.user.id, handled_at: new Date() });
+  await db.upd('requests', id, patch);
+  await u.notifyResident(r.resident_id, stages.message(r.doc_name, `request no. ${r.id}`, stage, note, r.fee));
+  await u.audit(req, 'sent status update', 'request', id, `${r.doc_name}: ${stages.LABEL[stage]}`);
+  u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
+  res.redirect('/requests?status=' + (patch.status || r.status));
 });
 
 router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next) => {
@@ -518,7 +558,7 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
   const handled = { handled_by: req.user.id, handled_at: new Date() };
 
   if (isId && action === 'approve' && r.status === 'pending') {
-    await db.upd('requests', id, { status: 'approved', ...handled });
+    await db.upd('requests', id, { status: 'approved', stage: 'processing', stage_at: new Date(), ...handled });
     await u.audit(req, 'approved', 'request', id, template.name);
     await u.notifyResident(r.resident_id, 'Your printed Barangay ID card is being prepared. You will be notified when it is ready for pickup.');
     u.flash(req, 'success', 'ID request approved. Print the card below.');
@@ -533,7 +573,7 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
       return res.redirect('/requests');
     }
     const doc = await docs.issueDocument(req, { resident, template, purpose: r.purpose, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
-    await db.upd('requests', id, { status: 'approved', document_id: doc.id, ...handled });
+    await db.upd('requests', id, { status: 'approved', document_id: doc.id, stage: 'ready', stage_at: new Date(), ...handled });
     await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
     u.flash(req, 'success', 'Request approved and document prepared.');
     return res.redirect('/requests?status=approved');
@@ -546,7 +586,7 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
     u.flash(req, 'success', 'Request rejected.');
   }
   if (action === 'release' && r.status === 'approved') {
-    await db.upd('requests', id, { status: 'released', ...handled });
+    await db.upd('requests', id, { status: 'released', stage: 'released', stage_at: new Date(), ...handled });
     await u.audit(req, 'released', 'request', id, template.name);
     await u.notifyResident(r.resident_id, `Your ${template.name} has been released. Thank you.`);
     u.flash(req, 'success', 'Marked as released.');

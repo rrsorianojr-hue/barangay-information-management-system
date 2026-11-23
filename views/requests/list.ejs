@@ -8,6 +8,23 @@
     <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>
   <% }) %>
 </ul>
+<% if (pendingPhotos && pendingPhotos.length) { %>
+  <div class="card p-3 mb-3 border-warning">
+    <h2 class="h6 mb-2"><i class="fa-solid fa-camera me-1"></i>Photos uploaded by residents (<%= pendingPhotos.length %>)</h2>
+    <div class="d-flex flex-wrap gap-3">
+      <% pendingPhotos.forEach((p) => { %>
+        <div class="border rounded p-2 small text-center" style="width:170px">
+          <img src="/files/<%= p.photo_pending_id %>" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:8px">
+          <div class="fw-semibold mt-1"><a href="/residents/<%= p.id %>"><%= fullName(p) %></a></div>
+          <div class="d-flex gap-1 justify-content-center mt-1">
+            <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="approve"><button class="btn btn-sm btn-success">Use</button></form>
+            <form method="post" action="/residents/<%= p.id %>/photo-review"><input type="hidden" name="back" value="requests"><input type="hidden" name="decision" value="reject"><button class="btn btn-sm btn-outline-danger">Reject</button></form>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+<% } %>
 <% if (!rows.length) { %><div class="card p-4 text-center text-muted">No <%= status %> requests.</div><% } %>
 <div data-search-items=".req-card" data-search-label="Search requests (name, document, purpose)...">
 <% rows.forEach(r => { %>
@@ -17,6 +34,7 @@
         <b><%= r.template_name %></b> for <a href="/residents/<%= r.resident_id %>"><%= fullName(r) %></a> <%- badge(r.status) %><br>
         <span class="text-muted">Purpose:</span> <%= r.purpose %><% if (r.kind !== 'barangay_id') { %> · <span class="text-muted">Fee:</span> PHP <%= Number(r.fee).toFixed(2) %><% } %> · <span class="text-muted">Requested</span> <%= fmtDate(r.created_at, true) %>
         <% if (r.memo) { %><br><span class="text-muted">Reason:</span> <%= r.memo %><% } %>
+        <% if (r.stage) { %><br><span class="text-muted">Last update sent:</span> <span class="badge text-bg-info"><%= STAGE_LABEL[r.stage] || r.stage %></span> <span class="small text-muted"><%= r.stage_at ? fmtDate(r.stage_at, true) : '' %><%= r.stage_note ? ' — ' + r.stage_note : '' %></span><% } %>
       </div>
       <div class="d-flex gap-2 align-items-start">
         <% if (r.kind === 'barangay_id' && r.status !== 'rejected') { %><a class="btn btn-sm btn-outline-primary" href="/residents/<%= r.resident_id %>/barangay-id?side=both"><i class="fa-solid fa-id-card me-1"></i>Print ID card</a><% } %>
@@ -24,6 +42,17 @@
         <% if (r.status === 'approved') { %><form method="post" action="/requests/<%= r.id %>/release"><button class="btn btn-sm btn-success">Mark as released</button></form><% } %>
       </div>
     </div>
+    <% if (r.status === 'pending' || r.status === 'approved') { %>
+      <form class="row g-2 align-items-end mt-1" method="post" action="/requests/<%= r.id %>/stage">
+        <div class="col-sm-4"><label class="form-label small mb-0">Send a status update to the resident</label>
+          <select class="form-select form-select-sm" name="stage" required>
+            <option value="">Choose…</option>
+            <% STAGES.forEach(([k, label]) => { %><option value="<%= k %>" <%= r.stage === k ? 'selected' : '' %>><%= label %></option><% }) %>
+          </select></div>
+        <div class="col-sm-6"><input class="form-control form-control-sm" name="note" maxlength="300" placeholder="Note (optional), e.g. Bring a valid ID and the fee."></div>
+        <div class="col-sm-2"><button class="btn btn-sm btn-outline-primary w-100"><i class="fa-solid fa-paper-plane me-1"></i>Send</button></div>
+      </form>
+    <% } %>
     <% if (r.status === 'pending') { %>
       <hr>
       <div class="row g-3">

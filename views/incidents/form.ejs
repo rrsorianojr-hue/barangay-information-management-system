@@ -8,16 +8,40 @@
     <div class="col-md-4"><label class="form-label">Time</label><input class="form-control" type="time" name="incident_time"></div>
     <div class="col-md-6"><label class="form-label">Complainant *</label><input class="form-control" name="complainant" required></div>
     <div class="col-md-6"><label class="form-label">Respondent name</label><input class="form-control" name="respondent" placeholder="Leave blank to use the resident chosen below"></div>
+    <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#complainantRes" placeholder="Type a name"></div>
+    <div class="col-md-8"><label class="form-label">Complainant is a registered resident</label>
+      <select class="form-select" id="complainantRes" name="complainant_resident_id">
+        <option value="">— Not linked —</option>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+      </select></div>
+    <div class="col-md-6"><label class="form-label">Complainant mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="complainant_phone" id="complainantPhone" placeholder="0917 123 4567"></div>
+    <div class="col-md-6"><label class="form-label">Complainant email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="complainant_email" id="complainantEmail"></div>
     <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#respondent" placeholder="Type a name"></div>
     <div class="col-md-8"><label class="form-label">Respondent is a registered resident</label>
       <select class="form-select" id="respondent" name="respondent_resident_id">
         <option value="">— Not linked —</option>
-        <% residents.forEach(r => { %><option value="<%= r.id %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
       </select>
       <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div></div>
+    <div class="col-md-6"><label class="form-label">Respondent mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="respondent_phone" id="respondentPhone" placeholder="0917 123 4567"></div>
+    <div class="col-md-6"><label class="form-label">Respondent email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="respondent_email" id="respondentEmail"></div>
+    <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" checked> <span class="form-check-label">Notify both parties by text / email (when recorded, when a hearing is set, and when the status changes)</span></label></div>
     <div class="col-12"><label class="form-label">Location</label><input class="form-control" name="location"></div>
     <div class="col-12"><label class="form-label">Details *</label><textarea class="form-control" name="details" rows="5" required></textarea></div>
   </div>
   <div class="mt-4"><button class="btn btn-primary">Save blotter entry</button> <a class="btn btn-link" href="/incidents">Cancel</a></div>
 </form>
+<script>
+// Picking a registered resident fills in their mobile number and email (if empty).
+[['complainantRes', 'complainantPhone', 'complainantEmail'], ['respondent', 'respondentPhone', 'respondentEmail']].forEach(([s, p, e]) => {
+  const sel = document.getElementById(s);
+  if (!sel) return;
+  sel.addEventListener('change', () => {
+    const o = sel.selectedOptions[0];
+    if (!o) return;
+    if (!document.getElementById(p).value && o.dataset.phone) document.getElementById(p).value = o.dataset.phone;
+    if (!document.getElementById(e).value && o.dataset.email) document.getElementById(e).value = o.dataset.email;
+  });
+});
+</script>
 <%- include('../partials/foot') %>

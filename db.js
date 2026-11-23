@@ -288,6 +288,25 @@ async function ensureMigrations() {
     )`,
     'CREATE INDEX IF NOT EXISTS idx_health_cases_status ON health_cases(status)',
     // Added after their tables exist: Gmail account per waiting-list item, filters of scheduled messages.
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN DEFAULT false',
+    // A photo the resident uploaded in the portal, waiting for staff to approve it for the ID.
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS photo_pending_id INT',
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS photo_pending_at TIMESTAMPTZ',
+    // Progress of a document request shown to the resident (received, being prepared, ready, ...).
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS stage TEXT',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS stage_note TEXT',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS stage_at TIMESTAMPTZ',
+    'ALTER TABLE documents ADD COLUMN IF NOT EXISTS stage TEXT',
+    'ALTER TABLE documents ADD COLUMN IF NOT EXISTS stage_at TIMESTAMPTZ',
+    // Blotter: contact details of both parties (for notices), hearing place, and whether to notify them.
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_resident_id INT REFERENCES residents(id) ON DELETE SET NULL',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_phone TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_email TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_phone TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_email TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_venue TEXT',
+    'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_parties BOOLEAN DEFAULT true',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',
   ];

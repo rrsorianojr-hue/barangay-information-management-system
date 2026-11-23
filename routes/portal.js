@@ -127,6 +127,7 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
     householdNo: (resident.family_hh_no || resident.household_no || 'N/A').toUpperCase(),
     bloodType: (extra._blood_type || extra.blood_type || 'N/A').toUpperCase(),
     emergencyContact: require('../lib/emergency').contactLine(require('../lib/emergency').contactOf(extra, resident)) || 'Barangay Hall Hotline',
+    contact: require('../lib/emergency').contactOf(extra, resident),
     bloodType: resident.blood_type || extra._blood_type || '',
     issuedDate: u.fmtDate(issuedDate).toUpperCase(),
     validUntil: u.fmtDate(validUntil).toUpperCase(),
@@ -359,6 +360,32 @@ router.post('/alerts/seen', async (req, res) => {
   await db.q('UPDATE users SET alerts_seen_at=now() WHERE id=$1', [req.user.id]);
   if (req.get('accept') && req.get('accept').includes('application/json')) return res.json({ ok: true });
   res.redirect('/portal?tab=alerts');
+});
+
+// The resident uploads a 2x2 / profile photo. It waits for barangay staff to approve it before it is used
+// on the record and the Barangay ID (a new upload replaces one that is still waiting).
+router.post('/photo', require('../lib/files').upload, async (req, res) => {
+  const files = require('../lib/files');
+  const resident = await myResident(req);
+  if (!resident) { u.flash(req, 'danger', 'Your account is not linked to a resident record yet.'); return res.redirect('/portal'); }
+  if (req.body.cancel) {
+    if (resident.photo_pending_id) { await db.q('UPDATE residents SET photo_pending_id=NULL, photo_pending_at=NULL WHERE id=$1', [resident.id]); await files.remove(resident.photo_pending_id); }
+    u.flash(req, 'success', 'Photo removed.');
+    return res.redirect('/portal#myPhoto');
+  }
+  const up = (req.files || []).find((f) => f.fieldname === 'photo');
+  if (!up) { u.flash(req, 'danger', 'Choose a photo first.'); return res.redirect('/portal#myPhoto'); }
+  try {
+    const id = await files.save(up, { kind: 'image', isPublic: false });
+    if (resident.photo_pending_id) await files.remove(resident.photo_pending_id);
+    await db.q('UPDATE residents SET photo_pending_id=$1, photo_pending_at=now() WHERE id=$2', [id, resident.id]);
+    await u.audit(req, 'uploaded photo', 'resident', resident.id, 'waiting for approval');
+    u.flash(req, 'success', 'Photo sent. The barangay will check it and use it on your record and Barangay ID.');
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect('/portal#myPhoto');
 });
 
 router.post('/notifications/read', async (req, res) => {

@@ -49,6 +49,20 @@
     </div>
 
     <div class="col-md-4">
+      <label class="form-label">Find resident</label>
+      <input class="form-control" data-filter="#complainantRes" placeholder="Type a name to filter">
+    </div>
+    <div class="col-md-8">
+      <label class="form-label">Complainant is a registered resident</label>
+      <select class="form-select" id="complainantRes" name="complainant_resident_id">
+        <option value="">— Not linked —</option>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(i.complainant_resident_id) === Number(r.id) ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+      </select>
+    </div>
+    <div class="col-md-6"><label class="form-label">Complainant mobile number</label><input class="form-control" name="complainant_phone" id="complainantPhone" value="<%= i.complainant_phone || '' %>"></div>
+    <div class="col-md-6"><label class="form-label">Complainant email</label><input class="form-control" type="email" name="complainant_email" id="complainantEmail" value="<%= i.complainant_email || '' %>"></div>
+
+    <div class="col-md-4">
       <label class="form-label">Find registered resident</label>
       <input class="form-control" data-filter="#respondent" placeholder="Type a name to filter">
     </div>
@@ -57,13 +71,16 @@
       <select class="form-select" id="respondent" name="respondent_resident_id">
         <option value="">— Not linked —</option>
         <% residents.forEach(r => { %>
-          <option value="<%= r.id %>" <%= Number(i.respondent_resident_id) === Number(r.id) ? 'selected' : '' %>>
+          <option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(i.respondent_resident_id) === Number(r.id) ? 'selected' : '' %>>
             <%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %>
           </option>
         <% }) %>
       </select>
       <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div>
     </div>
+    <div class="col-md-6"><label class="form-label">Respondent mobile number</label><input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= i.respondent_phone || '' %>"></div>
+    <div class="col-md-6"><label class="form-label">Respondent email</label><input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= i.respondent_email || '' %>"></div>
+    <div class="col-12"><input type="hidden" name="notify_parties_shown" value="1"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" <%= i.notify_parties !== false ? 'checked' : '' %>> <span class="form-check-label">Notify both parties by text / email about hearings and status changes</span></label></div>
 
     <div class="col-12">
       <label class="form-label">Location</label>
@@ -81,4 +98,16 @@
     <a class="btn btn-link" href="/incidents/<%= i.id %>">Cancel</a>
   </div>
 </form>
+<script>
+[['complainantRes', 'complainantPhone', 'complainantEmail'], ['respondent', 'respondentPhone', 'respondentEmail']].forEach(([s, p, e]) => {
+  const sel = document.getElementById(s);
+  if (!sel) return;
+  sel.addEventListener('change', () => {
+    const o = sel.selectedOptions[0];
+    if (!o) return;
+    if (!document.getElementById(p).value && o.dataset.phone) document.getElementById(p).value = o.dataset.phone;
+    if (!document.getElementById(e).value && o.dataset.email) document.getElementById(e).value = o.dataset.email;
+  });
+});
+</script>
 <%- include('../partials/foot') %>

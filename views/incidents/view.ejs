@@ -147,8 +147,30 @@
             <% statuses.forEach(s => { %><option value="<%= s %>" <%= i.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
           </select></div>
         <div class="mb-3"><label class="form-label">Proceeding / note</label><textarea class="form-control" name="note" rows="4" placeholder="Summons served, mediation held, settlement terms, referral to Pangkat, etc."></textarea></div>
+        <label class="form-check small mb-3"><input class="form-check-input" type="checkbox" name="notify_note" value="1"> <span class="form-check-label">Also send this note to both parties (a status change is always sent)</span></label>
         <button class="btn btn-primary">Save update</button>
       </form>
+    </div>
+
+    <!-- HEARING SCHEDULE: saved on the case; both parties are notified (each with its own text) -->
+    <div class="card p-4 mt-3" id="hearing">
+      <h2 class="h5 mb-1">Hearing schedule</h2>
+      <div class="small text-muted mb-2"><% if (i.hearing_date) { %>Current: <b><%= fmtDate(i.hearing_date) %><%= i.hearing_time ? ', ' + i.hearing_time : '' %></b><%= i.hearing_venue ? ' at ' + i.hearing_venue : '' %><% } else { %>No hearing set yet.<% } %></div>
+      <form method="post" action="/incidents/<%= i.id %>/hearing" class="row g-2">
+        <div class="col-sm-5"><label class="form-label small mb-0">Date</label><input type="date" class="form-control form-control-sm" name="hearing_date" value="<%= i.hearing_date || '' %>" required></div>
+        <div class="col-sm-3"><label class="form-label small mb-0">Time</label><input type="time" class="form-control form-control-sm" name="hearing_time" value="<%= i.hearing_time || '09:00' %>"></div>
+        <div class="col-sm-4"><label class="form-label small mb-0">Place</label><input class="form-control form-control-sm" name="hearing_venue" value="<%= i.hearing_venue || 'Barangay Hall' %>"></div>
+        <div class="col-12"><input class="form-control form-control-sm" name="note" placeholder="Note for the case record (optional)"></div>
+        <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+          <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="notify" value="1" checked> <span class="form-check-label">Notify both parties</span></label>
+          <button class="btn btn-sm btn-primary"><i class="fa-solid fa-calendar-check me-1"></i><%= i.hearing_date ? 'Save new schedule' : 'Set hearing' %></button>
+        </div>
+      </form>
+      <div class="small text-muted mt-2">
+        Notices go to: complainant <%= i.complainant_phone || i.complainant_email ? '(' + [i.complainant_phone, i.complainant_email].filter(Boolean).join(', ') + ')' : (i.complainant_resident_id ? '(from resident record)' : '(no contact yet)') %>,
+        respondent <%= i.respondent_phone || i.respondent_email ? '(' + [i.respondent_phone, i.respondent_email].filter(Boolean).join(', ') + ')' : (i.respondent_resident_id ? '(from resident record)' : '(no contact yet)') %>.
+        <a href="/incidents/<%= i.id %>/edit">Change contacts</a><% if (user.role === 'admin') { %> · <a href="/incidents/notices">Notice texts</a><% } %><%= i.notify_parties === false ? ' · Notices are turned off for this case.' : '' %>
+      </div>
     </div>
   </div>
 </div>

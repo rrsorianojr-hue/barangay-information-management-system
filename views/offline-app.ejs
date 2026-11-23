@@ -277,6 +277,14 @@
           <input class="form-control" name="respondent">
         </div>
         <div class="col-md-4">
+          <label class="form-label small mb-0">Complainant mobile no. <span class="text-muted">(for notices)</span></label>
+          <input class="form-control" name="complainant_phone" inputmode="tel">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Respondent mobile no. <span class="text-muted">(for notices)</span></label>
+          <input class="form-control" name="respondent_phone" inputmode="tel">
+        </div>
+        <div class="col-md-4">
           <label class="form-label small mb-0">Incident Date</label>
           <input class="form-control" type="date" name="incident_date" value="<%= new Date().toISOString().slice(0,10) %>">
         </div>
@@ -403,7 +411,9 @@
                 <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="youth"> Youth (15–30)</label>
                 <label class="form-check mb-0"><input class="form-check-input" type="checkbox" value="children"> Children (below 18)</label>
               </div>
-              <div class="col-12"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="txtFHeads"> Household heads only</label></div>
+              <div class="col-12 d-flex flex-wrap gap-3"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="txtFHeads"> Household heads only</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="txtFFamHeads"> Family heads only</label></div>
+              <div class="col-12"><input class="form-control form-control-sm" id="txtFOcc" placeholder="Occupation contains (e.g. farmer)"></div>
               <div class="col-12 d-flex flex-wrap gap-2" id="txtFOrgs"></div>
               <div class="col-12 text-muted" id="txtFCount"></div>
             </div>
@@ -1001,6 +1011,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (sectors.length && !sectors.some((s) => (s === 'senior' && age !== null && age >= 60) || (s === 'pwd' && r.is_pwd) || (s === '4ps' && r.is_4ps)
       || (s === 'solo_parent' && r.is_solo_parent) || (s === 'voter' && r.voter) || (s === 'youth' && age !== null && age >= 15 && age <= 30) || (s === 'children' && age !== null && age < 18))) return false;
     if (document.getElementById('txtFHeads').checked && !r.is_head) return false;
+    if (document.getElementById('txtFFamHeads').checked && !r.is_family_head) return false;
+    const occ = document.getElementById('txtFOcc').value.trim().toLowerCase();
+    if (occ && !String(r.occupation || '').toLowerCase().includes(occ)) return false;
     const orgs = Array.from(document.querySelectorAll('#txtFOrgs input:checked')).map((c) => orgKey(c.value));
     if (orgs.length) {
       let ex = {};
