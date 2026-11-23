@@ -7,3 +7,11 @@ data/
 
 # Sample files for testing (not part of the app)
 sample-test-files/
+
+# Android app: signing key (keep a safe copy; never commit it) and build output
+app/keystore/
+*.p12
+*.jks
+*.keystore
+app/android/app/build/
+app/android/.gradle/

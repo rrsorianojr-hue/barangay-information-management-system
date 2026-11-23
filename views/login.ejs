@@ -12,6 +12,7 @@
         <button class="btn btn-primary w-100">Sign in</button>
       </form>
       <p class="text-center mt-3 mb-0 small">Resident without an account? <a href="/register">Register here</a></p>
+      <% if (!locals.inApp) { %><p class="text-center mt-2 mb-0 small"><a href="/download-app"><i class="fa-brands fa-android me-1"></i>Get the Android app</a></p><% } %>
     </div>
   </div>
 </div>

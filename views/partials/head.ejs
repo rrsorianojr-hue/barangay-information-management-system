@@ -44,7 +44,8 @@
     })();
   </script>
 </head>
-<body class="app">
+<body class="app<%= locals.inApp ? ' in-app' : '' %>">
+<script src="/js/app-bridge.js"></script>
 <% const staff = user && user.role !== 'resident'; %>
 <nav class="navbar navbar-expand navbar-dark topbar px-3">
   <a class="navbar-brand d-flex align-items-center gap-2" href="<%= staff ? '/dashboard' : '/' %>">
@@ -114,6 +115,9 @@
     .sort((a, b) => b.length - a.length)[0];
   if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
+<% if (locals.inApp) { %>
+<%- include('app-nav', { sections, activeHref, staff: true }) %>
+<% } %>
 <div class="app-shell">
   <aside class="sidebar">
     <% sections.filter(([, items]) => items.length).forEach(([label, items]) => { %>
@@ -125,6 +129,7 @@
   </aside>
   <main class="content">
 <% } else { %>
+<% if (locals.inApp && !locals.bare) { %><%- include('app-nav', { sections: [], activeHref: '', staff: false }) %><% } %>
 <div>
   <main class="<%= locals.bare ? '' : 'container py-4' %>">
 <% } %>

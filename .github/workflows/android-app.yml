@@ -1,0 +1,86 @@
+# Builds the Mandaug BIMS Android app for free on GitHub's servers and puts it on the website
+# (public/downloads/MandaugBIMS.apk), so phones can download it from mandaug.onrender.com/download-app.
+# Runs when the app/ folder changes, or by hand: GitHub > Actions > "Android app" > Run workflow.
+name: Android app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/android-app.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-app
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install app tools
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Prepare the Android project
+        working-directory: app
+        run: npx cap sync android
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets (Settings > Secrets and variables > Actions). See app/README.md."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          keytool -list -keystore "$RUNNER_TEMP/release.p12" -storetype pkcs12 -storepass "$KEYSTORE_PASSWORD" -alias mandaug > /dev/null
+
+      - name: Build the app
+        working-directory: app/android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.p12
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: mandaug
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Keep a copy in GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: MandaugBIMS-1.0.${{ github.run_number }}
+          path: app/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Put the app on the website
+        run: |
+          mkdir -p public/downloads
+          cp app/android/app/build/outputs/apk/release/app-release.apk public/downloads/MandaugBIMS.apk
+          printf '{"version":"1.0.%s","date":"%s"}\n' "${{ github.run_number }}" "$(date -u +%Y-%m-%d)" > public/downloads/app-version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f public/downloads/MandaugBIMS.apk public/downloads/app-version.json
+          git commit -m "Android app 1.0.${{ github.run_number }}"
+          git pull --rebase origin main
+          git push origin HEAD:main

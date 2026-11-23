@@ -243,6 +243,51 @@
   </div>
 </div>
 
+<!-- Portal account (resident sign-in), made by staff or by the resident -->
+<h2 class="h6 text-navy mt-4 mb-2" id="portalAccount"><i class="fa-solid fa-user-lock me-1"></i>Portal account <span class="text-muted small fw-normal">(the resident's own sign-in for the portal and the app)</span></h2>
+<div class="card p-3 mb-3 no-print">
+  <% if (portalAccount) { %>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span>Username: <b><%= portalAccount.username %></b></span>
+      <% if (!portalAccount.active) { %><span class="badge text-bg-secondary">Turned off</span><% } else if (portalAccount.must_change_password) { %><span class="badge text-bg-warning">Waiting for first sign-in</span><% } else { %><span class="badge text-bg-success">Active</span><% } %>
+      <span class="small text-muted">since <%= fmtDate(portalAccount.created_at) %></span>
+    </div>
+    <% if (editable) { %>
+      <form method="post" action="/residents/<%= r.id %>/account" class="d-flex flex-wrap align-items-center gap-2" onsubmit="return confirm('Give this resident a new one-time password? The old password will stop working.')">
+        <input type="hidden" name="action" value="reset">
+        <button class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-key me-1"></i>New one-time password</button>
+        <% if (r.phone && canMessage()) { %><label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="send_sms" value="1"> Text it to <%= r.phone %></label><% } %>
+        <% if (r.email && canMessage()) { %><label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="send_email" value="1"> Email it</label><% } %>
+      </form>
+      <form method="post" action="/residents/<%= r.id %>/account" class="mt-2">
+        <input type="hidden" name="action" value="<%= portalAccount.active ? 'disable' : 'enable' %>">
+        <button class="btn btn-sm btn-link p-0 <%= portalAccount.active ? 'text-danger' : '' %>" <%= portalAccount.active ? 'onclick="return confirm(\'Turn off this portal account? The resident will not be able to sign in.\')"' : '' %>><%= portalAccount.active ? 'Turn off account' : 'Turn account back on' %></button>
+      </form>
+    <% } %>
+  <% } else if (editable && !gone) { %>
+    <form method="post" action="/residents/<%= r.id %>/account" class="row g-2 align-items-end">
+      <input type="hidden" name="action" value="create">
+      <div class="col-sm-5"><label class="form-label small mb-0">Username</label><input class="form-control form-control-sm" name="username" value="<%= suggestedUsername %>" pattern="[a-z0-9._]{4,30}" required></div>
+      <div class="col-sm-7">
+        <label class="form-label small mb-0">Password</label>
+        <div class="d-flex flex-wrap gap-2 align-items-center small">
+          <label class="form-check mb-0"><input class="form-check-input" type="radio" name="password_mode" value="auto" checked onchange="this.form.password.disabled=true"> Make a one-time password (recommended)</label>
+          <label class="form-check mb-0"><input class="form-check-input" type="radio" name="password_mode" value="custom" onchange="this.form.password.disabled=false"> Type one</label>
+          <input class="form-control form-control-sm" name="password" minlength="8" placeholder="8 or more characters" disabled style="max-width:180px">
+        </div>
+      </div>
+      <div class="col-12 d-flex flex-wrap gap-3 small">
+        <% if (r.phone && canMessage()) { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_sms" value="1"> Text the login to <%= r.phone %></label><% } %>
+        <% if (r.email && canMessage()) { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_email" value="1"> Email it to <%= r.email %></label><% } %>
+      </div>
+      <div class="col-12"><button class="btn btn-sm btn-primary"><i class="fa-solid fa-user-plus me-1"></i>Create portal account</button>
+        <span class="small text-muted ms-2">A printable login slip appears next. The resident chooses their own password at first sign-in.</span></div>
+    </form>
+  <% } else { %>
+    <span class="small text-muted">No portal account yet. The resident can register on the website, or staff can create one here.</span>
+  <% } %>
+</div>
+
 <!-- The resident's signature (printed on the Barangay ID) -->
 <h2 class="h6 text-navy mt-4 mb-2" id="signature"><i class="fa-solid fa-signature me-1"></i>Signature <span class="text-muted small fw-normal">(printed on the Barangay ID)</span></h2>
 <div class="card p-3 mb-3 d-flex flex-row flex-wrap align-items-center gap-3 no-print">

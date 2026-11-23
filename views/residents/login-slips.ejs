@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portal login slips</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+<script src="/js/app-bridge.js"></script>
+<style>
+  body { background: #eef2f7; }
+  .slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .slip { background: #fff; border: 1px dashed #94a3b8; border-radius: 10px; padding: 14px 16px; break-inside: avoid; page-break-inside: avoid; }
+  .slip .brgy { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: #475569; font-weight: 700; }
+  .slip .cred { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; font-weight: 700; letter-spacing: .03em; }
+  .slip ol { padding-left: 1.1rem; margin: 6px 0 0; font-size: .82rem; }
+  @media print { body { background: #fff; } .no-print { display: none !important; } .slips { grid-template-columns: 1fr 1fr; } @page { margin: 10mm; } }
+</style></head>
+<body>
+<div class="container py-3">
+  <div class="no-print d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h1 class="h5 mb-0">Portal login slips (<%= people.length %>)</h1>
+      <div class="small text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>Print or copy these now. One-time passwords are shown only once; if lost, make a new one on the resident's page.</div>
+      <% if (people.skipped) { %><div class="small text-muted"><%= people.skipped %> selected resident(s) skipped: they already have an account or are not active.</div><% } %>
+    </div>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="<%= back %>">Done</a><button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print slips</button></div>
+  </div>
+  <div class="slips">
+    <% people.forEach((p) => { %>
+      <div class="slip">
+        <div class="d-flex justify-content-between gap-2">
+          <div>
+            <div class="brgy">Barangay <%= settings.barangay || '' %> · Resident portal</div>
+            <div class="fw-semibold mt-1"><%= p.name %><%= p.idNo ? ' · ' + p.idNo : '' %></div>
+          </div>
+          <% if (qr) { %><img src="<%= qr %>" alt="" width="64" height="64"><% } %>
+        </div>
+        <div class="mt-2 small text-muted">Username</div><div class="cred"><%= p.username %></div>
+        <div class="small text-muted mt-1"><%= p.reset ? 'New one-time password' : 'One-time password' %></div><div class="cred"><%= p.password %></div>
+        <ol>
+          <li>Open <b><%= loginUrl.replace(/^https?:\/\//, '') %></b> or the <b>Mandaug BIMS</b> app (<%= appUrl.replace(/^https?:\/\//, '') %>).</li>
+          <li>Sign in with the username and one-time password above.</li>
+          <li>Choose your own password. Keep it private; barangay staff will never ask for it.</li>
+        </ol>
+        <% if (p.sent) { %><div class="no-print small text-success mt-1"><i class="fa-solid fa-paper-plane me-1"></i>Login <%= p.sent %></div><% } %>
+      </div>
+    <% }) %>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,79 @@
+<%
+  // Bottom tabs and a full menu sheet, shown only inside the Android app.
+  const here = locals.path || '';
+  const q = locals.query || {};
+  let tabs;
+  const isStaff = staff || !!(user && user.role !== 'resident');
+  if (isStaff) {
+    const can = (m) => canViewModule(m);
+    tabs = [['/dashboard', 'fa-house', 'Home']];
+    if (can('residents')) tabs.push(['/residents', 'fa-users', 'Residents']);
+    if (can('events')) tabs.push(['/events/scan', 'fa-qrcode', 'Scan']);
+    if (user.role === 'admin') tabs.push(['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread]);
+    else if (can('requests')) tabs.push(['/requests', 'fa-inbox', 'Requests']);
+    else if (can('incidents')) tabs.push(['/incidents', 'fa-scale-balanced', 'Blotter']);
+  } else if (user) {
+    tabs = [['/portal', 'fa-house', 'Home'], ['/portal?tab=request', 'fa-file-circle-plus', 'Request'], ['/portal?tab=id', 'fa-address-card', 'My ID'], ['/portal?tab=notifications', 'fa-bell', 'Updates']];
+  } else {
+    tabs = [['/', 'fa-house', 'Home'], ['/services', 'fa-hand-holding-heart', 'Services'], ['/track', 'fa-magnifying-glass', 'Track'], ['/login', 'fa-right-to-bracket', 'Sign in']];
+  }
+  const isOn = (href) => {
+    const [p, qs] = href.split('?');
+    if (qs) return here === p && String(q.tab || '') === qs.split('=')[1];
+    if (p === '/portal') return here === '/portal' && !q.tab;
+    return here === p || (p !== '/' && here.startsWith(p + '/')) || href === activeHref;
+  };
+%>
+<nav class="app-tabs" aria-label="Main">
+  <% tabs.slice(0, 4).forEach(([href, icon, text, count]) => { %>
+    <a href="<%= href %>" class="<%= isOn(href) ? 'on' : '' %>"><span class="ico"><i class="fa-solid <%= icon %>"></i><% if (count) { %><b><%= count > 99 ? '99+' : count %></b><% } %></span><span><%= text %></span></a>
+  <% }) %>
+  <button type="button" data-bs-toggle="offcanvas" data-bs-target="#appMenu" aria-controls="appMenu"><span class="ico"><i class="fa-solid fa-bars"></i></span><span>Menu</span></button>
+</nav>
+<div class="offcanvas offcanvas-bottom app-menu" tabindex="-1" id="appMenu" aria-label="Menu">
+  <div class="offcanvas-header py-2">
+    <h5 class="offcanvas-title"><i class="fa-solid fa-landmark me-1"></i><%= settings.barangay ? 'Barangay ' + settings.barangay : 'Menu' %></h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0">
+    <% if (staff) { %>
+      <% sections.filter(([, items]) => items.length).forEach(([label, items]) => { %>
+        <div class="app-menu-label"><%= label %></div>
+        <div class="app-menu-grid">
+          <% items.forEach(([href, icon, text, count]) => { %>
+            <a href="<%= href %>" class="<%= href === activeHref ? 'on' : '' %>"><i class="fa-solid <%= icon %>"></i><span><%= text %></span><% if (count) { %><b><%= count %></b><% } %></a>
+          <% }) %>
+        </div>
+      <% }) %>
+    <% } else if (isStaff) { %>
+      <div class="app-menu-grid"><a href="/dashboard"><i class="fa-solid fa-gauge"></i><span>Office menu</span></a></div>
+    <% } else if (user) { %>
+      <div class="app-menu-grid">
+        <a href="/portal?tab=alerts"><i class="fa-solid fa-bullhorn"></i><span>Announcements</span></a>
+        <a href="/portal?tab=complaint"><i class="fa-solid fa-comment-dots"></i><span>Concerns</span></a>
+        <a href="/portal?tab=incident"><i class="fa-solid fa-triangle-exclamation"></i><span>Report incident</span></a>
+        <a href="/portal?tab=record"><i class="fa-solid fa-id-card"></i><span>My record</span></a>
+        <a href="/portal#mySignature"><i class="fa-solid fa-signature"></i><span>My signature</span></a>
+        <a href="/portal#myPhoto"><i class="fa-solid fa-camera"></i><span>My photo</span></a>
+      </div>
+    <% } %>
+    <div class="app-menu-label">Barangay</div>
+    <div class="app-menu-grid">
+      <a href="/"><i class="fa-solid fa-globe"></i><span>Barangay website</span></a>
+      <a href="/news"><i class="fa-solid fa-newspaper"></i><span>News</span></a>
+      <a href="/emergency"><i class="fa-solid fa-truck-medical"></i><span>Emergency</span></a>
+      <a href="/contact"><i class="fa-solid fa-phone"></i><span>Contact</span></a>
+    </div>
+    <div class="app-menu-label">Account</div>
+    <div class="app-menu-grid">
+      <% if (user) { %>
+        <a href="/account"><i class="fa-solid fa-user"></i><span><%= user.username %></span></a>
+        <form method="post" action="/logout" class="m-0"><button><i class="fa-solid fa-right-from-bracket"></i><span>Sign out</span></button></form>
+      <% } else { %>
+        <a href="/login"><i class="fa-solid fa-right-to-bracket"></i><span>Sign in</span></a>
+        <a href="/register"><i class="fa-solid fa-user-plus"></i><span>Register</span></a>
+      <% } %>
+      <a href="/download-app"><i class="fa-solid fa-mobile-screen"></i><span>About the app</span></a>
+    </div>
+  </div>
+</div>

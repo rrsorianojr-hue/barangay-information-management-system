@@ -319,6 +319,8 @@ async function ensureMigrations() {
       updated_at TIMESTAMPTZ DEFAULT now()
     )`,
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_id INT',
+    // Accounts made by staff with a one-time password: the resident sets their own at first sign-in.
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT false',
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_pending_id INT',
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',

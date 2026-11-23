@@ -733,6 +733,21 @@ router.post('/residents/bulk', async (req, res) => {
     return res.redirect(back);
   }
 
+  if (action === 'create_accounts') {
+    const accounts = require('../lib/accounts');
+    const people = [];
+    let skipped = 0;
+    for (const r of permitted) {
+      if (r.status !== 'active' || await accounts.accountOf(r.id)) { skipped++; continue; }
+      const creds = await accounts.create(r);
+      await u.audit(req, 'created portal account', 'resident', r.id, creds.username);
+      people.push({ name: u.fullName(r), idNo: r.barangay_id_no, ...creds, sent: await sendLogin(req, r, creds, req.body) });
+    }
+    if (!people.length) { u.flash(req, 'warning', `No accounts made: the selected residents already have one or are not active (${skipped}).`); return res.redirect(back); }
+    if (skipped) people.skipped = skipped;
+    return showSlips(req, res, people, back);
+  }
+
   if (action === 'not_duplicate') {
     for (const r of permitted) {
       const ex = rf.extraOf(r);
@@ -1887,6 +1902,55 @@ router.post('/residents/import/review/skip-all', async (req, res) => {
 
 /* ---------- Resident View (with Forward/Backward Navigation), Edit & Merge ---------- */
 
+// Login slips: shown once, right after creating or resetting accounts (passwords are never stored readable).
+async function showSlips(req, res, people, back) {
+  const settings = await u.getSettings();
+  const base = `${req.protocol}://${req.get('host')}`;
+  const qr = await u.qrDataUrl(base + '/login', { width: 220, margin: 1 }).catch(() => null);
+  res.render('residents/login-slips', { title: 'Portal login slips', people, back, loginUrl: base + '/login', appUrl: base + '/download-app', qr, settings, bare: true });
+}
+// Text / email the sign-in details to the resident when asked (their own number / address on record).
+async function sendLogin(req, r, creds, b) {
+  const accounts = require('../lib/accounts');
+  if (!b.send_sms && !b.send_email) return '';
+  if (!require('../lib/messaging').canSend(req.user)) return 'not sent (no permission to send messages)';
+  const ways = await require('../lib/notify').person({ residentId: r.id }, {
+    text: accounts.message(await u.getSettings(), `${req.protocol}://${req.get('host')}/login`, creds),
+    subject: 'Your barangay portal account', kind: 'account', sms: !!b.send_sms, email: !!b.send_email, portal: false,
+  });
+  return ways.length ? 'sent by ' + ways.join(' and ') : 'not sent (no mobile number or email on record)';
+}
+
+// Portal account for a resident, made by staff: create, new one-time password, or turn off / on.
+router.post('/residents/:id/account', async (req, res, next) => {
+  const accounts = require('../lib/accounts');
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, '/residents/' + id);
+  const back = '/residents/' + id + '#portalAccount';
+  const action = req.body.action;
+  try {
+    if (action === 'disable' || action === 'enable') {
+      const acc = await accounts.accountOf(id);
+      if (!acc) throw new u.UserError('There is no portal account.');
+      await db.q('UPDATE users SET active=$1 WHERE id=$2', [action === 'enable', acc.id]);
+      await u.audit(req, action === 'enable' ? 'turned on portal account' : 'turned off portal account', 'user', acc.id, acc.username);
+      u.flash(req, 'success', action === 'enable' ? 'Portal account turned on.' : 'Portal account turned off; the resident can no longer sign in.');
+      return res.redirect(back);
+    }
+    const password = req.body.password_mode === 'custom' ? req.body.password : '';
+    const creds = action === 'reset' ? await accounts.reset(r, { password }) : await accounts.create(r, { username: req.body.username, password });
+    await u.audit(req, action === 'reset' ? 'reset portal password' : 'created portal account', 'resident', id, creds.username);
+    const sent = await sendLogin(req, r, creds, req.body);
+    return showSlips(req, res, [{ name: u.fullName(r), idNo: r.barangay_id_no, sitio: null, ...creds, sent, reset: action === 'reset' }], back);
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+    return res.redirect(back);
+  }
+});
+
 // The resident's own signature for the Barangay ID (drawn on a phone/tablet or uploaded; background removed).
 router.post('/residents/:id/signature', async (req, res, next) => {
   const id = u.toInt(req.params.id);
@@ -2015,6 +2079,8 @@ router.get('/residents/:id', async (req, res, next) => {
   const smsReady = !!(await require('../lib/sms').config(res.locals.settings));
   const mailReady = !!(await require('../lib/mailer').config(res.locals.settings));
   res.render('residents/view', {
+    portalAccount: await require('../lib/accounts').accountOf(r.id),
+    suggestedUsername: await require('../lib/accounts').suggestUsername(r),
     sharedPhone: await samePhone(r),
     smsReady,
     mailReady,

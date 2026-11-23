@@ -1,0 +1,18 @@
+{
+  "appId": "ph.mandaug.bims",
+  "appName": "Mandaug BIMS",
+  "webDir": "www",
+  "server": {
+    "url": "https://mandaug.onrender.com/app",
+    "allowNavigation": ["mandaug.onrender.com"],
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "appendUserAgent": "MandaugBIMSApp/1.0",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "backgroundColor": "#0f2942"
+}

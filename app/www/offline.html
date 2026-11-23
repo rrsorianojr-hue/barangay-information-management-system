@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mandaug BIMS</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0f2942;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+  .card{max-width:360px}
+  h1{font-size:1.25rem;margin:.6rem 0 .4rem}
+  p{opacity:.85;line-height:1.5;font-size:.95rem}
+  a,button{display:block;width:100%;box-sizing:border-box;margin:.6rem 0;padding:.8rem 1rem;border-radius:10px;border:0;font-size:1rem;font-weight:600;text-decoration:none}
+  .primary{background:#fcd116;color:#0f2942}
+  .ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}
+  .spin{width:54px;height:54px}
+</style></head>
+<body><div class="card">
+  <svg class="spin" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#16406a"/><g fill="#fff"><path d="M256 98 L418 186 L94 186 Z"/><rect x="110" y="196" width="292" height="22" rx="4"/><rect x="132" y="228" width="34" height="122" rx="6"/><rect x="200" y="228" width="34" height="122" rx="6"/><rect x="278" y="228" width="34" height="122" rx="6"/><rect x="346" y="228" width="34" height="122" rx="6"/><rect x="84" y="390" width="344" height="24" rx="6"/></g><circle cx="256" cy="156" r="16" fill="#fcd116"/></svg>
+  <h1>No connection right now</h1>
+  <p>The barangay system needs the internet to open. If you used the Offline Field App before on this phone, you can still encode records and they will sync later.</p>
+  <button class="primary" onclick="location.href='https://mandaug.onrender.com/app'">Try again</button>
+  <a class="ghost" href="https://mandaug.onrender.com/offline-app">Open the Offline Field App</a>
+  <p style="font-size:.8rem;opacity:.65">The website may also be waking up (this can take up to a minute). Try again shortly.</p>
+</div>
+<script>
+  // retry by itself when the connection comes back
+  window.addEventListener('online', () => { location.href = 'https://mandaug.onrender.com/app'; });
+</script>
+</body></html>

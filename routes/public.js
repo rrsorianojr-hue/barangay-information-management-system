@@ -69,6 +69,20 @@ const safeNext = (v) => {
   return /^\/(?![/\\])/.test(s) ? s.slice(0, 300) : '';
 };
 
+// The Android app: download page (the app file is built in the cloud and placed in public/downloads).
+router.get('/download-app', async (req, res) => {
+  const fs = require('fs');
+  const path = require('path');
+  const dir = path.join(__dirname, '..', 'public', 'downloads');
+  let version = null;
+  try { version = JSON.parse(fs.readFileSync(path.join(dir, 'app-version.json'), 'utf8')); } catch (e) { version = null; }
+  let apk = null;
+  try { apk = (fs.statSync(path.join(dir, 'MandaugBIMS.apk')).size / 1048576).toFixed(1); } catch (e) { apk = null; }
+  const pageUrl = `${req.protocol}://${req.get('host')}/download-app`;
+  const qr = await u.qrDataUrl(pageUrl, { width: 400, margin: 1 }).catch(() => null);
+  res.render('site/download-app', { title: 'Mandaug BIMS app', version, apk, qr, pageUrl });
+});
+
 router.get('/login', (req, res) => {
   const next = safeNext(req.query.next);
   if (req.user) return res.redirect(next || homeFor(req.user));
@@ -204,6 +218,25 @@ router.post('/register', async (req, res) => {
 });
 
 router.get('/account', u.requireLogin, (req, res) => res.render('account', { title: 'My account' }));
+
+// First sign-in with a one-time password from the barangay: the resident chooses their own password.
+router.get('/account/new-password', u.requireLogin, (req, res) => {
+  if (!req.user.must_change_password) return res.redirect('/account');
+  res.render('account-new-password', { title: 'Choose your password' });
+});
+router.post('/account/new-password', u.requireLogin, async (req, res) => {
+  const next = String(req.body.new_password || '');
+  if (next.length < 8) u.flash(req, 'danger', 'Your password must be at least 8 characters.');
+  else if (next !== req.body.new_password2) u.flash(req, 'danger', 'The two passwords do not match.');
+  else if (bcrypt.compareSync(next, (await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id])).password_hash)) u.flash(req, 'danger', 'Please choose a new password, not the one-time password.');
+  else {
+    await db.q('UPDATE users SET password_hash=$1, must_change_password=false WHERE id=$2', [bcrypt.hashSync(next, 10), req.user.id]);
+    await u.audit(req, 'set own password', 'user', req.user.id);
+    u.flash(req, 'success', 'Your password is set. Welcome!');
+    return res.redirect(req.user.role === 'resident' ? '/portal' : '/dashboard');
+  }
+  res.redirect('/account/new-password');
+});
 
 router.post('/account', u.requireLogin, async (req, res) => {
   const row = await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);

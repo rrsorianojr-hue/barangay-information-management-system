@@ -22,7 +22,13 @@ async function main() {
   app.set('views', path.join(__dirname, 'views'));
   app.disable('x-powered-by');
 
-  app.use(express.static(path.join(__dirname, 'public')));
+  app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res, file) => {
+      // The Android app file and its version note are never cached, so phones get the newest one.
+      if (file.endsWith('.apk')) { res.setHeader('Content-Type', 'application/vnd.android.package-archive'); res.setHeader('Cache-Control', 'no-store'); }
+      if (file.endsWith('app-version.json')) res.setHeader('Cache-Control', 'no-store');
+    },
+  }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
@@ -64,7 +70,7 @@ async function main() {
     req.user = null;
     if (req.session && req.session.uid) {
       req.user = await db.one(
-        'SELECT id, username, full_name, role, role_label, resident_id, sitio_ids, permissions FROM users WHERE id=$1 AND active',
+        'SELECT id, username, full_name, role, role_label, resident_id, sitio_ids, permissions, must_change_password FROM users WHERE id=$1 AND active',
         [req.session.uid]
       );
       if (!req.user) req.session = null;
@@ -72,6 +78,7 @@ async function main() {
     res.locals.user = req.user;
     res.locals.settings = await u.getSettings();
     res.locals.path = req.path;
+    res.locals.query = req.query;
     res.locals.flash = req.session && req.session.flash;
     if (req.session && req.session.flash) delete req.session.flash;
     Object.assign(res.locals, {
@@ -83,6 +90,8 @@ async function main() {
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
       canPrintSitio: (sitioId) => u.canPrintSitio(req.user, sitioId),
       canViewModule: (mod) => u.canViewModule(req.user, mod),
+      // Opened inside the Mandaug BIMS Android app (or ?app=1 for trying the app layout in a browser).
+      inApp: /MandaugBIMSApp/.test(req.get('user-agent') || '') || req.cookies?.bims_app === '1' || /(^|;\s*)bims_app=1/.test(req.get('cookie') || ''),
       canMessage: () => require('./lib/messaging').canSend(req.user),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
       canPrintModule: (mod) => u.canPrintModule(req.user, mod),
@@ -90,6 +99,14 @@ async function main() {
     });
     if (db.state.needsSetup && req.path !== '/setup') return res.redirect('/setup');
     next();
+  });
+
+  // An account made by staff with a one-time password: choose your own password before anything else.
+  app.use((req, res, next) => {
+    if (!req.user || !req.user.must_change_password) return next();
+    if (/^\/(account\/new-password|logout|app)(\/|$)/.test(req.path) || req.method === 'GET' && /\.(css|js|svg|png|jpg|ico|json|webmanifest)$/.test(req.path)) return next();
+    if (req.method !== 'GET' || /application\/json/.test(req.get('accept') || '')) return res.status(403).json({ ok: false, error: 'Please set your own password first.' });
+    return res.redirect('/account/new-password');
   });
 
   app.use(require('./lib/letterhead').middleware);
@@ -124,6 +141,14 @@ async function main() {
     res.set('Content-Type', f.mime);
     res.set('Cache-Control', 'private, no-store');
     res.send(Buffer.from(f.data));
+  });
+
+  // Where the Android app opens: the right home page for whoever is signed in.
+  app.get('/app', (req, res) => {
+    if (req.query.preview === '1') res.cookie('bims_app', '1', { maxAge: 30 * 86400000, httpOnly: false, sameSite: 'lax' });
+    if (req.query.preview === '0') { res.clearCookie('bims_app'); return res.redirect('/'); }
+    if (!req.user) return res.redirect('/login');
+    return res.redirect(req.user.role === 'resident' ? '/portal' : '/dashboard');
   });
 
   app.post('/hooks/sms/:token', async (req, res) => {

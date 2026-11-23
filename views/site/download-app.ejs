@@ -1,0 +1,50 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Mandaug BIMS app', sub: 'The barangay system as an Android app, free for residents, officials and staff' }) %>
+<div class="container py-5">
+  <div class="row g-4 g-lg-5 align-items-start">
+    <div class="col-lg-7">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <img src="/icon.svg" alt="" width="72" height="72" style="border-radius:18px">
+        <div>
+          <h2 class="gov-title mb-0">Mandaug BIMS</h2>
+          <div class="text-muted"><%= version ? 'Version ' + version.version + (version.date ? ' · ' + version.date : '') : 'Android app' %></div>
+        </div>
+      </div>
+      <% if (apk) { %>
+        <a class="btn btn-primary btn-lg mb-2" href="/downloads/MandaugBIMS.apk" download><i class="fa-brands fa-android me-2"></i>Download for Android</a>
+        <div class="small text-muted mb-4">About <%= apk %> MB · Android 7 or newer · Free</div>
+      <% } else { %>
+        <div class="alert alert-info">The app is being prepared. Please check again soon.</div>
+      <% } %>
+
+      <h3 class="h5 mt-2">What you get</h3>
+      <ul class="prose">
+        <li><b>Residents:</b> request documents, follow their status, see your Barangay ID, get announcements and updates.</li>
+        <li><b>Officials and staff:</b> residents, households, blotter, requests, messages, attendance scanning and printing, with easy bottom tabs.</li>
+        <li>Stays signed in, opens straight to your page, prints and saves PDFs through your phone, and works with the Offline Field App when there is no signal.</li>
+      </ul>
+
+      <h3 class="h5 mt-4">How to install</h3>
+      <ol class="prose">
+        <li>Tap <b>Download for Android</b> above (use Chrome).</li>
+        <li>Open the downloaded file <b>MandaugBIMS.apk</b> (from the notification or the Downloads folder).</li>
+        <li>If the phone asks, tap <b>Settings</b> and turn on <b>Allow from this source</b>, then go back and tap <b>Install</b>.</li>
+        <li>If Google Play Protect shows a warning, tap <b>More details › Install anyway</b>. The app is from the barangay and is not listed on the Play Store.</li>
+        <li>Open <b>Mandaug BIMS</b> and sign in with your barangay account.</li>
+      </ol>
+      <p class="small text-muted">Updates: when a new version is ready the app tells you; download it here again and install it over the old one. Your account stays.</p>
+    </div>
+    <div class="col-lg-5">
+      <div class="card p-4 text-center shadow-sm">
+        <div class="fw-semibold mb-2">On a computer? Scan with your phone</div>
+        <% if (qr) { %><img src="<%= qr %>" alt="QR code to download the app" style="width:200px;height:200px" class="mx-auto"><% } %>
+        <div class="small text-muted mt-2"><%= pageUrl %></div>
+      </div>
+      <div class="card p-4 mt-3">
+        <div class="fw-semibold"><i class="fa-brands fa-apple me-1"></i>iPhone</div>
+        <p class="small text-muted mb-0">There is no iPhone app (Apple charges a yearly fee to publish one). On an iPhone, open this website in Safari, tap <b>Share › Add to Home Screen</b>; it works the same way.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('_foot') %>
