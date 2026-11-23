@@ -14,8 +14,11 @@
       <div class="card-body">
         <form method="post" action="/newsletter" id="newsletterForm" enctype="multipart/form-data">
           <div class="mb-3">
-            <label class="form-label">Subject</label>
-            <input name="subject" class="form-control" maxlength="150" required>
+            <div class="d-flex justify-content-between align-items-end mb-1">
+              <label class="form-label mb-0">Subject</label>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="aiSubject"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Suggest subject</button>
+            </div>
+            <input name="subject" id="subjectInput" class="form-control" maxlength="150" required>
           </div>
           <div class="mb-3">
             <div class="d-flex justify-content-between align-items-end">
@@ -191,47 +194,69 @@
 </div>
 
 <script>
-document.getElementById('aiDraft').addEventListener('click', (e) => {
-  e.stopImmediatePropagation();
+(function() {
   const form = document.getElementById('newsletterForm');
-  const wrap = form.querySelector('.rich-wrap');
-  const editor = wrap.querySelector('.editor');
-  window.BimsAiGuide.open({
-    anchor: wrap,
-    section: 'Newsletter email to residents',
-    label: 'Email message' + (form.subject.value ? ' about: ' + form.subject.value : ''),
-    long: true,
-    html: true,
-    getContext: () => ({ Subject: form.subject.value }),
-    getCurrent: () => editor.innerText,
-    apply: (html) => { editor.innerHTML = html; form.message.value = html; },
+  const subjectInput = document.getElementById('subjectInput');
+  const aiDraftBtn = document.getElementById('aiDraft');
+  const aiSubjectBtn = document.getElementById('aiSubject');
+
+  // AI draft for the message body
+  aiDraftBtn?.addEventListener('click', async (e) => {
+    const editor = form.querySelector('.rich-wrap .editor');
+    if (!editor) { alert('Rich text editor not found.'); return; }
+    const notes = (subjectInput.value + '\n' + editor.innerText).trim();
+    if (!notes) { alert('Type a subject or a few notes first.'); return; }
+
+    aiDraftBtn.disabled = true;
+    const originalHtml = aiDraftBtn.innerHTML;
+    aiDraftBtn.innerHTML = 'Writing...';
+
+    try {
+      const r = await fetch('/ai/field-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter message', currentValue: notes, long: true }),
+      });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'No suggestion.');
+      const html = String(data.suggestion || '').split(/\n{2,}/).map((p) => '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('');
+      editor.innerHTML = html;
+      form.message.value = html;
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      aiDraftBtn.disabled = false;
+      aiDraftBtn.innerHTML = originalHtml;
+    }
   });
-}, true);
-document.getElementById('aiDraft').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  const form = document.getElementById('newsletterForm');
-  const editor = form.querySelector('.rich-wrap .editor');
-  const notes = (form.subject.value + '\n' + (editor ? editor.innerText : '')).trim();
-  if (!notes) { alert('Type a subject or a few notes first.'); return; }
-  btn.disabled = true;
-  const old = btn.innerHTML;
-  btn.innerHTML = 'Writing...';
-  try {
-    const r = await fetch('/ai/field-suggest', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter message to residents', currentValue: notes, long: true }),
-    });
-    const data = await r.json();
-    if (!data.ok) throw new Error(data.error || 'No suggestion.');
-    const html = String(data.suggestion || '').split(/\n{2,}/).map((p) => '<p>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('');
-    if (editor) { editor.innerHTML = html; form.message.value = html; }
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = old;
-  }
-});
+
+  // AI suggestion for the subject
+  aiSubjectBtn?.addEventListener('click', async (e) => {
+    const editor = form.querySelector('.rich-wrap .editor');
+    const notes = (subjectInput.value + '\n' + (editor ? editor.innerText : '')).trim();
+    if (!notes) { alert('Type a few notes in the message area first.'); return; }
+
+    aiSubjectBtn.disabled = true;
+    const originalHtml = aiSubjectBtn.innerHTML;
+    aiSubjectBtn.innerHTML = 'Thinking...';
+
+    try {
+      const r = await fetch('/ai/field-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ moduleName: 'Newsletter', fieldLabel: 'Newsletter subject line', currentValue: notes, long: false }),
+      });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'No suggestion.');
+      subjectInput.value = data.suggestion;
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      aiSubjectBtn.disabled = false;
+      aiSubjectBtn.innerHTML = originalHtml;
+    }
+  });
+})();
 </script>
 
 <script>
