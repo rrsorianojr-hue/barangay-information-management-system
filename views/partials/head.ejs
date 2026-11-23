@@ -37,21 +37,25 @@
 </nav>
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
-  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'permits', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/website': 'cms', '/committees': 'cms' };
+  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'permits', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
   const navOk = (href) => !NAV_MODULE[href] || canViewModule(NAV_MODULE[href]);
   const sections = [
     ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
+    ['Events', [['/events', 'fa-calendar-check', 'Events & Attendance'], ['/events/scan', 'fa-qrcode', 'Scan attendance']]],
     ['Services', [['/documents', 'fa-file-lines', 'Documents'], ['/forms-library', 'fa-folder-tree', 'Forms & Templates'], ['/barangay-forms', 'fa-folder-open', 'Barangay Forms'], ['/requests', 'fa-inbox', 'Online requests'], ['/permits', 'fa-file-signature', 'Permits'], ['/templates', 'fa-pen-nib', 'Templates']]],
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],
     ['Operations', [
       ['/offline-app', 'fa-mobile-screen-button', 'Offline Field App'],
-      ['/events', 'fa-calendar-check', 'Events & Attendance'],
       ...(canAccessSensitiveModule('health') ? [['/health', 'fa-heart-pulse', 'Health & disease cases']] : []),
       ['/inventory', 'fa-boxes-stacked', 'Supplies & equipment'],
     ]],
     ['Public website', [['/website', 'fa-globe', 'Website content'], ['/committees', 'fa-people-group', 'Committees']]],
   ];
   sections.forEach((sec) => { sec[1] = sec[1].filter(([href]) => navOk(href)); });
+  // Highlight only the most specific matching link (so "Scan attendance" doesn't also light up "Events").
+  const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h))
+    .filter((h) => path === h || path.startsWith(h + '/'))
+    .sort((a, b) => b.length - a.length)[0];
   if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
 <div class="app-shell">
@@ -59,7 +63,7 @@
     <% sections.filter(([, items]) => items.length).forEach(([label, items]) => { %>
       <div class="side-label"><%= label %></div>
       <% items.forEach(([href, icon, text, count]) => { %>
-        <a href="<%= href %>" class="<%= path === href || path.startsWith(href + '/') ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a>
+        <a href="<%= href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a>
       <% }) %>
     <% }) %>
   </aside>

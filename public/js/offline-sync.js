@@ -422,9 +422,10 @@
 
       if ('caches' in window) {
         try {
-          const cache = await caches.open('bims-offline-v3');
+          const cache = await caches.open('bims-offline-v4');
           await cache.add('/offline-app');
           await cache.add('/events/scan').catch(() => {});
+          await cache.add('https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js').catch(() => {});
         } catch (e) { /* ignore */ }
       }
 
@@ -793,7 +794,9 @@
           }
         }
 
-        if (synced > 0) {
+        // Attendance scans don't change residents, so skip the full re-download for them (keeps scanning fast).
+        const changedRecords = outbox.some((x) => x.type !== 'attendance' && (data.results || []).some((r) => r.ok && r.client_uuid === x.client_uuid));
+        if (synced > 0 && changedRecords) {
           await this.downloadResources().catch(() => {});
         }
       } finally {

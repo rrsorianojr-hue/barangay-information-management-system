@@ -36,13 +36,15 @@
         <b>Recorded on this device</b>
         <span class="small"><span id="countAll">0</span> scanned · <span id="countWaiting">0</span> waiting to send</span>
       </div>
+      <div class="small mb-2" id="syncNote"></div>
+      <div id="problemBox" class="alert alert-danger small py-2" style="display:none"></div>
       <ul class="list-group list-group-flush small" id="recentList"></ul>
       <a class="btn btn-sm btn-outline-primary mt-2" id="openEvent" href="/events">Open the full attendance list</a>
     </div>
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
 <script>
 // Runs after the page (and the offline helper loaded at the bottom) is ready.
 document.addEventListener('DOMContentLoaded', async function () {
@@ -91,12 +93,31 @@ document.addEventListener('DOMContentLoaded', async function () {
   async function refresh() {
     const list = seen();
     document.getElementById('countAll').textContent = list.length;
-    const out = await B.getOutbox();
-    document.getElementById('countWaiting').textContent = out.filter((o) => o.type === 'attendance' && String(o.payload.event_id) === sel.value).length;
+    const out = (await B.getOutbox()).filter((o) => o.type === 'attendance' && String(o.payload.event_id) === sel.value);
+    const waiting = out.filter((o) => o.status !== 'error');
+    const problems = out.filter((o) => o.status === 'error');
+    document.getElementById('countWaiting').textContent = waiting.length;
+    const note = document.getElementById('syncNote');
+    if (waiting.length) {
+      note.className = 'small mb-2 text-warning-emphasis';
+      note.textContent = navigator.onLine ? `Sending ${waiting.length} scan(s)...` : `${waiting.length} scan(s) saved on this device. They will be sent automatically when there is signal. Keep this device signed in.`;
+    } else {
+      note.className = 'small mb-2 text-success';
+      note.textContent = list.length ? 'All scans have been sent.' : '';
+    }
+    const pb = document.getElementById('problemBox');
+    pb.style.display = problems.length ? '' : 'none';
+    pb.innerHTML = problems.length ? '<b>Not accepted by the server:</b>' + problems.map((o) => `<div class="d-flex justify-content-between gap-2 mt-1"><span>${(o.label || '').replace(/^Attendance: /, '')}: ${o.error || 'error'}</span><button class="btn btn-sm btn-link text-danger p-0" data-drop="${o.client_uuid}">Remove</button></div>`).join('') : '';
     recent.innerHTML = list.slice().reverse().slice(0, 30).map((x) => `<li class="list-group-item px-0 d-flex justify-content-between"><span>${x.name}</span><span class="text-muted">${new Date(x.at).toLocaleTimeString()}</span></li>`).join('') || '<li class="list-group-item px-0 text-muted">No scans yet.</li>';
     document.getElementById('openEvent').href = '/events/' + (sel.value || '');
   }
   sel.addEventListener('change', refresh);
+  // Update the counts whenever the background auto-sync finishes.
+  window.addEventListener('bims-offline-updated', () => refresh().catch(() => {}));
+  document.getElementById('problemBox').addEventListener('click', async (e) => {
+    const id = e.target.getAttribute('data-drop');
+    if (id) { await B.removeOutboxItem(id); refresh(); }
+  });
 
   function show(kind, text) { flash.className = 'scan-flash ' + kind; flash.textContent = text; if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 80 : [60, 60, 60]); }
 

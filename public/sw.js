@@ -1,7 +1,8 @@
 // Offline-First Service Worker for Barangay Information Management System (Android, iOS & Laptop)
-const CACHE_NAME = 'bims-offline-v3';
+const CACHE_NAME = 'bims-offline-v4';
 const PRECACHE_URLS = [
   '/offline-app',
+  'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js',
   '/manifest.json',
   '/icon.svg',
   '/css/style.css',
@@ -61,7 +62,8 @@ self.addEventListener('fetch', (event) => {
       caches.match(req).then((cached) => {
         const networkFetch = fetch(req)
           .then((res) => {
-            if (res && res.status === 200) {
+            // Opaque = a library loaded from a CDN without CORS; keep it too so it works offline.
+            if (res && (res.status === 200 || res.type === 'opaque')) {
               const copy = res.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
             }
@@ -86,7 +88,8 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(async () => {
-        const cached = await caches.match(req);
+        // The same page with a different ?query (e.g. /events/scan?event=5) still works offline.
+        const cached = (await caches.match(req)) || (await caches.match(req, { ignoreSearch: true }));
         if (cached) return cached;
         const offlineApp = await caches.match('/offline-app');
         if (offlineApp) return offlineApp;
