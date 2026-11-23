@@ -431,7 +431,7 @@ router.post('/users/:id/password', async (req, res) => {
 const TEXT_KEYS = [
   'barangay', 'municipality', 'province', 'captain', 'secretary', 'treasurer',
   'lupon_chairman', 'lupon_secretary', 'contact', 'tagline', 'address', 'hotline',
-  'email', 'office_hours', 'dpo_name', 'dpo_contact',
+  'email', 'office_hours', 'dpo_name', 'dpo_contact', 'id_validity_value', 'id_validity_unit',
   'hh_control_format', 'id_control_format',
   'smtp_host', 'smtp_port', 'smtp_user', 'smtp_from',
 ];
@@ -512,6 +512,44 @@ router.post('/settings/import-info/apply', async (req, res) => {
   res.redirect('/settings');
 });
 
+// AI keys: add as many as needed; they are tried from top to bottom.
+const AI_KEYS = '_ai_keys';
+async function readAiKeys() { return require('../lib/ai').savedKeys(); }
+async function writeAiKeys(list) { await saveSetting(AI_KEYS, JSON.stringify(list)); }
+
+router.post('/settings/ai-keys/add', async (req, res) => {
+  const ai = require('../lib/ai');
+  const provider = Object.keys(ai.PROVIDERS).includes(req.body.provider) ? req.body.provider : 'other';
+  const key = String(req.body.key || '').trim();
+  const base = String(req.body.base || '').trim();
+  if (!key) { u.flash(req, 'danger', 'Paste the key first.'); return res.redirect('/settings#ai-keys'); }
+  if (provider === 'other' && !/^https:\/\/[\w.-]+/.test(base)) { u.flash(req, 'danger', 'For "Other", give the service address (https://...).'); return res.redirect('/settings#ai-keys'); }
+  const list = await readAiKeys();
+  if (list.some((k) => k.key === key)) { u.flash(req, 'warning', 'That key is already in the list.'); return res.redirect('/settings#ai-keys'); }
+  list.push({ id: require('crypto').randomBytes(6).toString('hex'), provider, key, label: u.clean(req.body.label) || '', model: u.clean(req.body.model) || '', base: provider === 'other' ? base : '' });
+  await writeAiKeys(list);
+  await u.audit(req, 'added', 'AI key', null, `${ai.PROVIDERS[provider].name}${req.body.label ? ' - ' + req.body.label : ''}`);
+  u.flash(req, 'success', 'Key added. Click "Test all keys" to check it.');
+  res.redirect('/settings#ai-keys');
+});
+
+router.post('/settings/ai-keys/:id/remove', async (req, res) => {
+  const list = (await readAiKeys()).filter((k) => k.id !== req.params.id);
+  await writeAiKeys(list);
+  await u.audit(req, 'removed', 'AI key', null, req.params.id);
+  u.flash(req, 'success', 'Key removed.');
+  res.redirect('/settings#ai-keys');
+});
+
+router.post('/settings/ai-keys/:id/move', async (req, res) => {
+  const list = await readAiKeys();
+  const i = list.findIndex((k) => k.id === req.params.id);
+  const j = req.body.dir === 'up' ? i - 1 : i + 1;
+  if (i >= 0 && j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+  await writeAiKeys(list);
+  res.redirect('/settings#ai-keys');
+});
+
 router.post('/settings/ai-test', async (req, res) => {
   res.json({ ok: true, results: await require('../lib/ai').testKeys() });
 });
@@ -524,9 +562,13 @@ router.get('/settings', async (req, res) => {
   const portalTemplates = await db.q('SELECT id, name, category, fee, active FROM templates ORDER BY category, name');
   const portalConfig = parsePortalConfig(res.locals.settings.portal_config);
   const sitios = await db.q("SELECT id, name, sitio_no, hh_next, notes FROM sitios ORDER BY coalesce(nullif(regexp_replace(sitio_no, '\\D', '', 'g'), ''), '999999')::numeric, sitio_no NULLS LAST, name");
+  // The number the next new household in each sitio will get (numbers of deleted households are reused).
+  for (const st of sitios) st.next_hh = await require('../lib/households').nextNo(st.id);
   const statutes = await db.q('SELECT * FROM blotter_statutes ORDER BY code NULLS LAST, title');
 
   const hasPrivate = async (k) => Boolean(((await db.one('SELECT value FROM settings WHERE key=$1', [k])) || {}).value);
+  const aiList = (await require('../lib/ai').savedKeys()).map((k) => ({ ...k, key: undefined, hint: '...' + String(k.key).slice(-4) }));
+  const aiProviders = require('../lib/ai').PROVIDERS;
   const aiKeys = {
     gemini: (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) ? 'env' : await hasPrivate('_gemini_api_key'),
     groq: process.env.GROQ_API_KEY ? 'env' : await hasPrivate('_ai_api_key'),
@@ -534,6 +576,8 @@ router.get('/settings', async (req, res) => {
   res.render('settings', {
     title: 'Barangay settings',
     aiKeys,
+    aiList,
+    aiProviders,
     controlNext: next,
     controlSample: formatControl(res.locals.settings.control_format, next),
     lh,
@@ -917,7 +961,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
     // Text message to residents' mobile numbers (same sitios as chosen above).
     const sms = require('../lib/sms');
     try {
-      const smsBody = u.clean(req.body.sms_text) || `${subject}: ${message}`.replace(/\s+/g, ' ').slice(0, 300);
+      const smsBody = String(req.body.sms_text || '').trim() || `${subject}: ${message}`.replace(/[ \t]+/g, ' ').trim();
       const numbers = await require('./sms').residentNumbers(sitioIds);
       const r = await sms.queue({ text: (req.body.urgent ? 'URGENT: ' : '') + smsBody, recipients: numbers, kind: 'newsletter', userId: req.user.id });
       results.push(sms.summary(r));

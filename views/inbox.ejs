@@ -1,0 +1,103 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Inbox</h1>
+    <span class="text-muted small">Replies from residents by text message and email. New replies show a red count in the menu.</span>
+  </div>
+  <form method="post" action="/inbox/check" class="m-0"><button class="btn btn-outline-primary"><i class="fa-solid fa-rotate me-1"></i>Check now</button></form>
+</div>
+
+<div class="small mb-3 d-flex flex-wrap gap-3">
+  <span><i class="fa-solid fa-comment-sms me-1"></i>Text replies:
+    <% if (!smsReady) { %><span class="text-muted">connect the phone in <a href="/settings/connections#sms">Settings › Connections</a></span>
+    <% } else if (smsRepliesOn) { %><span class="text-success fw-semibold">on</span> (arrive within seconds)
+    <% } else { %><span class="text-warning-emphasis">not turned on yet: click "Check now"</span><% } %></span>
+  <span><i class="fa-solid fa-envelope me-1"></i>Email replies:
+    <% if (mailProvider !== 'gmail') { %><span class="text-muted">connect the barangay Gmail in <a href="/settings/connections#gmailRelay">Settings › Connections</a></span>
+    <% } else { %>checked every 5 minutes (needs the updated Gmail script, version 2)<% } %></span>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="list-group list-group-flush" style="max-height:70vh; overflow:auto">
+        <% conv.forEach((c) => { const on = current && current.channel === c.channel && current.contact === c.contact; %>
+          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %>">
+            <div class="d-flex justify-content-between gap-2">
+              <span class="fw-semibold text-truncate"><i class="fa-solid <%= c.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= c.name || c.contact %></span>
+              <% if (c.unread) { %><span class="badge text-bg-danger"><%= c.unread %> new</span><% } %>
+            </div>
+            <div class="small <%= on ? '' : 'text-muted' %> text-truncate"><%= c.subject ? c.subject + ' · ' : '' %><%= String(c.last_body || '').slice(0, 90) %></div>
+            <div class="small <%= on ? '' : 'text-muted' %>"><%= fmtDate(c.last_at, true) %></div>
+          </a>
+        <% }) %>
+        <% if (!conv.length) { %><div class="list-group-item text-muted small">No replies yet. Replies to your texts and emails will appear here.</div><% } %>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <% if (!current) { %>
+      <div class="card p-4 text-muted text-center">Choose a conversation on the left.</div>
+    <% } else { %>
+      <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span class="fw-semibold"><i class="fa-solid <%= current.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= current.name || current.contact %>
+            <span class="text-muted small ms-1"><%= current.contact %></span></span>
+          <% if (current.resident_id) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= current.resident_id %>">Resident record</a><% } else { %><span class="small text-muted">Not matched to a resident</span><% } %>
+        </div>
+        <div class="card-body" style="max-height:55vh; overflow:auto; background:#f7f9fc" id="threadBox">
+          <% messages.forEach((m) => { const mine = m.direction === 'out'; %>
+            <div class="d-flex <%= mine ? 'justify-content-end' : '' %> mb-2">
+              <div class="p-2 rounded-3 <%= mine ? 'text-white' : 'bg-white border' %>" style="max-width:80%; <%= mine ? 'background:var(--navy)' : '' %>">
+                <% if (m.subject && current.channel === 'email') { %><div class="small fw-semibold"><%= m.subject %></div><% } %>
+                <div style="white-space:pre-wrap"><%= m.body %></div>
+                <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>"><%= fmtDate(m.created_at, true) %><%= mine && m.username ? ' · ' + m.username : '' %></div>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+        <form method="post" action="/inbox/reply" class="card-footer">
+          <input type="hidden" name="channel" value="<%= current.channel %>">
+          <input type="hidden" name="contact" value="<%= current.contact %>">
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-1">
+            <label class="form-label small mb-0">Reply by <%= current.channel === 'sms' ? 'text message (barangay phone)' : 'email (same conversation)' %></label>
+            <span class="d-flex align-items-center gap-2 small">
+              <button type="button" class="btn btn-link btn-sm p-0" id="replyAi"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI: suggest a reply</button>
+              <span data-ai-lang-slot></span>
+            </span>
+          </div>
+          <textarea class="form-control" name="text" id="replyText" rows="3" required data-no-ai placeholder="Type your reply (any language)"></textarea>
+          <div class="small text-muted" id="replyMsg"></div>
+          <button class="btn btn-primary btn-sm mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send reply</button>
+        </form>
+      </div>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          const box = document.getElementById('threadBox');
+          box.scrollTop = box.scrollHeight;
+          // AI suggests a reply from the conversation (in the "AI writes in" language); staff edit before sending.
+          document.getElementById('replyAi').addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            const ta = document.getElementById('replyText');
+            const msg = document.getElementById('replyMsg');
+            const convo = <%- JSON.stringify(messages.slice(-8).map((m) => (m.direction === 'out' ? 'Barangay: ' : 'Resident: ') + String(m.body || '').slice(0, 600)).join('\n')) %>;
+            btn.disabled = true;
+            msg.textContent = 'Writing...';
+            try {
+              const d = await fetch('/ai/field-write', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ section: 'Inbox reply to a resident', fieldLabel: 'Reply message', long: true, context: { Conversation: convo, 'Staff notes': ta.value }, answers: ta.value ? [{ q: 'What should the reply say?', a: ta.value }] : [] }) }).then((r) => r.json());
+              if (!d.ok) throw new Error(d.error || 'The AI could not help this time.');
+              ta.value = d.text;
+              msg.textContent = 'Check the reply before sending.';
+            } catch (err) {
+              msg.textContent = err.message;
+            } finally {
+              btn.disabled = false;
+            }
+          });
+        });
+      </script>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/foot') %>

@@ -33,7 +33,7 @@
           <span data-ai-lang-slot></span>
         </span>
       </div>
-      <textarea name="message" class="form-control form-control-sm sms-text" rows="4" maxlength="640" data-no-ai data-ai-topic="<%= locals.title || '' %>"><%= locals.message || '' %></textarea>
+      <textarea name="message" class="form-control form-control-sm sms-text" rows="4" data-no-ai data-ai-topic="<%= locals.title || '' %>"><%= locals.message || '' %></textarea>
       <div class="small text-muted sms-ai-msg"></div>
       <div class="d-flex justify-content-between small text-muted mt-1">
         <span class="sms-count"></span>
@@ -73,7 +73,7 @@
         if (!d.ok) throw new Error(d.error || 'The AI could not help this time.');
         const text = d.text || String(d.html || '').replace(/<\/p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\n{2,}/g, '\n').trim();
         ta.dataset.before = ta.value;
-        ta.value = text.slice(0, 640);
+        ta.value = text;
         show();
         msg.innerHTML = 'Check the text before sending. <a href="#" class="sms-undo">Undo</a>';
         msg.querySelector('.sms-undo').addEventListener('click', (e) => { e.preventDefault(); ta.value = ta.dataset.before || ''; show(); msg.textContent = ''; });

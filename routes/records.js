@@ -743,6 +743,9 @@ router.post('/residents/bulk', async (req, res) => {
   let updated = 0;
   let auditSummary = '';
 
+  // Households the selected residents were in before this action (cleaned up afterwards if left empty).
+  const householdsBefore = [...new Set(permitted.map((r) => r.household_id).filter(Boolean))];
+
   if (action === 'delete_bulk') {
     if (req.user.role !== 'admin') {
       u.flash(req, 'danger', 'Only administrators can permanently delete resident records.');
@@ -942,6 +945,7 @@ router.post('/residents/bulk', async (req, res) => {
   }
 
   if (updated > 0) {
+    for (const hid of householdsBefore) await householdsLib.removeEmpty(hid);
     await u.audit(req, `bulk ${action}`, 'resident', null, auditSummary);
   }
   u.flash(req, 'success', `${auditSummary || `Updated ${updated} resident(s)`}.${deniedCount ? ` (${deniedCount} skipped due to sitio restrictions.)` : ''}`);
@@ -2031,6 +2035,7 @@ router.post('/residents/:id/merge', async (req, res, next) => {
   }
 
   await db.q('DELETE FROM residents WHERE id=$1', [sourceId]);
+  await householdsLib.removeEmpty(source.household_id);
   await u.audit(req, 'merged', 'resident', targetId, `Merged duplicate Record #${sourceId} (${u.fullName(source)}) into #${targetId}`);
   u.flash(req, 'success', `Merged duplicate Record #${sourceId} into ${u.fullName(target)}.`);
   res.redirect('/residents/' + targetId);
@@ -2089,6 +2094,9 @@ router.post('/residents/:id', files.upload, async (req, res, next) => {
       u.flash(req, 'success', `${who} moved to the new sitio.${moved.household_no ? ' New household number: ' + moved.household_no + '.' : ''}`);
     }
   }
+  // A household left empty by this change (moved out, new household) is removed so its number is free again.
+  const nowIn = await db.one('SELECT household_id FROM residents WHERE id=$1', [id]);
+  if (before.household_id && (!nowIn || Number(nowIn.household_id) !== Number(before.household_id))) await householdsLib.removeEmpty(before.household_id);
   try { await savePhoto(req, id); } catch (e) { if (e instanceof u.UserError) u.flash(req, 'warning', 'Record saved, but the photo was not: ' + e.message); else throw e; }
   await db.q("UPDATE users SET full_name=$1 WHERE resident_id=$2 AND role='resident'", [u.fullName(r), id]);
   await u.audit(req, 'updated', 'resident', id, u.fullName(r));

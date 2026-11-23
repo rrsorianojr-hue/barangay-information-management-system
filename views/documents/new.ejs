@@ -10,11 +10,15 @@
       </select></div>
     <div class="col-md-6"><label class="form-label">Document *</label>
       <select class="form-select" name="template_id" required data-layout-source>
-        <% templates.forEach(t => { %><option value="<%= t.id %>" data-options="<%= JSON.stringify(t.options) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+        <% templates.forEach(t => { %><option value="<%= t.id %>" data-options="<%= JSON.stringify(t.options) %>" data-validity="<%= JSON.stringify(t.validity) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
       </select></div>
     <div class="col-md-6"><label class="form-label">Purpose *</label><input class="form-control" name="purpose" placeholder="e.g. employment, scholarship" required></div>
     <div class="col-md-6"><label class="form-label">O.R. number</label><input class="form-control" name="or_no"></div>
     <div class="col-md-6"><label class="form-label">CTC (cedula) number</label><input class="form-control" name="ctc_no"></div>
+    <div class="col-md-6"><label class="form-label">Date issued</label><input class="form-control" value="<%= fmtDate(new Date()) %> (today)" disabled></div>
+    <div class="col-md-6"><label class="form-label">Valid until <span class="text-muted small" id="validHint"></span></label>
+      <div class="input-group"><input class="form-control" type="date" name="valid_until" id="validUntil">
+        <span class="input-group-text"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="no_expiry" value="1" id="noExpiry"> No expiry</label></span></div></div>
     <div class="col-12">
       <div class="form-check"><input class="form-check-input" type="checkbox" id="override" name="override" value="1"><label class="form-check-label" for="override">Issue despite unsettled case <span class="text-muted">(only needed when the resident is a respondent in an open incident)</span></label></div>
     </div>
@@ -26,4 +30,37 @@
   </details>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-file-circle-check me-1"></i>Generate document</button> <a class="btn btn-link" href="/documents">Cancel</a></div>
 </form>
+<script>
+// "Valid until" follows the chosen document's validity period (counted from today); it can be changed.
+(function () {
+  const sel = document.querySelector('select[name="template_id"]');
+  const input = document.getElementById('validUntil');
+  const none = document.getElementById('noExpiry');
+  const hint = document.getElementById('validHint');
+  const add = (n, unit) => {
+    const d = new Date();
+    if (unit === 'days') d.setDate(d.getDate() + n);
+    if (unit === 'weeks') d.setDate(d.getDate() + n * 7);
+    if (unit === 'months') d.setMonth(d.getMonth() + n);
+    if (unit === 'years') d.setFullYear(d.getFullYear() + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const apply = () => {
+    const o = sel.selectedOptions[0];
+    let v = { value: 0, unit: 'none' };
+    try { v = JSON.parse(o.dataset.validity || '{}'); } catch (e) { /* no validity */ }
+    if (['days', 'weeks', 'months', 'years'].includes(v.unit) && v.value) {
+      input.value = add(v.value, v.unit); none.checked = false; hint.textContent = '(' + v.value + ' ' + v.unit + ' from today)';
+    } else if (v.unit === 'pick') {
+      input.value = ''; none.checked = false; hint.textContent = '(pick the date)';
+    } else {
+      input.value = ''; none.checked = true; hint.textContent = '(this document has no expiry)';
+    }
+    input.disabled = none.checked;
+  };
+  none.addEventListener('change', () => { input.disabled = none.checked; });
+  sel.addEventListener('change', apply);
+  apply();
+})();
+</script>
 <%- include('../partials/foot') %>

@@ -150,6 +150,7 @@
           <b>SCAN TO VERIFY</b><br>
           <span style="color:#475569;"><%= verifyControlNo %></span>
           <% if (locals.verifySecret) { %><br><span style="color:#475569;">Code: <%= verifySecret %></span><% } %>
+          <% if (locals.verifyValidUntil) { %><br><span style="color:#475569;">Valid until <%= verifyValidUntil %></span><% } %>
         </div>
       </div>
     <% } %>

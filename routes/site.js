@@ -183,7 +183,7 @@ router.get('/population', async (req, res) => {
         (SELECT count(*)::int FROM households h WHERE h.sitio_id=s.id) AS households,
         (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families
       FROM sitios s ORDER BY s.name`),
-    db.q("SELECT * FROM resident_fields WHERE active=true AND group_name IN ('sectoral','affiliation') ORDER BY group_name, sort, id"),
+    db.q("SELECT * FROM resident_fields WHERE active=true AND type IN ('select','yesno') ORDER BY group_name, sort, id"),
     db.q("SELECT extra FROM residents WHERE status='active' AND ($1=0 OR sitio_id=$1) AND extra IS NOT NULL AND extra <> ''", [activeSitioId]),
   ]);
 
@@ -200,7 +200,7 @@ router.get('/population', async (req, res) => {
   });
 
   const sectoralStats = fieldDefs.map((f) => {
-    const opts = String(f.options || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const opts = f.type === 'yesno' ? ['Yes', 'No'] : String(f.options || '').split('\n').map((x) => x.trim()).filter(Boolean);
     const counts = Object.fromEntries(opts.map((o) => [o, 0]));
     for (const obj of parsedExtras) {
       const val = obj[f.id];

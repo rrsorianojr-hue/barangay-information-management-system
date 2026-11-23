@@ -87,8 +87,16 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
   const extra = fields.extraOf(resident);
 
   const card = await idCardRequestState(resident);
-  const issuedDate = u.today();
-  const validUntil = `${Number(issuedDate.slice(0, 4)) + 3}${issuedDate.slice(4)}`;
+  // e-ID dates: the saved ID dates, or (first time) today + the ID validity from Settings, saved.
+  const validity = require('../lib/validity');
+  let issuedDate = resident.id_issued_on;
+  let validUntil = resident.id_valid_until;
+  if (!issuedDate) {
+    const idv = validity.idValidity(settings || {});
+    issuedDate = u.today();
+    validUntil = validity.addPeriod(issuedDate, idv.value, idv.unit);
+    await db.q('UPDATE residents SET id_issued_on=$1, id_valid_until=$2 WHERE id=$3', [issuedDate, validUntil, resident.id]);
+  }
 
   return {
     idCode,

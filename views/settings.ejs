@@ -92,7 +92,7 @@
               <tr>
                 <th style="width:170px">Permanent Sitio No.</th>
                 <th>Sitio Name</th>
-                <th>Next Household Format</th>
+                <th>Next household</th>
                 <th class="text-muted">Notes</th>
               </tr>
             </thead>
@@ -111,7 +111,7 @@
                   <td class="fw-semibold"><%= s.name %></td>
                   <td>
                     <span class="badge text-bg-light border font-monospace" id="sitio_sample_<%= s.id %>">
-                      <%= s.sitio_no ? `${s.sitio_no}-0001` : 'HH-0001 (unnumbered)' %>
+                      <%= s.next_hh || 'HH-0001' %>
                     </span>
                   </td>
                   <td class="small text-muted"><%= s.notes || '—' %></td>
@@ -120,7 +120,7 @@
             </tbody>
           </table>
         </div>
-        <div class="form-text">Each permanent sitio number must be unique. Existing household numbers stay unchanged unless edited.</div>
+        <div class="form-text">Each permanent sitio number must be unique. "Next household" is the number the next new household gets; numbers of deleted households are given out again (lowest free number first). Existing household numbers stay unchanged unless edited.</div>
       <% } %>
     </div>
 
@@ -138,6 +138,12 @@
 
     </div></div>
     <div class="col-12 settings-panel" data-panel="documents"><div class="row g-3">
+    <div class="col-12"><h2 class="h6 mt-0 mb-0">Barangay ID validity</h2><p class="small text-muted mb-0">Each new Barangay ID (printed or e-ID) is valid for this long from its issue date. Documents get their own validity in each template.</p></div>
+    <div class="col-md-6"><div class="input-group">
+      <input class="form-control" type="number" min="1" max="50" name="id_validity_value" value="<%= settings.id_validity_value || 3 %>" style="max-width:100px">
+      <select class="form-select" name="id_validity_unit">
+        <% [['years', 'Years'], ['months', 'Months'], ['weeks', 'Weeks'], ['days', 'Days']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (settings.id_validity_unit || 'years') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+      </select></div></div>
     <div class="col-12" id="control"><h2 class="h6 mt-0 mb-0">Control numbers</h2></div>
     <div class="col-md-6"><label class="form-label">Format</label><input class="form-control font-monospace" name="control_format" value="<%= settings.control_format || '{YYYY}-{NNNNN}' %>">
       <div class="form-text">{YYYY} = year, {MM} = month, {NNNNN} = running number (the count of N sets the digits). Example: <code>BC-{YYYY}-{NNNN}</code></div></div>
@@ -498,27 +504,53 @@
   </div>
 </div>
 <div class="card p-4 mt-3 settings-panel" data-panel="connections" style="max-width:940px" id="ai-keys">
-  <h2 class="h6"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i>AI keys (free)</h2>
-  <p class="small text-muted mb-2">AI writing help uses free keys. Gemini is tried first; when its free daily allowance runs out, Groq takes over. Keys are stored privately and never shown again.</p>
-  <ol class="small text-muted mb-3">
-    <li><b>Gemini:</b> go to <b>aistudio.google.com</b>, sign in with the barangay Google account, click <b>Get API key</b> &rarr; <b>Create API key</b>, and copy it. New keys no longer start with "AIza"; that is normal.</li>
-    <li><b>Groq:</b> go to <b>console.groq.com</b> &rarr; <b>API Keys</b> &rarr; <b>Create API Key</b>, and copy it (starts with <code>gsk_</code>).</li>
-  </ol>
-  <div class="row g-2 align-items-end">
-    <% [['gemini', 'Gemini key', aiKeys.gemini], ['groq', 'Groq key', aiKeys.groq]].forEach(([prov, label, state]) => { %>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold mb-1"><%= label %>
-          <span class="badge <%= state ? 'text-bg-success' : 'text-bg-secondary' %> ms-1"><%= state === 'env' ? 'Set on Render' : state ? 'Saved' : 'Not set' %></span></label>
-        <div class="input-group input-group-sm">
-          <input type="password" class="form-control ai-key-input" data-provider="<%= prov %>" autocomplete="off" placeholder="<%= state ? 'Paste a new key to replace it' : 'Paste the key' %>">
-          <button type="button" class="btn btn-primary ai-key-save" data-provider="<%= prov %>">Save</button>
-          <% if (state === true) { %><button type="button" class="btn btn-outline-danger ai-key-clear" data-provider="<%= prov %>">Remove</button><% } %>
-        </div>
-      </div>
-    <% }) %>
+  <h2 class="h6"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i>AI keys (free) <span class="text-muted fw-normal small">add as many as you like</span></h2>
+  <p class="small text-muted mb-2">The AI tries the keys from top to bottom. When one fails or its free daily allowance runs out, the next one is used automatically. Keys are stored privately and never shown again (only the last 4 characters). Nothing needs to be set on Render.</p>
+  <ul class="small text-muted mb-3">
+    <% Object.entries(aiProviders).forEach(([k, p]) => { %><li><b><%= p.name %></b>: <%= p.help %></li><% }) %>
+  </ul>
+  <div class="table-responsive mb-3">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>#</th><th>Service</th><th>Label</th><th>Key</th><th>Model</th><th class="text-end"></th></tr></thead>
+      <tbody>
+        <% if (aiKeys.gemini === 'env' || aiKeys.groq === 'env') { %>
+          <tr class="text-muted"><td>-</td><td colspan="5">Keys set on Render are tried first<%= aiKeys.gemini === 'env' ? ' (Gemini)' : '' %><%= aiKeys.groq === 'env' ? ' (Groq)' : '' %>.</td></tr>
+        <% } %>
+        <% if (aiKeys.gemini === true || aiKeys.groq === true) { %>
+          <tr class="text-muted"><td>-</td><td colspan="4">Older saved key<%= aiKeys.gemini === true && aiKeys.groq === true ? 's' : '' %>: <%= [aiKeys.gemini === true && 'Gemini', aiKeys.groq === true && 'Groq'].filter(Boolean).join(', ') %></td>
+            <td class="text-end"><% if (aiKeys.gemini === true) { %><button type="button" class="btn btn-sm btn-link text-danger p-0 ai-key-clear" data-provider="gemini">Remove Gemini</button><% } %>
+              <% if (aiKeys.groq === true) { %><button type="button" class="btn btn-sm btn-link text-danger p-0 ms-2 ai-key-clear" data-provider="groq">Remove Groq</button><% } %></td></tr>
+        <% } %>
+        <% aiList.forEach((k, i) => { %>
+          <tr>
+            <td><%= i + 1 %></td>
+            <td><%= (aiProviders[k.provider] || aiProviders.other).name %></td>
+            <td><%= k.label || '—' %></td>
+            <td><code><%= k.hint %></code></td>
+            <td class="small"><%= k.model || (k.provider === 'gemini' ? 'automatic' : (aiProviders[k.provider] || {}).model || '') %></td>
+            <td class="text-end text-nowrap">
+              <form method="post" action="/settings/ai-keys/<%= k.id %>/move" class="d-inline"><input type="hidden" name="dir" value="up"><button class="btn btn-sm btn-link p-0" title="Try earlier" <%= i === 0 ? 'disabled' : '' %>><i class="fa-solid fa-arrow-up"></i></button></form>
+              <form method="post" action="/settings/ai-keys/<%= k.id %>/move" class="d-inline"><input type="hidden" name="dir" value="down"><button class="btn btn-sm btn-link p-0 ms-1" title="Try later" <%= i === aiList.length - 1 ? 'disabled' : '' %>><i class="fa-solid fa-arrow-down"></i></button></form>
+              <form method="post" action="/settings/ai-keys/<%= k.id %>/remove" class="d-inline" onsubmit="return confirm('Remove this key?')"><button class="btn btn-sm btn-link text-danger p-0 ms-2">Remove</button></form>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (!aiList.length && aiKeys.gemini !== true && aiKeys.groq !== true && aiKeys.gemini !== 'env' && aiKeys.groq !== 'env') { %><tr><td colspan="6" class="text-muted">No AI key yet. Add one below.</td></tr><% } %>
+      </tbody>
+    </table>
   </div>
+  <form method="post" action="/settings/ai-keys/add" class="row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label small mb-0">Service</label>
+      <select class="form-select form-select-sm" name="provider" id="aiProv"><% Object.entries(aiProviders).forEach(([k, p]) => { %><option value="<%= k %>"><%= p.name %></option><% }) %></select></div>
+    <div class="col-md-5"><label class="form-label small mb-0">Key</label><input type="password" class="form-control form-control-sm" name="key" autocomplete="off" required></div>
+    <div class="col-md-4"><label class="form-label small mb-0">Label (optional)</label><input class="form-control form-control-sm" name="label" placeholder="e.g. Barangay Gmail key 2"></div>
+    <div class="col-md-6"><label class="form-label small mb-0">Model (optional)</label><input class="form-control form-control-sm" name="model" placeholder="leave blank for the usual free model"></div>
+    <div class="col-md-6" id="aiBaseWrap" style="display:none"><label class="form-label small mb-0">Service address (Other)</label><input class="form-control form-control-sm" name="base" placeholder="https://.../v1"></div>
+    <div class="col-12"><button class="btn btn-sm btn-primary"><i class="fa-solid fa-plus me-1"></i>Add key</button></div>
+  </form>
+  <script>document.getElementById('aiProv').addEventListener('change', (e) => { document.getElementById('aiBaseWrap').style.display = e.target.value === 'other' ? '' : 'none'; });</script>
   <div class="d-flex align-items-center gap-2 mt-3">
-    <button type="button" class="btn btn-sm btn-outline-secondary" id="aiKeyTest"><i class="fa-solid fa-plug-circle-check me-1"></i>Test keys</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="aiKeyTest"><i class="fa-solid fa-plug-circle-check me-1"></i>Test all keys</button>
     <span class="small" id="aiKeyMsg"></span>
   </div>
 </div>
@@ -585,8 +617,10 @@
       const id = input.getAttribute('data-sitio-id');
       const badge = document.getElementById('sitio_sample_' + id);
       if (!badge) return;
+      // Keep the running number shown by the server; only the sitio part changes while typing.
+      if (!badge.dataset.seq) badge.dataset.seq = (badge.textContent.trim().match(/(\d+)$/) || ['', '0001'])[1];
       const val = input.value.trim();
-      badge.textContent = val ? (val + '-0001') : 'HH-0001 (unnumbered)';
+      badge.textContent = 'HH-' + (val || '00') + '-' + badge.dataset.seq;
     }
 
     document.querySelectorAll('.sitio-no-input').forEach((inp) => {

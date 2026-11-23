@@ -130,6 +130,7 @@
           <li>Click <b>Deploy &rsaquo; New deployment</b>, type <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click Deploy.</li>
           <li>Copy the <b>Web app URL</b> and paste it below.</li>
         </ol>
+        <div class="alert alert-info small py-2"><b>Already connected before?</b> To also see email replies in the <a href="/inbox">Inbox</a>, copy the script again (it is now version 2), paste it over the old one, click Save, run <b>authorize</b> once, then <b>Deploy &rsaquo; Manage deployments &rsaquo; Edit (pencil) &rsaquo; Version: New version &rsaquo; Deploy</b>. The Web app link stays the same.</div>
         <textarea class="form-control form-control-sm font-monospace mb-2" id="relayScript" rows="4" readonly><%= relayScript %></textarea>
         <div class="small text-muted mb-2">The script contains this website's private code. Don't share it.</div>
         <form method="post" action="/newsletter/gmail-relay">

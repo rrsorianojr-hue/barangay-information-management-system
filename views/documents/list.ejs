@@ -9,7 +9,7 @@
 </form>
 <div class="card table-responsive">
   <table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Control no.</th><th>Document</th><th>Resident</th><th>Purpose</th><th>O.R. no.</th><th>Issued</th><th>By</th><th></th></tr></thead>
+    <thead><tr><th>Control no.</th><th>Document</th><th>Resident</th><th>Purpose</th><th>O.R. no.</th><th>Issued</th><th>Valid until</th><th>By</th><th></th></tr></thead>
     <tbody>
       <% rows.forEach(d => { %>
         <tr>
@@ -19,15 +19,39 @@
           <td><%= d.purpose %></td>
           <td><%= d.or_no %></td>
           <td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td>
+          <td class="text-nowrap small">
+            <% const vst = d.status === 'revoked' ? 'revoked' : (d.valid_until && d.valid_until < today ? 'expired' : 'valid'); %>
+            <%= d.valid_until ? fmtDate(d.valid_until) : 'No expiry' %>
+            <span class="badge <%= vst === 'valid' ? 'text-bg-success' : vst === 'expired' ? 'text-bg-secondary' : 'text-bg-danger' %>"><%= vst === 'valid' ? 'Valid' : vst === 'expired' ? 'Expired' : 'Revoked' %></span>
+          </td>
           <td><%= d.issuer %></td>
           <td class="text-end text-nowrap">
             <a class="btn btn-sm btn-outline-primary" href="/documents/<%= d.id %>/print"><i class="fa-solid fa-print"></i> Print</a>
             <a class="btn btn-sm btn-outline-secondary" href="/documents/<%= d.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a>
+            <details class="d-inline-block text-start">
+              <summary class="btn btn-sm btn-outline-secondary" title="Validity / revoke"><i class="fa-solid fa-calendar-check"></i></summary>
+              <div class="card card-body p-2 mt-1 small" style="min-width:230px">
+                <form method="post" action="/documents/<%= d.id %>/validity" class="mb-2">
+                  <label class="form-label mb-0">Valid until</label>
+                  <input type="date" class="form-control form-control-sm" name="valid_until" value="<%= d.valid_until || '' %>">
+                  <label class="form-check mt-1"><input class="form-check-input" type="checkbox" name="no_expiry" value="1" <%= d.valid_until ? '' : 'checked' %>> No expiry</label>
+                  <button class="btn btn-sm btn-outline-primary mt-1">Save date</button>
+                </form>
+                <% if (d.status === 'revoked') { %>
+                  <form method="post" action="/documents/<%= d.id %>/revoke"><input type="hidden" name="undo" value="1"><button class="btn btn-sm btn-outline-success">Make valid again</button></form>
+                <% } else { %>
+                  <form method="post" action="/documents/<%= d.id %>/revoke" onsubmit="return confirm('Revoke this document? Verification will show it is no longer valid.')">
+                    <input class="form-control form-control-sm mb-1" name="reason" placeholder="Reason (optional)">
+                    <button class="btn btn-sm btn-outline-danger">Revoke document</button>
+                  </form>
+                <% } %>
+              </div>
+            </details>
             <form class="d-inline" method="post" action="/documents/<%= d.id %>/delete" data-confirm="Delete document <%= d.control_no %>? This cannot be undone."><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
           </td>
         </tr>
       <% }) %>
-      <% if (!rows.length) { %><tr><td colspan="8" class="text-center text-muted py-4">No documents issued yet.</td></tr><% } %>
+      <% if (!rows.length) { %><tr><td colspan="9" class="text-center text-muted py-4">No documents issued yet.</td></tr><% } %>
     </tbody>
   </table>
 </div>

@@ -53,6 +53,13 @@
         <div class="form-text small">Type any category or pick a suggestion. Use <code>permit</code> for business permits.</div>
       </div>
       <div class="col-md-2"><label class="form-label">Fee (PHP)</label><input class="form-control" type="number" step="0.01" min="0" name="fee" value="<%= Number(t.fee || 0).toFixed(2) %>"></div>
+      <div class="col-md-4"><label class="form-label">Valid for <span class="text-muted small">(sets "valid until" when issued)</span></label>
+        <div class="input-group">
+          <input class="form-control" type="number" min="0" max="1000" name="validity_value" value="<%= t.validity_value || '' %>" placeholder="e.g. 6" style="max-width:90px">
+          <select class="form-select" name="validity_unit">
+            <% [['none', 'No expiry'], ['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years'], ['pick', 'Pick a date when issuing']].forEach(([k, label]) => { %><option value="<%= k %>" <%= (t.validity_unit || 'none') === k ? 'selected' : '' %>><%= label %></option><% }) %>
+          </select>
+        </div></div>
       <div class="col-md-2 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="active" name="active" value="1" <%= t.active ? 'checked' : '' %>><label class="form-check-label" for="active">Available</label></div></div>
     </div>
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-1 gap-2">

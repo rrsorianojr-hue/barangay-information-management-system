@@ -888,9 +888,21 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     targetRows = batchMode ? matching.slice(0, 200) : matching.slice(0, 1);
   }
 
-  const cards = await Promise.all(
-    targetRows.map((r) => buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil))
-  );
+  // Each ID keeps its own issue / expiry dates (saved on the resident's record the first time, or when
+  // changed above), so verification shows the same dates as the printed card.
+  const validity = require('../lib/validity');
+  const idv = validity.idValidity(s);
+  const pickedIssued = validity.isDate(req.query.issued) ? req.query.issued : null;
+  const pickedValid = validity.isDate(req.query.valid_until) ? req.query.valid_until : null;
+  const cards = await Promise.all(targetRows.map(async (r) => {
+    const issued = pickedIssued || r.id_issued_on || u.today();
+    const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
+    if (issued !== r.id_issued_on || valid !== r.id_valid_until) {
+      await db.q('UPDATE residents SET id_issued_on=$1, id_valid_until=$2 WHERE id=$3', [issued, valid, r.id]);
+    }
+    return buildBarangayIdCard(r, s, baseUrl, issued, valid);
+  }));
+  const shownIssued = targetRows[0] ? (pickedIssued || targetRows[0].id_issued_on || issuedDate) : issuedDate;
 
   const isSingle = cards.length === 1;
   const defaultSide = isSingle ? 'front' : 'both';
@@ -914,8 +926,8 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     residentOptions,
     selectedId: isSingle ? cards[0].id : (requestedId || ''),
     pageMode,
-    issuedDate,
-    validUntil,
+    issuedDate: shownIssued,
+    validUntil: cards[0] && targetRows[0] ? (pickedValid || (await db.one('SELECT id_valid_until FROM residents WHERE id=$1', [targetRows[0].id]) || {}).id_valid_until || validUntil) : validUntil,
     sideMode,
     autoPrint,
     relationships: require('../lib/emergency').RELATIONSHIPS,

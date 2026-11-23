@@ -98,6 +98,22 @@ async function main() {
   app.use(require('./routes/public'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
 
+  // Incoming texts from the SMS Gateway phone app (no sign-in; the address has a private token).
+  app.post('/hooks/sms/:token', async (req, res) => {
+    const inbox = require('./lib/inbox');
+    if (req.params.token !== await inbox.hookToken()) return res.status(404).json({ ok: false });
+    try { await inbox.receiveSms(req.body); } catch (e) { console.error('SMS webhook: ' + e.message); }
+    res.json({ ok: true });
+  });
+
+  // New replies badge for admins (sidebar and top bar).
+  app.use(async (req, res, next) => {
+    if (req.user && req.user.role === 'admin' && req.method === 'GET' && !req.path.startsWith('/api/') && !/\.\w+$/.test(req.path)) {
+      try { res.locals.inboxUnread = await require('./lib/inbox').unreadCount(); } catch (e) { res.locals.inboxUnread = 0; }
+    }
+    next();
+  });
+
   app.use('/api', (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ ok: false, error: 'Session expired. Please sign in while online first.' });
@@ -160,8 +176,9 @@ async function main() {
   });
 
   const port = process.env.PORT || 3000;
-  require('./lib/email-queue').start();
-  require('./lib/sms').start(); // sends waiting text messages within the daily limit // sends waiting newsletter emails as the daily allowance allows
+  require('./lib/email-queue').start(); // sends waiting newsletter emails as the daily allowance allows
+  require('./lib/sms').start(); // sends waiting text messages
+  require('./lib/inbox').start(); // checks the barangay Gmail for email replies every 5 minutes
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 

@@ -42,31 +42,31 @@
               <div class="small"><%= rec.label %>. <%= result.wrongSecret ? 'The record may be fake or the code was typed wrongly.' : 'Enter the secret code printed beside the QR code to see the details.' %></div>
             </div>
             <table class="table table-sm mb-0"><% rec.publicRows.forEach(([k, v]) => { %><tr><th class="text-muted small text-uppercase" style="width:40%"><%= k %></th><td><%= v %></td></tr><% }) %></table>
-          <% } else { %>
-            <div class="alert <%= rec.active ? 'alert-success' : 'alert-warning' %> mb-3">
-              <div class="fw-bold"><i class="fa-solid <%= rec.active ? 'fa-circle-check' : 'fa-circle-exclamation' %> me-1"></i><%= rec.active ? 'Verified: official record of Barangay ' + settings.barangay : 'Real record, but not valid now' %></div>
-              <div class="small"><%= rec.label %><%= rec.statusNote ? ' · ' + rec.statusNote : '' %></div>
+          <% } else { const st = rec.status || { state: 'valid', label: '', valid: true }; %>
+            <div class="alert <%= st.state === 'valid' ? 'alert-success' : st.state === 'expired' ? 'alert-warning' : 'alert-danger' %> mb-3">
+              <div class="fw-bold fs-6">
+                <% if (st.state === 'valid') { %><i class="fa-solid fa-circle-check me-1"></i>Genuine and valid
+                <% } else if (st.state === 'expired') { %><i class="fa-solid fa-clock me-1"></i>Genuine, but expired
+                <% } else { %><i class="fa-solid fa-ban me-1"></i>Genuine record, but not valid<% } %>
+              </div>
+              <div class="small">Official <%= rec.label %> of Barangay <%= settings.barangay %>. <%= st.label %>.</div>
               <% if (result.legacy) { %><div class="small mt-1">This was printed before the newer secret codes. Ask the barangay for a reprint for better protection.</div><% } %>
             </div>
             <div class="border rounded p-3 bg-light">
               <div class="d-flex flex-column flex-sm-row align-items-center gap-3">
-                <% if (rec.details && (rec.details.photoId || rec.details.name)) { %>
-                  <div class="flex-shrink-0">
-                    <% if (rec.details.photoId) { %>
-                      <img src="/files/<%= rec.details.photoId %>" alt="Photo" class="rounded border bg-white" style="width:112px;height:112px;object-fit:cover;">
-                    <% } else { %>
-                      <div class="rounded border bg-white d-flex align-items-center justify-content-center text-muted" style="width:112px;height:112px;"><i class="fa-solid fa-user fa-3x"></i></div>
-                    <% } %>
-                  </div>
+                <% if (rec.details && rec.details.photoId) { %>
+                  <div class="flex-shrink-0"><img src="/files/<%= rec.details.photoId %>" alt="ID photo" class="rounded border bg-white" style="width:112px;height:112px;object-fit:cover;"></div>
                 <% } %>
                 <table class="table table-sm table-borderless mb-0 flex-grow-1">
                   <% if (rec.details && rec.details.name) { %><tr><th class="text-muted small text-uppercase ps-0" style="width:40%">Name</th><td class="fw-bold"><%= rec.details.name %></td></tr><% } %>
-                  <% if (rec.details && rec.details.birthdate) { %><tr><th class="text-muted small text-uppercase ps-0">Birthdate</th><td><%= rec.details.birthdate %></td></tr><% } %>
-                  <% ((rec.details && rec.details.rows) || rec.publicRows).forEach(([k, v]) => { %><tr><th class="text-muted small text-uppercase ps-0"><%= k %></th><td><%= v %></td></tr><% }) %>
-                  <tr><th class="text-muted small text-uppercase ps-0">Number</th><td><code><%= rec.controlNo %></code></td></tr>
+                  <% ((rec.details && rec.details.rows) || rec.publicRows).forEach(([k, v]) => { %>
+                    <tr><th class="text-muted small text-uppercase ps-0"><%= k %></th>
+                      <td><% if (k === 'Status') { %><span class="badge <%= st.state === 'valid' ? 'text-bg-success' : st.state === 'expired' ? 'text-bg-warning' : 'text-bg-danger' %>"><%= v %></span><% } else { %><%= v %><% } %></td></tr>
+                  <% }) %>
                 </table>
               </div>
             </div>
+            <p class="small text-muted mt-2 mb-0"><i class="fa-solid fa-shield-halved me-1"></i>In line with the Data Privacy Act of 2012 (RA 10173), only the details needed to confirm this record are shown<%= settings.dpo_name ? '. Data Protection Officer: ' + settings.dpo_name + (settings.dpo_contact ? ' (' + settings.dpo_contact + ')' : '') : '' %>.</p>
           <% } %>
         <% } %>
       <% } %>

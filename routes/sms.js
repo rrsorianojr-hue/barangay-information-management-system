@@ -44,9 +44,10 @@ router.post('/sms/settings', u.requireAdmin, async (req, res) => {
   await saveSetting('sms_url', /^(https:\/\/[\w.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?(\/.*)?$/.test(url) ? url : '');
   if (u.clearSettingsCache) u.clearSettingsCache();
   await u.audit(req, 'updated', 'settings', null, 'Text message (SMS) connection');
-  // Check the connection right away.
+  // Check the connection right away, and have the phone forward received texts to the Inbox.
   const cfg = await sms.config();
   if (cfg) {
+    await require('../lib/inbox').registerSmsWebhook(`${req.protocol}://${req.get('host')}`).catch(() => {});
     try {
       const list = await sms.devices(cfg);
       u.flash(req, list.length ? 'success' : 'warning', list.length
@@ -173,6 +174,58 @@ router.post('/contact/email', async (req, res) => {
   await u.audit(req, 'emailed', 'residents', null, `"${subject}" to ${people.length} resident(s)`);
   u.flash(req, out.error ? 'warning' : 'success', `Email sent to ${out.sent} of ${out.total} resident(s).${out.waiting && !out.error ? ` ${out.waiting} more will be sent automatically when the daily email allowance resets.` : ''}${out.error ? ' Not sent yet: ' + out.error : ''}`);
   res.redirect(back);
+});
+
+/* ---------- Inbox: replies by text and email, read and answered by admins ---------- */
+router.get('/inbox', u.requireAdmin, async (req, res) => {
+  const inbox = require('../lib/inbox');
+  const conv = await inbox.conversations();
+  const channel = ['sms', 'email'].includes(req.query.channel) ? req.query.channel : '';
+  const contact = String(req.query.contact || '');
+  let messages = [];
+  let current = null;
+  if (channel && contact) {
+    messages = await inbox.thread(channel, contact);
+    current = conv.find((c) => c.channel === channel && c.contact === contact) || { channel, contact };
+    await inbox.markRead(channel, contact);
+    res.locals.inboxUnread = await inbox.unreadCount();
+  }
+  const settings = res.locals.settings || {};
+  res.render('inbox', {
+    title: 'Inbox',
+    conv, messages, current,
+    smsReady: !!(await sms.config(settings)),
+    smsRepliesOn: settings.sms_replies_on === '1',
+    mailProvider: ((await require('../lib/mailer').config(settings)) || {}).provider || '',
+  });
+});
+
+router.post('/inbox/reply', u.requireAdmin, async (req, res) => {
+  const channel = req.body.channel === 'email' ? 'email' : 'sms';
+  const contact = String(req.body.contact || '');
+  const back = `/inbox?channel=${channel}&contact=${encodeURIComponent(contact)}`;
+  try {
+    await require('../lib/inbox').reply({ channel, contact, text: req.body.text, userId: req.user.id });
+    await u.audit(req, 'replied', 'inbox', null, `${channel} to ${contact}`);
+    u.flash(req, 'success', channel === 'sms' ? 'Reply handed to the barangay phone.' : 'Email reply sent.');
+  } catch (err) {
+    u.flash(req, 'danger', `Reply not sent: ${err.message}`);
+  }
+  res.redirect(back);
+});
+
+// "Check now": fetch email replies, and (on the live site) make sure the phone forwards received texts.
+router.post('/inbox/check', u.requireAdmin, async (req, res) => {
+  const inbox = require('../lib/inbox');
+  const notes = [];
+  if (await sms.config(res.locals.settings)) {
+    const w = await inbox.registerSmsWebhook(`${req.protocol}://${req.get('host')}`);
+    notes.push(w.ok ? 'Text replies: on.' : `Text replies: ${w.error}`);
+  }
+  const e = await inbox.pollEmail();
+  notes.push(e.ok ? `Email replies: ${e.added} new.` : `Email replies: ${e.error}`);
+  u.flash(req, 'info', notes.join(' '));
+  res.redirect('/inbox');
 });
 
 module.exports = { router, residentNumbers, setupData };

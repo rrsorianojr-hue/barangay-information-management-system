@@ -58,6 +58,12 @@
         <select data-ai-lang class="form-select form-select-sm py-0" style="width:auto;font-size:12px" aria-label="Language of the AI results"></select>
       </label>
     <% } %>
+    <% if (user && user.role === 'admin') { %>
+      <a class="btn btn-sm btn-outline-light position-relative" href="/inbox" title="Inbox: replies by text and email">
+        <i class="fa-solid fa-bell"></i>
+        <% if (locals.inboxUnread) { %><span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger"><%= inboxUnread %></span><% } %>
+      </a>
+    <% } %>
     <a class="btn btn-sm btn-outline-light" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
     <% if (user) { %>
       <a class="btn btn-sm btn-outline-light" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
@@ -89,7 +95,7 @@
   const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h))
     .filter((h) => path === h || path.startsWith(h + '/'))
     .sort((a, b) => b.length - a.length)[0];
-  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
+  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
 <div class="app-shell">
   <aside class="sidebar">

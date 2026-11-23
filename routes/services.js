@@ -136,6 +136,7 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
     showQr,
     verifyControlNo: verifyMeta ? verifyMeta.controlNo : null,
     verifySecret: verifyMeta ? u.fmtSecret(u.signVerifyCode(verifyMeta.kind, verifyMeta.id, verifyMeta.controlNo)) : null,
+    verifyValidUntil: verifyMeta && verifyMeta.validUntil ? u.fmtDate(verifyMeta.validUntil) : null,
   });
 }
 
@@ -290,6 +291,8 @@ async function saveTemplate(req, res, id) {
     fee: u.toNum(b.fee),
     body: u.sanitizeHtml(b.body),
     active: !!b.active,
+    validity_unit: Object.keys(require('../lib/validity').UNITS).includes(b.validity_unit) ? b.validity_unit : 'none',
+    validity_value: Math.max(0, Math.min(1000, u.toInt(b.validity_value) || 0)),
     layout: JSON.stringify(docs.layoutFromForm(b)),
     updated_at: new Date(),
   };
@@ -342,7 +345,7 @@ router.get('/documents', async (req, res) => {
      ORDER BY d.id DESC LIMIT 300`,
     [search]
   );
-  res.render('documents/list', { title: 'Documents', rows, search });
+  res.render('documents/list', { title: 'Issued documents', rows, search, today: u.today() });
 });
 
 router.get('/documents/new', requireServicesEdit, async (req, res) => {
@@ -351,7 +354,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
     residents: await residentOptions(),
     templates: (await db.q("SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay') ORDER BY name")).map((t) => {
       const l = docs.layoutOf(t);
-      return { id: t.id, name: t.name, fee: t.fee, options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
+      return { id: t.id, name: t.name, fee: t.fee, validity: require('../lib/validity').templateValidity(t), options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
     selected: u.toInt(req.query.resident),
     selectedTemplate: u.toInt(req.query.template),
@@ -371,11 +374,33 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
     u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick "Issue despite unsettled case" to continue.`);
     return res.redirect('/documents/new?resident=' + resident.id);
   }
-  const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b) });
+  const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
   res.redirect(`/documents/${doc.id}/print`);
 });
 
 const loadDoc = (id) => db.one('SELECT * FROM documents WHERE id=$1', [u.toInt(id)]);
+
+// Revoke / cancel an issued document (the verification page then shows it is no longer valid), or undo it.
+router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const undo = !!req.body.undo;
+  await db.q('UPDATE documents SET status=$1, revoked_reason=$2 WHERE id=$3', [undo ? 'valid' : 'revoked', undo ? null : (u.clean(req.body.reason) || null), d.id]);
+  await u.audit(req, undo ? 'restored' : 'revoked', 'document', d.id, d.control_no);
+  u.flash(req, 'success', undo ? `${d.control_no} is valid again.` : `${d.control_no} was revoked. Verification now shows it is not valid.`);
+  res.redirect('/documents');
+});
+
+// Change the "valid until" date of an issued document.
+router.post('/documents/:id/validity', requireServicesEdit, async (req, res, next) => {
+  const d = await loadDoc(req.params.id);
+  if (!d) return next();
+  const v = req.body.no_expiry ? null : (require('../lib/validity').isDate(req.body.valid_until) ? req.body.valid_until : d.valid_until);
+  await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2', [v, d.id]);
+  await u.audit(req, 'updated validity', 'document', d.id, `${d.control_no}: ${v || 'no expiry'}`);
+  u.flash(req, 'success', `${d.control_no}: ${v ? 'valid until ' + u.fmtDate(v) : 'no expiry date'}.`);
+  res.redirect('/documents');
+});
 
 router.get('/documents/:id/print', async (req, res, next) => {
   const d = await loadDoc(req.params.id);
@@ -386,7 +411,7 @@ router.get('/documents/:id/print', async (req, res, next) => {
     template, docLayout: d.layout, title: d.template_name, body: d.body, back: '/documents', editUrl: `/documents/${d.id}/edit`,
     photoId: r && r.photo_id,
     values: { control_no: d.control_no, or_no: d.or_no, ctc_no: d.ctc_no, amount: d.amount, date: u.fmtDate(d.issued_at) },
-    verifyMeta: { kind: 'doc', id: d.id, controlNo: d.control_no },
+    verifyMeta: { kind: 'doc', id: d.id, controlNo: d.control_no, issued: d.issued_at, validUntil: d.valid_until, revoked: d.status === 'revoked' },
   });
 });
 
@@ -581,7 +606,10 @@ router.get('/permits/:id', async (req, res, next) => {
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
   const logs = await db.q('SELECT * FROM permit_logs WHERE permit_id=$1 ORDER BY id', [id]);
-  res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid: `${docs.year()}-12-31` });
+  // Suggested "valid until": the permit template's validity period from today, else the end of the year.
+  const ptpl = p.template_id ? await db.one('SELECT validity_value, validity_unit FROM templates WHERE id=$1', [p.template_id]) : null;
+  const defaultValid = require('../lib/validity').validUntilFor(ptpl, u.today(), null) || `${docs.year()}-12-31`;
+  res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid });
 });
 
 router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) => {
@@ -593,7 +621,9 @@ router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) =
   const changes = {};
   let label = 'note';
   if (action === 'approve' && ['pending', 'expired'].includes(p.status)) {
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(req.body.valid_until || '') ? req.body.valid_until : null;
+    // A typed date wins; otherwise the permit template's validity period counted from today.
+    const ptpl = p.template_id ? await db.one('SELECT validity_value, validity_unit FROM templates WHERE id=$1', [p.template_id]) : null;
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(req.body.valid_until || '') ? req.body.valid_until : require('../lib/validity').validUntilFor(ptpl, u.today(), null);
     if (!valid || valid < u.today()) {
       u.flash(req, 'danger', 'Please give a validity date that is today or later.');
       return res.redirect('/permits/' + id);

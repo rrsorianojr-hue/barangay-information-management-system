@@ -90,6 +90,22 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
     // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Inbox: replies from residents by text and email, and the barangay's answers.
+    `CREATE TABLE IF NOT EXISTS inbox_messages (
+      id SERIAL PRIMARY KEY,
+      channel TEXT NOT NULL,
+      direction TEXT NOT NULL DEFAULT 'in',
+      contact TEXT,
+      contact_name TEXT,
+      resident_id INT REFERENCES residents(id) ON DELETE SET NULL,
+      subject TEXT,
+      body TEXT,
+      external_id TEXT UNIQUE,
+      thread_ref TEXT,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      read_at TIMESTAMPTZ,
+      sent_by INT REFERENCES users(id) ON DELETE SET NULL
+    )`,
     // Recycle bin: deleted templates and uploaded forms are kept 30 days and can be restored.
     `CREATE TABLE IF NOT EXISTS recycle_bin (
       id SERIAL PRIMARY KEY,
@@ -100,6 +116,14 @@ async function ensureMigrations() {
       deleted_by INT REFERENCES users(id) ON DELETE SET NULL,
       deleted_at TIMESTAMPTZ DEFAULT now()
     )`,
+    // Validity: each template has a validity period; issued documents and Barangay IDs keep their dates.
+    'ALTER TABLE templates ADD COLUMN IF NOT EXISTS validity_value INT',
+    'ALTER TABLE templates ADD COLUMN IF NOT EXISTS validity_unit TEXT',
+    'ALTER TABLE documents ADD COLUMN IF NOT EXISTS valid_until TEXT',
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'valid'",
+    'ALTER TABLE documents ADD COLUMN IF NOT EXISTS revoked_reason TEXT',
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS id_issued_on TEXT',
+    'ALTER TABLE residents ADD COLUMN IF NOT EXISTS id_valid_until TEXT',
     // Blood type (optional), shown on the Barangay ID.
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS blood_type TEXT',
     // Alerts and announcements shown inside the resident portal (no email limit).
