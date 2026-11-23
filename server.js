@@ -83,6 +83,7 @@ async function main() {
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
       canPrintSitio: (sitioId) => u.canPrintSitio(req.user, sitioId),
       canViewModule: (mod) => u.canViewModule(req.user, mod),
+      canMessage: () => require('./lib/messaging').canSend(req.user),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
       canPrintModule: (mod) => u.canPrintModule(req.user, mod),
       canAccessSensitiveModule: (mod) => u.canAccessSensitiveModule(req.user, mod),
@@ -178,6 +179,7 @@ async function main() {
   const port = process.env.PORT || 3000;
   require('./lib/email-queue').start(); // sends waiting newsletter emails as the daily allowance allows
   require('./lib/sms').start(); // sends waiting text messages
+  require('./lib/schedule').start(); // scheduled and recurring texts / emails (checked every minute)
   require('./lib/inbox').start(); // checks the barangay Gmail for email replies every 5 minutes
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }

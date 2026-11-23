@@ -104,28 +104,49 @@
   </div>
 <% } %>
 
-<!-- Dynamic Visuals & Demographic Analytics -->
+<!-- Charts: same look as the public website (sitios, age groups, sex and sectors, organizations) -->
 <div class="row g-3 mb-4">
-  <div class="col-lg-5">
-    <div class="card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h6 mb-0">Demographic &amp; Sectoral Visual</h2>
-        <span class="badge text-bg-light border">Barangay Overview</span>
+  <div class="col-lg-7">
+    <div class="chart-card h-100">
+      <div class="chart-card-head d-flex justify-content-between align-items-center">
+        <h3 class="mb-0"><i class="fa-solid fa-map-pin me-2"></i>Residents and households per sitio</h3>
+        <a class="small" href="/sitios">View sitios</a>
       </div>
-      <div style="position:relative; height:240px;">
-        <canvas id="sectorChart"></canvas>
+      <% const sitioRows = sitios.filter((s) => s.residents || s.households); %>
+      <% if (sitioRows.length) { %>
+        <div class="mt-2" style="position:relative; height:<%= Math.max(220, sitioRows.length * 34 + 60) %>px;"><canvas id="sitioChart" aria-label="Residents and households per sitio"></canvas></div>
+      <% } else { %><p class="text-muted small mt-2 mb-0">No residents recorded yet.</p><% } %>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="chart-card h-100">
+      <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
+      <div style="position:relative; height:280px;"><canvas id="ageChart" aria-label="Residents by age group"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="chart-card h-100">
+      <div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Sex and sectors</h3></div>
+      <% const mf = (stats.male || 0) + (stats.female || 0); const malePct = mf ? Math.round(stats.male * 100 / mf) : 50; %>
+      <div class="d-flex justify-content-between small fw-semibold mb-1"><span class="text-navy"><i class="fa-solid fa-mars me-1"></i>Male <%= Number(stats.male || 0).toLocaleString() %></span><span style="color:#be185d">Female <%= Number(stats.female || 0).toLocaleString() %><i class="fa-solid fa-venus ms-1"></i></span></div>
+      <div class="sex-bar mb-4" role="img" aria-label="Male <%= malePct %> percent, female <%= 100 - malePct %> percent"><span style="width:<%= malePct %>%"></span></div>
+      <div class="row g-2">
+        <% [['fa-check-to-slot', 'Voters', stats.voters], ['fa-person-cane', 'Seniors (60+)', stats.seniors], ['fa-wheelchair', 'PWD', stats.pwd], ['fa-hand-holding-heart', '4Ps', stats.fourPs]].forEach(([icon, label, n]) => { %>
+          <div class="col-6"><div class="sector-chip"><i class="fa-solid <%= icon %>"></i><span><b><%= Number(n || 0).toLocaleString() %></b><%= label %></span></div></div>
+        <% }) %>
       </div>
     </div>
   </div>
   <div class="col-lg-7">
-    <div class="card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h6 mb-0">Population &amp; Households per Sitio</h2>
-        <a class="small" href="/sitios">View sitios</a>
+    <div class="chart-card h-100">
+      <div class="chart-card-head d-flex justify-content-between align-items-center">
+        <h3 class="mb-0"><i class="fa-solid fa-people-group me-2"></i>Organizations and associations</h3>
+        <% if (user.role === 'admin') { %><a class="small" href="/resident-fields">Manage organizations</a><% } %>
       </div>
-      <div style="position:relative; height:240px;">
-        <canvas id="sitioChart"></canvas>
-      </div>
+      <% const orgs = locals.orgStats || []; %>
+      <% if (orgs.length) { %>
+        <div class="mt-2" style="position:relative; height:<%= Math.max(200, Math.min(orgs.length, 15) * 34 + 50) %>px;"><canvas id="orgChart" aria-label="Members per organization"></canvas></div>
+      <% } else { %><p class="text-muted small mt-2 mb-0">No organizations added yet.</p><% } %>
     </div>
   </div>
 </div>
@@ -175,69 +196,79 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
+  // Dashboard charts: same style as the public website.
   (function () {
     if (typeof Chart === 'undefined') return;
+    const NAVY = '#0b2a5b', GOLD = '#d4a017', INK = '#475569', GRID = '#e8edf5';
+    Chart.defaults.font.family = "'Source Sans 3', system-ui, sans-serif";
+    Chart.defaults.font.size = 13;
+    Chart.defaults.color = INK;
+    Chart.defaults.plugins.legend.labels.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    Chart.defaults.plugins.tooltip.backgroundColor = '#0f172a';
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 8;
+    const hbar = {
+      x: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { precision: 0 } },
+      y: { grid: { display: false }, border: { display: false }, ticks: { font: { weight: '600' } } },
+    };
 
-    const sectorCtx = document.getElementById('sectorChart');
-    if (sectorCtx) {
-      new Chart(sectorCtx, {
-        type: 'doughnut',
-        data: {
-          labels: ['Male', 'Female', 'Voters', 'Seniors (60+)', 'PWD', '4Ps'],
-          datasets: [{
-            data: [
-              <%= Number(stats.male || 0) %>,
-              <%= Number(stats.female || 0) %>,
-              <%= Number(stats.voters || 0) %>,
-              <%= Number(stats.seniors || 0) %>,
-              <%= Number(stats.pwd || 0) %>,
-              <%= Number(stats.fourPs || 0) %>
-            ],
-            backgroundColor: ['#2563eb', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'],
-            borderWidth: 1
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } }
-          }
-        }
-      });
-    }
-
+    const sitios = <%- JSON.stringify(sitios.filter((s) => s.residents || s.households).map((s) => ({ name: s.name, residents: Number(s.residents || 0), households: Number(s.households || 0) }))) %>;
     const sitioCtx = document.getElementById('sitioChart');
-    if (sitioCtx) {
-      const sitioData = <%- JSON.stringify(sitios.map(s => ({
-        name: s.name,
-        residents: Number(s.residents || 0),
-        households: Number(s.households || 0),
-        families: Number(s.families || 0)
-      }))) %>;
-
+    if (sitioCtx && sitios.length) {
       new Chart(sitioCtx, {
         type: 'bar',
         data: {
-          labels: sitioData.map(s => s.name),
+          labels: sitios.map((s) => s.name),
           datasets: [
-            { label: 'Residents', data: sitioData.map(s => s.residents), backgroundColor: '#1d4ed8', borderRadius: 4 },
-            { label: 'Households', data: sitioData.map(s => s.households), backgroundColor: '#059669', borderRadius: 4 },
-            { label: 'Families', data: sitioData.map(s => s.families), backgroundColor: '#d97706', borderRadius: 4 }
-          ]
+            { label: 'Residents', data: sitios.map((s) => s.residents), backgroundColor: NAVY, borderRadius: 6, maxBarThickness: 16 },
+            { label: 'Households', data: sitios.map((s) => s.households), backgroundColor: GOLD, borderRadius: 6, maxBarThickness: 16 },
+          ],
         },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbar, plugins: { legend: { position: 'top', align: 'end' } } },
+      });
+    }
+
+    const ages = <%- JSON.stringify([stats.children || 0, stats.youth || 0, stats.adults || 0, stats.seniors || 0]) %>;
+    const total = ages.reduce((a, b) => a + b, 0);
+    const ageCtx = document.getElementById('ageChart');
+    if (ageCtx) {
+      new Chart(ageCtx, {
+        type: 'doughnut',
+        data: { labels: ['Children (0-14)', 'Youth (15-29)', 'Adults (30-59)', 'Seniors (60+)'], datasets: [{ data: ages, backgroundColor: ['#38bdf8', '#22c55e', NAVY, GOLD], borderWidth: 3, borderColor: '#fff', hoverOffset: 6 }] },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: { beginAtZero: true, ticks: { precision: 0 } }
+          responsive: true, maintainAspectRatio: false, cutout: '64%',
+          plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => ` ${c.label}: ${c.raw.toLocaleString()}${total ? ' (' + Math.round(c.raw * 100 / total) + '%)' : ''}` } } },
+        },
+        plugins: [{
+          id: 'centerTotal',
+          afterDraw(chart) {
+            const { ctx, chartArea } = chart;
+            const x = (chartArea.left + chartArea.right) / 2;
+            const y = (chartArea.top + chartArea.bottom) / 2;
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = NAVY;
+            ctx.font = "700 26px 'Source Sans 3', sans-serif";
+            ctx.fillText(total.toLocaleString(), x, y + 4);
+            ctx.fillStyle = INK;
+            ctx.font = "500 12px 'Source Sans 3', sans-serif";
+            ctx.fillText('with birthdate', x, y + 22);
+            ctx.restore();
           },
-          plugins: {
-            legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
-          }
-        }
+        }],
+      });
+    }
+
+    const orgs = <%- JSON.stringify((locals.orgStats || []).slice(0, 15)) %>;
+    const orgCtx = document.getElementById('orgChart');
+    if (orgCtx && orgs.length) {
+      new Chart(orgCtx, {
+        type: 'bar',
+        data: { labels: orgs.map((o) => o.name), datasets: [{ label: 'Members', data: orgs.map((o) => o.count), backgroundColor: '#0e7490', borderRadius: 6, maxBarThickness: 18 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbar, plugins: { legend: { display: false } } },
       });
     }
   })();

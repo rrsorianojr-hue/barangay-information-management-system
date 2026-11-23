@@ -106,10 +106,12 @@
                 <option value="not_duplicate">Not the same person (clear duplicate flag)</option>
               </optgroup>
             <% } %>
+            <% if (canMessage()) { %>
             <optgroup label="Contact">
               <option value="send_sms">Send a text message to selected…</option>
               <option value="send_email">Send an email to selected…</option>
             </optgroup>
+            <% } %>
             <optgroup label="Household &amp; Family">
               <option value="add_household">Add to Household…</option>
               <option value="add_family">Add to Family…</option>

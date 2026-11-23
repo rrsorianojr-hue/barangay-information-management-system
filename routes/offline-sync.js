@@ -172,6 +172,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       org_categories: require('../lib/stats').orgCategories(settings.org_categories),
       relationships: require('../lib/emergency').RELATIONSHIPS,
       sms_ready: !!(await require('../lib/sms').config(settings)),
+      can_message: require('../lib/messaging').canSend(req.user),
     });
   } catch (err) {
     console.error('Offline bootstrap error:', err);
@@ -360,9 +361,12 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: out.event.id, duplicate: out.duplicate });
 
         } else if (type === 'sms') {
-          if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to send text messages.');
+          const messaging = require('../lib/messaging');
+          if (!messaging.canSend(req.user)) throw new Error(messaging.DENIED);
+          const ok = await messaging.allowedNumbers(req.user, Array.isArray(payload.numbers) ? payload.numbers : []);
+          if (!ok.allowed.length) throw new Error('You can only text residents of your assigned sitio(s).');
           const out = await require('../lib/sms').queue({
-            text: payload.message, recipients: Array.isArray(payload.numbers) ? payload.numbers : [], kind: 'field app', userId: req.user.id,
+            text: payload.message, recipients: ok.allowed, kind: 'field app', userId: req.user.id,
           });
           if (out.error && !out.sent) throw new Error(out.error);
           await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.id, username: req.user.username });

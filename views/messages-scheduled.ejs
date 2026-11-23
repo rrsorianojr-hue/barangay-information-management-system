@@ -1,0 +1,141 @@
+<%- include('partials/head') %>
+<%
+  const f = edit || {};
+  const picked = String(f.sitio_ids || '').split(',').map(Number).filter(Boolean);
+  const phTime = (d) => d ? new Date(d).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  const chanLabel = { sms: 'Text', email: 'Email', both: 'Text + email' };
+%>
+<div class="page-head">
+  <div>
+    <h1 class="mb-0">Scheduled messages</h1>
+    <span class="text-muted small">Send a text message or email later, or repeat it every day, week or month (Philippine time).</span>
+  </div>
+</div>
+
+<% if (!smsReady || !emailReady) { %>
+  <div class="alert alert-warning small">
+    <% if (!smsReady) { %>Text messages are not connected yet<%= user.role === 'admin' ? '' : ' (ask an administrator)' %>. <% } %>
+    <% if (!emailReady) { %>Email is not connected yet<%= user.role === 'admin' ? '' : ' (ask an administrator)' %>. <% } %>
+    <% if (user.role === 'admin') { %><a href="/settings/connections">Open Settings › Connections</a><% } %>
+  </div>
+<% } %>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <form class="card p-3" method="post" action="/messages/scheduled">
+      <h2 class="h6 text-navy"><%= edit ? 'Edit schedule' : 'New scheduled message' %></h2>
+      <% if (edit) { %><input type="hidden" name="id" value="<%= edit.id %>"><% } %>
+      <label class="form-label small mb-1">Name (for your list)</label>
+      <input class="form-control mb-2" name="title" maxlength="120" value="<%= f.title || '' %>" placeholder="e.g. Weekly clean-up reminder">
+
+      <label class="form-label small mb-1">Send by</label>
+      <select class="form-select mb-2" name="channel" id="schChannel">
+        <% Object.entries(chanLabel).forEach(([k, v]) => { %><option value="<%= k %>" <%= (f.channel || 'sms') === k ? 'selected' : '' %>><%= v %></option><% }) %>
+      </select>
+
+      <label class="form-label small mb-1">Send to</label>
+      <select class="form-select mb-2" name="audience" id="schAudience">
+        <option value="residents" <%= f.audience !== 'typed' ? 'selected' : '' %>>Residents of sitios</option>
+        <option value="typed" <%= f.audience === 'typed' ? 'selected' : '' %>>Numbers / email addresses I type</option>
+      </select>
+      <div id="schSitios" class="mb-2 border rounded p-2 small" style="max-height:180px;overflow:auto">
+        <div class="text-muted mb-1"><%= limited ? 'Your assigned sitios. Tick none to send to all of them.' : 'Tick none to send to all residents.' %></div>
+        <% sitios.forEach((s) => { %>
+          <label class="d-block"><input type="checkbox" class="form-check-input me-1" name="sitio_ids" value="<%= s.id %>" <%= picked.includes(s.id) ? 'checked' : '' %>><%= s.name %></label>
+        <% }) %>
+        <% if (!sitios.length) { %><div class="text-danger">No sitios assigned to you.</div><% } %>
+      </div>
+      <div id="schTyped" class="mb-2">
+        <textarea class="form-control" name="contacts" rows="3" placeholder="09171234567, 09181234567, juan@example.com"><%= f.contacts || '' %></textarea>
+        <% if (limited) { %><div class="form-text">Only residents of your assigned sitios will receive it.</div><% } %>
+      </div>
+
+      <div id="schSubject">
+        <label class="form-label small mb-1">Email subject</label>
+        <input class="form-control mb-2" name="subject" maxlength="200" value="<%= f.subject || '' %>">
+      </div>
+      <label class="form-label small mb-1">Message</label>
+      <textarea class="form-control" name="body" rows="5" required maxlength="5000" id="schBody"><%= f.body || '' %></textarea>
+      <div class="form-text mb-2" id="schCount"></div>
+
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label small mb-1">Repeat</label>
+          <select class="form-select" name="frequency" id="schFreq">
+            <% Object.entries(FREQ).forEach(([k, v]) => { %><option value="<%= k %>" <%= (f.frequency || 'once') === k ? 'selected' : '' %>><%= v %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-1">Time</label>
+          <input class="form-control" type="time" name="send_time" value="<%= f.send_time || '08:00' %>" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label small mb-1" id="schStartLabel">Date</label>
+          <input class="form-control" type="date" name="start_date" value="<%= f.start_date || today %>" required>
+        </div>
+        <div class="col-6" id="schEnd">
+          <label class="form-label small mb-1">Stop after (optional)</label>
+          <input class="form-control" type="date" name="end_date" value="<%= f.end_date || '' %>">
+        </div>
+      </div>
+      <div class="d-flex gap-2 mt-3">
+        <button class="btn btn-primary"><i class="fa-solid fa-clock me-1"></i><%= edit ? 'Save changes' : 'Schedule' %></button>
+        <% if (edit) { %><a class="btn btn-outline-secondary" href="/messages/scheduled">Cancel</a><% } %>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Message</th><th>When</th><th>Next sending</th><th></th></tr></thead>
+        <tbody>
+          <% items.forEach((s) => { %>
+            <tr class="<%= s.active ? '' : 'text-muted' %>">
+              <td>
+                <div class="fw-semibold"><%= s.title %></div>
+                <div class="small"><%= chanLabel[s.channel] || s.channel %> ·
+                  <%= s.audience === 'typed' ? 'typed numbers/addresses' : (s.sitio_ids ? String(s.sitio_ids).split(',').map((id) => sitioNames[id] || '?').join(', ') : 'all residents') %>
+                  <% if (user.role === 'admin' && s.username) { %> · by <%= s.username %><% } %></div>
+                <% if (s.last_result) { %><div class="small text-muted">Last: <%= phTime(s.last_run_at) %> — <%= s.last_result %></div><% } %>
+              </td>
+              <td class="small text-nowrap"><%= FREQ[s.frequency] %><br><%= s.send_time %><%= s.end_date ? ' · until ' + s.end_date : '' %></td>
+              <td class="small text-nowrap"><%= s.active ? phTime(s.next_run_at) : (s.run_count && s.frequency === 'once' ? 'Sent' : 'Paused') %></td>
+              <td class="text-end text-nowrap">
+                <div class="d-flex gap-1 justify-content-end">
+                  <a class="btn btn-sm btn-outline-secondary" href="/messages/scheduled?edit=<%= s.id %>" title="Edit"><i class="fa-solid fa-pen"></i></a>
+                  <form method="post" action="/messages/scheduled/<%= s.id %>/run" onsubmit="return confirm('Send this message now?')"><button class="btn btn-sm btn-outline-primary" title="Send now"><i class="fa-solid fa-paper-plane"></i></button></form>
+                  <% if (s.active) { %>
+                    <form method="post" action="/messages/scheduled/<%= s.id %>/pause"><button class="btn btn-sm btn-outline-warning" title="Pause"><i class="fa-solid fa-pause"></i></button></form>
+                  <% } else if (!(s.frequency === 'once' && s.run_count)) { %>
+                    <form method="post" action="/messages/scheduled/<%= s.id %>/resume"><button class="btn btn-sm btn-outline-success" title="Resume"><i class="fa-solid fa-play"></i></button></form>
+                  <% } %>
+                  <form method="post" action="/messages/scheduled/<%= s.id %>/delete" onsubmit="return confirm('Delete this schedule?')"><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+          <% if (!items.length) { %><tr><td colspan="4" class="text-center text-muted py-4">Nothing scheduled yet.</td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+    <p class="small text-muted mt-2">Messages are checked every minute. If the website was asleep at the set time, it sends as soon as it wakes up. Each sent text and email also appears in the Inbox.</p>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const sync = () => {
+    const typed = $('schAudience').value === 'typed';
+    $('schSitios').hidden = typed; $('schTyped').hidden = !typed;
+    $('schSubject').hidden = $('schChannel').value === 'sms';
+    const once = $('schFreq').value === 'once';
+    $('schEnd').hidden = once; $('schStartLabel').textContent = once ? 'Date' : 'Starting';
+    const n = $('schBody').value.length;
+    $('schCount').textContent = n ? n + ' characters' + ($('schChannel').value !== 'email' ? ' · about ' + Math.max(1, Math.ceil(n / 153)) + ' text(s) per person' : '') : '';
+  };
+  ['schAudience', 'schChannel', 'schFreq', 'schBody'].forEach((id) => $(id).addEventListener('input', sync));
+  sync();
+})();
+</script>
+<%- include('partials/foot') %>

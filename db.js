@@ -106,6 +106,29 @@ async function ensureMigrations() {
       read_at TIMESTAMPTZ,
       sent_by INT REFERENCES users(id) ON DELETE SET NULL
     )`,
+    'ALTER TABLE inbox_messages ADD COLUMN IF NOT EXISTS source TEXT',
+    // Scheduled and recurring text messages / emails.
+    `CREATE TABLE IF NOT EXISTS scheduled_messages (
+      id SERIAL PRIMARY KEY,
+      title TEXT,
+      channel TEXT NOT NULL DEFAULT 'sms',
+      audience TEXT NOT NULL DEFAULT 'residents',
+      sitio_ids TEXT,
+      contacts TEXT,
+      subject TEXT,
+      body TEXT NOT NULL,
+      frequency TEXT NOT NULL DEFAULT 'once',
+      start_date TEXT NOT NULL,
+      send_time TEXT NOT NULL DEFAULT '08:00',
+      end_date TEXT,
+      next_run_at TIMESTAMPTZ,
+      active BOOLEAN DEFAULT true,
+      run_count INT DEFAULT 0,
+      last_run_at TIMESTAMPTZ,
+      last_result TEXT,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
     // Recycle bin: deleted templates and uploaded forms are kept 30 days and can be restored.
     `CREATE TABLE IF NOT EXISTS recycle_bin (
       id SERIAL PRIMARY KEY,

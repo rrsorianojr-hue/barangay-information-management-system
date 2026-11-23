@@ -22,6 +22,7 @@ const SUBSECTION_MODULES = [
   { key: 'health', label: 'Confidential Health Registry' },
   { key: 'inventory', label: 'Supplies & Equipment Inventory' },
   { key: 'events', label: 'Events & Attendance' },
+  { key: 'messages', label: 'Text & email messages (send to residents)' },
   { key: 'concerns', label: 'Community Concerns & Feedback' },
   { key: 'printing', label: 'Centralized Printing & Reports' },
   { key: 'cms', label: 'Website & Announcements CMS' },
@@ -829,7 +830,7 @@ router.post('/newsletter/test-email', async (req, res) => {
   }
   const to = String(req.body.to || '').trim() || cfg.senderEmail;
   try {
-    await mailer.send(cfg, { to: [to], subject: 'Test email from the barangay system', text: 'The barangay newsletter email connection works.', html: '<p>The barangay newsletter email connection works.</p>' });
+    await mailer.send(cfg, { noRecord: true, to: [to], subject: 'Test email from the barangay system', text: 'The barangay newsletter email connection works.', html: '<p>The barangay newsletter email connection works.</p>' });
     const via = { gmail: 'the barangay Gmail', brevo: 'Brevo' }[cfg.provider] || 'the email server';
     u.flash(req, 'success', `Test email sent to ${to} using ${via}. Check the inbox (and spam folder).`);
   } catch (err) {

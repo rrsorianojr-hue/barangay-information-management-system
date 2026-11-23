@@ -107,13 +107,18 @@ async function residentNumbers(sitioIds) {
 // Sending from any page (event reminders, KP notices...): typed numbers and/or residents of chosen sitios.
 router.post('/sms/send', async (req, res) => {
   const back = safeBack(req.body.back, '/dashboard');
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) { u.flash(req, 'danger', messaging.DENIED); return res.redirect(back); }
   try {
-    const typed = sms.numbersIn(req.body.numbers);
+    // Residents of chosen sitios (limited staff: only their own sitios), plus typed numbers that this
+    // user may text (limited staff: only numbers of residents in their sitios).
     let residents = [];
-    if (req.body.audience === 'residents') residents = await residentNumbers([].concat(req.body.sitio_ids || []).map(Number).filter(Boolean));
-    const r = await sms.queue({ text: req.body.message, recipients: [...typed, ...residents], kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
+    if (req.body.audience === 'residents') residents = await residentNumbers(messaging.scopeSitios(req.user, req.body.sitio_ids));
+    const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
+    if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
+    const r = await sms.queue({ text: req.body.message, recipients: typed.allowed, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
     await u.audit(req, 'sent text message', String(req.body.kind || 'sms'), null, `${r.total} number(s)`);
-    u.flash(req, r.error ? 'warning' : 'success', sms.summary(r));
+    u.flash(req, r.error ? 'warning' : 'success', sms.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
   } catch (err) {
     u.flash(req, 'danger', err.message);
   }
@@ -132,7 +137,7 @@ async function chosenResidents(req, idsRaw) {
 }
 
 router.get('/contact/compose', async (req, res) => {
-  if (!u.canEditModule(req.user, 'residents')) return res.redirect('/residents');
+  if (!require('../lib/messaging').canSend(req.user)) { u.flash(req, 'danger', require('../lib/messaging').DENIED); return res.redirect('/residents'); }
   const people = await chosenResidents(req, req.query.ids);
   if (!people.length) {
     u.flash(req, 'warning', 'Tick at least one resident first.');
@@ -151,7 +156,7 @@ router.get('/contact/compose', async (req, res) => {
 
 router.post('/contact/email', async (req, res) => {
   const back = safeBack(req.body.back, '/residents');
-  if (!u.canEditModule(req.user, 'residents')) return res.redirect(back);
+  if (!require('../lib/messaging').canSend(req.user)) { u.flash(req, 'danger', require('../lib/messaging').DENIED); return res.redirect(back); }
   const people = (await chosenResidents(req, req.body.ids)).filter((p) => p.emailOk);
   const subject = u.clean(req.body.subject);
   const message = String(req.body.message || '').trim();
@@ -179,9 +184,12 @@ router.post('/contact/email', async (req, res) => {
 /* ---------- Inbox: replies by text and email, read and answered by admins ---------- */
 router.get('/inbox', u.requireAdmin, async (req, res) => {
   const inbox = require('../lib/inbox');
-  const conv = await inbox.conversations();
   const channel = ['sms', 'email'].includes(req.query.channel) ? req.query.channel : '';
   const contact = String(req.query.contact || '');
+  // Tabs: text messages (phone) and emails; optionally only conversations where the person replied.
+  const tab = ['sms', 'email'].includes(req.query.tab) ? req.query.tab : (channel || 'sms');
+  const repliesOnly = req.query.replies === '1';
+  const conv = await inbox.conversations(tab, repliesOnly);
   let messages = [];
   let current = null;
   if (channel && contact) {
@@ -193,17 +201,45 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   const settings = res.locals.settings || {};
   res.render('inbox', {
     title: 'Inbox',
-    conv, messages, current,
+    conv, messages, current, tab, repliesOnly,
+    counts: await inbox.status(),
     smsReady: !!(await sms.config(settings)),
     smsRepliesOn: settings.sms_replies_on === '1',
     mailProvider: ((await require('../lib/mailer').config(settings)) || {}).provider || '',
   });
 });
 
+// Delete one message, or a whole conversation, from the Inbox (the phone and Gmail keep their own copies).
+router.post('/inbox/message/:id/delete', u.requireAdmin, async (req, res) => {
+  const m = await db.one('SELECT channel, contact FROM inbox_messages WHERE id=$1', [u.toInt(req.params.id)]);
+  if (m) {
+    await db.q('DELETE FROM inbox_messages WHERE id=$1', [u.toInt(req.params.id)]);
+    await u.audit(req, 'deleted', 'inbox message', u.toInt(req.params.id), `${m.channel} ${m.contact}`);
+  }
+  const left = m ? await db.one('SELECT id FROM inbox_messages WHERE channel=$1 AND contact=$2 LIMIT 1', [m.channel, m.contact]) : null;
+  u.flash(req, 'success', 'Message deleted.');
+  res.redirect(m && left ? `/inbox?tab=${m.channel}&channel=${m.channel}&contact=${encodeURIComponent(m.contact)}` : `/inbox?tab=${m ? m.channel : 'sms'}`);
+});
+
+router.post('/inbox/conversation/delete', u.requireAdmin, async (req, res) => {
+  const channel = req.body.channel === 'email' ? 'email' : 'sms';
+  const contact = String(req.body.contact || '');
+  const n = (await db.one('SELECT count(*)::int n FROM inbox_messages WHERE channel=$1 AND contact=$2', [channel, contact])).n;
+  await db.q('DELETE FROM inbox_messages WHERE channel=$1 AND contact=$2', [channel, contact]);
+  await u.audit(req, 'deleted', 'inbox conversation', null, `${channel} ${contact} (${n} message(s))`);
+  u.flash(req, 'success', `Conversation deleted (${n} message(s)).`);
+  res.redirect(`/inbox?tab=${channel}`);
+});
+
+// Live updates for the bell and the Inbox page (checked every few seconds by the browser).
+router.get('/inbox/status', u.requireAdmin, async (req, res) => {
+  res.json({ ok: true, ...(await require('../lib/inbox').status()) });
+});
+
 router.post('/inbox/reply', u.requireAdmin, async (req, res) => {
   const channel = req.body.channel === 'email' ? 'email' : 'sms';
   const contact = String(req.body.contact || '');
-  const back = `/inbox?channel=${channel}&contact=${encodeURIComponent(contact)}`;
+  const back = `/inbox?tab=${channel}&channel=${channel}&contact=${encodeURIComponent(contact)}`;
   try {
     await require('../lib/inbox').reply({ channel, contact, text: req.body.text, userId: req.user.id });
     await u.audit(req, 'replied', 'inbox', null, `${channel} to ${contact}`);
@@ -226,6 +262,114 @@ router.post('/inbox/check', u.requireAdmin, async (req, res) => {
   notes.push(e.ok ? `Email replies: ${e.added} new.` : `Email replies: ${e.error}`);
   u.flash(req, 'info', notes.join(' '));
   res.redirect('/inbox');
+});
+
+// ---------- Scheduled and recurring texts / emails ----------
+const schedule = require('../lib/schedule');
+const canManage = (user, s) => user.role === 'admin' || s.created_by === user.id;
+
+async function scheduleForm(req) {
+  const b = req.body;
+  const messaging = require('../lib/messaging');
+  const channel = ['sms', 'email', 'both'].includes(b.channel) ? b.channel : 'sms';
+  const frequency = schedule.FREQ[b.frequency] ? b.frequency : 'once';
+  const body = String(b.body || '').trim();
+  if (!body) throw new u.UserError('Please write the message.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.start_date || '')) throw new u.UserError('Please choose the date.');
+  const sendTime = /^\d{2}:\d{2}$/.test(b.send_time || '') ? b.send_time : '08:00';
+  const endDate = /^\d{4}-\d{2}-\d{2}$/.test(b.end_date || '') && frequency !== 'once' ? b.end_date : null;
+  if (endDate && endDate < b.start_date) throw new u.UserError('The end date is before the start date.');
+  const audience = b.audience === 'typed' ? 'typed' : 'residents';
+  const sitioIds = audience === 'residents' ? messaging.scopeSitios(req.user, b.sitio_ids).filter(Boolean) : [];
+  if (audience === 'residents' && messaging.sitioScope(req.user) !== null && !sitioIds.length) throw new u.UserError('You can only message residents of your assigned sitio(s).');
+  const contacts = audience === 'typed' ? String(b.contacts || '').trim().slice(0, 5000) : '';
+  if (audience === 'typed') {
+    const typed = contacts.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    const nums = await messaging.allowedNumbers(req.user, typed.filter((x) => !x.includes('@')));
+    const mails = await messaging.allowedEmails(req.user, typed.filter((x) => x.includes('@')));
+    if (!nums.allowed.length && !mails.allowed.length) throw new u.UserError(messaging.sitioScope(req.user) === null ? 'Please type at least one mobile number or email address.' : 'You can only message residents of your assigned sitio(s).');
+  }
+  const row = {
+    title: u.clean(b.title) || body.slice(0, 60), channel, audience,
+    sitio_ids: sitioIds.join(',') || null, contacts: contacts || null,
+    subject: u.clean(b.subject) || null, body: body.slice(0, 5000), frequency,
+    start_date: b.start_date, send_time: sendTime, end_date: endDate,
+  };
+  row.next_run_at = schedule.firstRun(row);
+  row.active = true;
+  return row;
+}
+
+router.get('/messages/scheduled', async (req, res) => {
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) { u.flash(req, 'danger', messaging.DENIED); return res.redirect('/dashboard'); }
+  const mine = req.user.role === 'admin' ? '' : 'WHERE s.created_by = $1';
+  const items = await db.q(`SELECT s.*, us.username FROM scheduled_messages s LEFT JOIN users us ON us.id = s.created_by ${mine}
+    ORDER BY s.active DESC, s.next_run_at NULLS LAST, s.id DESC`, req.user.role === 'admin' ? [] : [req.user.id]);
+  const scope = messaging.sitioScope(req.user);
+  const sitios = (await db.q('SELECT id, name FROM sitios ORDER BY name')).filter((x) => scope === null || scope.includes(x.id));
+  const edit = req.query.edit ? items.find((x) => String(x.id) === String(req.query.edit)) : null;
+  const settings = await u.getSettings();
+  res.render('messages-scheduled', {
+    title: 'Scheduled messages', items, sitios, edit, FREQ: schedule.FREQ, limited: scope !== null,
+    sitioNames: Object.fromEntries((await db.q('SELECT id, name FROM sitios')).map((x) => [x.id, x.name])),
+    smsReady: !!(await sms.config(settings)), emailReady: !!(await require('../lib/mailer').config().catch(() => null)),
+    today: schedule.phDate(new Date()),
+  });
+});
+
+router.post('/messages/scheduled', async (req, res) => {
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) { u.flash(req, 'danger', messaging.DENIED); return res.redirect('/dashboard'); }
+  try {
+    const row = await scheduleForm(req);
+    const id = Number(req.body.id) || 0;
+    if (id) {
+      const old = await db.one('SELECT * FROM scheduled_messages WHERE id=$1', [id]);
+      if (!old || !canManage(req.user, old)) throw new u.UserError('You can only change schedules you made.');
+      await db.upd('scheduled_messages', id, row);
+      await u.audit(req, 'updated scheduled message', 'scheduled_messages', id, row.title);
+    } else {
+      row.created_by = req.user.id;
+      const r = await db.ins('scheduled_messages', row);
+      await u.audit(req, 'scheduled message', 'scheduled_messages', r.id, `${row.title} (${schedule.FREQ[row.frequency]})`);
+    }
+    u.flash(req, 'success', `Saved. First sending: ${row.next_run_at.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}.`);
+  } catch (e) {
+    if (!(e instanceof u.UserError)) throw e;
+    u.flash(req, 'danger', e.message);
+  }
+  res.redirect('/messages/scheduled');
+});
+
+router.post('/messages/scheduled/:id/:action', async (req, res) => {
+  if (!['pause', 'resume', 'delete', 'run'].includes(req.params.action)) return res.status(404).end();
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) { u.flash(req, 'danger', messaging.DENIED); return res.redirect('/dashboard'); }
+  const s = await db.one('SELECT * FROM scheduled_messages WHERE id=$1', [Number(req.params.id) || 0]);
+  if (!s || !canManage(req.user, s)) { u.flash(req, 'danger', 'You can only change schedules you made.'); return res.redirect('/messages/scheduled'); }
+  const action = req.params.action;
+  if (action === 'delete') {
+    await db.q('DELETE FROM scheduled_messages WHERE id=$1', [s.id]);
+    u.flash(req, 'success', 'Schedule deleted.');
+  } else if (action === 'pause') {
+    await db.q('UPDATE scheduled_messages SET active=false WHERE id=$1', [s.id]);
+    u.flash(req, 'success', 'Paused. Nothing will be sent until you resume it.');
+  } else if (action === 'resume') {
+    const next = schedule.firstRun(s);
+    if (s.frequency === 'once' && s.run_count > 0) { u.flash(req, 'warning', 'This one-time message was already sent. Use "Send now" to send it again.'); return res.redirect('/messages/scheduled'); }
+    if (s.end_date && schedule.phDate(next) > s.end_date) { u.flash(req, 'warning', 'The end date has passed. Edit the schedule to set a later end date.'); return res.redirect('/messages/scheduled'); }
+    await db.q('UPDATE scheduled_messages SET active=true, next_run_at=$1 WHERE id=$2', [next, s.id]);
+    u.flash(req, 'success', 'Resumed.');
+  } else {
+    // Send now, without changing the schedule.
+    await schedule.runOne({ ...s, frequency: 'once' });
+    if (s.active) await db.q('UPDATE scheduled_messages SET active=true, next_run_at=$1 WHERE id=$2', [s.next_run_at, s.id]);
+    const r = await db.one('SELECT last_result FROM scheduled_messages WHERE id=$1', [s.id]);
+    u.flash(req, 'info', 'Sent now. ' + (r.last_result || ''));
+  }
+  await u.audit(req, action + ' scheduled message', 'scheduled_messages', s.id, s.title);
+  res.redirect('/messages/scheduled');
 });
 
 module.exports = { router, residentNumbers, setupData };

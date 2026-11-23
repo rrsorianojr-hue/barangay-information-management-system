@@ -59,10 +59,26 @@
       </label>
     <% } %>
     <% if (user && user.role === 'admin') { %>
-      <a class="btn btn-sm btn-outline-light position-relative" href="/inbox" title="Inbox: replies by text and email">
+      <a class="btn btn-sm btn-outline-light position-relative" href="/inbox" title="Inbox: replies by text and email" id="inboxBell">
         <i class="fa-solid fa-bell"></i>
-        <% if (locals.inboxUnread) { %><span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger"><%= inboxUnread %></span><% } %>
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger" id="inboxBellCount" <%= locals.inboxUnread ? '' : 'hidden' %>><%= locals.inboxUnread || '' %></span>
       </a>
+      <script>
+        // New replies show up on the bell within seconds, without reloading the page.
+        (function () {
+          const badge = document.getElementById('inboxBellCount');
+          const check = async () => {
+            try {
+              const d = await fetch('/inbox/status', { headers: { Accept: 'application/json' } }).then((r) => r.json());
+              if (!d.ok) return;
+              badge.textContent = d.unread || '';
+              badge.hidden = !d.unread;
+              document.getElementById('inboxBell').title = d.unread ? d.unread + ' new repl' + (d.unread === 1 ? 'y' : 'ies') + ' (' + d.sms + ' text, ' + d.email + ' email)' : 'Inbox: replies by text and email';
+            } catch (e) { /* offline */ }
+          };
+          setInterval(check, 20000);
+        })();
+      </script>
     <% } %>
     <a class="btn btn-sm btn-outline-light" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
     <% if (user) { %>
@@ -85,6 +101,7 @@
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],
     ['Operations', [
       ['/offline-app', 'fa-mobile-screen-button', 'Offline Field App'],
+      ...(canMessage() ? [['/messages/scheduled', 'fa-clock', 'Scheduled messages']] : []),
       ...(canAccessSensitiveModule('health') ? [['/health', 'fa-heart-pulse', 'Health & disease cases']] : []),
       ['/inventory', 'fa-boxes-stacked', 'Supplies & equipment'],
     ]],

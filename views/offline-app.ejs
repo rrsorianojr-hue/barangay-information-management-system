@@ -900,6 +900,11 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('txtNames').innerHTML = residents.filter((r) => norm(r.phone)).slice(0, 5000)
       .map((r) => `<option value="${[r.last_name, r.first_name].filter(Boolean).join(', ').replace(/"/g, '')} #${r.id}">`).join('');
     document.getElementById('txtQueue').title = info.sms_ready ? '' : 'The barangay phone is not connected yet (Settings > Connections).';
+    // Only accounts with the "Text & email messages" permission can send (checked again on the server).
+    const allowed = info.can_message !== false;
+    document.getElementById('txtQueue').disabled = !allowed;
+    document.getElementById('txtNow').disabled = !allowed;
+    if (!allowed) document.getElementById('txtSendList').innerHTML = '<div class="alert alert-warning small mb-0">Your account cannot send text messages. Ask an administrator for the "Text & email messages" permission.</div>';
   }
   window.addEventListener('bims-offline-updated', () => loadLists().catch(() => {}));
   loadLists().catch(() => {});

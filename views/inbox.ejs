@@ -2,7 +2,7 @@
 <div class="page-head">
   <div>
     <h1 class="mb-0">Inbox</h1>
-    <span class="text-muted small">Replies from residents by text message and email. New replies show a red count in the menu.</span>
+    <span class="text-muted small">Everything sent and received by text message and email (newsletters, reminders, notices, replies). New replies show a red count and arrive on their own.</span>
   </div>
   <form method="post" action="/inbox/check" class="m-0"><button class="btn btn-outline-primary"><i class="fa-solid fa-rotate me-1"></i>Check now</button></form>
 </div>
@@ -14,24 +14,34 @@
     <% } else { %><span class="text-warning-emphasis">not turned on yet: click "Check now"</span><% } %></span>
   <span><i class="fa-solid fa-envelope me-1"></i>Email replies:
     <% if (mailProvider !== 'gmail') { %><span class="text-muted">connect the barangay Gmail in <a href="/settings/connections#gmailRelay">Settings › Connections</a></span>
-    <% } else { %>checked every 5 minutes (needs the updated Gmail script, version 2)<% } %></span>
+    <% } else { %>checked every 30 seconds (needs the updated Gmail script, version 2)<% } %></span>
 </div>
+
+<% const SOURCE = { newsletter: 'Newsletter', event: 'Event reminder', kp: 'KP notice', notice: 'Request update', resident: 'Message', group: 'Group message', 'inbox reply': 'Reply', 'field app': 'Field app', test: 'Test', manual: 'Message' }; %>
+<ul class="nav nav-tabs mb-3">
+  <% [['sms', 'fa-comment-sms', 'Text messages (phone)', counts.sms], ['email', 'fa-envelope', 'Emails', counts.email]].forEach(([t, icon, label, n]) => { %>
+    <li class="nav-item"><a class="nav-link <%= tab === t ? 'active' : '' %>" href="/inbox?tab=<%= t %><%= repliesOnly ? '&replies=1' : '' %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (n) { %> <span class="badge text-bg-danger"><%= n %> new</span><% } %></a></li>
+  <% }) %>
+  <li class="nav-item ms-auto">
+    <a class="nav-link small <%= repliesOnly ? 'fw-semibold' : '' %>" href="/inbox?tab=<%= tab %><%= repliesOnly ? '' : '&replies=1' %>"><i class="fa-solid fa-filter me-1"></i><%= repliesOnly ? 'Showing: with replies only (show all)' : 'Showing: all sent and received (only with replies)' %></a>
+  </li>
+</ul>
 
 <div class="row g-3">
   <div class="col-lg-4">
     <div class="card">
       <div class="list-group list-group-flush" style="max-height:70vh; overflow:auto">
         <% conv.forEach((c) => { const on = current && current.channel === c.channel && current.contact === c.contact; %>
-          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %>">
+          <a class="list-group-item list-group-item-action <%= on ? 'active' : '' %>" href="/inbox?tab=<%= c.channel %>&channel=<%= c.channel %>&contact=<%= encodeURIComponent(c.contact) %><%= repliesOnly ? '&replies=1' : '' %>">
             <div class="d-flex justify-content-between gap-2">
               <span class="fw-semibold text-truncate"><i class="fa-solid <%= c.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= c.name || c.contact %></span>
               <% if (c.unread) { %><span class="badge text-bg-danger"><%= c.unread %> new</span><% } %>
             </div>
-            <div class="small <%= on ? '' : 'text-muted' %> text-truncate"><%= c.subject ? c.subject + ' · ' : '' %><%= String(c.last_body || '').slice(0, 90) %></div>
-            <div class="small <%= on ? '' : 'text-muted' %>"><%= fmtDate(c.last_at, true) %></div>
+            <div class="small <%= on ? '' : 'text-muted' %> text-truncate"><%= c.last_dir === 'out' ? 'You: ' : '' %><%= c.subject ? c.subject + ' · ' : '' %><%= String(c.last_body || '').slice(0, 90) %></div>
+            <div class="small <%= on ? '' : 'text-muted' %>"><%= fmtDate(c.last_at, true) %><%= c.last_dir === 'out' && c.last_source ? ' · ' + (SOURCE[c.last_source] || c.last_source) : '' %><%= c.has_reply ? '' : ' · no reply yet' %></div>
           </a>
         <% }) %>
-        <% if (!conv.length) { %><div class="list-group-item text-muted small">No replies yet. Replies to your texts and emails will appear here.</div><% } %>
+        <% if (!conv.length) { %><div class="list-group-item text-muted small"><%= repliesOnly ? 'No replies yet.' : 'Nothing sent or received yet by ' + (tab === 'sms' ? 'text.' : 'email.') %></div><% } %>
       </div>
     </div>
   </div>
@@ -43,7 +53,13 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <span class="fw-semibold"><i class="fa-solid <%= current.channel === 'sms' ? 'fa-comment-sms' : 'fa-envelope' %> me-1"></i><%= current.name || current.contact %>
             <span class="text-muted small ms-1"><%= current.contact %></span></span>
-          <% if (current.resident_id) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= current.resident_id %>">Resident record</a><% } else { %><span class="small text-muted">Not matched to a resident</span><% } %>
+          <span class="d-flex align-items-center gap-2">
+            <% if (current.resident_id) { %><a class="btn btn-sm btn-outline-secondary" href="/residents/<%= current.resident_id %>">Resident record</a><% } else { %><span class="small text-muted">Not matched to a resident</span><% } %>
+            <form method="post" action="/inbox/conversation/delete" class="m-0" onsubmit="return confirm('Delete this whole conversation from the Inbox? (The phone and Gmail keep their own copies.)')">
+              <input type="hidden" name="channel" value="<%= current.channel %>"><input type="hidden" name="contact" value="<%= current.contact %>">
+              <button class="btn btn-sm btn-outline-danger" title="Delete conversation"><i class="fa-solid fa-trash"></i></button>
+            </form>
+          </span>
         </div>
         <div class="card-body" style="max-height:55vh; overflow:auto; background:#f7f9fc" id="threadBox">
           <% messages.forEach((m) => { const mine = m.direction === 'out'; %>
@@ -51,7 +67,9 @@
               <div class="p-2 rounded-3 <%= mine ? 'text-white' : 'bg-white border' %>" style="max-width:80%; <%= mine ? 'background:var(--navy)' : '' %>">
                 <% if (m.subject && current.channel === 'email') { %><div class="small fw-semibold"><%= m.subject %></div><% } %>
                 <div style="white-space:pre-wrap"><%= m.body %></div>
-                <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>"><%= fmtDate(m.created_at, true) %><%= mine && m.username ? ' · ' + m.username : '' %></div>
+                <div class="small mt-1 <%= mine ? 'text-white-50' : 'text-muted' %>">
+                  <form method="post" action="/inbox/message/<%= m.id %>/delete" class="d-inline float-end ms-2" onsubmit="return confirm('Delete this message from the Inbox?')"><button class="btn btn-link btn-sm p-0 <%= mine ? 'text-white-50' : 'text-muted' %>" title="Delete message"><i class="fa-solid fa-trash-can"></i></button></form>
+                  <%= fmtDate(m.created_at, true) %><%= mine && m.source ? ' · ' + (SOURCE[m.source] || m.source) : '' %><%= mine && m.username ? ' · ' + m.username : '' %></div>
               </div>
             </div>
           <% }) %>
@@ -100,4 +118,17 @@
     <% } %>
   </div>
 </div>
+<script>
+// Live: when a new text or email arrives, the page refreshes itself (unless you are typing a reply).
+(function () {
+  let latest = <%= counts.latest %>;
+  setInterval(async () => {
+    try {
+      const d = await fetch('/inbox/status', { headers: { Accept: 'application/json' } }).then((r) => r.json());
+      const typing = document.getElementById('replyText');
+      if (d.ok && d.latest > latest && !(typing && typing.value.trim())) location.reload();
+    } catch (e) { /* offline */ }
+  }, 10000);
+})();
+</script>
 <%- include('partials/foot') %>

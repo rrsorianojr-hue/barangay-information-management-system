@@ -69,6 +69,16 @@ router.get('/dashboard', async (req, res) => {
     pwd: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_pwd"),
     fourPs: await count("SELECT count(*)::int n FROM residents WHERE status='active' AND is_4ps"),
   };
+  // Age groups for the chart (same groups as the public website).
+  const yr = Number(u.today().slice(0, 4));
+  const md = u.today().slice(4);
+  const cut = (age) => `${yr - age}${md}`;
+  Object.assign(stats, await db.one(`SELECT
+      count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate > $1)::int AS children,
+      count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $1 AND birthdate > $2)::int AS youth,
+      count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate <= $2 AND birthdate > $3)::int AS adults
+    FROM residents WHERE status='active'`, [cut(15), cut(30), cut(60)]));
+  const orgStats = await require('../lib/stats').organizationStats(res.locals.settings || {});
 
   const sitios = await db.q(`SELECT s.id, s.name, s.sitio_no,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents,
@@ -82,7 +92,7 @@ router.get('/dashboard', async (req, res) => {
        ${hasSitioScope ? 'AND h.sitio_id = ANY($1::int[])' : ''}`,
     hasSitioScope ? [scopeList] : []
   );
-  res.render('dashboard', { title: 'Dashboard', stats, sitios, unnumbered });
+  res.render('dashboard', { title: 'Dashboard', stats, sitios, unnumbered, orgStats });
 });
 
 /* ---------- Sitios ---------- */
@@ -2156,7 +2166,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT id, first_name, middle_name, last_name, suffix, email, sitio_id FROM residents WHERE id=$1', [id]);
   if (!r) return next();
-  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, '/residents/' + id);
+  if (!require('../lib/messaging').canSend(req.user) || !u.canEditSitio(req.user, r.sitio_id)) { u.flash(req, 'danger', require('../lib/messaging').DENIED); return res.redirect('/residents/' + id); }
   const subject = u.clean(req.body.subject);
   const message = String(req.body.message || '').trim();
   const to = String(r.email || '').trim();
@@ -2181,7 +2191,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p>
   </div>`;
   try {
-    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html });
+    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html, source: 'resident', userId: req.user.id });
     await u.audit(req, 'emailed', 'resident', id, `"${subject}"`);
     u.flash(req, 'success', `Email sent to ${u.fullName(r)} (${to}).`);
   } catch (err) {
