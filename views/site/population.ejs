@@ -201,6 +201,29 @@
   </div>
 <% } %>
 
+<!-- ORGANIZATIONS: every organization added in Resident fields, members counted automatically -->
+<div class="card p-3 mb-3">
+  <h3 class="h6 text-navy mb-2"><i class="fa-solid fa-people-group me-1"></i>Organizations and associations<%= selectedSitio ? ' in Sitio ' + selectedSitio.name : '' %></h3>
+  <% if (orgStats && orgStats.length) { %>
+    <div style="position:relative; height:<%= Math.max(180, orgStats.length * 32 + 40) %>px;"><canvas id="popOrgChart" aria-label="Members per organization"></canvas></div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script>
+      (function () {
+        if (typeof Chart === 'undefined') return;
+        const orgs = <%- JSON.stringify(orgStats) %>;
+        new Chart(document.getElementById('popOrgChart'), {
+          type: 'bar',
+          data: { labels: orgs.map((o) => o.name), datasets: [{ label: 'Members', data: orgs.map((o) => o.count), backgroundColor: '#0e7490', borderRadius: 6, maxBarThickness: 18 }] },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e8edf5' } }, y: { grid: { display: false }, ticks: { font: { weight: '600' } } } } },
+        });
+      })();
+    </script>
+  <% } else { %>
+    <p class="text-muted small mb-0">No organizations added yet. Add them in Administration &rsaquo; Resident fields.</p>
+  <% } %>
+</div>
+
 <!-- CUSTOM SECTORAL & AFFILIATION FIELDS (IF CONFIGURED) -->
 <% if (sectoralStats && sectoralStats.length) { %>
   <div class="row g-3 mb-3">

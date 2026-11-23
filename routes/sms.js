@@ -119,4 +119,60 @@ router.post('/sms/send', async (req, res) => {
   res.redirect(back);
 });
 
+/* ---------- Text or email a chosen group of residents (bulk action on the Residents list) ---------- */
+async function chosenResidents(req, idsRaw) {
+  const ids = [...new Set([].concat(idsRaw || []).join(',').split(',').map((x) => u.toInt(x)).filter(Boolean))].slice(0, 1000);
+  if (!ids.length) return [];
+  const rows = await db.q('SELECT id, first_name, middle_name, last_name, suffix, phone, email, sitio_id FROM residents WHERE id = ANY($1::int[]) ORDER BY last_name, first_name', [ids]);
+  return rows.filter((r) => u.canEditSitio(req.user, r.sitio_id)).map((r) => ({
+    id: r.id, name: u.fullName(r), phone: r.phone || '', number: sms.normalize(r.phone), email: r.email || '',
+    emailOk: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || '').trim()),
+  }));
+}
+
+router.get('/contact/compose', async (req, res) => {
+  if (!u.canEditModule(req.user, 'residents')) return res.redirect('/residents');
+  const people = await chosenResidents(req, req.query.ids);
+  if (!people.length) {
+    u.flash(req, 'warning', 'Tick at least one resident first.');
+    return res.redirect('/residents');
+  }
+  const settings = res.locals.settings || {};
+  res.render('contact-compose', {
+    title: 'Contact selected residents',
+    mode: req.query.mode === 'email' ? 'email' : 'sms',
+    people,
+    back: safeBack(req.query.back, '/residents'),
+    smsReady: !!(await sms.config(settings)),
+    mailReady: !!(await require('../lib/mailer').config(settings)),
+  });
+});
+
+router.post('/contact/email', async (req, res) => {
+  const back = safeBack(req.body.back, '/residents');
+  if (!u.canEditModule(req.user, 'residents')) return res.redirect(back);
+  const people = (await chosenResidents(req, req.body.ids)).filter((p) => p.emailOk);
+  const subject = u.clean(req.body.subject);
+  const message = String(req.body.message || '').trim();
+  if (!people.length || !subject || !message) {
+    u.flash(req, 'danger', 'Choose residents with an email address, and write the subject and message.');
+    return res.redirect(back);
+  }
+  const mailer = require('../lib/mailer');
+  const settings = await u.getSettings();
+  if (!(await mailer.config(settings))) {
+    u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
+    return res.redirect(back);
+  }
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;"><div style="white-space:pre-line;">${u.esc(message)}</div>
+    <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p></div>`;
+  // Same waiting list as the newsletter: each resident gets a hidden (BCC) copy; over the Gmail allowance waits for tomorrow.
+  const queue = require('../lib/email-queue');
+  const item = await queue.add({ subject, html, text: `${message}\n\nBarangay ${settings.barangay || ''}`, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
+  const out = (await queue.run()).find((x) => x.id === item.id) || { sent: 0, total: people.length, waiting: people.length };
+  await u.audit(req, 'emailed', 'residents', null, `"${subject}" to ${people.length} resident(s)`);
+  u.flash(req, out.error ? 'warning' : 'success', `Email sent to ${out.sent} of ${out.total} resident(s).${out.waiting && !out.error ? ` ${out.waiting} more will be sent automatically when the daily email allowance resets.` : ''}${out.error ? ' Not sent yet: ' + out.error : ''}`);
+  res.redirect(back);
+});
+
 module.exports = { router, residentNumbers, setupData };

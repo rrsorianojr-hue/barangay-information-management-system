@@ -30,20 +30,7 @@ function parseJsonSetting(raw, fallback = []) {
   }
 }
 
-// Every organization added in Resident fields (even with no members yet), with active members counted.
-async function organizationStats(settings, sitioId = 0) {
-  const counts = Object.fromEntries(parseOrgCategories(settings.org_categories).map((n) => [n, 0]));
-  const rows = await db.q("SELECT extra FROM residents WHERE status='active' AND ($1=0 OR sitio_id=$1) AND extra LIKE '%_orgs%'", [sitioId]);
-  for (const r of rows) {
-    let ex = {};
-    try { ex = JSON.parse(r.extra || '{}') || {}; } catch (e) { ex = {}; }
-    for (const o of Array.isArray(ex._orgs) ? ex._orgs : []) {
-      const name = String(o || '').trim();
-      if (name) counts[name] = (counts[name] || 0) + 1;
-    }
-  }
-  return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
+const { organizationStats } = require('../lib/stats');
 
 function parseOrgCategories(raw) {
   if (!raw) return [];
@@ -226,20 +213,7 @@ router.get('/population', async (req, res) => {
     return { label: f.label, group_name: f.group_name, counts };
   });
 
-  const configuredOrgs = parseOrgCategories(res.locals.settings.org_categories);
-  const orgCounts = Object.fromEntries(configuredOrgs.map((name) => [name, 0]));
-  for (const obj of parsedExtras) {
-    if (Array.isArray(obj._orgs)) {
-      for (const orgName of obj._orgs) {
-        const cleanOrg = String(orgName || '').trim();
-        if (!cleanOrg) continue;
-        orgCounts[cleanOrg] = (orgCounts[cleanOrg] || 0) + 1;
-      }
-    }
-  }
-  const orgStats = Object.entries(orgCounts)
-    .map(([name, members]) => ({ name, count: members }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const orgStats = await organizationStats(res.locals.settings, activeSitioId);
 
   if (orgStats.length) {
     sectoralStats.push({

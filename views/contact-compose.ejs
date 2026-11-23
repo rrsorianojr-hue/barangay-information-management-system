@@ -1,0 +1,101 @@
+<%- include('partials/head') %>
+<%
+  const withPhone = people.filter((p) => p.number);
+  const withEmail = people.filter((p) => p.emailOk);
+%>
+<div class="page-head">
+  <div>
+    <a class="small" href="<%= back %>">&larr; Back to the list</a>
+    <h1 class="mb-0"><%= mode === 'email' ? 'Email' : 'Text' %> <%= people.length %> selected resident<%= people.length === 1 ? '' : 's' %></h1>
+    <span class="text-muted small">Only the people below get it.</span>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Selected residents</div>
+      <ul class="list-group list-group-flush small" style="max-height:460px; overflow:auto">
+        <% people.forEach((p) => { %>
+          <li class="list-group-item d-flex justify-content-between gap-2">
+            <span><%= p.name %></span>
+            <% if (mode === 'email') { %>
+              <span class="<%= p.emailOk ? 'text-muted' : 'text-danger' %>"><%= p.emailOk ? p.email : 'no email' %></span>
+            <% } else { %>
+              <span class="<%= p.number ? 'text-muted' : 'text-danger' %>"><%= p.number ? p.phone : 'no mobile number' %></span>
+            <% } %>
+          </li>
+        <% }) %>
+      </ul>
+      <div class="card-footer small text-muted">
+        <% if (mode === 'email') { %><%= withEmail.length %> of <%= people.length %> have an email address.<% } else { %><%= withPhone.length %> of <%= people.length %> have a mobile number.<% } %>
+        Those without one are skipped.
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <% if (mode === 'email') { %>
+      <% if (!mailReady) { %>
+        <div class="alert alert-warning">Email is not connected yet. <% if (user.role === 'admin') { %><a href="/settings/connections#gmailRelay">Connect the barangay Gmail</a><% } else { %>Ask an administrator.<% } %></div>
+      <% } else if (!withEmail.length) { %>
+        <div class="alert alert-warning">None of the selected residents has an email address.</div>
+      <% } else { %>
+        <form method="post" action="/contact/email" class="card card-body" onsubmit="return confirm('Send this email to <%= withEmail.length %> resident(s)?')">
+          <% withEmail.forEach((p) => { %><input type="hidden" name="ids" value="<%= p.id %>"><% }) %>
+          <input type="hidden" name="back" value="<%= back %>">
+          <label class="form-label small mb-0">Subject</label>
+          <input class="form-control form-control-sm mb-2" name="subject" id="grpSubject" maxlength="150" required>
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+            <label class="form-label small mb-0">Message <span class="text-muted">(type notes in any language)</span></label>
+            <span class="d-flex flex-wrap align-items-center gap-2 small">
+              <button type="button" class="btn btn-link btn-sm p-0" data-grp-ai="draft"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI: write it</button>
+              <button type="button" class="btn btn-link btn-sm p-0" data-grp-ai="improve"><i class="fa-solid fa-spell-check me-1"></i>Improve</button>
+              <button type="button" class="btn btn-link btn-sm p-0" data-grp-ai="translate"><i class="fa-solid fa-language me-1"></i>Translate</button>
+              <span data-ai-lang-slot></span>
+            </span>
+          </div>
+          <textarea class="form-control form-control-sm" name="message" id="grpText" rows="7" required data-no-ai></textarea>
+          <div class="small text-muted" id="grpAi">Each resident gets their own copy; they don't see each other's addresses.</div>
+          <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send email to <%= withEmail.length %></button>
+        </form>
+        <script>
+          document.addEventListener('DOMContentLoaded', function () {
+            const ta = document.getElementById('grpText');
+            const msg = document.getElementById('grpAi');
+            const toText = (html) => String(html || '').replace(/<\/p>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '- ').replace(/<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+            document.querySelectorAll('[data-grp-ai]').forEach((btn) => btn.addEventListener('click', async () => {
+              const subject = document.getElementById('grpSubject').value;
+              if (!ta.value.trim() && !subject.trim()) { msg.textContent = 'Type the subject or a few notes first.'; return; }
+              const old = btn.innerHTML;
+              btn.disabled = true;
+              btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Working...';
+              try {
+                const d = await fetch('/ai/newsletter-write', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ subject, notes: ta.value, mode: btn.dataset.grpAi }) }).then((r) => r.json());
+                if (!d.ok) throw new Error(d.error || 'The AI could not help this time.');
+                ta.dataset.before = ta.value;
+                ta.value = toText(d.html);
+                msg.innerHTML = 'Check the message before sending. <a href="#" id="grpUndo">Undo</a>';
+                document.getElementById('grpUndo').addEventListener('click', (e) => { e.preventDefault(); ta.value = ta.dataset.before || ''; msg.textContent = ''; });
+              } catch (err) {
+                msg.textContent = err.message;
+              } finally {
+                btn.disabled = false;
+                btn.innerHTML = old;
+              }
+            }));
+          });
+        </script>
+      <% } %>
+    <% } else { %>
+      <% if (!smsReady) { %>
+        <div class="alert alert-warning">Texting is not connected yet. <% if (user.role === 'admin') { %><a href="/settings/connections#sms">Connect the phone</a><% } else { %>Ask an administrator.<% } %></div>
+      <% } else if (!withPhone.length) { %>
+        <div class="alert alert-warning">None of the selected residents has a mobile number.</div>
+      <% } else { %>
+        <%- include('partials/sms-box', { title: 'Text ' + withPhone.length + ' resident(s)', numbers: withPhone.map((p) => p.phone).join(', '), message: '', kind: 'group', ref: 'residents:' + withPhone.map((p) => p.id).join(','), back }) %>
+        <script>document.querySelectorAll('.collapse').forEach((c) => c.classList.add('show'));</script>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/foot') %>

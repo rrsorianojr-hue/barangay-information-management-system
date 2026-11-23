@@ -220,4 +220,84 @@
     </div>
   </div>
 </div>
+
+<!-- Contact this resident: one text message or email, only to this person -->
+<h2 class="h6 text-navy mt-4 mb-2" id="contact"><i class="fa-solid fa-paper-plane me-1"></i>Contact this resident</h2>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <% if (!r.phone) { %>
+      <div class="card p-3 small text-muted"><b class="text-dark"><i class="fa-solid fa-comment-sms me-1"></i>Text message</b><br>No mobile number on record. Add one on the Edit page.</div>
+    <% } else if (!locals.smsReady) { %>
+      <div class="card p-3 small text-muted"><b class="text-dark"><i class="fa-solid fa-comment-sms me-1"></i>Text message</b><br>Texting is not connected yet<%= user.role === 'admin' ? '' : ' (ask an administrator)' %>. <% if (user.role === 'admin') { %><a href="/settings/connections#sms">Connect the phone</a><% } %></div>
+    <% } else { %>
+      <%- include('../partials/sms-box', { title: 'Text ' + fullName(r) + ' (' + r.phone + ')', numbers: r.phone, message: '', kind: 'resident', ref: 'resident:' + r.id, back: '/residents/' + r.id + '#contact' }) %>
+    <% } %>
+  </div>
+  <div class="col-lg-6">
+    <% if (!r.email) { %>
+      <div class="card p-3 small text-muted"><b class="text-dark"><i class="fa-solid fa-envelope me-1"></i>Email</b><br>No email address on record. Add one on the Edit page.</div>
+    <% } else if (!locals.mailReady) { %>
+      <div class="card p-3 small text-muted"><b class="text-dark"><i class="fa-solid fa-envelope me-1"></i>Email</b><br>Email is not connected yet<%= user.role === 'admin' ? '' : ' (ask an administrator)' %>. <% if (user.role === 'admin') { %><a href="/settings/connections#gmailRelay">Connect the barangay Gmail</a><% } %></div>
+    <% } else { %>
+      <div class="card mb-3">
+        <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+          <span><i class="fa-solid fa-envelope me-1"></i>Email <%= fullName(r) %> (<%= r.email %>)</span>
+          <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#residentEmailBox">Write email</button>
+        </div>
+        <div class="collapse" id="residentEmailBox">
+          <form method="post" action="/residents/<%= r.id %>/email" class="card-body" onsubmit="return confirm('Send this email now?')">
+            <label class="form-label small mb-0">Subject</label>
+            <input class="form-control form-control-sm mb-2" name="subject" maxlength="150" required>
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+              <label class="form-label small mb-0">Message <span class="text-muted">(type notes in any language)</span></label>
+              <span class="d-flex flex-wrap align-items-center gap-2 small">
+                <button type="button" class="btn btn-link btn-sm p-0" data-mail-ai="draft"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI: write it</button>
+                <button type="button" class="btn btn-link btn-sm p-0" data-mail-ai="improve"><i class="fa-solid fa-spell-check me-1"></i>Improve</button>
+                <button type="button" class="btn btn-link btn-sm p-0" data-mail-ai="translate"><i class="fa-solid fa-language me-1"></i>Translate</button>
+                <span data-ai-lang-slot></span>
+              </span>
+            </div>
+            <textarea class="form-control form-control-sm" name="message" id="residentMailText" rows="6" required data-no-ai></textarea>
+            <div class="small text-muted" id="residentMailAi"></div>
+            <div class="small text-muted mt-1">Starts with "Dear <%= fullName(r) %>," and ends with the barangay name.</div>
+            <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send email</button>
+          </form>
+          <script>
+            // AI for this email: write from notes, improve, or translate (language from "AI writes in").
+            document.addEventListener('DOMContentLoaded', function () {
+              const form = document.querySelector('#residentEmailBox form');
+              const ta = document.getElementById('residentMailText');
+              const msg = document.getElementById('residentMailAi');
+              const toText = (html) => String(html || '').replace(/<\/p>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '- ').replace(/<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+              form.querySelectorAll('[data-mail-ai]').forEach((btn) => btn.addEventListener('click', async () => {
+                const mode = btn.dataset.mailAi;
+                if (!ta.value.trim() && !form.subject.value.trim()) { msg.textContent = 'Type the subject or a few notes first.'; return; }
+                const old = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Working...';
+                msg.textContent = '';
+                try {
+                  const d = await fetch('/ai/newsletter-write', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ subject: form.subject.value, notes: ta.value, mode }) }).then((r) => r.json());
+                  if (!d.ok) throw new Error(d.error || 'The AI could not help this time.');
+                  ta.dataset.before = ta.value;
+                  // Greeting and closing are added automatically, so drop them from the AI text.
+                  ta.value = toText(d.html).replace(/^(dear|mahal na|minahal)[^\n]*\n+/i, '');
+                  msg.innerHTML = 'Check the message before sending. <a href="#" id="residentMailUndo">Undo</a>';
+                  document.getElementById('residentMailUndo').addEventListener('click', (e) => { e.preventDefault(); ta.value = ta.dataset.before || ''; msg.textContent = ''; });
+                } catch (err) {
+                  msg.textContent = err.message;
+                } finally {
+                  btn.disabled = false;
+                  btn.innerHTML = old;
+                }
+              }));
+              form.querySelectorAll('[data-ai-lang-slot]').forEach((slot) => { if (window.BimsAiLang && !slot.querySelector('select')) slot.appendChild(window.BimsAiLang.control()); });
+            });
+          </script>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</div>
 <%- include('../partials/foot') %>

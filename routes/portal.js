@@ -243,6 +243,7 @@ router.post('/request-eid', async (req, res) => {
       await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), resident.id]);
     }
     await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
+    await u.notifyResident(resident.id, `We received your request for a printed Barangay ID card (${idNo}). We will let you know when it is ready.`);
     u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted. You can also use or print your digital e-ID below right now.`);
   } else {
     await u.audit(req, 'generated e-ID', 'resident', resident.id, idNo);
@@ -277,6 +278,7 @@ router.post('/requests', async (req, res) => {
     }
     const r = await db.ins('requests', { resident_id: resident.id, template_id: template.id, purpose: u.clean(req.body.purpose) });
     await u.audit(req, 'requested', 'request', r.id, template.name);
+    await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);
     u.flash(req, 'success', `Your request for ${template.name} was submitted. You will be notified here once it is ready.`);
   } else {
     if (!u.clean(req.body.address)) {
@@ -290,6 +292,7 @@ router.post('/requests', async (req, res) => {
     });
     await db.ins('permit_logs', { permit_id: p.id, action: 'applied', note: 'Submitted online by the resident', username: req.user.username });
     await u.audit(req, 'applied', 'permit', p.id, template.name);
+    await u.notifyResident(resident.id, `We received your ${template.name} application. We will let you know once it is reviewed.`);
     u.flash(req, 'success', `Your ${template.name} application was submitted.`);
   }
   res.redirect('/portal?tab=request');

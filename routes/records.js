@@ -702,6 +702,11 @@ router.post('/residents/bulk', async (req, res) => {
     return res.redirect(back);
   }
 
+  // Text or email only the selected residents: open the compose page for them.
+  if (action === 'send_sms' || action === 'send_email') {
+    return res.redirect(`/contact/compose?mode=${action === 'send_email' ? 'email' : 'sms'}&ids=${permitted.map((r) => r.id).join(',')}&back=${encodeURIComponent(back)}`);
+  }
+
   let updated = 0;
   let auditSummary = '';
 
@@ -720,8 +725,11 @@ router.post('/residents/bulk', async (req, res) => {
         continue;
       }
       await releaseHeadship(r.id);
+      await db.q("DELETE FROM users WHERE resident_id=$1 AND role='resident'", [r.id]);
       await db.q('DELETE FROM residents WHERE id=$1', [r.id]);
       if (r.photo_id) await files.remove(r.photo_id);
+      // Households/families left empty are removed so their numbers can be reused.
+      await householdsLib.removeEmpty(r.household_id);
       updated++;
     }
     auditSummary = `Bulk-deleted ${updated} resident(s)${skippedLinked ? ` (${skippedLinked} skipped with linked documents/cases)` : ''}`;
@@ -1873,7 +1881,12 @@ router.get('/residents/:id', async (req, res, next) => {
   const extras = [...structuredExtras, ...customExtras];
 
   const ecView = require('../lib/emergency').contactOf(rf.extraOf(r), r);
+  // For "Contact this resident": is texting / email connected?
+  const smsReady = !!(await require('../lib/sms').config(res.locals.settings));
+  const mailReady = !!(await require('../lib/mailer').config(res.locals.settings));
   res.render('residents/view', {
+    smsReady,
+    mailReady,
     emergencyLine: require('../lib/emergency').contactLine(ecView),
     title: u.fullName(r), r, extras, placement: await placementOf(r),
     documents, permits, incidents, history, account, duplicates, today: u.today(),
@@ -2079,11 +2092,54 @@ router.post('/residents/:id/delete', u.requireAdmin, async (req, res, next) => {
     return res.redirect('/residents/' + id);
   }
   await releaseHeadship(id);
+  // Their portal account and everything linked to them go too.
+  await db.q("DELETE FROM users WHERE resident_id=$1 AND role='resident'", [id]);
   await db.q('DELETE FROM residents WHERE id=$1', [id]);
   if (r.photo_id) await files.remove(r.photo_id);
-  await u.audit(req, 'deleted', 'resident', id, u.fullName(r));
-  u.flash(req, 'success', `${u.fullName(r)} was deleted.`);
+  // A household or family left with nobody is removed, so its number can be used again.
+  const cleaned = await householdsLib.removeEmpty(r.household_id);
+  await u.audit(req, 'deleted', 'resident', id, u.fullName(r) + (cleaned.household ? ' (household removed)' : ''));
+  u.flash(req, 'success', `${u.fullName(r)} was deleted.${cleaned.household ? ' Their household had no other members, so it was removed and its household number can be used again.' : ''}`);
   res.redirect('/residents');
+});
+
+// Email one resident (from their record page).
+router.post('/residents/:id/email', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT id, first_name, middle_name, last_name, suffix, email, sitio_id FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, '/residents/' + id);
+  const subject = u.clean(req.body.subject);
+  const message = String(req.body.message || '').trim();
+  const to = String(r.email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    u.flash(req, 'danger', 'This resident has no valid email address. Add it on the Edit page first.');
+    return res.redirect('/residents/' + id + '#contact');
+  }
+  if (!subject || !message) {
+    u.flash(req, 'danger', 'Please write the subject and the message.');
+    return res.redirect('/residents/' + id + '#contact');
+  }
+  const mailer = require('../lib/mailer');
+  const settings = await u.getSettings();
+  const cfg = await mailer.config(settings);
+  if (!cfg) {
+    u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
+    return res.redirect('/residents/' + id + '#contact');
+  }
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;">
+    <p>Dear ${u.esc(u.fullName(r))},</p>
+    <div style="white-space:pre-line;">${u.esc(message)}</div>
+    <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p>
+  </div>`;
+  try {
+    await mailer.send(cfg, { to: [to], subject, text: `Dear ${u.fullName(r)},\n\n${message}\n\nBarangay ${settings.barangay || ''}`, html });
+    await u.audit(req, 'emailed', 'resident', id, `"${subject}"`);
+    u.flash(req, 'success', `Email sent to ${u.fullName(r)} (${to}).`);
+  } catch (err) {
+    u.flash(req, 'danger', `The email was not sent: ${mailer.explain(err)}`);
+  }
+  res.redirect('/residents/' + id + '#contact');
 });
 
 /* ---------- Households and families ---------- */

@@ -514,7 +514,7 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
     }
     const doc = await docs.issueDocument(req, { resident, template, purpose: r.purpose, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
     await db.upd('requests', id, { status: 'approved', document_id: doc.id, ...handled });
-    await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall. Fee: PHP ${Number(template.fee).toFixed(2)}.`);
+    await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
     u.flash(req, 'success', 'Request approved and document prepared.');
     return res.redirect('/requests?status=approved');
   }

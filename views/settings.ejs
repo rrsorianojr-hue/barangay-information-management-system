@@ -20,18 +20,30 @@
    const visibleSet = new Set(pCfg.visible_fields || []); %>
 
 <div class="page-head">
-  <h1>Barangay settings</h1>
-  <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-sm btn-outline-secondary" href="#sitio-numbers"><i class="fa-solid fa-hashtag me-1"></i>Sitio Numbers</a>
-    <a class="btn btn-sm btn-outline-secondary" href="#control"><i class="fa-solid fa-list-ol me-1"></i>Control Numbers</a>
-    <a class="btn btn-sm btn-outline-secondary" href="#auto-header"><i class="fa-solid fa-file-lines me-1"></i>Auto Header</a>
-    <a class="btn btn-sm btn-outline-secondary" href="#resident-portal"><i class="fa-solid fa-user-gear me-1"></i>Resident Portal</a>
+  <div>
+    <h1 class="mb-0">Barangay settings</h1>
+    <span class="text-muted small">Choose a group below. Changes in the first five groups are saved with "Save settings".</span>
   </div>
 </div>
 
+<ul class="nav nav-pills settings-tabs mb-3 flex-wrap gap-1" role="tablist">
+  <% [
+    ['general', 'fa-landmark', 'Barangay & officials'],
+    ['sitios', 'fa-hashtag', 'Sitios & numbering'],
+    ['website', 'fa-globe', 'Website & privacy'],
+    ['documents', 'fa-file-lines', 'Documents & printing'],
+    ['portal', 'fa-user-gear', 'Resident portal'],
+    ['connections', 'fa-plug', 'AI & connections'],
+    ['data', 'fa-database', 'Data & reset'],
+  ].forEach(([key, icon, label]) => { %>
+    <li class="nav-item"><button type="button" class="nav-link" data-tab="<%= key %>"><i class="fa-solid <%= icon %> me-1"></i><%= label %></button></li>
+  <% }) %>
+</ul>
+
 <form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
-  <p class="text-muted">These details appear on the website and on every printed certificate, clearance, permit, and report.</p>
   <div class="row g-3">
+    <div class="col-12 settings-panel" data-panel="general"><div class="row g-3">
+    <div class="col-12"><p class="text-muted mb-0">These details appear on the website and on every printed certificate, clearance, permit, and report.</p></div>
     <div class="col-md-4"><label class="form-label">Barangay name</label><input class="form-control" name="barangay" value="<%= settings.barangay %>" required></div>
     <div class="col-md-4"><label class="form-label">City / municipality</label><input class="form-control" name="municipality" value="<%= settings.municipality %>" required></div>
     <div class="col-md-4"><label class="form-label">Province</label><input class="form-control" name="province" value="<%= settings.province %>" required></div>
@@ -48,6 +60,8 @@
     </div>
     <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
 
+    </div></div>
+    <div class="col-12 settings-panel" data-panel="sitios"><div class="row g-3">
     <!-- PERMANENT SITIO NUMBERING -->
     <div class="col-12" id="sitio-numbers">
       <hr class="my-1">
@@ -110,7 +124,9 @@
       <% } %>
     </div>
 
-    <div class="col-12"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Public website &amp; Data Privacy Officer (DPO)</h2><p class="text-muted small mb-0">Shown on the landing page and privacy notices. Empty fields are hidden.</p></div>
+    </div></div>
+    <div class="col-12 settings-panel" data-panel="website"><div class="row g-3">
+    <div class="col-12"><h2 class="h6 mt-0 mb-0">Public website &amp; Data Privacy Officer (DPO)</h2><p class="text-muted small mb-0">Shown on the landing page and privacy notices. Empty fields are hidden.</p></div>
     <div class="col-12"><label class="form-label">Motto / tagline</label><input class="form-control" name="tagline" value="<%= settings.tagline %>"></div>
     <div class="col-md-8"><label class="form-label">Barangay hall address</label><input class="form-control" name="address" value="<%= settings.address %>"></div>
     <div class="col-md-4"><label class="form-label">Office hours</label><input class="form-control" name="office_hours" value="<%= settings.office_hours %>"></div>
@@ -120,7 +136,9 @@
     <div class="col-md-6"><label class="form-label">DPO Contact / Email</label><input class="form-control" name="dpo_contact" value="<%= settings.dpo_contact || '' %>" placeholder="dpo@barangay.gov.ph / Tel. no."></div>
     <div class="col-12"><div class="form-text">Officials with photos, news, services and other pages are managed under <a href="/website">Website</a>.</div></div>
 
-    <div class="col-12" id="control"><hr class="my-1"><h2 class="h6 mt-2 mb-0">Control numbers</h2></div>
+    </div></div>
+    <div class="col-12 settings-panel" data-panel="documents"><div class="row g-3">
+    <div class="col-12" id="control"><h2 class="h6 mt-0 mb-0">Control numbers</h2></div>
     <div class="col-md-6"><label class="form-label">Format</label><input class="form-control font-monospace" name="control_format" value="<%= settings.control_format || '{YYYY}-{NNNNN}' %>">
       <div class="form-text">{YYYY} = year, {MM} = month, {NNNNN} = running number (the count of N sets the digits). Example: <code>BC-{YYYY}-{NNNN}</code></div></div>
     <div class="col-md-6"><label class="form-label">Next control number</label><div class="form-control bg-light"><%= controlSample %></div>
@@ -358,6 +376,8 @@
     </div>
 
     <!-- RESIDENT PORTAL CUSTOMIZATION -->
+    </div></div>
+    <div class="col-12 settings-panel" data-panel="portal"><div class="row g-3">
     <div class="col-12" id="resident-portal">
       <hr class="my-2">
       <h2 class="h6 mt-1 mb-0"><i class="fa-solid fa-user-gear text-primary me-1"></i>Resident Portal Customization</h2>
@@ -457,26 +477,27 @@
         </div>
       </div>
     </div>
+    </div></div>
   </div>
 
-  <div class="mt-4"><button class="btn btn-primary">Save settings</button></div>
+  <div class="mt-4 settings-save"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save settings</button></div>
 </form>
 
-<div class="card p-4 mt-3" style="max-width:940px">
+<div class="card p-4 mt-3 settings-panel" data-panel="general" style="max-width:940px">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div><h2 class="h6 mb-1"><i class="fa-solid fa-file-import text-primary me-1"></i>Fill in from a file</h2>
       <p class="small text-muted mb-0">Upload the barangay profile (Word, PDF or Excel). AI fills in the details, officials and sitios; you confirm before saving.</p></div>
     <a class="btn btn-outline-primary" href="/settings/import-info">Upload a file</a>
   </div>
 </div>
-<div class="card p-4 mt-3 border-primary" style="max-width:940px" id="connections">
+<div class="card p-4 mt-0 border-primary settings-panel" data-panel="connections" style="max-width:940px" id="connections">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div><h2 class="h6 mb-1"><i class="fa-solid fa-plug text-primary me-1"></i>Connections: text messages, email &amp; Facebook</h2>
       <p class="small text-muted mb-0">Connect the barangay Android phone (texts with your SIM promo), the barangay Gmail (emails) and the Facebook Page.</p></div>
     <a class="btn btn-primary" href="/settings/connections">Open connections</a>
   </div>
 </div>
-<div class="card p-4 mt-3" style="max-width:940px" id="ai-keys">
+<div class="card p-4 mt-3 settings-panel" data-panel="connections" style="max-width:940px" id="ai-keys">
   <h2 class="h6"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i>AI keys (free)</h2>
   <p class="small text-muted mb-2">AI writing help uses free keys. Gemini is tried first; when its free daily allowance runs out, Groq takes over. Keys are stored privately and never shown again.</p>
   <ol class="small text-muted mb-3">
@@ -526,7 +547,7 @@
 })();
 </script>
 
-<form class="card p-4 mt-3" method="post" action="/settings/control-number" style="max-width:940px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
+<form class="card p-4 mt-0 settings-panel" data-panel="data" method="post" action="/settings/control-number" style="max-width:940px" data-confirm="Change where the control number count continues? Numbers already used may repeat if you go lower.">
   <h2 class="h6">Reset control number</h2>
   <p class="small text-muted">For a new year or after revisions. Already issued documents keep their numbers; to give one document a new number, open it and choose "Assign next number".</p>
   <div class="d-flex flex-wrap gap-2 align-items-end">
@@ -536,9 +557,9 @@
   </div>
 </form>
 
-<div class="card p-4 mt-3 border-danger" style="max-width:940px">
+<div class="card p-4 mt-3 border-danger settings-panel" data-panel="data" style="max-width:940px">
   <h2 class="h6 text-danger">Wipe data</h2>
-  <p class="small text-muted mb-2">Start over by deleting all records, and optionally staff accounts and website content. Administrator accounts are always kept. You will be asked to confirm.</p>
+  <p class="small text-muted mb-2">Start over by deleting all records (everything is ticked by default; untick what to keep). Administrator accounts and Settings are always kept. You will be asked to confirm.</p>
   <div><a class="btn btn-outline-danger" href="/settings/reset"><i class="fa-solid fa-trash me-1"></i>Wipe data…</a></div>
 </div>
 
@@ -865,5 +886,41 @@
     form.addEventListener('input', renderLivePreview);
     renderLivePreview();
   })();
+</script>
+<style>
+  .settings-tabs .nav-link { background: #fff; border: 1px solid #dbe3ef; font-weight: 600; font-size: .92rem; }
+  .settings-tabs .nav-link.active { border-color: var(--navy); }
+  .settings-panel[hidden] { display: none !important; }
+  .settings-save { position: sticky; bottom: 0; background: #fff; padding: 10px 0; border-top: 1px solid #e5e7eb; z-index: 5; }
+</style>
+<script>
+(function () {
+  const tabs = Array.from(document.querySelectorAll('.settings-tabs [data-tab]'));
+  const panels = Array.from(document.querySelectorAll('.settings-panel'));
+  const form = document.getElementById('settingsForm');
+  const KEY = 'settings-tab';
+  function show(key) {
+    if (!tabs.some((t) => t.dataset.tab === key)) key = 'general';
+    tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === key));
+    panels.forEach((p) => { p.hidden = p.dataset.panel !== key; });
+    // The main form (with Save settings) only shows when the tab has fields in it.
+    if (form) form.hidden = !form.querySelector('.settings-panel[data-panel="' + key + '"]');
+    try { sessionStorage.setItem(KEY, key); } catch (e) { /* storage blocked */ }
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.tab); history.replaceState(null, '', '#' + t.dataset.tab); }));
+  // Which tab to open: #tab name, an old section link (#control, #ai-keys...), or the last one used.
+  const hash = location.hash.slice(1);
+  let start = tabs.some((t) => t.dataset.tab === hash) ? hash : '';
+  if (!start && hash) {
+    const target = document.getElementById(hash);
+    const panel = target && target.closest('.settings-panel');
+    if (panel) start = panel.dataset.panel;
+  }
+  if (!start) { try { start = sessionStorage.getItem(KEY) || ''; } catch (e) { start = ''; } }
+  show(start || 'general');
+  if (hash && document.getElementById(hash)) setTimeout(() => document.getElementById(hash).scrollIntoView({ block: 'start' }), 50);
+  // A field that fails the browser's check on a hidden tab: open that tab so the message shows.
+  if (form) form.addEventListener('invalid', (e) => { const p = e.target.closest('.settings-panel'); if (p && p.hidden) show(p.dataset.panel); }, true);
+})();
 </script>
 <%- include('partials/foot') %>
