@@ -539,7 +539,9 @@ router.get('/residents', async (req, res) => {
   const hasSitioScope = assignedSitios !== null && !crossSearch;
   const scopeList = assignedSitios && assignedSitios.length ? assignedSitios : [0];
 
-  const dupClause = `EXISTS (
+  // Possible duplicates: same first and last name (and same or unknown birthdate), unless staff
+  // already checked them and marked "Not the same person".
+  const dupClause = `coalesce(r.extra,'') NOT LIKE '%"_dup_verified":true%' AND EXISTS (
     SELECT 1 FROM residents d
     WHERE d.id <> r.id AND d.status <> 'archived'
       AND lower(trim(d.first_name)) = lower(trim(r.first_name))
@@ -548,7 +550,7 @@ router.get('/residents', async (req, res) => {
   )`;
 
   // Missing details to fill in later (e.g. imported without a sitio).
-  const incompleteClause = `(r.sitio_id IS NULL OR coalesce(r.birthdate,'')='' OR coalesce(r.sex,'')='')`;
+  const incompleteClause = `(r.sitio_id IS NULL OR coalesce(r.birthdate,'')='' OR coalesce(r.sex,'')='' OR r.first_name='(missing)' OR r.last_name='(missing)')`;
 
   const searchClause = `($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
     OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%' OR (r.last_name||', '||r.first_name) ILIKE '%'||$2||'%'
@@ -599,7 +601,7 @@ router.get('/residents', async (req, res) => {
   for (const r of rows) {
     r.extraObj = rf.extraOf(r);
     r.ageDisplay = r.birthdate ? u.age(r.birthdate) : '—';
-    r.dupMatches = await db.q(
+    r.dupMatches = r.extraObj._dup_verified ? [] : await db.q(
       `SELECT d.id, d.sitio_id, d.first_name, d.middle_name, d.last_name, d.birthdate, d.status, s.name AS sitio, s.sitio_no
        FROM residents d LEFT JOIN sitios s ON s.id = d.sitio_id
        WHERE d.id <> $1 AND d.status <> 'archived'
@@ -709,6 +711,18 @@ router.post('/residents/bulk', async (req, res) => {
 
   if (!permitted.length) {
     u.flash(req, 'danger', u.SITIO_DENIED);
+    return res.redirect(back);
+  }
+
+  if (action === 'not_duplicate') {
+    for (const r of permitted) {
+      const ex = rf.extraOf(r);
+      ex._dup_verified = true;
+      ex._dup_verified_by = `${req.user.username} on ${u.today()}`;
+      await db.q('UPDATE residents SET extra=$1, updated_at=now() WHERE id=$2', [JSON.stringify(ex), r.id]);
+    }
+    await u.audit(req, 'confirmed not a duplicate', 'residents', null, `${permitted.length} record(s)`);
+    u.flash(req, 'success', `${permitted.length} record(s) marked as different people. Their duplicate flags are cleared.`);
     return res.redirect(back);
   }
 
@@ -1442,7 +1456,9 @@ async function renderImportMapping(req, res, token, entry, selectedSheet, extra 
   });
 }
 
-async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus, skipDuplicates) {
+const MISSING_NAME = '(missing)';
+
+async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus) {
   const allSitios = await sitioOptions();
   const sitioLookup = new Map();
   for (const s of allSitios) {
@@ -1499,13 +1515,11 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       if (!mapped.last_name) mapped.last_name = split.last_name;
     }
 
-    const firstName = u.clean(mapped.first_name);
-    const lastName = u.clean(mapped.last_name);
-    if (!firstName || !lastName) {
-      skipped++;
-      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: missing first or last name`);
-      continue;
-    }
+    // Completely empty rows are ignored; anything else is imported. A missing name is filled with
+    // "(missing)" and the person shows under Residents > Incomplete to be completed later.
+    if (!rawCells.length) continue;
+    const firstName = u.clean(mapped.first_name) || MISSING_NAME;
+    const lastName = u.clean(mapped.last_name) || MISSING_NAME;
 
     let sitioId = defaultSitioId;
     let unknownSitio = '';
@@ -1531,12 +1545,9 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
 
     const birthdate = u.checkBirthdate(normalizeImportDate(mapped.birthdate));
 
+    // The same person twice in the sheet is imported twice and flagged under Duplicates for staff to check.
     const fileKey = `${firstName.toLowerCase()}|${lastName.toLowerCase()}|${birthdate || ''}`;
-    if (seenInFile.has(fileKey)) {
-      skipped++;
-      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: duplicate inside spreadsheet (${firstName} ${lastName})`);
-      continue;
-    }
+    const repeatInFile = seenInFile.has(fileKey);
     seenInFile.add(fileKey);
 
     const duplicateMatch = await db.one(
@@ -1550,11 +1561,6 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       [firstName, lastName, birthdate]
     );
 
-    if (skipDuplicates && duplicateMatch) {
-      skipped++;
-      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: already exists (${firstName} ${lastName}, ID #${duplicateMatch.id})`);
-      continue;
-    }
 
     const extraObj = rf.fromForm(extraFields, rawExtra, {});
     if (!sitioId && unknownSitio) extraObj._sitio_from_import = unknownSitio.slice(0, 80);
@@ -1595,6 +1601,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       rowNum,
       rawCells,
       duplicateMatch,
+      repeatInFile,
       data: rowData,
     });
   }
@@ -1681,9 +1688,8 @@ router.post('/residents/import/commit', async (req, res) => {
   }
 
   const defaultStatus = ['active', 'pending'].includes(req.body.default_status) ? req.body.default_status : 'active';
-  const skipDuplicates = !!req.body.skip_duplicates;
 
-  const { items, skipped, skipReasons } = await buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus, skipDuplicates);
+  const { items, skipped, skipReasons } = await buildImportQueue(req, entry, mappings, defaultSitioId, defaultStatus);
 
   if (!items.length) {
     importStaging.delete(token);
@@ -1707,10 +1713,16 @@ router.post('/residents/import/commit', async (req, res) => {
 
   await u.audit(req, 'imported', 'resident', null, `${items.length} resident(s) from ${entry.fileName}`);
   const noSitio = items.filter((i) => !i.data.sitio_id).length;
-  const dupes = items.filter((i) => i.duplicateMatch).length;
+  // Rows that match someone already listed, plus every copy of a person who appears more than once in the sheet.
+  const keyOf = (d) => `${String(d.first_name).toLowerCase()}|${String(d.last_name).toLowerCase()}|${d.birthdate || ''}`;
+  const perKey = new Map();
+  items.forEach((i) => perKey.set(keyOf(i.data), (perKey.get(keyOf(i.data)) || 0) + 1));
+  const dupes = items.filter((i) => i.duplicateMatch || perKey.get(keyOf(i.data)) > 1).length;
+  const noName = items.filter((i) => i.data.first_name === MISSING_NAME || i.data.last_name === MISSING_NAME).length;
   const summary = `Imported ${items.length} resident${items.length === 1 ? '' : 's'}.` +
     (noSitio ? ` ${noSitio} have no sitio yet: they are flagged under Residents > Incomplete so you can add it later.` : '') +
-    (dupes ? ` ${dupes} look like residents already in the records: see Residents > Duplicates.` : '') +
+    (noName ? ` ${noName} have a missing name: see Residents > Incomplete.` : '') +
+    (dupes ? ` ${dupes} may be the same person as someone already listed: check them under Residents > Duplicates (merge, or mark "Not the same person").` : '') +
     (skipped ? ` Skipped ${skipped} row${skipped === 1 ? '' : 's'}${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : '');
   u.flash(req, 'success', summary);
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));
@@ -1908,7 +1920,7 @@ router.get('/residents/:id', async (req, res, next) => {
     mailReady,
     emergencyLine: require('../lib/emergency').contactLine(ecView),
     title: u.fullName(r), r, extras, placement: await placementOf(r),
-    documents, permits, incidents, history, account, duplicates, today: u.today(),
+    documents, permits, incidents, history, account, duplicates: rf.extraOf(r)._dup_verified ? [] : duplicates, dupVerified: !!rf.extraOf(r)._dup_verified, dupVerifiedBy: rf.extraOf(r)._dup_verified_by || '', today: u.today(),
     prevResident, nextResident,
     navPosition: posIdx !== -1 ? `${posIdx + 1} of ${orderedIds.length}` : null,
   });
@@ -2159,6 +2171,35 @@ router.post('/residents/:id/email', async (req, res, next) => {
     u.flash(req, 'danger', `The email was not sent: ${mailer.explain(err)}`);
   }
   res.redirect('/residents/' + id + '#contact');
+});
+
+// "Not the same person": staff or admin checked a possible duplicate and confirmed they are different
+// people. The flag is cleared on this record and on the records it was matched with. "Flag again" undoes it.
+router.post('/residents/:id/not-duplicate', async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const r = await db.one('SELECT id, first_name, last_name, birthdate, sitio_id, extra FROM residents WHERE id=$1', [id]);
+  if (!r) return next();
+  const back = u.clean(req.body.back) || '/residents/' + id;
+  if (!u.canEditModule(req.user, 'residents') || !u.canEditSitio(req.user, r.sitio_id)) return denyModule(req, res, back);
+  const undo = !!req.body.undo;
+  const matches = undo ? [] : await db.q(
+    `SELECT id, extra, sitio_id FROM residents WHERE id <> $1 AND status <> 'archived'
+       AND lower(trim(first_name)) = lower(trim($2)) AND lower(trim(last_name)) = lower(trim($3))
+       AND (coalesce($4::text,'')='' OR coalesce(birthdate,'')='' OR birthdate = $4::text)`,
+    [id, r.first_name, r.last_name, r.birthdate || null]);
+  const mark = async (row) => {
+    const ex = rf.extraOf(row);
+    if (undo) { delete ex._dup_verified; delete ex._dup_verified_by; }
+    else { ex._dup_verified = true; ex._dup_verified_by = `${req.user.username} on ${u.today()}`; }
+    await db.q('UPDATE residents SET extra=$1, updated_at=now() WHERE id=$2', [JSON.stringify(ex), row.id]);
+  };
+  await mark(r);
+  for (const m of matches) if (u.canEditSitio(req.user, m.sitio_id)) await mark(m);
+  await u.audit(req, undo ? 'flagged again as possible duplicate' : 'confirmed not a duplicate', 'resident', id, `${u.fullName(r)}${matches.length ? ' and ' + matches.length + ' matching record(s)' : ''}`);
+  u.flash(req, 'success', undo
+    ? `${u.fullName(r)} will be checked for duplicates again.`
+    : `Marked as a different person${matches.length ? ` (and the ${matches.length} matching record(s))` : ''}. The duplicate flag is cleared.`);
+  res.redirect(back);
 });
 
 /* ---------- Households and families ---------- */

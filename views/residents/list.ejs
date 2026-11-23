@@ -92,6 +92,11 @@
           <span class="small fw-semibold text-muted"><i class="fa-solid fa-tags me-1"></i>Bulk action:</span>
           <select class="form-select form-select-sm" name="bulk_action" id="bulkActionSelect" style="width:auto;">
             <option value="">— Choose bulk action —</option>
+            <% if (dupOnly) { %>
+              <optgroup label="Duplicates">
+                <option value="not_duplicate">Not the same person (clear duplicate flag)</option>
+              </optgroup>
+            <% } %>
             <optgroup label="Contact">
               <option value="send_sms">Send a text message to selected…</option>
               <option value="send_email">Send an email to selected…</option>
@@ -238,7 +243,7 @@
                   <div class="fw-semibold text-dark">
                     <%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %>
                   </div>
-                  <% const missing = [!r.sitio_id && 'No sitio', !r.birthdate && 'No birthdate', !r.sex && 'No sex'].filter(Boolean); %>
+                  <% const missing = [(r.first_name === '(missing)' || r.last_name === '(missing)') && 'Name missing', !r.sitio_id && 'No sitio', !r.birthdate && 'No birthdate', !r.sex && 'No sex'].filter(Boolean); %>
                   <% if (r.status === 'pending' || (r.dupMatches && r.dupMatches.length) || !canEdit(r.sitio_id) || missing.length) { %>
                     <div class="small mt-1">
                       <% if (r.status === 'pending') { %><span class="badge text-bg-danger me-1">Pending</span><% } %>

@@ -73,6 +73,11 @@
   </div>
 </div>
 
+<% if (locals.dupVerified) { %>
+  <div class="small text-muted mb-2"><i class="fa-solid fa-user-check me-1"></i>Checked: not the same person as other records with this name<%= dupVerifiedBy ? ' (' + dupVerifiedBy + ')' : '' %>.
+    <% if (editable) { %><form method="post" action="/residents/<%= r.id %>/not-duplicate" class="d-inline"><input type="hidden" name="undo" value="1"><button class="btn btn-link btn-sm p-0 align-baseline">Flag again</button></form><% } %>
+  </div>
+<% } %>
 <% if (duplicates && duplicates.length) { %>
   <div class="alert alert-warning">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -80,9 +85,9 @@
         <strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Duplicate Record<%= duplicates.length > 1 ? 's' : '' %> Found</strong>
         <p class="mb-2 small">Another record in the database has the same name. Verify whether this is the same person and merge their records, or override if they are distinct individuals.</p>
       </div>
-      <% if (editable && r.remarks && r.remarks.includes('POSSIBLE MATCH')) { %>
-        <form method="post" action="/residents/<%= r.id %>/dismiss-match">
-          <button class="btn btn-sm btn-outline-dark">Override (Different Person)</button>
+      <% if (editable) { %>
+        <form method="post" action="/residents/<%= r.id %>/not-duplicate" onsubmit="return confirm('Confirm these are different people? The duplicate flag will be cleared.')">
+          <button class="btn btn-sm btn-outline-dark"><i class="fa-solid fa-user-check me-1"></i>Not the same person</button>
         </form>
       <% } %>
     </div>
