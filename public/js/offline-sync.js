@@ -410,6 +410,7 @@
         barangay: data.barangay || {},
         letterhead: data.letterhead || null,
         templates: data.templates || [],
+        events: data.events || [],
         user: data.user || {},
         custom_fields: data.custom_fields || [],
         counts: {
@@ -423,6 +424,7 @@
         try {
           const cache = await caches.open('bims-offline-v3');
           await cache.add('/offline-app');
+          await cache.add('/events/scan').catch(() => {});
         } catch (e) { /* ignore */ }
       }
 

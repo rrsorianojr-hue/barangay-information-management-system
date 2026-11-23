@@ -90,6 +90,28 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
     // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Events and QR attendance (scanned online or offline, synced later).
+    `CREATE TABLE IF NOT EXISTS events (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT,
+      event_date TEXT,
+      start_time TEXT,
+      end_time TEXT,
+      venue TEXT,
+      active BOOLEAN DEFAULT true,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS event_attendance (
+      id SERIAL PRIMARY KEY,
+      event_id INT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      resident_id INT NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+      scanned_at TIMESTAMPTZ DEFAULT now(),
+      method TEXT DEFAULT 'qr',
+      recorded_by INT REFERENCES users(id) ON DELETE SET NULL,
+      UNIQUE (event_id, resident_id)
+    )`,
     // Templates may use any category (Forms & Templates library), not only certificate/permit.
     'ALTER TABLE templates DROP CONSTRAINT IF EXISTS templates_category_check',
     `CREATE TABLE IF NOT EXISTS form_layouts (

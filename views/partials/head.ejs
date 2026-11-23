@@ -37,7 +37,7 @@
 </nav>
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
-  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'permits', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/website': 'cms', '/committees': 'cms' };
+  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'permits', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/website': 'cms', '/committees': 'cms' };
   const navOk = (href) => !NAV_MODULE[href] || canViewModule(NAV_MODULE[href]);
   const sections = [
     ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
@@ -45,6 +45,7 @@
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],
     ['Operations', [
       ['/offline-app', 'fa-mobile-screen-button', 'Offline Field App'],
+      ['/events', 'fa-calendar-check', 'Events & Attendance'],
       ...(canAccessSensitiveModule('health') ? [['/health', 'fa-heart-pulse', 'Health & disease cases']] : []),
       ['/inventory', 'fa-boxes-stacked', 'Supplies & equipment'],
     ]],

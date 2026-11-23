@@ -72,9 +72,36 @@
   </div>
 
   <div class="col-lg-5">
+    <div class="card mb-4 border-primary">
+      <div class="card-header fw-semibold d-flex justify-content-between">
+        <span><i class="fa-solid fa-paper-plane me-1"></i> 2a. Brevo email (recommended)</span>
+        <span class="badge <%= mailProvider === 'brevo' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'brevo' ? 'In use' : (brevoSet ? 'Saved' : 'Not connected') %></span>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted">Works on Render's free plan, which blocks normal email (Gmail SMTP) connections. Free: about 300 emails a day.</p>
+        <ol class="small text-muted">
+          <li>Sign up at <b>brevo.com</b> (free) with the barangay email.</li>
+          <li>Go to <b>Senders, Domains &amp; Dedicated IPs &rsaquo; Senders</b> and add/verify the barangay email as a sender.</li>
+          <li>Go to <b>SMTP &amp; API &rsaquo; API Keys</b>, create a key and paste it below.</li>
+        </ol>
+        <form method="post" action="/newsletter/brevo">
+          <label class="form-label small mb-0">Brevo API key</label>
+          <input type="password" name="brevo_key" class="form-control form-control-sm mb-2" autocomplete="off" placeholder="<%= brevoSet ? 'Saved. Leave blank to keep it.' : 'xkeysib-...' %>">
+          <div class="row g-2">
+            <div class="col-7"><label class="form-label small mb-0">Sender email (verified in Brevo)</label><input name="sender_email" type="email" class="form-control form-control-sm" value="<%= settings.mail_sender_email || settings.smtp_user || '' %>"></div>
+            <div class="col-5"><label class="form-label small mb-0">Sender name</label><input name="sender_name" class="form-control form-control-sm" value="<%= settings.mail_sender_name || ('Barangay ' + (settings.barangay || '')) %>"></div>
+          </div>
+          <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-sm btn-primary">Save Brevo</button>
+            <% if (brevoSet) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1">Remove</button><% } %>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div class="card mb-4">
       <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-solid fa-envelope me-1"></i> 2. Connected email</span>
+        <span><i class="fa-solid fa-envelope me-1"></i> 2b. Gmail / email server (may not work on Render free)</span>
         <span class="badge <%= smtpReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smtpReady ? 'Connected' : 'Not connected' %></span>
       </div>
       <div class="card-body">
@@ -131,6 +158,22 @@
 </div>
 
 <script>
+document.getElementById('aiDraft').addEventListener('click', (e) => {
+  e.stopImmediatePropagation();
+  const form = document.getElementById('newsletterForm');
+  const wrap = form.querySelector('.rich-wrap');
+  const editor = wrap.querySelector('.editor');
+  window.BimsAiGuide.open({
+    anchor: wrap,
+    section: 'Newsletter email to residents',
+    label: 'Email message' + (form.subject.value ? ' about: ' + form.subject.value : ''),
+    long: true,
+    html: true,
+    getContext: () => ({ Subject: form.subject.value }),
+    getCurrent: () => editor.innerText,
+    apply: (html) => { editor.innerHTML = html; form.message.value = html; },
+  });
+}, true);
 document.getElementById('aiDraft').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   const form = document.getElementById('newsletterForm');

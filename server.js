@@ -114,6 +114,7 @@ async function main() {
 
   app.use(u.requireStaff, require('./routes/printing'));
   app.use(u.requireStaff, require('./routes/forms'));
+  app.use(u.requireStaff, require('./routes/events'));
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
   app.use(u.requireStaff, require('./routes/offline-sync'));

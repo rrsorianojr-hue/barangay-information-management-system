@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div><h1 class="mb-0">Events &amp; Attendance</h1><span class="text-muted small">Create an event, then scan residents' Barangay ID or e-ID QR codes to record attendance, even without internet.</span></div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="/events/scan"><i class="fa-solid fa-qrcode me-1"></i>Open scanner</a>
+    <a class="btn btn-primary" href="/events/new"><i class="fa-solid fa-plus me-1"></i>New event</a>
+  </div>
+</div>
+<div class="card table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Event</th><th>Date</th><th>Venue</th><th class="text-end">Attendees</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach((e) => { %>
+        <tr>
+          <td><a href="/events/<%= e.id %>" class="fw-semibold"><%= e.title %></a><% if (!e.active) { %> <span class="badge text-bg-secondary">closed</span><% } %></td>
+          <td class="text-nowrap"><%= e.event_date ? fmtDate(e.event_date) : '—' %><%= e.start_time ? ' · ' + e.start_time : '' %></td>
+          <td><%= e.venue || '—' %></td>
+          <td class="text-end fw-semibold"><%= e.attendees %></td>
+          <td class="text-end text-nowrap"><a class="btn btn-sm btn-primary" href="/events/scan?event=<%= e.id %>"><i class="fa-solid fa-qrcode me-1"></i>Scan</a></td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No events yet. Click "New event".</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/foot') %>

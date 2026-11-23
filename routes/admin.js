@@ -21,6 +21,7 @@ const SUBSECTION_MODULES = [
   { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
   { key: 'health', label: 'Confidential Health Registry' },
   { key: 'inventory', label: 'Supplies & Equipment Inventory' },
+  { key: 'events', label: 'Events & Attendance' },
   { key: 'concerns', label: 'Community Concerns & Feedback' },
   { key: 'printing', label: 'Centralized Printing & Reports' },
   { key: 'cms', label: 'Website & Announcements CMS' },
@@ -644,18 +645,8 @@ router.post('/settings/statutes/:id/delete', async (req, res) => {
 const privateSetting = async (key) => ((await db.one('SELECT value FROM settings WHERE key=$1', [key])) || {}).value || '';
 const saveSetting = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
 
-async function mailConfig(settings) {
-  const pass = await privateSetting('_smtp_pass');
-  const host = settings.smtp_host || '';
-  const user = settings.smtp_user || '';
-  if (!host || !user || !pass) return null;
-  const port = Number(settings.smtp_port) || 587;
-  return {
-    transport: { host, port, secure: port === 465, auth: { user, pass } },
-    from: settings.smtp_from || `"Barangay ${settings.barangay || 'Office'}" <${user}>`,
-    user,
-  };
-}
+const mailer = require('../lib/mailer');
+const mailConfig = (settings) => mailer.config(settings);
 
 const newsletterHtml = (settings, subject, message, isHtml) => `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;margin:auto;">
   <h2 style="margin-bottom:8px;">${u.esc(subject)}</h2>
@@ -677,6 +668,8 @@ router.get('/newsletter', async (req, res) => {
     emailCount,
     sitioCounts: Object.fromEntries(bySitio.map((r) => [r.sitio_id, r.n])),
     smtpReady: !!(await mailConfig(res.locals.settings || {})),
+    mailProvider: ((await mailConfig(res.locals.settings || {})) || {}).provider || '',
+    brevoSet: !!(await privateSetting('_brevo_api_key')),
     smtpPassSet: !!(await privateSetting('_smtp_pass')),
     fbPageId: await privateSetting('_fb_page_id'),
     fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
@@ -696,23 +689,36 @@ router.post('/newsletter/email-settings', async (req, res) => {
   res.redirect('/newsletter');
 });
 
+router.post('/newsletter/brevo', async (req, res) => {
+  if (req.body.remove) {
+    await db.q("DELETE FROM settings WHERE key='_brevo_api_key'");
+    u.flash(req, 'success', 'Brevo disconnected.');
+    return res.redirect('/newsletter');
+  }
+  const key = String(req.body.brevo_key || '').trim();
+  if (key) await saveSetting('_brevo_api_key', key);
+  await saveSetting('mail_sender_email', String(req.body.sender_email || '').trim());
+  await saveSetting('mail_sender_name', String(req.body.sender_name || '').trim());
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  await u.audit(req, 'updated', 'settings', null, 'Brevo email connection');
+  u.flash(req, 'success', 'Brevo saved. Click "Send test" to check it.');
+  res.redirect('/newsletter');
+});
+
 router.post('/newsletter/test-email', async (req, res) => {
   const settings = await u.getSettings();
   const cfg = await mailConfig(settings);
   if (!cfg) {
-    u.flash(req, 'danger', 'Fill in the email server, username and app password first.');
+    u.flash(req, 'danger', 'Connect an email first: Brevo (recommended) or the Gmail / email server settings.');
     return res.redirect('/newsletter');
   }
-  const to = String(req.body.to || '').trim() || cfg.user;
+  const to = String(req.body.to || '').trim() || cfg.senderEmail;
   try {
-    const nodemailer = require('nodemailer');
-    await nodemailer.createTransport(cfg.transport).sendMail({
-      from: cfg.from, to, subject: 'Test email from the barangay system',
-      text: 'The barangay newsletter email connection works.',
-    });
-    u.flash(req, 'success', `Test email sent to ${to}.`);
+    await mailer.send(cfg, { to: [to], subject: 'Test email from the barangay system', text: 'The barangay newsletter email connection works.', html: '<p>The barangay newsletter email connection works.</p>' });
+    u.flash(req, 'success', `Test email sent to ${to} using ${cfg.provider === 'brevo' ? 'Brevo' : 'the email server'}. Check the inbox (and spam folder).`);
   } catch (err) {
-    u.flash(req, 'danger', `The test email failed: ${err.message}`);
+    console.error('Test email failed: ' + err.message);
+    u.flash(req, 'danger', `The test email failed: ${mailer.explain(err)} (details: ${String(err.message).slice(0, 160)})`);
   }
   res.redirect('/newsletter');
 });
@@ -782,9 +788,18 @@ router.post('/newsletter', files.upload, async (req, res) => {
       if (!recipients.length) {
         results.push('No active residents with an email address matched.');
       } else {
-        const nodemailer = require('nodemailer');
-        const transporter = nodemailer.createTransport({ ...cfg.transport, pool: true, maxConnections: 2 });
-        const html = newsletterHtml(settings, subject, messageHtml, true);
+        let bodyHtml = messageHtml;
+        let inlineParts = inline;
+        if (cfg.provider === 'brevo' && inline.length) {
+          // Brevo: pictures are shown from the website instead of being attached inside the email.
+          const base = `${req.protocol}://${req.get('host')}`;
+          for (const part of inline) {
+            const id = await files.save({ originalname: part.filename, mimetype: part.contentType, size: part.content.length, buffer: part.content }, { kind: 'image', isPublic: true });
+            bodyHtml = bodyHtml.split(`cid:${part.cid}`).join(`${base}/files/${id}`);
+          }
+          inlineParts = [];
+        }
+        const html = newsletterHtml(settings, subject, bodyHtml, true);
         // Send in small BCC batches so mail providers accept it and addresses stay hidden.
         const BATCH = 40;
         let sent = 0;
@@ -792,13 +807,14 @@ router.post('/newsletter', files.upload, async (req, res) => {
         for (let i = 0; i < recipients.length; i += BATCH) {
           const batch = recipients.slice(i, i + BATCH).map((r) => r.email);
           try {
-            await transporter.sendMail({ from: cfg.from, to: cfg.from, bcc: batch, subject, text: message, html, attachments: [...inline, ...attached] });
+            await mailer.send(cfg, { to: [cfg.senderEmail], bcc: batch, subject, text: message, html, attachments: [...inlineParts, ...attached] });
             sent += batch.length;
           } catch (err) {
-            errors.push(err.message);
+            console.error('Newsletter batch failed: ' + err.message);
+            errors.push(mailer.explain(err));
+            if (sent === 0 && errors.length >= 1) break; // the first batch failed: the rest would fail the same way
           }
         }
-        transporter.close();
         results.push(`Email sent to ${sent} of ${recipients.length} resident address(es).`);
         if (errors.length) {
           failed = true;

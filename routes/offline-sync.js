@@ -97,14 +97,14 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       ? await db.q(`
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                  citizenship, occupation, phone, email, address, purok, sitio_id, household_id,
-                 relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, updated_at
+                 relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
         `)
       : (allowedSitios.length
           ? await db.q(`
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
                      citizenship, occupation, phone, email, address, purok, sitio_id, household_id,
-                     relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, updated_at
+                     relation_to_head, voter, is_pwd, is_4ps, status, remarks, extra, barangay_id_no, updated_at
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
             `)
           : []);
@@ -121,6 +121,11 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       }
     }
 
+    // Open events for the attendance scanner (recent and upcoming).
+    let events = [];
+    if (u.canViewModule(req.user, 'events')) {
+      events = await db.q("SELECT id, title, event_date, start_time, venue FROM events WHERE coalesce(active,true) ORDER BY event_date DESC NULLS LAST, id DESC LIMIT 100");
+    }
     const customFields = await fields.active();
     const settings = await u.getSettings();
     // Same title, signatories and fonts as the online print of each template.
@@ -151,6 +156,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       },
       letterhead: offlineLetterhead,
       templates,
+      events,
       user: {
         id: req.user.id,
         username: req.user.username,
@@ -317,6 +323,16 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           });
           await u.audit(req, 'synced offline', 'household', row.id, hhNo);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
+
+        } else if (type === 'attendance') {
+          if (!u.canViewModule(req.user, 'events')) throw new Error('No permission to record attendance.');
+          const out = await require('../lib/events').record({
+            eventId: payload.event_id, code: payload.code, residentId: payload.resident_id,
+            scannedAt: payload.scanned_at, userId: req.user.id, method: payload.method,
+          });
+          if (!out.ok) throw new Error(out.error);
+          await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.event.id, username: req.user.username });
+          results.push({ client_uuid: uuid, ok: true, server_id: out.event.id, duplicate: out.duplicate });
 
         } else if (type === 'incident_create') {
           if (!u.canEditModule(req.user, 'incidents')) throw new Error('No permission to record blotter/incidents.');
