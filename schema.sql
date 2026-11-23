@@ -193,8 +193,8 @@ CREATE TABLE IF NOT EXISTS content (
   CONSTRAINT valid_json CHECK (data::text ~ '^\{.*\}$')
 );
 CREATE INDEX IF NOT EXISTS content_type_idx ON content(type);
--- JSONB operator class for efficient key/value lookups
-CREATE INDEX IF NOT EXISTS content_data_idx ON content USING GIN (data jsonb_path_ops);
+-- GIN index for efficient JSONB key/value lookups (default operator class)
+CREATE INDEX IF NOT EXISTS content_data_idx ON content USING GIN (data);
 
 CREATE TABLE IF NOT EXISTS feedback (
   id SERIAL PRIMARY KEY,
