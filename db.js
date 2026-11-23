@@ -90,6 +90,16 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
     // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Recycle bin: deleted templates and uploaded forms are kept 30 days and can be restored.
+    `CREATE TABLE IF NOT EXISTS recycle_bin (
+      id SERIAL PRIMARY KEY,
+      kind TEXT NOT NULL,
+      item_id INT,
+      name TEXT,
+      data TEXT,
+      deleted_by INT REFERENCES users(id) ON DELETE SET NULL,
+      deleted_at TIMESTAMPTZ DEFAULT now()
+    )`,
     // Blood type (optional), shown on the Barangay ID.
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS blood_type TEXT',
     // Alerts and announcements shown inside the resident portal (no email limit).

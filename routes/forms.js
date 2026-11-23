@@ -78,6 +78,7 @@ router.get('/forms-library', async (req, res) => {
     const original = /"original_layout":true/.test(t.layout || '');
     items.push({
       kind: original ? 'Word form' : (String(t.category).toLowerCase() === 'permit' ? 'Permit template' : 'Certificate template'),
+      type: original ? 'uploaded' : (String(t.category).toLowerCase() === 'permit' ? 'permit' : 'certificate'),
       ref: 'template:' + t.id, name: t.name, category: templateCategory(t, cats), subcategory: t.subcategory || '',
       open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: original || String(t.category).toLowerCase() !== 'permit' ? `/documents/new?template=${t.id}` : `/permits/new?template=${t.id}`,
       active: t.active !== false,
@@ -85,20 +86,61 @@ router.get('/forms-library', async (req, res) => {
   }
   for (const f of await db.q('SELECT id, name, category, subcategory, active FROM form_layouts ORDER BY name')) {
     items.push({
-      kind: 'Uploaded form (original look)', ref: 'layout:' + f.id, name: f.name, category: f.category || 'Others', subcategory: f.subcategory || '',
+      kind: 'Uploaded form (original look)', type: 'uploaded', ref: 'layout:' + f.id, name: f.name, category: f.category || 'Others', subcategory: f.subcategory || '',
       open: `/forms-library/layout/${f.id}/print`, edit: `/forms-library/layout/${f.id}/edit`, use: `/forms-library/layout/${f.id}/print`, active: f.active !== false,
     });
   }
   const kpCat = cats.find((c) => /kp|lupon/i.test(c.name));
   if (kpCat) {
     for (const [key, m] of Object.entries(kp.KP_ADMIN_FORMS)) {
-      items.push({ kind: 'Official KP form', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[0] || '', open: `/barangay-forms/kp/${key}`, use: `/barangay-forms/kp/${key}` });
+      items.push({ kind: 'Official KP form', type: 'kp', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[0] || '', open: `/barangay-forms/kp/${key}`, use: `/barangay-forms/kp/${key}` });
     }
     for (const m of Object.values(kp.KP_CASE_FORMS)) {
-      items.push({ kind: 'Official KP form (from a case)', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[1] || '', open: '/incidents', use: '/incidents' });
+      items.push({ kind: 'Official KP form (from a case)', type: 'kp', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[1] || '', open: '/incidents', use: '/incidents' });
     }
   }
-  res.render('forms/library', { title: 'Forms & Templates', cats, items, isAdmin: req.user.role === 'admin' });
+  res.render('forms/library', { title: 'Forms & Templates', cats, items, isAdmin: req.user.role === 'admin', binCount: await require('../lib/recycle').count() });
+});
+
+// Tick several templates / uploaded forms and move them to the Recycle bin at once.
+router.post('/forms-library/bulk-delete', u.requireAdmin, async (req, res) => {
+  const recycle = require('../lib/recycle');
+  const refs = [].concat(req.body.refs || []).join(',').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 500);
+  let moved = 0;
+  const problems = [];
+  for (const ref of refs) {
+    const [kind, idText] = ref.split(':');
+    const out = await recycle.trash(kind, u.toInt(idText), req.user.id);
+    if (out.ok) moved++;
+    else problems.push(out.error);
+  }
+  await u.audit(req, 'deleted', 'forms and templates', null, `${moved} item(s) to Recycle bin`);
+  u.flash(req, problems.length ? 'warning' : 'success', `${moved} item(s) moved to the Recycle bin. You can restore them within 30 days.${problems.length ? ' Not moved: ' + problems.slice(0, 3).join(' ') : ''}`);
+  res.redirect('/forms-library');
+});
+
+router.get('/forms-library/bin', u.requireAdmin, async (req, res) => {
+  const recycle = require('../lib/recycle');
+  res.render('forms/bin', { title: 'Recycle bin', rows: await recycle.list(), keepDays: recycle.KEEP_DAYS });
+});
+
+router.post('/forms-library/bin/restore', u.requireAdmin, async (req, res) => {
+  const recycle = require('../lib/recycle');
+  const ids = [].concat(req.body.ids || []).join(',').split(',').map((x) => u.toInt(x)).filter(Boolean);
+  let n = 0;
+  for (const id of ids) if ((await recycle.restore(id)).ok) n++;
+  await u.audit(req, 'restored', 'forms and templates', null, `${n} item(s) from Recycle bin`);
+  u.flash(req, 'success', `${n} item(s) restored to Forms & Templates.`);
+  res.redirect('/forms-library/bin');
+});
+
+router.post('/forms-library/bin/delete', u.requireAdmin, async (req, res) => {
+  const recycle = require('../lib/recycle');
+  const ids = req.body.all ? (await recycle.list()).map((r) => r.id) : [].concat(req.body.ids || []).join(',').split(',').map((x) => u.toInt(x)).filter(Boolean);
+  for (const id of ids) await recycle.purge(id);
+  await u.audit(req, 'deleted for good', 'forms and templates', null, `${ids.length} item(s) from Recycle bin`);
+  u.flash(req, 'success', `${ids.length} item(s) deleted for good.`);
+  res.redirect('/forms-library/bin');
 });
 
 router.post('/forms-library/categories', u.requireAdmin, async (req, res) => {
@@ -299,10 +341,10 @@ router.post('/forms-library/layout/:id', express.json({ limit: '1mb' }), layoutO
 
 router.post('/forms-library/layout/:id/delete', u.requireAdmin, layoutOr404, async (req, res, next) => {
   if (!req.layout) return next();
-  await db.q('DELETE FROM form_layouts WHERE id=$1', [req.layout.id]);
-  await files.remove(req.layout.pagesList.map((p) => p.file));
-  await u.audit(req, 'deleted', 'form layout', req.layout.id, req.layout.name);
-  u.flash(req, 'success', 'Form deleted.');
+  // Goes to the Recycle bin (kept 30 days with its page images, can be restored).
+  await require('../lib/recycle').trash('layout', req.layout.id, req.user.id);
+  await u.audit(req, 'deleted', 'form layout', req.layout.id, req.layout.name + ' (to Recycle bin)');
+  u.flash(req, 'success', `"${req.layout.name}" was moved to the Recycle bin. You can restore it within 30 days.`);
   res.redirect('/forms-library');
 });
 

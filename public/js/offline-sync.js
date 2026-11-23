@@ -411,6 +411,9 @@
         letterhead: data.letterhead || null,
         templates: data.templates || [],
         events: data.events || [],
+        org_categories: data.org_categories || [],
+        relationships: data.relationships || [],
+        sms_ready: !!data.sms_ready,
         user: data.user || {},
         custom_fields: data.custom_fields || [],
         counts: {
@@ -422,7 +425,7 @@
 
       if ('caches' in window) {
         try {
-          const cache = await caches.open('bims-offline-v4');
+          const cache = await caches.open('bims-offline-v5');
           await cache.add('/offline-app');
           await cache.add('/events/scan').catch(() => {});
           await cache.add('https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js').catch(() => {});

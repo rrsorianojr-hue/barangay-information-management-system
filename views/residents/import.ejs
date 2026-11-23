@@ -84,7 +84,7 @@
       <div class="col-md-4">
         <label class="form-label small fw-semibold mb-1">Default Sitio (when Sitio column is blank or unmapped)</label>
         <select class="form-select form-select-sm" name="default_sitio_id">
-          <option value="">— Leave blank —</option>
+          <option value="">— Leave blank (add the sitio later; flagged as Incomplete) —</option>
           <% sitios.forEach(s => { %>
             <option value="<%= s.id %>"><%= s.name %></option>
           <% }) %>
@@ -99,8 +99,8 @@
       </div>
       <div class="col-md-4 d-flex align-items-end">
         <div class="form-check mb-1">
-          <input class="form-check-input" type="checkbox" name="skip_duplicates" value="1" id="skipDup" checked>
-          <label class="form-check-label small" for="skipDup">Skip duplicate names with same birthdate</label>
+          <input class="form-check-input" type="checkbox" name="skip_duplicates" value="1" id="skipDup">
+          <label class="form-check-label small" for="skipDup">Skip people already in the records <span class="text-muted">(unticked: they are imported and flagged under Duplicates)</span></label>
         </div>
       </div>
     </div>

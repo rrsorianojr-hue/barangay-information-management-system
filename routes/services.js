@@ -320,20 +320,15 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [id]);
   if (!t) return next();
 
-  const pendingReq = await db.one("SELECT count(*)::int n FROM requests WHERE template_id=$1 AND status='pending'", [id]);
-  if (pendingReq && pendingReq.n > 0) {
-    u.flash(req, 'danger', `Cannot delete "${t.name}" because there are ${pendingReq.n} pending online request(s) using it. Process those requests first.`);
-    return res.redirect('/templates');
+  // Goes to the Recycle bin (kept 30 days, can be restored).
+  const out = await require('../lib/recycle').trash('template', id, req.user.id);
+  if (!out.ok) {
+    u.flash(req, 'danger', `Cannot delete: ${out.error}`);
+    return res.redirect('/forms-library');
   }
-
-  await db.q('UPDATE documents SET template_id=NULL WHERE template_id=$1', [id]);
-  await db.q('UPDATE requests SET template_id=NULL WHERE template_id=$1', [id]);
-  await db.q('UPDATE permits SET template_id=NULL WHERE template_id=$1', [id]);
-  await db.q('DELETE FROM templates WHERE id=$1', [id]);
-
-  await u.audit(req, 'deleted', 'template', id, t.name);
-  u.flash(req, 'success', `Template "${t.name}" deleted.`);
-  res.redirect('/templates');
+  await u.audit(req, 'deleted', 'template', id, t.name + ' (to Recycle bin)');
+  u.flash(req, 'success', `"${t.name}" was moved to the Recycle bin. You can restore it within 30 days.`);
+  res.redirect('/forms-library');
 });
 
 /* ---------- Documents ---------- */

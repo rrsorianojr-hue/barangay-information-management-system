@@ -23,7 +23,7 @@
 <ul class="nav nav-tabs mb-3">
   <% statuses.forEach(s => { %>
     <li class="nav-item">
-      <a class="nav-link <%= status === s && !dupOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
+      <a class="nav-link <%= status === s && !dupOnly && !locals.incompleteOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
         <%= statusLabel[s] %>
         <% if (s === 'pending' && pendingCount > 0) { %>
           <span class="badge text-bg-danger ms-1"><%= pendingCount %></span>
@@ -39,12 +39,21 @@
       <% } %>
     </a>
   </li>
+  <li class="nav-item">
+    <a class="nav-link <%= locals.incompleteOnly ? 'active' : '' %>" href="/residents?incomplete=1<%= sitio ? '&sitio=' + sitio : '' %>" title="No sitio, birthdate or sex yet">
+      <i class="fa-solid fa-circle-exclamation text-danger me-1"></i>Incomplete
+      <% if (locals.incompleteCount > 0) { %>
+        <span class="badge text-bg-danger ms-1"><%= incompleteCount %></span>
+      <% } %>
+    </a>
+  </li>
 </ul>
 
 <!-- Search & Sitio Filter (with Cross-Sitio Search for Staff) -->
 <form class="row g-2 mb-3 align-items-center" method="get" action="/residents">
   <input type="hidden" name="status" value="<%= status %>">
   <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %>
+  <% if (locals.incompleteOnly) { %><input type="hidden" name="incomplete" value="1"><% } %>
   <div class="col-sm-6 col-lg-4">
     <input class="form-control" name="q" value="<%= search %>" placeholder="Search name, landmark, or household no.">
   </div>
@@ -229,9 +238,12 @@
                   <div class="fw-semibold text-dark">
                     <%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %>
                   </div>
-                  <% if (r.status === 'pending' || (r.dupMatches && r.dupMatches.length) || !canEdit(r.sitio_id)) { %>
+                  <% const missing = [!r.sitio_id && 'No sitio', !r.birthdate && 'No birthdate', !r.sex && 'No sex'].filter(Boolean); %>
+                  <% if (r.status === 'pending' || (r.dupMatches && r.dupMatches.length) || !canEdit(r.sitio_id) || missing.length) { %>
                     <div class="small mt-1">
                       <% if (r.status === 'pending') { %><span class="badge text-bg-danger me-1">Pending</span><% } %>
+                      <% missing.forEach((m) => { %><span class="badge text-bg-light text-danger border border-danger-subtle me-1"><i class="fa-solid fa-circle-exclamation"></i> <%= m %></span><% }) %>
+                      <% if (!r.sitio_id && r.extraObj && r.extraObj._sitio_from_import) { %><span class="text-muted me-1">(sheet said "<%= r.extraObj._sitio_from_import %>")</span><% } %>
                       <% if (r.dupMatches && r.dupMatches.length) { %><span class="badge text-bg-warning text-dark me-1"><i class="fa-solid fa-triangle-exclamation"></i> Duplicate</span><% } %>
                       <% if (!canEdit(r.sitio_id)) { %><span class="badge text-bg-light text-dark border"><%= r.sitio || 'Other Sitio' %></span><% } %>
                     </div>
@@ -247,7 +259,7 @@
         </table>
       </div>
 
-      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&cross=${crossSearch ? '1' : ''}&page=${p}`; %>
+      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&incomplete=${locals.incompleteOnly ? '1' : ''}&cross=${crossSearch ? '1' : ''}&page=${p}`; %>
         <div class="d-flex justify-content-between align-items-center mt-3">
           <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
           <span class="text-muted">Page <%= page %> of <%= pages %></span>

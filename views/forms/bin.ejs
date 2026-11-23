@@ -1,0 +1,47 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <a class="small" href="/forms-library">&larr; Forms &amp; Templates</a>
+    <h1 class="mb-0">Recycle bin</h1>
+    <span class="text-muted small">Deleted templates and uploaded forms stay here for <%= keepDays %> days. Restore puts them back exactly as they were.</span>
+  </div>
+  <% if (rows.length) { %>
+    <form method="post" action="/forms-library/bin/delete" onsubmit="return confirm('Delete everything in the Recycle bin for good? This cannot be undone.')">
+      <input type="hidden" name="all" value="1">
+      <button class="btn btn-outline-danger"><i class="fa-solid fa-trash me-1"></i>Empty Recycle bin</button>
+    </form>
+  <% } %>
+</div>
+
+<% if (!rows.length) { %>
+  <div class="card p-4 text-center text-muted">The Recycle bin is empty.</div>
+<% } else { %>
+  <form method="post" id="binForm">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="binAll"> Select all</label>
+      <button class="btn btn-sm btn-primary" formaction="/forms-library/bin/restore"><i class="fa-solid fa-rotate-left me-1"></i>Restore selected</button>
+      <button class="btn btn-sm btn-outline-danger" formaction="/forms-library/bin/delete" onclick="return confirm('Delete the selected items for good? This cannot be undone.')">Delete selected for good</button>
+    </div>
+    <div class="card table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:28px"></th><th>Name</th><th>Type</th><th>Deleted</th><th>Kept for</th></tr></thead>
+        <tbody>
+          <% rows.forEach((r) => { %>
+            <tr>
+              <td><input class="form-check-input bin-pick" type="checkbox" name="ids" value="<%= r.id %>" aria-label="Select <%= r.name %>"></td>
+              <td class="fw-semibold"><%= r.name %></td>
+              <td><span class="badge text-bg-light border"><%= r.label %></span></td>
+              <td class="small text-nowrap"><%= fmtDate(r.deleted_at, true) %><%= r.username ? ' · ' + r.username : '' %></td>
+              <td class="small"><%= r.daysLeft %> more day<%= r.daysLeft === 1 ? '' : 's' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </form>
+  <script>
+    document.getElementById('binAll').addEventListener('change', (e) => document.querySelectorAll('.bin-pick').forEach((c) => { c.checked = e.target.checked; }));
+    document.getElementById('binForm').addEventListener('submit', (e) => { if (!document.querySelector('.bin-pick:checked')) { e.preventDefault(); alert('Tick at least one item.'); } });
+  </script>
+<% } %>
+<%- include('../partials/foot') %>

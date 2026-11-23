@@ -6,7 +6,7 @@
     <% if (t.id) { %>
       <a class="btn btn-outline-primary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye me-1"></i>Preview</a>
     <% } %>
-    <a class="btn btn-outline-secondary" href="/templates">All templates</a>
+    <a class="btn btn-outline-secondary" href="/forms-library">Forms &amp; Templates</a>
   </div>
 </div>
 
@@ -126,7 +126,7 @@
     <div class="d-flex flex-wrap gap-2">
       <button class="btn btn-primary">Save template</button>
       <button class="btn btn-outline-primary" name="after" value="preview">Save and preview</button>
-      <a class="btn btn-link" href="/templates">Cancel</a>
+      <a class="btn btn-link" href="/forms-library">Cancel</a>
     </div>
     <% if (t.id) { %>
       <button type="submit" form="deleteTemplateForm" class="btn btn-outline-danger"><i class="fa-solid fa-trash me-1"></i>Delete template</button>
@@ -180,7 +180,7 @@
 </script>
 
 <% if (t.id) { %>
-  <form id="deleteTemplateForm" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing issued documents will be kept, but this template will be removed.');"></form>
+  <form id="deleteTemplateForm" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing issued documents will be kept, and the template goes to the Recycle bin (restorable for 30 days).');"></form>
 <% } %>
 
 <script>

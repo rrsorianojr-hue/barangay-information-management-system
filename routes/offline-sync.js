@@ -168,6 +168,10 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       households,
       residents,
       custom_fields: customFields,
+      // Organizations for the membership boxes, relationships for the emergency contact, and texting status.
+      org_categories: require('../lib/stats').orgCategories(settings.org_categories),
+      relationships: require('../lib/emergency').RELATIONSHIPS,
+      sms_ready: !!(await require('../lib/sms').config(settings)),
     });
   } catch (err) {
     console.error('Offline bootstrap error:', err);
@@ -201,6 +205,18 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
       }
 
       try {
+        // Organizations and emergency contact typed in the field app go into the resident's extra data.
+        const withFieldExtras = (extra, p) => {
+          let out = { ...(extra || {}) };
+          if (Array.isArray(p.org_memberships)) {
+            const orgs = [...new Set(p.org_memberships.map((x) => u.clean(x)).filter(Boolean))];
+            if (orgs.length) out._orgs = orgs; else delete out._orgs;
+          }
+          if (p.ec_name !== undefined || p.ec_phone !== undefined) {
+            out = require('../lib/emergency').setContact(out, { name: p.ec_name, relationship: p.ec_relationship, phone: p.ec_phone });
+          }
+          return out;
+        };
         if (type === 'resident_create') {
           if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to add residents.');
           const sitioId = u.toInt(payload.sitio_id) || null;
@@ -210,7 +226,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           const lastName = u.clean(payload.last_name);
           if (!firstName || !lastName) throw new Error('First name and last name are required.');
 
-          const extraObj = payload.extra && typeof payload.extra === 'object' ? payload.extra : {};
+          const extraObj = withFieldExtras(payload.extra && typeof payload.extra === 'object' ? payload.extra : {}, payload);
           const row = await db.ins('residents', {
             first_name: firstName,
             middle_name: u.clean(payload.middle_name),
@@ -287,6 +303,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             occupation: payload.occupation !== undefined ? u.clean(payload.occupation) : existing.occupation,
             blood_type: payload.blood_type !== undefined ? require('../lib/emergency').cleanBloodType(payload.blood_type) : existing.blood_type,
             phone: payload.phone !== undefined ? u.clean(payload.phone) : existing.phone,
+            email: payload.email !== undefined ? u.clean(payload.email) : existing.email,
             address: payload.address !== undefined ? u.clean(payload.address) : existing.address,
             sitio_id: payload.sitio_id !== undefined ? (u.toInt(payload.sitio_id) || null) : existing.sitio_id,
             voter: payload.voter !== undefined ? !!payload.voter : existing.voter,
@@ -295,6 +312,12 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             remarks: payload.remarks !== undefined ? u.clean(payload.remarks) : existing.remarks,
             updated_at: new Date(),
           };
+          {
+            let ex = {};
+            try { ex = existing.extra ? JSON.parse(existing.extra) : {}; } catch (e) { ex = {}; }
+            const merged = withFieldExtras(ex, payload);
+            if (JSON.stringify(merged) !== JSON.stringify(ex)) updates.extra = JSON.stringify(merged);
+          }
           await db.upd('residents', resId, updates);
           await db.ins('offline_sync_receipts', {
             client_uuid: uuid,
@@ -335,6 +358,15 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           if (!out.ok) throw new Error(out.error);
           await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.event.id, username: req.user.username });
           results.push({ client_uuid: uuid, ok: true, server_id: out.event.id, duplicate: out.duplicate });
+
+        } else if (type === 'sms') {
+          if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to send text messages.');
+          const out = await require('../lib/sms').queue({
+            text: payload.message, recipients: Array.isArray(payload.numbers) ? payload.numbers : [], kind: 'field app', userId: req.user.id,
+          });
+          if (out.error && !out.sent) throw new Error(out.error);
+          await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.id, username: req.user.username });
+          results.push({ client_uuid: uuid, ok: true, server_id: out.id });
 
         } else if (type === 'incident_create') {
           if (!u.canEditModule(req.user, 'incidents')) throw new Error('No permission to record blotter/incidents.');

@@ -54,6 +54,7 @@
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-household" type="button"><i class="fa-solid fa-house-chimney me-1"></i>Encode Household</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-incident" type="button"><i class="fa-solid fa-scale-balanced me-1"></i>Field Incident / Blotter</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-print-export" id="tabPrintExportBtn" type="button"><i class="fa-solid fa-print me-1"></i>Print Certificates &amp; Export</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-text" type="button"><i class="fa-solid fa-comment-sms me-1"></i>Text Residents</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-outbox" type="button"><i class="fa-solid fa-list-check me-1"></i>Sync Queue (<span id="tabOutboxCount">0</span>)</button></li>
 </ul>
 
@@ -138,6 +139,18 @@
         <div class="col-md-4">
           <label class="form-label small mb-0">Contact Number</label>
           <input class="form-control" name="phone" placeholder="09XXXXXXXXX">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Email <span class="text-muted">(optional)</span></label>
+          <input class="form-control" type="email" name="email" placeholder="name@example.com">
+        </div>
+        <div class="col-12"><div class="small fw-semibold text-muted mt-1">In case of emergency (for the Barangay ID, optional)</div></div>
+        <div class="col-md-5"><input class="form-control" name="ec_name" placeholder="Contact person's name"></div>
+        <div class="col-md-3"><input class="form-control" name="ec_relationship" list="ecRelListOffline" placeholder="Relationship"><datalist id="ecRelListOffline"><option>Mother</option><option>Father</option><option>Spouse</option><option>Son</option><option>Daughter</option><option>Brother</option><option>Sister</option><option>Grandmother</option><option>Grandfather</option><option>Relative</option><option>Guardian</option><option>Friend</option><option>Neighbor</option></datalist></div>
+        <div class="col-md-4"><input class="form-control" name="ec_phone" placeholder="Contact person's phone"></div>
+        <div class="col-12">
+          <div class="small fw-semibold text-muted mt-1">Organizations</div>
+          <div class="d-flex flex-wrap gap-3 small offline-orgs" data-name="org_memberships"><span class="text-muted">Download offline data to see the organizations.</span></div>
         </div>
 
         <div class="col-12">
@@ -360,6 +373,38 @@
   </div>
 
   <!-- TAB 6: SYNC QUEUE (OUTBOX) -->
+  <div class="tab-pane fade" id="tab-text">
+    <div class="card p-3">
+      <h2 class="h6 mb-1"><i class="fa-solid fa-comment-sms me-1 text-primary"></i>Text residents (works without internet)</h2>
+      <p class="small text-muted mb-3">Pick residents from this device's list or type numbers. Then either send right now from <b>this phone</b> (uses this phone's SIM and load/promo, no internet needed), or queue it for the <b>barangay phone</b> (sent automatically when this device is back online).</p>
+      <div class="row g-2">
+        <div class="col-md-5">
+          <label class="form-label small mb-0">Add residents</label>
+          <div class="input-group input-group-sm mb-1">
+            <select class="form-select" id="txtSitio"><option value="">All sitios</option></select>
+            <button type="button" class="btn btn-outline-secondary" id="txtAddSitio">Add everyone in sitio</button>
+          </div>
+          <input class="form-control form-control-sm" id="txtSearch" placeholder="Type a name, then pick from the list" list="txtNames">
+          <datalist id="txtNames"></datalist>
+          <label class="form-label small mb-0 mt-2">Other numbers</label>
+          <input class="form-control form-control-sm" id="txtNumbers" placeholder="0917 123 4567, 0998 765 4321">
+        </div>
+        <div class="col-md-7">
+          <label class="form-label small mb-0">Message</label>
+          <textarea class="form-control form-control-sm" id="txtMessage" rows="4" maxlength="640" data-no-ai placeholder="Type the message (any language)"></textarea>
+          <div class="small text-muted" id="txtCount"></div>
+        </div>
+      </div>
+      <div class="mt-2 small"><b>To:</b> <span id="txtTo" class="text-muted">nobody yet</span> <a href="#" id="txtClear" class="ms-2">Clear</a></div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn btn-primary btn-sm" id="txtQueue"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Queue for the barangay phone</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="txtNow"><i class="fa-solid fa-mobile-screen me-1"></i>Send now from this phone</button>
+      </div>
+      <div id="txtSendList" class="mt-3"></div>
+      <div class="small text-muted mt-2">AI writing help needs internet, so it isn't available here offline.</div>
+    </div>
+  </div>
+
   <div class="tab-pane fade" id="tab-outbox">
     <div class="card p-3">
       <div class="d-flex justify-content-between align-items-center mb-2">
@@ -421,6 +466,19 @@
         <div class="col-12">
           <label class="form-label small mb-0">Address</label>
           <input class="form-control form-control-sm" name="address" id="editResAddr">
+        </div>
+        <div class="col-12">
+          <label class="form-label small mb-0">Email</label>
+          <input class="form-control form-control-sm" type="email" name="email" id="editResEmail">
+        </div>
+        <div class="col-12"><div class="small fw-semibold text-muted">In case of emergency (for the Barangay ID)</div></div>
+        <div class="col-5"><input class="form-control form-control-sm" name="ec_name" id="editResEcName" placeholder="Name"></div>
+        <div class="col-3"><input class="form-control form-control-sm" name="ec_relationship" id="editResEcRel" list="ecRelListOffline" placeholder="Relationship"></div>
+        <div class="col-4"><input class="form-control form-control-sm" name="ec_phone" id="editResEcPhone" placeholder="Phone"></div>
+        <div class="col-12">
+          <div class="small fw-semibold text-muted">Organizations</div>
+          <div class="d-flex flex-wrap gap-3 small offline-orgs" data-name="org_memberships" id="editResOrgs"></div>
+          <input type="hidden" name="orgs_present" value="1">
         </div>
         <div class="col-12">
           <label class="form-label small mb-0">Remarks</label>
@@ -635,6 +693,11 @@
       household_ref: fd.get('hh_role') === 'member' && String(fd.get('household_id') || '').startsWith('ref:') ? String(fd.get('household_id')).slice(4) : '',
       relation_to_head: fd.get('hh_role') === 'member' ? fd.get('relation_to_head') : '',
       phone: fd.get('phone'),
+      email: fd.get('email'),
+      ec_name: fd.get('ec_name'),
+      ec_relationship: fd.get('ec_relationship'),
+      ec_phone: fd.get('ec_phone'),
+      org_memberships: fd.getAll('org_memberships'),
       address: fd.get('address'),
       voter: !!fd.get('voter'),
       is_pwd: !!fd.get('is_pwd'),
@@ -766,6 +829,15 @@
       document.getElementById('editResPhone').value = r.phone || '';
       document.getElementById('editResOcc').value = r.occupation || '';
       document.getElementById('editResBlood').value = r.blood_type || '';
+      document.getElementById('editResEmail').value = r.email || '';
+      let rex = {};
+      try { rex = typeof r.extra === 'string' ? JSON.parse(r.extra || '{}') : (r.extra || {}); } catch (err) { rex = {}; }
+      const ec = rex._ec || {};
+      document.getElementById('editResEcName').value = ec.name || (rex._emergency_contact || '');
+      document.getElementById('editResEcRel').value = ec.relationship || '';
+      document.getElementById('editResEcPhone').value = ec.phone || '';
+      const mine = new Set(Array.isArray(rex._orgs) ? rex._orgs : []);
+      document.querySelectorAll('#editResOrgs input').forEach((c) => { c.checked = mine.has(c.value); });
       document.getElementById('editResAddr').value = r.address || '';
       document.getElementById('editResRemarks').value = r.remarks || '';
       new bootstrap.Modal(document.getElementById('editOfflineResModal')).show();
@@ -781,6 +853,7 @@
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
+    if (payload.orgs_present) { payload.org_memberships = fd.getAll('org_memberships'); delete payload.orgs_present; }
     await BimsOffline.enqueue('resident_update', `Update: ${payload.last_name}, ${payload.first_name}`, payload);
     bootstrap.Modal.getInstance(document.getElementById('editOfflineResModal'))?.hide();
     showAlert('success', 'Resident update queued for sync.');
@@ -792,5 +865,92 @@
   document.addEventListener('DOMContentLoaded', refreshUI);
   refreshUI();
 })();
+</script>
+<script>
+// Field app extras: organization boxes from the device copy, and texting residents offline.
+document.addEventListener('DOMContentLoaded', function () {
+  const B = window.BimsOffline;
+  if (!B) return;
+  const norm = (raw) => {
+    let d = String(raw || '').replace(/[^\d+]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    if (/^09\d{9}$/.test(d)) return '0' + d.slice(1);
+    if (/^9\d{9}$/.test(d)) return '0' + d;
+    if (/^639\d{9}$/.test(d)) return '0' + d.slice(2);
+    return null;
+  };
+  let residents = [];
+  const chosen = new Map(); // number -> name
+
+  async function loadLists() {
+    const info = (await B.getBootstrapInfo()) || {};
+    // Organization checkboxes (new resident form and edit window)
+    const orgs = info.org_categories || [];
+    document.querySelectorAll('.offline-orgs').forEach((box) => {
+      const keep = new Set(Array.from(box.querySelectorAll('input:checked')).map((c) => c.value));
+      box.innerHTML = orgs.length
+        ? orgs.map((o, i) => `<label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="${box.dataset.name}" value="${o.replace(/"/g, '&quot;')}" ${keep.has(o) ? 'checked' : ''}> ${o.replace(/</g, '&lt;')}</label>`).join('')
+        : '<span class="text-muted">No organizations added yet (Administration > Resident fields).</span>';
+    });
+    // Texting lists
+    residents = (await B.getResidents()) || [];
+    const sitios = (await B.getSitios()) || [];
+    const sel = document.getElementById('txtSitio');
+    sel.innerHTML = '<option value="">All sitios</option>' + sitios.map((s) => `<option value="${s.id}">${String(s.name).replace(/</g, '&lt;')}</option>`).join('');
+    document.getElementById('txtNames').innerHTML = residents.filter((r) => norm(r.phone)).slice(0, 5000)
+      .map((r) => `<option value="${[r.last_name, r.first_name].filter(Boolean).join(', ').replace(/"/g, '')} #${r.id}">`).join('');
+    document.getElementById('txtQueue').title = info.sms_ready ? '' : 'The barangay phone is not connected yet (Settings > Connections).';
+  }
+  window.addEventListener('bims-offline-updated', () => loadLists().catch(() => {}));
+  loadLists().catch(() => {});
+
+  const to = document.getElementById('txtTo');
+  const showTo = () => {
+    const extra = String(document.getElementById('txtNumbers').value || '').split(/[,;\n]/).map(norm).filter(Boolean);
+    const all = new Map(chosen);
+    extra.forEach((n) => { if (!all.has(n)) all.set(n, n); });
+    to.textContent = all.size ? `${all.size} number(s): ` + Array.from(all.values()).slice(0, 8).join(', ') + (all.size > 8 ? '...' : '') : 'nobody yet';
+    return all;
+  };
+  document.getElementById('txtNumbers').addEventListener('input', showTo);
+  document.getElementById('txtSearch').addEventListener('change', (e) => {
+    const m = /#(\d+)$/.exec(e.target.value);
+    const r = m && residents.find((x) => String(x.id) === m[1]);
+    if (r && norm(r.phone)) chosen.set(norm(r.phone), [r.first_name, r.last_name].filter(Boolean).join(' '));
+    e.target.value = '';
+    showTo();
+  });
+  document.getElementById('txtAddSitio').addEventListener('click', () => {
+    const sid = document.getElementById('txtSitio').value;
+    residents.filter((r) => (!sid || String(r.sitio_id) === sid) && norm(r.phone)).forEach((r) => chosen.set(norm(r.phone), [r.first_name, r.last_name].filter(Boolean).join(' ')));
+    showTo();
+  });
+  document.getElementById('txtClear').addEventListener('click', (e) => { e.preventDefault(); chosen.clear(); document.getElementById('txtNumbers').value = ''; document.getElementById('txtSendList').innerHTML = ''; showTo(); });
+  const msg = document.getElementById('txtMessage');
+  msg.addEventListener('input', () => {
+    const n = msg.value.length;
+    document.getElementById('txtCount').textContent = n ? n + ' characters · about ' + Math.max(1, Math.ceil(n / (/[^\x00-\x7F]/.test(msg.value) ? 70 : 160))) + ' text(s) per person' : '';
+  });
+
+  // Queue for the barangay phone: goes in the sync queue and is sent when this device is online.
+  document.getElementById('txtQueue').addEventListener('click', async () => {
+    const all = showTo();
+    if (!all.size || !msg.value.trim()) { alert('Add at least one number and write the message.'); return; }
+    await B.enqueue('sms', `Text to ${all.size} number(s)`, { numbers: Array.from(all.keys()), message: msg.value.trim() });
+    alert(navigator.onLine ? 'Sent to the barangay phone.' : 'Saved. It will be sent by the barangay phone when this device is back online.');
+    msg.value = ''; chosen.clear(); document.getElementById('txtNumbers').value = ''; showTo();
+  });
+
+  // Send now from this phone: opens the phone's own messaging app for each person (no internet needed).
+  document.getElementById('txtNow').addEventListener('click', () => {
+    const all = showTo();
+    if (!all.size || !msg.value.trim()) { alert('Add at least one number and write the message.'); return; }
+    const body = encodeURIComponent(msg.value.trim());
+    const list = document.getElementById('txtSendList');
+    list.innerHTML = '<div class="small mb-1">Tap each one, then press Send in your messaging app and come back:</div>'
+      + Array.from(all.entries()).map(([num, name]) => `<a class="btn btn-sm btn-outline-success me-1 mb-1 sms-now" href="sms:${num}?body=${body}"><i class="fa-solid fa-paper-plane me-1"></i>${String(name).replace(/</g, '&lt;')}</a>`).join('');
+    list.querySelectorAll('.sms-now').forEach((a) => a.addEventListener('click', () => { a.classList.replace('btn-outline-success', 'btn-success'); a.insertAdjacentHTML('beforeend', ' ✓'); }));
+  });
+});
 </script>
 <%- include('partials/foot') %>

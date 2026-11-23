@@ -43,7 +43,7 @@
             <a class="btn btn-sm btn-outline-secondary" href="/templates/<%= t.id %>/preview" target="_blank"><i class="fa-solid fa-eye"></i> Preview</a>
             <% if (user.role === 'admin') { %>
               <a class="btn btn-sm btn-outline-primary" href="/templates/<%= t.id %>/edit"><i class="fa-solid fa-pen-nib"></i> Edit</a>
-              <form method="post" action="/templates/<%= t.id %>/delete" class="d-inline" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing records will be kept, but this template will be removed.');">
+              <form method="post" action="/templates/<%= t.id %>/delete" class="d-inline" onsubmit="return confirm('Delete template &quot;<%= t.name.replace(/&quot;/g, '') %>&quot;? Existing records will be kept, and the template goes to the Recycle bin (restorable for 30 days).');">
                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete template"><i class="fa-solid fa-trash"></i> Delete</button>
               </form>
             <% } %>

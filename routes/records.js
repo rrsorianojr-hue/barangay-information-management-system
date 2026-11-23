@@ -530,6 +530,7 @@ router.get('/residents', async (req, res) => {
   const search = String(req.query.q || '').trim();
   const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
   const dupOnly = req.query.dupes === '1';
+  const incompleteOnly = !dupOnly && req.query.incomplete === '1';
   const crossSearch = req.query.cross === '1' && search.length > 0;
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
@@ -546,6 +547,9 @@ router.get('/residents', async (req, res) => {
       AND (coalesce(r.birthdate,'')='' OR coalesce(d.birthdate,'')='' OR d.birthdate = r.birthdate)
   )`;
 
+  // Missing details to fill in later (e.g. imported without a sitio).
+  const incompleteClause = `(r.sitio_id IS NULL OR coalesce(r.birthdate,'')='' OR coalesce(r.sex,'')='')`;
+
   const searchClause = `($2='' OR (r.first_name||' '||coalesce(r.middle_name,'')||' '||r.last_name) ILIKE '%'||$2||'%'
     OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%' OR (r.last_name||', '||r.first_name) ILIKE '%'||$2||'%'
     OR coalesce(r.address,'') ILIKE '%'||$2||'%' OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')`;
@@ -554,8 +558,8 @@ router.get('/residents', async (req, res) => {
 
   let total;
   let rows;
-  if (dupOnly) {
-    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupClause} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
+  if (dupOnly || incompleteOnly) {
+    const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${dupOnly ? dupClause : incompleteClause} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
     const baseParams = hasSitioScope ? [search, sitio, scopeList] : [search, sitio];
     total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
     const listParams = [...baseParams, (page - 1) * PER_PAGE];
@@ -614,9 +618,13 @@ router.get('/residents', async (req, res) => {
     ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND ${dupClause}`
     : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${dupClause}`;
 
-  const [pendingCount, duplicateCount, opts] = await Promise.all([
+  const incompleteSql = assignedSitios !== null
+    ? `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND r.sitio_id = ANY($1::int[]) AND ${incompleteClause}`
+    : `SELECT count(*)::int n FROM residents r WHERE r.status <> 'archived' AND ${incompleteClause}`;
+  const [pendingCount, duplicateCount, incompleteCount, opts] = await Promise.all([
     count(pendingSql, assignedSitios !== null ? [scopeList] : []),
     count(dupCountSql, assignedSitios !== null ? [scopeList] : []),
+    count(incompleteSql, assignedSitios !== null ? [scopeList] : []),
     placementOptions(req.user),
   ]);
   const settings = res.locals.settings || {};
@@ -646,6 +654,8 @@ router.get('/residents', async (req, res) => {
     pages: Math.max(1, Math.ceil(total / PER_PAGE)),
     total,
     dupOnly,
+    incompleteOnly,
+    incompleteCount,
     crossSearch,
     hasSitioScope: assignedSitios !== null,
     pendingCount,
@@ -1498,18 +1508,22 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
     }
 
     let sitioId = defaultSitioId;
+    let unknownSitio = '';
     if (mapped.sitio) {
       const matchedId = sitioLookup.get(String(mapped.sitio).trim().toLowerCase());
       if (matchedId) sitioId = matchedId;
+      else unknownSitio = String(mapped.sitio).trim();
     }
 
-    if (!sitioId) {
+    // No sitio (or a sitio name that doesn't exist yet): import anyway and flag it as incomplete,
+    // so the sitio can be added later. Staff limited to certain sitios can only import into those.
+    if (!sitioId && !u.canEditSitio(req.user, null)) {
       skipped++;
-      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: missing mandatory Sitio`);
+      if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: no sitio (only staff who handle all sitios can import residents without a sitio)`);
       continue;
     }
 
-    if (!u.canEditSitio(req.user, sitioId)) {
+    if (sitioId && !u.canEditSitio(req.user, sitioId)) {
       skipped++;
       if (skipReasons.length < 8) skipReasons.push(`Row ${rowNum}: no edit permission for Sitio "${mapped.sitio}"`);
       continue;
@@ -1543,6 +1557,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
     }
 
     const extraObj = rf.fromForm(extraFields, rawExtra, {});
+    if (!sitioId && unknownSitio) extraObj._sitio_from_import = unknownSitio.slice(0, 80);
     if (normalizeBool(mapped.is_osy)) extraObj._is_osy = true;
     if (u.clean(mapped.pwd_id_no)) extraObj._pwd_id_no = u.clean(mapped.pwd_id_no);
     if (u.clean(mapped.four_ps_hh_no)) extraObj._four_ps_hh_no = u.clean(mapped.four_ps_hh_no);
@@ -1565,7 +1580,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       phone: u.clean(mapped.phone),
       email: u.clean(mapped.email),
       address: u.clean(mapped.address),
-      sitio_id: sitioId,
+      sitio_id: sitioId || null,
       voter: normalizeBool(mapped.voter),
       is_pwd: normalizeBool(mapped.is_pwd) || !!extraObj._pwd_id_no,
       is_4ps: normalizeBool(mapped.is_4ps) || !!extraObj._four_ps_hh_no,
@@ -1691,7 +1706,11 @@ router.post('/residents/import/commit', async (req, res) => {
   importStaging.delete(token);
 
   await u.audit(req, 'imported', 'resident', null, `${items.length} resident(s) from ${entry.fileName}`);
+  const noSitio = items.filter((i) => !i.data.sitio_id).length;
+  const dupes = items.filter((i) => i.duplicateMatch).length;
   const summary = `Imported ${items.length} resident${items.length === 1 ? '' : 's'}.` +
+    (noSitio ? ` ${noSitio} have no sitio yet: they are flagged under Residents > Incomplete so you can add it later.` : '') +
+    (dupes ? ` ${dupes} look like residents already in the records: see Residents > Duplicates.` : '') +
     (skipped ? ` Skipped ${skipped} row${skipped === 1 ? '' : 's'}${skipReasons.length ? ' (' + skipReasons.join('; ') + ')' : ''}.` : '');
   u.flash(req, 'success', summary);
   res.redirect('/residents' + (defaultStatus === 'pending' ? '?status=pending' : ''));

@@ -5,8 +5,10 @@
     <span class="text-muted small">Certificates, permits, uploaded forms and the official KP forms in one place.</span>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-primary" href="/forms-library/upload"><i class="fa-solid fa-upload me-1"></i>Upload a form</a>
+    <a class="btn btn-primary" href="/documents/new"><i class="fa-solid fa-file-circle-plus me-1"></i>Issue a document</a>
+    <a class="btn btn-outline-primary" href="/forms-library/upload"><i class="fa-solid fa-upload me-1"></i>Upload a form</a>
     <a class="btn btn-outline-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
+    <% if (isAdmin) { %><a class="btn btn-outline-secondary" href="/forms-library/bin"><i class="fa-solid fa-trash-can-arrow-up me-1"></i>Recycle bin<% if (binCount) { %> <span class="badge text-bg-secondary"><%= binCount %></span><% } %></a><% } %>
   </div>
 </div>
 
@@ -34,17 +36,31 @@
   </aside>
 
   <section class="col-lg-9">
+    <ul class="nav nav-pills mb-2 flex-wrap gap-1 small">
+      <% [['', 'All'], ['certificate', 'Certificates & clearances'], ['permit', 'Permits'], ['uploaded', 'Uploaded forms'], ['kp', 'KP / Barangay forms']].forEach(([t, label]) => { const n = t ? items.filter((i) => i.type === t).length : items.length; %>
+        <li class="nav-item"><button type="button" class="nav-link py-1 lib-type <%= t === '' ? 'active' : '' %>" data-type="<%= t %>"><%= label %> <span class="badge text-bg-light"><%= n %></span></button></li>
+      <% }) %>
+    </ul>
     <div class="input-group mb-3">
       <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
       <input type="search" class="form-control" id="libSearch" placeholder="Search forms and templates (name, type, category)...">
     </div>
+    <% if (isAdmin) { %>
+      <form method="post" action="/forms-library/bulk-delete" id="libBulk" class="d-flex flex-wrap align-items-center gap-2 mb-2 small" onsubmit="return libBulkCheck()">
+        <input type="hidden" name="refs" id="libRefs">
+        <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="libAll"> Select all shown</label>
+        <button class="btn btn-sm btn-outline-danger" id="libDeleteBtn" disabled><i class="fa-solid fa-trash me-1"></i>Move selected to Recycle bin</button>
+        <span class="text-muted" id="libSelInfo">Tick templates or uploaded forms to delete several at once (they can be restored for 30 days).</span>
+      </form>
+    <% } %>
     <div class="card">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-          <thead><tr><th>Name</th><th>Type</th><th>Category</th><th class="text-end"></th></tr></thead>
+          <thead><tr><% if (isAdmin) { %><th style="width:28px"></th><% } %><th>Name</th><th>Type</th><th>Category</th><th class="text-end"></th></tr></thead>
           <tbody>
           <% items.forEach((it) => { %>
-            <tr class="lib-row" data-cat="<%= it.category %>" data-sub="<%= it.subcategory %>" data-text="<%= (it.name + ' ' + it.kind + ' ' + it.category + ' ' + it.subcategory).toLowerCase() %>">
+            <tr class="lib-row" data-type="<%= it.type || '' %>" data-cat="<%= it.category %>" data-sub="<%= it.subcategory %>" data-text="<%= (it.name + ' ' + it.kind + ' ' + it.category + ' ' + it.subcategory).toLowerCase() %>">
+              <% if (isAdmin) { %><td><% if (it.ref) { %><input class="form-check-input lib-pick" type="checkbox" value="<%= it.ref %>" aria-label="Select <%= it.name %>"><% } %></td><% } %>
               <td class="fw-semibold"><%= it.name %><% if (it.active === false) { %> <span class="badge text-bg-secondary">inactive</span><% } %></td>
               <td><span class="badge text-bg-light border"><%= it.kind %></span></td>
               <td class="small">
@@ -64,7 +80,7 @@
               </td>
             </tr>
           <% }) %>
-          <tr id="libEmpty" style="display:none"><td colspan="4" class="text-center text-muted py-4">Nothing matches.</td></tr>
+          <tr id="libEmpty" style="display:none"><td colspan="<%= isAdmin ? 5 : 4 %>" class="text-center text-muted py-4">Nothing matches.</td></tr>
           </tbody>
         </table>
       </div>
@@ -74,13 +90,13 @@
 
 <script>
 (function () {
-  let cat = '', sub = '';
+  let cat = '', sub = '', type = '';
   const search = document.getElementById('libSearch');
   const apply = () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     document.querySelectorAll('.lib-row').forEach((r) => {
-      const ok = (!cat || r.dataset.cat === cat) && (!sub || r.dataset.sub === sub) && (!q || q.split(/\s+/).every((w) => r.dataset.text.includes(w)));
+      const ok = (!type || r.dataset.type === type) && (!cat || r.dataset.cat === cat) && (!sub || r.dataset.sub === sub) && (!q || q.split(/\s+/).every((w) => r.dataset.text.includes(w)));
       r.style.display = ok ? '' : 'none';
       if (ok) shown += 1;
     });
@@ -93,6 +109,33 @@
     apply();
   }));
   search.addEventListener('input', apply);
+  document.querySelectorAll('.lib-type').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.lib-type').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    type = b.dataset.type || '';
+    apply();
+  }));
+  // Tick several and move them to the Recycle bin.
+  const picks = () => Array.from(document.querySelectorAll('.lib-pick:checked'));
+  const refresh = () => {
+    const btn = document.getElementById('libDeleteBtn');
+    if (!btn) return;
+    const n = picks().length;
+    btn.disabled = !n;
+    btn.innerHTML = '<i class="fa-solid fa-trash me-1"></i>Move ' + (n || '') + ' selected to Recycle bin';
+  };
+  document.addEventListener('change', (e) => { if (e.target.classList.contains('lib-pick')) refresh(); });
+  const all = document.getElementById('libAll');
+  if (all) all.addEventListener('change', () => {
+    document.querySelectorAll('.lib-row').forEach((r) => { const c = r.querySelector('.lib-pick'); if (c && r.style.display !== 'none') c.checked = all.checked; });
+    refresh();
+  });
+  window.libBulkCheck = () => {
+    const refs = picks().map((c) => c.value);
+    if (!refs.length) return false;
+    document.getElementById('libRefs').value = refs.join(',');
+    return confirm('Move ' + refs.length + ' item(s) to the Recycle bin? You can restore them within 30 days.');
+  };
   document.querySelectorAll('.lib-move').forEach((s) => s.addEventListener('change', async () => {
     const [category, subcategory] = s.value.split('|');
     await fetch('/forms-library/move', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ref: s.dataset.ref, category, subcategory }) });
