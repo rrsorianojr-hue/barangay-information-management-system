@@ -16,88 +16,23 @@ const failed = (ip) => {
   else a.count++;
 };
 
-/* ---------- Strict QR-Coded ID & Document Verification ---------- */
-/* Strictly exposes ONLY: Photo, Name, Birthdate, and ID Number */
+/* ---------- Public verification: anyone can check IDs, documents, permits and attendance ---------- */
+/* The number alone only confirms that a record exists; details need the secret code (in the QR / printed beside it). */
 
 router.get('/verify', async (req, res) => {
-  const code = String(req.query.no || req.query.code || '').trim().toUpperCase();
-  const sig = String(req.query.sig || '').trim().toUpperCase();
+  const code = String(req.query.no || req.query.code || req.query.id || '').trim().toUpperCase();
+  const secret = String(req.query.sig || req.query.secret || '').trim();
   let result = null;
-
   if (code) {
-    const doc = await db.one(
-      `SELECT d.id, d.control_no, r.photo_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate
-       FROM documents d
-       LEFT JOIN residents r ON r.id = d.resident_id
-       WHERE upper(d.control_no) = $1 LIMIT 1`,
-      [code]
-    );
-
-    if (doc) {
-      const expectedSig = u.signVerifyCode('doc', doc.id, doc.control_no);
-      const validSig = !sig || sig === expectedSig;
-      result = validSig
-        ? {
-            valid: true,
-            photoId: doc.photo_id || null,
-            fullName: doc.first_name ? u.fullName(doc) : 'Registered Resident',
-            birthdate: doc.birthdate ? u.fmtDate(doc.birthdate) : 'N/A',
-            idNumber: doc.control_no,
-          }
-        : { valid: false, idNumber: code };
+    if (secret && blocked(req.ip)) {
+      result = { found: false, tooMany: true };
     } else {
-      const permit = await db.one(
-        `SELECT p.id, p.permit_no, p.applicant_name, p.status, r.photo_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate
-         FROM permits p
-         LEFT JOIN residents r ON r.id = p.resident_id
-         WHERE upper(p.permit_no) = $1 LIMIT 1`,
-        [code]
-      );
-
-      if (permit) {
-        const expectedSig = u.signVerifyCode('permit', permit.id, permit.permit_no);
-        const validSig = !sig || sig === expectedSig;
-        const isActive = ['approved', 'released'].includes(permit.status);
-        result = validSig && isActive
-          ? {
-              valid: true,
-              photoId: permit.photo_id || null,
-              fullName: permit.first_name ? u.fullName(permit) : (permit.applicant_name || 'Registered Applicant'),
-              birthdate: permit.birthdate ? u.fmtDate(permit.birthdate) : 'N/A',
-              idNumber: permit.permit_no,
-            }
-          : { valid: false, idNumber: code };
-      } else {
-        const residentMatch = code.match(/^(?:BRGY-?ID-?|RES-?)(\d+)$/);
-        const resident = residentMatch
-          ? await db.one(
-              `SELECT id, photo_id, first_name, middle_name, last_name, suffix, birthdate
-               FROM residents WHERE id = $1 AND status = 'active' LIMIT 1`,
-              [u.toInt(residentMatch[1])]
-            )
-          : null;
-
-        if (resident) {
-          const expectedSig = u.signVerifyCode('resident', resident.id, code);
-          const validSig = !sig || sig === expectedSig;
-          result = validSig
-            ? {
-                valid: true,
-                photoId: resident.photo_id || null,
-                fullName: u.fullName(resident),
-                birthdate: resident.birthdate ? u.fmtDate(resident.birthdate) : 'N/A',
-                idNumber: code,
-              }
-            : { valid: false, idNumber: code };
-        } else {
-          result = { valid: false, idNumber: code };
-        }
-      }
+      result = await require('../lib/verify').check(code, secret);
+      if (result.wrongSecret) failed(req.ip);
     }
   }
-
   res.locals.site = true;
-  res.render('site/verify', { title: 'Verify Barangay ID / Record', code, sig, result });
+  res.render('site/verify', { title: 'Verify a barangay record', code, secret: u.fmtSecret(u.normSecret(secret)), result });
 });
 
 router.get('/setup', (req, res) => {

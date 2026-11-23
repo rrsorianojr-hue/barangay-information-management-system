@@ -464,7 +464,7 @@
             <div class="id-qr-box">
               <img src="<%= card.qrSrc %>" alt="Verify QR">
             </div>
-            <div style="font-size:4.8pt; text-align:center; color:#475569; line-height:1.1;">Scan QR to verify authenticity</div>
+            <div style="font-size:4.8pt; text-align:center; color:#475569; line-height:1.1;">Scan QR to verify authenticity<% if (card.secretCode) { %><br>Code: <%= card.secretCode %><% } %></div>
             <div class="id-thumb-box">Right Thumbmark</div>
           </div>
         </div>

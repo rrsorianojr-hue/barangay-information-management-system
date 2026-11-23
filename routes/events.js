@@ -43,6 +43,94 @@ router.get('/events/scan', async (req, res) => {
   res.render('events/scan', { title: 'Scan attendance', bare: false, eventId: u.toInt(req.query.event) || 0 });
 });
 
+/* ---------- Printable QR cards for residents (for scanning when they have no printed ID yet) ---------- */
+router.get('/events/qr-cards', async (req, res) => {
+  const sitios = await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name');
+  const sitioId = u.toInt(req.query.sitio) || 0;
+  const q = String(req.query.q || '').trim();
+  const params = [];
+  const where = ["r.status='active'", 'r.barangay_id_no IS NOT NULL'];
+  if (sitioId) { params.push(sitioId); where.push(`r.sitio_id=$${params.length}`); }
+  if (q) { params.push('%' + q.toLowerCase() + '%'); where.push(`(lower(r.first_name || ' ' || r.last_name) LIKE $${params.length} OR lower(r.barangay_id_no) LIKE $${params.length})`); }
+  const show = req.query.go === '1';
+  const rows = show ? await db.q(
+    `SELECT r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.barangay_id_no, s.name AS sitio
+     FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE ${where.join(' AND ')}
+     ORDER BY s.name NULLS LAST, r.last_name, r.first_name LIMIT 400`, params) : [];
+  const base = `${req.protocol}://${req.get('host')}`;
+  const cards = await Promise.all(rows.map(async (r) => {
+    const sig = u.signVerifyCode('resident', r.id, r.barangay_id_no);
+    return { ...r, name: u.fullName(r), secret: u.fmtSecret(sig), qr: await u.qrDataUrl(`${base}/verify?no=${encodeURIComponent(r.barangay_id_no)}&sig=${sig}`, { width: 200, margin: 1 }) };
+  }));
+  if (show) await u.audit(req, 'printed', 'resident QR cards', null, `${cards.length} card(s)`);
+  res.render('events/qr-cards', { title: 'Resident QR cards', bare: true, sitios, sitioId, q, show, cards, perRow: ['2', '3', '4'].includes(String(req.query.per_row)) ? Number(req.query.per_row) : 3 });
+});
+
+/* ---------- Printable attendance sheet with choices (columns, sorting, signatories...) ---------- */
+const PRINT_COLUMNS = [
+  ['no', 'No.'], ['name', 'Name'], ['id', 'ID No.'], ['sitio', 'Sitio'], ['time', 'Time in'],
+  ['how', 'How recorded'], ['signature', 'Signature'], ['code', 'Verification code'],
+];
+function printDefaults(settings) {
+  let saved = {};
+  try { saved = JSON.parse(settings.attendance_print || '{}'); } catch (e) { saved = {}; }
+  return Object.assign({
+    heading: 'ATTENDANCE SHEET', note: '', cols: ['no', 'name', 'id', 'sitio', 'time', 'signature'], sort: 'time',
+    blank: 5, group: false, paper: 'letter', orient: 'portrait', font: 11, show_header: true, show_qr: true,
+    prepared_name: '', prepared_pos: 'Barangay Secretary', noted_name: settings.captain || '', noted_pos: 'Punong Barangay',
+  }, saved);
+}
+function printOptions(q, defaults) {
+  if (q.custom !== '1') return defaults;
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
+  return {
+    heading: u.clean(q.heading) || '',
+    note: u.clean(q.note) || '',
+    cols: [].concat(q.cols || []).filter((c) => PRINT_COLUMNS.some(([k]) => k === c)),
+    sort: pick(q.sort, ['time', 'name', 'sitio'], 'time'),
+    blank: Math.max(0, Math.min(60, u.toInt(q.blank) || 0)),
+    group: q.group === '1',
+    paper: pick(q.paper, ['letter', 'a4', 'legal'], 'letter'),
+    orient: pick(q.orient, ['portrait', 'landscape'], 'portrait'),
+    font: Math.max(8, Math.min(14, u.toInt(q.font) || 11)),
+    show_header: q.show_header === '1',
+    show_qr: q.show_qr === '1',
+    prepared_name: u.clean(q.prepared_name) || '', prepared_pos: u.clean(q.prepared_pos) || '',
+    noted_name: u.clean(q.noted_name) || '', noted_pos: u.clean(q.noted_pos) || '',
+  };
+}
+
+router.post('/events/print-defaults', async (req, res) => {
+  const opts = printOptions({ ...req.body, custom: '1' }, printDefaults(res.locals.settings || {}));
+  await db.q("INSERT INTO settings (key, value) VALUES ('attendance_print', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(opts)]);
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  u.flash(req, 'success', 'Saved as the default layout for attendance sheets.');
+  const back = u.toInt(req.body.event_id);
+  res.redirect(back ? `/events/${back}/print` : '/events');
+});
+
+router.get('/events/:id/print', async (req, res, next) => {
+  const ev = await db.one('SELECT * FROM events WHERE id=$1', [u.toInt(req.params.id)]);
+  if (!ev) return next();
+  const settings = res.locals.settings || {};
+  const opts = printOptions(req.query, printDefaults(settings));
+  if (!opts.prepared_name) opts.prepared_name = req.user.full_name || '';
+  const order = { time: 'a.scanned_at', name: 'r.last_name, r.first_name', sitio: 's.name NULLS LAST, r.last_name, r.first_name' }[opts.sort];
+  const rows = await db.q(
+    `SELECT a.id, a.scanned_at, a.method, r.first_name, r.middle_name, r.last_name, r.suffix, r.barangay_id_no, s.name AS sitio
+     FROM event_attendance a JOIN residents r ON r.id=a.resident_id LEFT JOIN sitios s ON s.id=r.sitio_id
+     WHERE a.event_id=$1 ORDER BY ${opts.group ? 's.name NULLS LAST, ' : ''}${order}`, [ev.id]);
+  rows.forEach((r) => { r.code = 'ATT-' + r.id; r.secret = u.fmtSecret(u.signVerifyCode('attendance', r.id, r.code)); });
+  const base = `${req.protocol}://${req.get('host')}`;
+  const evCode = 'EVT-' + ev.id;
+  const evSecret = u.signVerifyCode('event', ev.id, evCode);
+  const qr = opts.show_qr ? await u.qrDataUrl(`${base}/verify?no=${evCode}&sig=${evSecret}`, { width: 160, margin: 1 }) : null;
+  res.render('events/print', {
+    title: `Attendance - ${ev.title}`, bare: true, ev, rows, opts, columns: PRINT_COLUMNS,
+    qr, evCode, evSecret: u.fmtSecret(evSecret), verifyBase: base + '/verify',
+  });
+});
+
 router.get('/events/:id', async (req, res, next) => {
   const ev = await db.one('SELECT * FROM events WHERE id=$1', [u.toInt(req.params.id)]);
   if (!ev) return next();

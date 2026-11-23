@@ -90,6 +90,29 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
     // Forms & Templates library: sub-categories, and uploaded PDF/scanned forms with fill-in boxes.
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS subcategory TEXT',
+    // Alerts and announcements shown inside the resident portal (no email limit).
+    `CREATE TABLE IF NOT EXISTS portal_alerts (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      body_html TEXT,
+      urgent BOOLEAN DEFAULT false,
+      sitio_ids TEXT,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT now()
+    )`,
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS alerts_seen_at TIMESTAMPTZ',
+    // Emails waiting for tomorrow's Gmail allowance (Gmail relay: about 100 recipients a day).
+    `CREATE TABLE IF NOT EXISTS email_queue (
+      id SERIAL PRIMARY KEY,
+      subject TEXT,
+      payload TEXT,
+      recipients TEXT,
+      sent_count INT DEFAULT 0,
+      total INT DEFAULT 0,
+      last_error TEXT,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      done_at TIMESTAMPTZ
+    )`,
     // Events and QR attendance (scanned online or offline, synced later).
     `CREATE TABLE IF NOT EXISTS events (
       id SERIAL PRIMARY KEY,

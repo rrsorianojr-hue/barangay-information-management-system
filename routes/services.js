@@ -135,6 +135,7 @@ async function renderPrint(req, res, { template, docLayout, title, body, values,
     qrDataUrl,
     showQr,
     verifyControlNo: verifyMeta ? verifyMeta.controlNo : null,
+    verifySecret: verifyMeta ? u.fmtSecret(u.signVerifyCode(verifyMeta.kind, verifyMeta.id, verifyMeta.controlNo)) : null,
   });
 }
 

@@ -31,7 +31,11 @@
   };
   const bannerCss = bannerStyles[cfg.accent] || bannerStyles.navy;
 
+  const alertList = locals.alerts || [];
+  const newAlerts = alertList.filter(a => a.isNew).length;
+  const urgentNew = alertList.filter(a => a.isNew && a.urgent);
   const availableSections = [];
+  availableSections.push(['alerts', 'fa-bullhorn', 'Alerts & Announcements', newAlerts ? `${newAlerts} new from the barangay` : 'Announcements from the barangay']);
   if (cfg.allow_requests) availableSections.push(['request', 'fa-file-circle-plus', 'Request Document / Permit', 'Apply for clearances, certificates, or barangay permits']);
   if (cfg.allow_eid_request) availableSections.push(['id', 'fa-address-card', 'My Barangay ID', 'View or print your QR-coded digital e-Barangay ID or request an official card']);
   if (cfg.allow_complaints) availableSections.push(['complaint', 'fa-comment-dots', 'Concerns & Feedback', 'Send a concern, suggestion, or request for record correction']);
@@ -39,7 +43,8 @@
   availableSections.push(['notifications', 'fa-bell', 'Notifications', unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'Status updates from the barangay']);
   availableSections.push(['record', 'fa-id-card', 'My Resident Record', 'View your official barangay profile and issued documents']);
 
-  const defaultSection = availableSections[0] ? availableSections[0][0] : 'record';
+  // Open on the alerts only when there is something new; otherwise the usual first section.
+  const defaultSection = newAlerts ? 'alerts' : (availableSections[1] ? availableSections[1][0] : 'record');
   const active = availableSections.some(t => t[0] === tab) ? tab : defaultSection;
   const isSingleColumn = cfg.layout === 'compact';
   const isTabbed = cfg.layout === 'tabs';
@@ -225,6 +230,12 @@
   <% } %>
 </div>
 
+<% urgentNew.forEach(a => { %>
+  <div class="alert alert-danger d-flex justify-content-between align-items-center gap-2">
+    <span><i class="fa-solid fa-triangle-exclamation me-1"></i><b>URGENT:</b> <%= a.title %></span>
+    <a class="btn btn-sm btn-danger" href="/portal?tab=alerts">Read</a>
+  </div>
+<% }) %>
 <% if (!resident) { %>
   <div class="alert alert-warning">Your account is not linked to a resident record. Please visit the barangay hall.</div>
 <% } else if (resident.status === 'pending') { %>
@@ -275,7 +286,7 @@
   <% availableSections.forEach(([id, icon, label]) => { %>
     <li class="nav-item" role="presentation">
       <button class="nav-link <%= active === id ? 'active' : '' %>" data-bs-toggle="pill" data-bs-target="#tab-<%= id %>" type="button" role="tab">
-        <i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (id === 'notifications' && unread) { %> <span class="badge text-bg-danger ms-1"><%= unread %></span><% } %>
+        <i class="fa-solid <%= icon %> me-1"></i><%= label %><% if (id === 'notifications' && unread) { %> <span class="badge text-bg-danger ms-1"><%= unread %></span><% } %><% if (id === 'alerts' && newAlerts) { %> <span class="badge text-bg-danger ms-1"><%= newAlerts %> new</span><% } %>
       </button>
     </li>
   <% }) %>
@@ -435,7 +446,7 @@
               </div>
               <div class="eeid-qr">
                 <img src="<%= eidCard.qrSrc %>" alt="QR code for verification">
-                <div class="eeid-l" style="text-align:center">Scan to verify / I-scan para beripikahin</div>
+                <div class="eeid-l" style="text-align:center">Scan to verify / I-scan para beripikahin<% if (eidCard.secretCode) { %><br>Code: <%= eidCard.secretCode %><% } %></div>
               </div>
             </div>
             <div class="eeid-foot">
@@ -582,6 +593,37 @@
     </div>
   </div>
   <% } %>
+
+  <div class="tab-pane fade <%= active === 'alerts' ? 'show active' : '' %>" id="tab-alerts" role="tabpanel">
+    <div style="max-width:780px">
+      <% if (!alertList.length) { %><div class="card p-3 shadow-sm text-muted">No announcements yet.</div><% } %>
+      <% alertList.forEach(a => { %>
+        <div class="card p-3 shadow-sm mb-3 <%= a.urgent ? 'border-danger' : '' %>">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <h2 class="h6 mb-1"><% if (a.urgent) { %><span class="badge text-bg-danger me-1">URGENT</span><% } %><%= a.title %></h2>
+            <% if (a.isNew) { %><span class="badge text-bg-primary">New</span><% } %>
+          </div>
+          <div class="small text-muted mb-2"><%= fmtDate(a.created_at, true) %></div>
+          <div class="alert-body"><%- a.body_html %></div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+  <script>
+    // Opening the alerts marks them as seen (the "new" badges go away next time).
+    (function () {
+      const pane = document.getElementById('tab-alerts');
+      let done = false;
+      const mark = () => {
+        if (done || !pane.classList.contains('active')) return;
+        done = true;
+        fetch('/portal/alerts/seen', { method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin' }).catch(() => {});
+      };
+      document.addEventListener('shown.bs.tab', mark);
+      document.addEventListener('DOMContentLoaded', () => setTimeout(mark, 1500));
+    })();
+  </script>
+  <style>.alert-body img { max-width: 100%; height: auto; border-radius: 6px; }</style>
 
   <div class="tab-pane fade <%= active === 'notifications' ? 'show active' : '' %>" id="tab-notifications" role="tabpanel">
     <div class="card p-3 shadow-sm" style="max-width:780px">

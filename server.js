@@ -26,9 +26,11 @@ async function main() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
+  const secret = await db.sessionSecret();
+  u.setVerifySecret(secret); // QR "secret codes" use the same private key
   app.use(cookieSession({
     name: 'bims',
-    keys: [await db.sessionSecret()],
+    keys: [secret],
     maxAge: 7 * 24 * 60 * 60 * 1000,
     httpOnly: true,
     sameSite: 'lax',
@@ -154,6 +156,7 @@ async function main() {
   });
 
   const port = process.env.PORT || 3000;
+  require('./lib/email-queue').start(); // sends waiting newsletter emails as the daily allowance allows
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 

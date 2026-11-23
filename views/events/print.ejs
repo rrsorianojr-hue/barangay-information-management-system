@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <%
+    const sizes = { letter: [8.5, 11], a4: [8.27, 11.69], legal: [8.5, 14] };
+    const [pw, ph] = sizes[opts.paper] || sizes.letter;
+    const W = opts.orient === 'landscape' ? ph : pw;
+    const H = opts.orient === 'landscape' ? pw : ph;
+    const cols = columns.filter(([k]) => opts.cols.includes(k));
+    const when = [ev.event_date ? fmtDate(ev.event_date) : '', ev.start_time ? ev.start_time + (ev.end_time ? '–' + ev.end_time : '') : '', ev.venue || ''].filter(Boolean).join(' · ');
+    const cell = (r, k, i) => {
+      if (k === 'no') return i + 1;
+      if (k === 'name') return fullName(r);
+      if (k === 'id') return r.barangay_id_no || '';
+      if (k === 'sitio') return r.sitio || '';
+      if (k === 'time') return r.scanned_at ? new Date(r.scanned_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : '';
+      if (k === 'how') return r.method === 'manual' ? 'By name' : 'QR scan';
+      if (k === 'code') return r.code + ' · ' + r.secret;
+      return '';
+    };
+  %>
+  <style>
+    body { background: #e5e7eb; }
+    .paper { background: #fff; width: <%= W %>in; min-height: <%= H %>in; margin: 16px auto; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: <%= opts.font %>pt; color: #111; font-family: Arial, sans-serif; }
+    .head { display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center; line-height: 1.25; }
+    .head img { width: 64px; height: 64px; object-fit: contain; }
+    .head .brgy { font-size: 1.15em; }
+    h1.sheet-title { font-size: 1.35em; text-align: center; margin: 12px 0 2px; letter-spacing: .04em; font-weight: 700; }
+    .ev { text-align: center; margin-bottom: 4px; }
+    .ev b { font-size: 1.08em; }
+    table.att { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    table.att th, table.att td { border: 1px solid #333; padding: 3px 5px; vertical-align: middle; }
+    table.att th { background: #f1f5f9; text-align: left; }
+    table.att td.sig { min-width: 1.4in; }
+    table.att tr { height: 1.9em; page-break-inside: avoid; }
+    tr.group td { background: #f8fafc; font-weight: 700; }
+    .signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 28px; }
+    .signs div { flex: 1; text-align: center; }
+    .signs .line { border-top: 1px solid #111; margin-top: 30px; padding-top: 2px; font-weight: 700; }
+    .verify { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: .78em; color: #333; }
+    .verify img { width: 74px; height: 74px; }
+    .opts { max-width: <%= Math.max(W, 8.5) %>in; margin: 16px auto 0; }
+    @page { size: <%= opts.paper === 'a4' ? 'A4' : opts.paper %> <%= opts.orient %>; }
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .paper { box-shadow: none; margin: 0; width: auto; min-height: 0; }
+      table.att th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+<div class="opts no-print card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div><a href="/events/<%= ev.id %>" class="small">← Back to the event</a> <b class="ms-2">Customize the attendance sheet</b></div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print</button>
+    </div>
+  </div>
+  <form method="get" id="optForm" class="row g-2 small">
+    <input type="hidden" name="custom" value="1">
+    <div class="col-md-6"><label class="form-label mb-0">Title</label><input name="heading" class="form-control form-control-sm" value="<%= opts.heading %>"></div>
+    <div class="col-md-6"><label class="form-label mb-0">Note under the title (optional)</label><input name="note" class="form-control form-control-sm" value="<%= opts.note %>" placeholder="e.g. Barangay Assembly, 1st semester"></div>
+    <div class="col-12"><label class="form-label mb-0">Columns</label><div class="d-flex flex-wrap gap-3">
+      <% columns.forEach(([k, label]) => { %><label class="form-check"><input class="form-check-input" type="checkbox" name="cols" value="<%= k %>" <%= opts.cols.includes(k) ? 'checked' : '' %>> <%= label %></label><% }) %>
+    </div></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Sort by</label><select name="sort" class="form-select form-select-sm">
+      <% [['time', 'Time in'], ['name', 'Name (A–Z)'], ['sitio', 'Sitio']].forEach(([v, l]) => { %><option value="<%= v %>" <%= opts.sort === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Blank rows for walk-ins</label><input type="number" name="blank" min="0" max="60" class="form-control form-control-sm" value="<%= opts.blank %>"></div>
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Paper</label><select name="paper" class="form-select form-select-sm">
+      <% [['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal / Long']].forEach(([v, l]) => { %><option value="<%= v %>" <%= opts.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Orientation</label><select name="orient" class="form-select form-select-sm">
+      <option value="portrait" <%= opts.orient === 'portrait' ? 'selected' : '' %>>Portrait</option><option value="landscape" <%= opts.orient === 'landscape' ? 'selected' : '' %>>Landscape</option></select></div>
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Font size (pt)</label><input type="number" name="font" min="8" max="14" class="form-control form-control-sm" value="<%= opts.font %>"></div>
+    <div class="col-12 d-flex flex-wrap gap-3">
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="group" value="1" <%= opts.group ? 'checked' : '' %>> Group by sitio</label>
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="show_header" value="1" <%= opts.show_header ? 'checked' : '' %>> Barangay header and logos</label>
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="show_qr" value="1" <%= opts.show_qr ? 'checked' : '' %>> QR code and secret code for verification</label>
+    </div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Prepared by</label><input name="prepared_name" class="form-control form-control-sm" value="<%= opts.prepared_name %>"></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Position</label><input name="prepared_pos" class="form-control form-control-sm" value="<%= opts.prepared_pos %>"></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Noted by</label><input name="noted_name" class="form-control form-control-sm" value="<%= opts.noted_name %>"></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Position</label><input name="noted_pos" class="form-control form-control-sm" value="<%= opts.noted_pos %>"></div>
+    <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
+      <button class="btn btn-sm btn-outline-primary">Update preview</button>
+      <button class="btn btn-sm btn-outline-secondary" formmethod="post" formaction="/events/print-defaults" name="event_id" value="<%= ev.id %>">Save as default for all events</button>
+      <span class="ms-auto"><%- include('../partials/print-tools', { sheet: '.paper', defaults: [0.5, 0.5, 0.5, 0.5], docName: 'attendance-' + ev.id }) %></span>
+    </div>
+  </form>
+</div>
+
+<div class="paper">
+  <% if (opts.show_header) { %>
+    <div class="head">
+      <% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } %>
+      <div>Republic of the Philippines<br>Province of <%= settings.province %><br>Municipality of <%= settings.municipality %><br>
+        <b class="brgy">BARANGAY <%= String(settings.barangay || '').toUpperCase() %></b></div>
+      <% if (settings.logo_municipal) { %><img src="<%= settings.logo_municipal %>" alt=""><% } %>
+    </div>
+  <% } %>
+  <% if (opts.heading) { %><h1 class="sheet-title"><%= opts.heading %></h1><% } %>
+  <div class="ev"><b><%= ev.title %></b><% if (when) { %><br><%= when %><% } %><% if (opts.note) { %><br><i><%= opts.note %></i><% } %></div>
+  <div class="small text-center">Total attendees: <b><%= rows.length %></b></div>
+
+  <table class="att">
+    <thead><tr><% cols.forEach(([k, label]) => { %><th><%= label %></th><% }) %></tr></thead>
+    <tbody>
+      <% let lastSitio = null; rows.forEach((r, i) => { %>
+        <% if (opts.group && (r.sitio || 'No sitio') !== lastSitio) { lastSitio = r.sitio || 'No sitio'; %>
+          <tr class="group"><td colspan="<%= cols.length || 1 %>">Sitio <%= lastSitio %></td></tr>
+        <% } %>
+        <tr><% cols.forEach(([k]) => { %><td class="<%= k === 'signature' ? 'sig' : '' %>"><%= cell(r, k, i) %></td><% }) %></tr>
+      <% }) %>
+      <% for (let b = 0; b < opts.blank; b++) { %>
+        <tr><% cols.forEach(([k]) => { %><td class="<%= k === 'signature' ? 'sig' : '' %>"><%= k === 'no' ? rows.length + b + 1 : '' %></td><% }) %></tr>
+      <% } %>
+      <% if (!rows.length && !opts.blank) { %><tr><td colspan="<%= cols.length || 1 %>" style="text-align:center">No attendees yet.</td></tr><% } %>
+    </tbody>
+  </table>
+
+  <% if (opts.prepared_name || opts.noted_name) { %>
+    <div class="signs">
+      <div><% if (opts.prepared_name) { %>Prepared by:<div class="line"><%= opts.prepared_name %></div><%= opts.prepared_pos %><% } %></div>
+      <div><% if (opts.noted_name) { %>Noted by:<div class="line"><%= opts.noted_name %></div><%= opts.noted_pos %><% } %></div>
+    </div>
+  <% } %>
+
+  <% if (qr) { %>
+    <div class="verify">
+      <img src="<%= qr %>" alt="QR code to verify this attendance list">
+      <div>Scan to verify this attendance list, or go to <b><%= verifyBase %></b><br>
+        Record No.: <b><%= evCode %></b> &nbsp; Secret code: <b><%= evSecret %></b><br>
+        Printed <%= fmtDate(new Date(), true) %></div>
+    </div>
+  <% } %>
+</div>
+<script>
+  // Changing a choice refreshes the preview right away.
+  document.querySelectorAll('#optForm select, #optForm input[type=checkbox]').forEach((el) => el.addEventListener('change', () => document.getElementById('optForm').requestSubmit()));
+</script>
+</body>
+</html>

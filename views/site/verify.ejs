@@ -1,64 +1,107 @@
 <%- include('_head') %>
 <section class="py-5">
-  <div class="container" style="max-width: 580px;">
+  <div class="container" style="max-width: 640px;">
     <div class="card shadow-sm p-4">
-      <h1 class="h4 mb-2"><i class="fa-solid fa-qrcode me-2 text-primary"></i>Verify Barangay ID / Record</h1>
-      <p class="text-muted small mb-3">Scan a Barangay ID or certificate QR code or enter its ID / Control Number below to verify authenticity.</p>
+      <h1 class="h4 mb-1"><i class="fa-solid fa-shield-halved me-2 text-primary"></i>Verify a barangay record</h1>
+      <p class="text-muted small mb-3">Anyone can check if a Barangay ID, QR card, certificate, clearance, permit, event attendance list or attendance record is real. Scan its QR code, or type the number and the <b>secret code</b> printed beside the QR code.</p>
 
-      <form method="get" action="/verify" class="row g-2 mb-4">
-        <div class="col-8">
-          <input class="form-control font-monospace" name="no" value="<%= code %>" placeholder="ID / Control No." required>
-          <% if (sig) { %><input type="hidden" name="sig" value="<%= sig %>"><% } %>
+      <div class="mb-3">
+        <button type="button" class="btn btn-outline-primary" id="scanBtn"><i class="fa-solid fa-camera me-1"></i>Scan the QR code</button>
+        <button type="button" class="btn btn-outline-secondary" id="stopBtn" style="display:none">Stop camera</button>
+        <div id="qrReader" class="mt-2" style="max-width:360px"></div>
+        <div class="small text-danger mt-1" id="scanMsg"></div>
+      </div>
+
+      <form method="get" action="/verify" class="row g-2 mb-4" id="verifyForm">
+        <div class="col-sm-6">
+          <label class="form-label small mb-0">ID / Control / Record number</label>
+          <input class="form-control font-monospace" name="no" id="fNo" value="<%= code %>" placeholder="e.g. MAN-01-003" required>
         </div>
-        <div class="col-4">
-          <button class="btn btn-primary w-100">Verify</button>
+        <div class="col-sm-6">
+          <label class="form-label small mb-0">Secret code</label>
+          <input class="form-control font-monospace" name="secret" id="fSecret" value="<%= secret %>" placeholder="XXXX-XXXX-XXXX" autocomplete="off">
         </div>
+        <div class="col-12"><button class="btn btn-primary w-100"><i class="fa-solid fa-magnifying-glass me-1"></i>Verify</button></div>
       </form>
 
       <% if (result) { %>
-        <% if (result.valid) { %>
-          <div class="alert alert-success mb-3">
-            <div class="fw-bold"><i class="fa-solid fa-circle-check me-1"></i>Verified Official Barangay Record</div>
-            <div class="small">Confirmed in the registry of Barangay <%= settings.barangay %>.</div>
+        <% if (result.tooMany) { %>
+          <div class="alert alert-warning mb-0">Too many wrong secret codes from this device. Please try again after 10 minutes.</div>
+        <% } else if (!result.found) { %>
+          <div class="alert alert-danger mb-0">
+            <div class="fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i>Not found</div>
+            <div class="small">No barangay record has the number <b><%= code %></b>. Check the number, or ask the barangay hall.</div>
           </div>
-
-          <div class="border rounded p-3 bg-light">
-            <div class="d-flex flex-column flex-sm-row align-items-center gap-3">
-              <div class="flex-shrink-0">
-                <% if (result.photoId) { %>
-                  <img src="/files/<%= result.photoId %>" alt="Holder Photo" class="rounded border bg-white" style="width: 112px; height: 112px; object-fit: cover;">
-                <% } else { %>
-                  <div class="rounded border bg-white d-flex align-items-center justify-content-center text-muted" style="width: 112px; height: 112px;">
-                    <i class="fa-solid fa-user fa-3x"></i>
+        <% } else { const rec = result.record; %>
+          <% if (!result.unlocked) { %>
+            <div class="alert <%= result.wrongSecret ? 'alert-danger' : 'alert-info' %>">
+              <div class="fw-bold">
+                <% if (result.wrongSecret) { %><i class="fa-solid fa-triangle-exclamation me-1"></i>The secret code does not match
+                <% } else { %><i class="fa-solid fa-circle-info me-1"></i>A record with this number exists<% } %>
+              </div>
+              <div class="small"><%= rec.label %>. <%= result.wrongSecret ? 'The record may be fake or the code was typed wrongly.' : 'Enter the secret code printed beside the QR code to see the details.' %></div>
+            </div>
+            <table class="table table-sm mb-0"><% rec.publicRows.forEach(([k, v]) => { %><tr><th class="text-muted small text-uppercase" style="width:40%"><%= k %></th><td><%= v %></td></tr><% }) %></table>
+          <% } else { %>
+            <div class="alert <%= rec.active ? 'alert-success' : 'alert-warning' %> mb-3">
+              <div class="fw-bold"><i class="fa-solid <%= rec.active ? 'fa-circle-check' : 'fa-circle-exclamation' %> me-1"></i><%= rec.active ? 'Verified: official record of Barangay ' + settings.barangay : 'Real record, but not valid now' %></div>
+              <div class="small"><%= rec.label %><%= rec.statusNote ? ' · ' + rec.statusNote : '' %></div>
+              <% if (result.legacy) { %><div class="small mt-1">This was printed before the newer secret codes. Ask the barangay for a reprint for better protection.</div><% } %>
+            </div>
+            <div class="border rounded p-3 bg-light">
+              <div class="d-flex flex-column flex-sm-row align-items-center gap-3">
+                <% if (rec.details && (rec.details.photoId || rec.details.name)) { %>
+                  <div class="flex-shrink-0">
+                    <% if (rec.details.photoId) { %>
+                      <img src="/files/<%= rec.details.photoId %>" alt="Photo" class="rounded border bg-white" style="width:112px;height:112px;object-fit:cover;">
+                    <% } else { %>
+                      <div class="rounded border bg-white d-flex align-items-center justify-content-center text-muted" style="width:112px;height:112px;"><i class="fa-solid fa-user fa-3x"></i></div>
+                    <% } %>
                   </div>
                 <% } %>
-              </div>
-              <div class="flex-grow-1 w-100">
-                <table class="table table-sm table-borderless mb-0">
-                  <tr>
-                    <th class="text-muted small text-uppercase ps-0" style="width: 36%;">Name</th>
-                    <td class="fw-bold fs-6 pe-0"><%= result.fullName %></td>
-                  </tr>
-                  <tr>
-                    <th class="text-muted small text-uppercase ps-0">Birthdate</th>
-                    <td class="pe-0"><%= result.birthdate %></td>
-                  </tr>
-                  <tr>
-                    <th class="text-muted small text-uppercase ps-0">ID Number</th>
-                    <td class="pe-0"><code class="fs-6"><%= result.idNumber %></code></td>
-                  </tr>
+                <table class="table table-sm table-borderless mb-0 flex-grow-1">
+                  <% if (rec.details && rec.details.name) { %><tr><th class="text-muted small text-uppercase ps-0" style="width:40%">Name</th><td class="fw-bold"><%= rec.details.name %></td></tr><% } %>
+                  <% if (rec.details && rec.details.birthdate) { %><tr><th class="text-muted small text-uppercase ps-0">Birthdate</th><td><%= rec.details.birthdate %></td></tr><% } %>
+                  <% ((rec.details && rec.details.rows) || rec.publicRows).forEach(([k, v]) => { %><tr><th class="text-muted small text-uppercase ps-0"><%= k %></th><td><%= v %></td></tr><% }) %>
+                  <tr><th class="text-muted small text-uppercase ps-0">Number</th><td><code><%= rec.controlNo %></code></td></tr>
                 </table>
               </div>
             </div>
-          </div>
-        <% } else { %>
-          <div class="alert alert-danger mb-0">
-            <div class="fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i>Record Not Verified</div>
-            <div class="small">No valid active record matched ID / Control Number <b><%= result.idNumber %></b>, or the verification signature is invalid.</div>
-          </div>
+          <% } %>
         <% } %>
       <% } %>
+      <p class="small text-muted mt-4 mb-0"><i class="fa-solid fa-lock me-1"></i>Personal details are shown only with the correct secret code. Report fake documents to the barangay hall.</p>
     </div>
   </div>
 </section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
+<script>
+(function () {
+  let scanner = null;
+  const msg = document.getElementById('scanMsg');
+  document.getElementById('scanBtn').addEventListener('click', async () => {
+    if (!window.Html5Qrcode) { msg.textContent = 'The scanner could not load. Type the number instead.'; return; }
+    scanner = scanner || new Html5Qrcode('qrReader');
+    try {
+      await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, async (text) => {
+        await scanner.stop().catch(() => {});
+        let no = text, sec = '';
+        try { const url = new URL(text); no = url.searchParams.get('no') || url.searchParams.get('id') || url.searchParams.get('code') || ''; sec = url.searchParams.get('sig') || url.searchParams.get('secret') || ''; } catch (e) { /* plain number */ }
+        document.getElementById('fNo').value = no;
+        document.getElementById('fSecret').value = sec;
+        document.getElementById('verifyForm').submit();
+      });
+      document.getElementById('scanBtn').style.display = 'none';
+      document.getElementById('stopBtn').style.display = '';
+    } catch (e) {
+      msg.textContent = 'Camera not available: ' + (e.message || e) + '. Allow camera access, or type the number.';
+    }
+  });
+  document.getElementById('stopBtn').addEventListener('click', async () => {
+    if (scanner) await scanner.stop().catch(() => {});
+    document.getElementById('scanBtn').style.display = '';
+    document.getElementById('stopBtn').style.display = 'none';
+  });
+})();
+</script>
 <%- include('_foot') %>

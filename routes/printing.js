@@ -819,6 +819,7 @@ async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
     idCode,
     verifyUrl,
     qrSrc,
+    secretCode: u.fmtSecret(sig),
     photoId: r.photo_id || null,
     lastName: (r.last_name || '').toUpperCase(),
     firstName: (r.first_name || '').toUpperCase(),

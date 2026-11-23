@@ -94,6 +94,7 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
     idCode,
     verifyUrl,
     qrSrc,
+    secretCode: u.fmtSecret(sig),
     isActivated: Boolean(resident.barangay_id_no || resident.barangay_id_token),
     physicalRequested: Boolean(resident.e_id_requested),
     cardBlocked: card.blocked,
@@ -145,6 +146,13 @@ router.get('/', async (req, res) => {
     buildPortalEidCard(resident, res.locals.settings, baseUrl),
   ]);
 
+  // Barangay alerts and announcements for everyone, or for this resident's sitio.
+  const seenAt = ((await db.one('SELECT alerts_seen_at FROM users WHERE id=$1', [req.user.id])) || {}).alerts_seen_at;
+  const mySitio = resident && resident.sitio_id ? String(resident.sitio_id) : '';
+  const alerts = (await db.q('SELECT id, title, body_html, urgent, sitio_ids, created_at FROM portal_alerts ORDER BY id DESC LIMIT 40'))
+    .filter((a) => !a.sitio_ids || String(a.sitio_ids).split(',').includes(mySitio))
+    .map((a) => ({ ...a, isNew: !seenAt || new Date(a.created_at) > new Date(seenAt) }));
+
   const templates = Array.isArray(portalConfig.allowed_template_ids)
     ? allTemplates.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
     : allTemplates;
@@ -179,6 +187,7 @@ router.get('/', async (req, res) => {
     requests,
     permits,
     notifications,
+    alerts,
     templates,
     concerns,
     incidents,
@@ -331,6 +340,13 @@ router.post('/incidents', async (req, res) => {
   await u.audit(req, 'reported', 'incident', inc.id, inc.case_no);
   u.flash(req, 'success', `Incident report ${inc.case_no} submitted. The barangay will review it and may contact you.`);
   res.redirect('/portal?tab=incident');
+});
+
+// The resident opened the alerts: everything up to now counts as seen.
+router.post('/alerts/seen', async (req, res) => {
+  await db.q('UPDATE users SET alerts_seen_at=now() WHERE id=$1', [req.user.id]);
+  if (req.get('accept') && req.get('accept').includes('application/json')) return res.json({ ok: true });
+  res.redirect('/portal?tab=alerts');
 });
 
 router.post('/notifications/read', async (req, res) => {

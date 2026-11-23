@@ -52,8 +52,16 @@
           <div class="mb-3">
             <label class="form-label">Send by</label>
             <label class="form-check">
+              <input class="form-check-input" type="checkbox" name="send_portal" value="1" checked>
+              <span class="form-check-label">Post in the residents portal <span class="text-muted small">(every resident account sees it when they sign in; no limit)</span></span>
+            </label>
+            <label class="form-check ms-4">
+              <input class="form-check-input" type="checkbox" name="urgent" value="1">
+              <span class="form-check-label small text-danger fw-semibold">Urgent alert (shown as a red banner at the top of the portal)</span>
+            </label>
+            <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_email" value="1" <%= smtpReady ? 'checked' : 'disabled' %>>
-              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect the email in step 2 first)</span><% } %></span>
+              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect the email in step 2 first)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Gmail: about 100 a day; the rest are sent automatically the next day)</span><% } %></span>
             </label>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_facebook" value="1" <%= fbReady ? '' : 'disabled' %>>
@@ -69,16 +77,91 @@
         </form>
       </div>
     </div>
+
+    <div class="card mt-4" id="queueList">
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-hourglass-half me-1"></i> Email sending progress</span>
+        <form method="post" action="/newsletter/queue/run" class="m-0"><button class="btn btn-sm btn-outline-primary">Send waiting emails now</button></form>
+      </div>
+      <ul class="list-group list-group-flush small">
+        <% queue.forEach((q) => { %>
+          <li class="list-group-item d-flex justify-content-between gap-2">
+            <span><b><%= q.subject %></b><br><span class="text-muted"><%= fmtDate(q.created_at, true) %></span>
+              <% if (q.last_error && !q.done_at) { %><br><span class="text-danger"><%= q.last_error %></span><% } %></span>
+            <span class="text-nowrap"><%= q.sent_count %> / <%= q.total %>
+              <span class="badge <%= q.done_at ? 'text-bg-success' : 'text-bg-warning' %>"><%= q.done_at ? 'Done' : 'Waiting' %></span></span>
+          </li>
+        <% }) %>
+        <% if (!queue.length) { %><li class="list-group-item text-muted">No emails sent yet.</li><% } %>
+      </ul>
+    </div>
+
+    <div class="card mt-4" id="alertsList">
+      <div class="card-header fw-semibold"><i class="fa-solid fa-bullhorn me-1"></i> Posted in the residents portal</div>
+      <ul class="list-group list-group-flush small">
+        <% alerts.forEach((a) => { %>
+          <li class="list-group-item d-flex justify-content-between gap-2">
+            <span><% if (a.urgent) { %><span class="badge text-bg-danger me-1">URGENT</span><% } %><b><%= a.title %></b><br>
+              <span class="text-muted"><%= fmtDate(a.created_at, true) %><%= a.username ? ' · ' + a.username : '' %><%= a.sitio_ids ? ' · selected sitios' : ' · all sitios' %></span></span>
+            <form method="post" action="/newsletter/alerts/<%= a.id %>/delete" class="m-0" onsubmit="return confirm('Remove this from the residents portal?')"><button class="btn btn-sm btn-link text-danger p-0">Remove</button></form>
+          </li>
+        <% }) %>
+        <% if (!alerts.length) { %><li class="list-group-item text-muted">Nothing posted yet.</li><% } %>
+      </ul>
+    </div>
   </div>
 
   <div class="col-lg-5">
-    <div class="card mb-4 border-primary">
+    <div class="card mb-4 border-primary" id="gmailRelay">
       <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-solid fa-paper-plane me-1"></i> 2a. Brevo email (recommended)</span>
+        <span><i class="fa-brands fa-google me-1"></i> 2. Barangay Gmail (free, recommended)</span>
+        <span class="badge <%= mailProvider === 'gmail' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'gmail' ? 'In use' : 'Not connected' %></span>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-2">Emails are sent by the barangay's own Gmail account, so they reach the inbox. Free: about <b>100 recipients a day</b>; anything above that is sent automatically the next day. Set up once (about 5 minutes):</p>
+        <ol class="small">
+          <li>Sign in to the <b>barangay Gmail</b> and open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com &rsaquo; New project</a>.</li>
+          <li>Delete what is in the editor and paste the script below (<button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="copyRelay">copy it</button>). Click <b>Save</b>.</li>
+          <li>At the top, choose the function <b>authorize</b> and click <b>Run</b>. Allow access (if Google says "unverified app", click <i>Advanced &rsaquo; Go to project</i>; it is your own script).</li>
+          <li>Click <b>Deploy &rsaquo; New deployment</b>, type <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click Deploy.</li>
+          <li>Copy the <b>Web app URL</b> and paste it below.</li>
+        </ol>
+        <textarea class="form-control form-control-sm font-monospace mb-2" id="relayScript" rows="4" readonly><%= relayScript %></textarea>
+        <div class="small text-muted mb-2">The script contains this website's private code. Don't share it.</div>
+        <form method="post" action="/newsletter/gmail-relay">
+          <label class="form-label small mb-0">Web app URL</label>
+          <input name="relay_url" class="form-control form-control-sm mb-2" placeholder="<%= relaySet ? 'Connected. Paste a new link to replace it.' : 'https://script.google.com/macros/s/.../exec' %>">
+          <label class="form-label small mb-0">Sender name</label>
+          <input name="sender_name" class="form-control form-control-sm mb-2" value="<%= settings.mail_sender_name || ('Barangay ' + (settings.barangay || '')) %>">
+          <% if (settings.gmail_relay_email && relaySet) { %><div class="small mb-2">Sending as <b><%= settings.gmail_relay_email %></b></div><% } %>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-primary">Connect Gmail</button>
+            <% if (relaySet) { %><button class="btn btn-sm btn-outline-danger" name="remove" value="1">Disconnect</button><% } %>
+          </div>
+        </form>
+        <% if (smtpReady) { %>
+          <form method="post" action="/newsletter/test-email" class="d-flex gap-2 mt-3">
+            <input name="to" type="email" class="form-control form-control-sm" placeholder="Send a test to (default: the barangay email)">
+            <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+    <script>
+      document.getElementById('copyRelay').addEventListener('click', async (e) => {
+        const t = document.getElementById('relayScript');
+        try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand('copy'); }
+        e.target.textContent = 'copied';
+      });
+    </script>
+
+    <div class="card mb-4">
+      <div class="card-header fw-semibold d-flex justify-content-between">
+        <span><i class="fa-solid fa-paper-plane me-1"></i> 2b. Brevo (needs a domain the barangay owns)</span>
         <span class="badge <%= mailProvider === 'brevo' ? 'text-bg-success' : 'text-bg-secondary' %>"><%= mailProvider === 'brevo' ? 'In use' : (brevoSet ? 'Saved' : 'Not connected') %></span>
       </div>
       <div class="card-body">
-        <p class="small text-muted">Works on Render's free plan, which blocks normal email (Gmail SMTP) connections. Free: about 300 emails a day.</p>
+        <p class="small text-muted">Free: about 300 emails a day. A Gmail sender address often goes to spam with Brevo, so use this only with an email on the barangay's own domain (for example a free <b>gov.ph</b> domain from DICT).</p>
         <ol class="small text-muted">
           <li>Sign up at <b>brevo.com</b> (free) with the barangay email.</li>
           <li>Go to <b>Senders, Domains &amp; Dedicated IPs &rsaquo; Senders</b> and add/verify the barangay email as a sender.</li>
@@ -101,7 +184,7 @@
 
     <div class="card mb-4">
       <div class="card-header fw-semibold d-flex justify-content-between">
-        <span><i class="fa-solid fa-envelope me-1"></i> 2b. Gmail / email server (may not work on Render free)</span>
+        <span><i class="fa-solid fa-envelope me-1"></i> 2c. Email server / SMTP (blocked on Render free)</span>
         <span class="badge <%= smtpReady ? 'text-bg-success' : 'text-bg-secondary' %>"><%= smtpReady ? 'Connected' : 'Not connected' %></span>
       </div>
       <div class="card-body">
@@ -122,12 +205,6 @@
             <% if (smtpPassSet) { %><button class="btn btn-sm btn-outline-danger" name="clear_pass" value="1" onclick="return confirm('Remove the saved password?')">Remove password</button><% } %>
           </div>
         </form>
-        <% if (smtpReady) { %>
-          <form method="post" action="/newsletter/test-email" class="d-flex gap-2 mt-3">
-            <input name="to" type="email" class="form-control form-control-sm" placeholder="Send a test to (default: the barangay email)">
-            <button class="btn btn-sm btn-outline-secondary text-nowrap">Send test</button>
-          </form>
-        <% } %>
       </div>
     </div>
 

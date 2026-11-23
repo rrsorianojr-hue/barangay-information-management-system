@@ -149,6 +149,7 @@
         <div style="font-size:7.5pt; line-height:1.2; text-align:left; max-width:95px;">
           <b>SCAN TO VERIFY</b><br>
           <span style="color:#475569;"><%= verifyControlNo %></span>
+          <% if (locals.verifySecret) { %><br><span style="color:#475569;">Code: <%= verifySecret %></span><% } %>
         </div>
       </div>
     <% } %>

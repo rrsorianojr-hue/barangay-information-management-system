@@ -658,6 +658,56 @@ const newsletterHtml = (settings, subject, message, isHtml) => `<div style="font
 
 const postToFacebook = (message, link) => require('../lib/facebook').postToPage(message, link);
 
+// The secret shared with the barangay's Gmail relay script (made once, kept private).
+async function relaySecret() {
+  let sec = await privateSetting('_gmail_relay_secret');
+  if (!sec) {
+    sec = require('crypto').randomBytes(18).toString('hex');
+    await saveSetting('_gmail_relay_secret', sec);
+  }
+  return sec;
+}
+
+router.post('/newsletter/gmail-relay', async (req, res) => {
+  if (req.body.remove) {
+    await db.q("DELETE FROM settings WHERE key='_gmail_relay_url'");
+    u.flash(req, 'success', 'Gmail relay disconnected.');
+    return res.redirect('/newsletter');
+  }
+  const url = String(req.body.relay_url || '').trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) {
+    u.flash(req, 'danger', 'Paste the "Web app" link from Google Apps Script. It starts with https://script.google.com/macros/s/');
+    return res.redirect('/newsletter#gmailRelay');
+  }
+  await saveSetting('_gmail_relay_url', url);
+  if (req.body.sender_name !== undefined) await saveSetting('mail_sender_name', String(req.body.sender_name || '').trim());
+  try {
+    const d = await mailer.relay({ url, secret: await relaySecret() }, { action: 'quota' });
+    if (d.email) await saveSetting('gmail_relay_email', d.email);
+    if (u.clearSettingsCache) u.clearSettingsCache();
+    u.flash(req, 'success', `Connected to Gmail (${d.email || 'barangay account'}). Emails left today: ${d.remaining}. Click "Send test" to try it.`);
+  } catch (err) {
+    u.flash(req, 'warning', `Saved, but the relay did not answer correctly: ${mailer.explain(err)}`);
+  }
+  await u.audit(req, 'updated', 'settings', null, 'Gmail relay email connection');
+  res.redirect('/newsletter#gmailRelay');
+});
+
+router.post('/newsletter/alerts/:id/delete', async (req, res) => {
+  await db.q('DELETE FROM portal_alerts WHERE id=$1', [u.toInt(req.params.id)]);
+  u.flash(req, 'success', 'Alert removed from the residents portal.');
+  res.redirect('/newsletter#alertsList');
+});
+
+router.post('/newsletter/queue/run', async (req, res) => {
+  const out = await require('../lib/email-queue').run();
+  const left = out.reduce((n, r) => n + r.waiting, 0);
+  u.flash(req, out.some((r) => r.error) ? 'warning' : 'success', out.length
+    ? `Sent what today's allowance permits. ${left ? left + ' email(s) still waiting.' : 'Nothing is waiting.'} ${out.map((r) => r.error).filter(Boolean)[0] || ''}`
+    : 'Nothing is waiting to be sent.');
+  res.redirect('/newsletter#queueList');
+});
+
 router.get('/newsletter', async (req, res) => {
   const sitios = await db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name');
   const emailCount = (await db.one("SELECT count(DISTINCT lower(trim(email)))::int n FROM residents WHERE status='active' AND email LIKE '%_@_%'")).n;
@@ -671,6 +721,10 @@ router.get('/newsletter', async (req, res) => {
     mailProvider: ((await mailConfig(res.locals.settings || {})) || {}).provider || '',
     brevoSet: !!(await privateSetting('_brevo_api_key')),
     smtpPassSet: !!(await privateSetting('_smtp_pass')),
+    relaySet: !!(await privateSetting('_gmail_relay_url')),
+    relayScript: mailer.relayScript(await relaySecret()),
+    queue: await db.q('SELECT id, subject, sent_count, total, last_error, created_at, done_at FROM email_queue ORDER BY id DESC LIMIT 8'),
+    alerts: await db.q('SELECT a.*, us.username FROM portal_alerts a LEFT JOIN users us ON us.id=a.created_by ORDER BY a.id DESC LIMIT 10'),
     fbPageId: await privateSetting('_fb_page_id'),
     fbReady: !!((await privateSetting('_fb_page_id')) && (await privateSetting('_fb_page_token'))),
   });
@@ -709,13 +763,14 @@ router.post('/newsletter/test-email', async (req, res) => {
   const settings = await u.getSettings();
   const cfg = await mailConfig(settings);
   if (!cfg) {
-    u.flash(req, 'danger', 'Connect an email first: Brevo (recommended) or the Gmail / email server settings.');
+    u.flash(req, 'danger', 'Connect an email first: the Gmail relay (recommended), Brevo, or an email server.');
     return res.redirect('/newsletter');
   }
   const to = String(req.body.to || '').trim() || cfg.senderEmail;
   try {
     await mailer.send(cfg, { to: [to], subject: 'Test email from the barangay system', text: 'The barangay newsletter email connection works.', html: '<p>The barangay newsletter email connection works.</p>' });
-    u.flash(req, 'success', `Test email sent to ${to} using ${cfg.provider === 'brevo' ? 'Brevo' : 'the email server'}. Check the inbox (and spam folder).`);
+    const via = { gmail: 'the barangay Gmail', brevo: 'Brevo' }[cfg.provider] || 'the email server';
+    u.flash(req, 'success', `Test email sent to ${to} using ${via}. Check the inbox (and spam folder).`);
   } catch (err) {
     console.error('Test email failed: ' + err.message);
     u.flash(req, 'danger', `The test email failed: ${mailer.explain(err)} (details: ${String(err.message).slice(0, 160)})`);
@@ -759,19 +814,43 @@ router.post('/newsletter', files.upload, async (req, res) => {
   const sitioIds = [].concat(req.body.sitio_ids || []).map(Number).filter(Boolean);
   const sendEmail = !!req.body.send_email;
   const sendFacebook = !!req.body.send_facebook;
+  const sendPortal = !!req.body.send_portal;
   const settings = await u.getSettings();
 
   if (!subject || (!message && !inline.length)) {
     u.flash(req, 'danger', 'Please provide both a subject and a message.');
     return res.redirect('/newsletter');
   }
-  if (!sendEmail && !sendFacebook) {
-    u.flash(req, 'danger', 'Choose at least one way to send: email or Facebook.');
+  if (!sendEmail && !sendFacebook && !sendPortal) {
+    u.flash(req, 'danger', 'Choose at least one way to send: residents portal, email or Facebook.');
     return res.redirect('/newsletter');
   }
 
   const results = [];
   let failed = false;
+
+  if (sendPortal) {
+    // Shown in every resident account's portal (or only the chosen sitios); pictures become public links.
+    let portalHtml = messageHtml;
+    for (const part of inline) {
+      const id = await files.save({ originalname: part.filename, mimetype: part.contentType, size: part.content.length, buffer: part.content }, { kind: 'image', isPublic: true });
+      portalHtml = portalHtml.split(`cid:${part.cid}`).join(`/files/${id}`);
+    }
+    for (const a of attached) {
+      try {
+        const id = await files.save({ originalname: a.filename, mimetype: a.contentType, size: a.content.length, buffer: a.content }, { kind: 'any', isPublic: true });
+        portalHtml += `<p><a href="/files/${id}" target="_blank" rel="noopener">&#128206; ${u.esc(a.filename)}</a></p>`;
+      } catch (e) {
+        results.push(`"${a.filename}" was not added to the portal post (only pictures and PDF files can be shown there).`);
+      }
+    }
+    await db.ins('portal_alerts', { title: subject, body_html: portalHtml, urgent: !!req.body.urgent, sitio_ids: sitioIds.length ? sitioIds.join(',') : null, created_by: req.user.id });
+    const n = (await db.one(
+      `SELECT count(*)::int n FROM users us LEFT JOIN residents r ON r.id = us.resident_id
+       WHERE us.role='resident' AND (cardinality($1::int[]) = 0 OR r.sitio_id = ANY($1::int[]))`, [sitioIds])).n;
+    results.push(`Posted in the residents portal${req.body.urgent ? ' as URGENT' : ''} (${n} resident account(s) will see it).`);
+    await u.audit(req, 'posted portal alert', 'newsletter', null, `"${subject}"`);
+  }
 
   if (sendEmail) {
     const cfg = await mailConfig(settings);
@@ -800,25 +879,16 @@ router.post('/newsletter', files.upload, async (req, res) => {
           inlineParts = [];
         }
         const html = newsletterHtml(settings, subject, bodyHtml, true);
-        // Send in small BCC batches so mail providers accept it and addresses stay hidden.
-        const BATCH = 40;
-        let sent = 0;
-        const errors = [];
-        for (let i = 0; i < recipients.length; i += BATCH) {
-          const batch = recipients.slice(i, i + BATCH).map((r) => r.email);
-          try {
-            await mailer.send(cfg, { to: [cfg.senderEmail], bcc: batch, subject, text: message, html, attachments: [...inlineParts, ...attached] });
-            sent += batch.length;
-          } catch (err) {
-            console.error('Newsletter batch failed: ' + err.message);
-            errors.push(mailer.explain(err));
-            if (sent === 0 && errors.length >= 1) break; // the first batch failed: the rest would fail the same way
-          }
-        }
+        // Into the waiting list, then send what today's allowance permits (the rest goes out automatically later).
+        const queue = require('../lib/email-queue');
+        const item = await queue.add({ subject, html, text: message, attachments: [...inlineParts, ...attached], recipients: recipients.map((r) => r.email) });
+        const out = (await queue.run()).find((r) => r.id === item.id) || { sent: 0, total: recipients.length, waiting: recipients.length };
+        const sent = out.sent;
         results.push(`Email sent to ${sent} of ${recipients.length} resident address(es).`);
-        if (errors.length) {
+        if (out.waiting && !out.error) results.push(`${out.waiting} more will be sent automatically when the daily email allowance resets.`);
+        if (out.error) {
           failed = true;
-          results.push(`Some batches failed: ${errors[0]}`);
+          results.push(`${out.waiting} not sent yet: ${out.error}`);
         }
         await u.audit(req, 'sent newsletter', 'newsletter', null, `"${subject}" emailed to ${sent} of ${recipients.length}`);
       }
