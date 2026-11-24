@@ -58,15 +58,17 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Android SDK
-        if: steps.key.outputs.ready == 'yes'
-        uses: android-actions/setup-android@v3
-
-      - name: Android SDK 35 platform
+      # GitHub's Ubuntu machines already have the Android SDK (in $ANDROID_HOME). Use its own sdkmanager
+      # (the setup-android action tries to install the retired "tools" package and fails).
+      - name: Android SDK 36
         if: steps.key.outputs.ready == 'yes'
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          echo "Using $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > app/android/local.properties
 
       - name: Install app tools
         if: steps.key.outputs.ready == 'yes'
