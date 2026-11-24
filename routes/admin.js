@@ -1186,7 +1186,17 @@ router.post('/settings/reset', async (req, res) => {
 
   const tables = [];
   for (const [group, list] of Object.entries(WIPE_GROUPS)) if (chosen[group]) tables.push(...list);
-  const sql = ["DELETE FROM users WHERE role = 'resident';"];
+  const sql = [];
+  // First, clear foreign key references from tables that reference users
+  sql.push(
+    "UPDATE permits SET created_by=NULL WHERE created_by IN (SELECT id FROM users WHERE role IN ('resident','staff'));",
+    "UPDATE requests SET handled_by=NULL WHERE handled_by IN (SELECT id FROM users WHERE role IN ('resident','staff'));",
+    "UPDATE incidents SET created_by=NULL WHERE created_by IN (SELECT id FROM users WHERE role IN ('resident','staff'));",
+    "UPDATE incidents SET reported_by=NULL WHERE reported_by IN (SELECT id FROM users WHERE role IN ('resident','staff'));",
+    "UPDATE documents SET issued_by=NULL WHERE issued_by IN (SELECT id FROM users WHERE role IN ('resident','staff'));",
+  );
+  // Then delete users
+  sql.push("DELETE FROM users WHERE role = 'resident';");
   if (chosen.staff) sql.push("DELETE FROM users WHERE role = 'staff';");
   for (const t of tables) {
     if (!(await exists(t))) continue;
