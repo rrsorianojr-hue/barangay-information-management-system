@@ -320,78 +320,55 @@ TABLE(['Problem', 'What to do'], [
   ['A printed document has no signature', 'The e-signature was turned off for that print, or no signature is saved yet (Settings › Signatures).'],
 ], [3400, 5960]);
 
-/* ============ PART 7: DEVELOPER ============ */
-PART('Part 7', 'About the Developer');
-DEVCARD();
-QUOTE('What started as a vision during my service as SK Chairperson in 2018 has become my commitment to building a more organized, efficient, and responsive barangay administration through technology.', 'Mario Jr P. Soriano');
-H2('Personal information');
-TABLE(['', ''], [
-  ['Full name', 'Mario Jr Pampilon Soriano'],
-  ['Professional title', 'System Developer and Project Initiator'],
-  ['Project', 'Barangay Information Management System (BIMS)'],
-  ['Location', 'Barangay Mandaug, Calape, Bohol, Philippines'],
-  ['Professional email', 'rrsorianojr@gmail.com'],
-], [2800, 6560]);
-H2('Professional background');
-P('Mario Soriano Jr. is an educator, former public servant, administrative professional, and system developer from Calape, Bohol, Philippines. His journey in public service, education, and technology has shaped his commitment to developing practical digital solutions that address the changing needs of local communities.');
-P('He earned his Bachelor of Secondary Education major in Mathematics from Bohol Island State University (BISU), Calape Campus, graduating in 2019 as a Leadership Awardee. His academic background helped develop his analytical thinking, logical reasoning, problem-solving, and ability to approach complex tasks systematically.');
-H3('A vision that began in 2018');
-P('His vision for the Barangay Information Management System began in 2018, during his time as the Sangguniang Kabataan (SK) Chairperson of Barangay Mandaug. It was during his early experience in public service that he developed the aspiration to build a system that would make barangay administration more organized, efficient, accessible, and responsive to the demands of the time.');
-P('Having experienced the realities of local governance firsthand, he recognized the importance of reliable records, organized information, efficient documentation, and systematic administrative processes. He envisioned a digital platform that could help barangay personnel manage information more effectively, reduce unnecessary manual work, and support better delivery of public services.');
-P('What started as an idea and a personal aspiration in 2018 became a long-term goal: to develop a comprehensive information management system that would bring practical technology closer to the barangay level.');
-P('He served as SK Chairperson of Barangay Mandaug from June 2018 to October 2022. During his term, he gained valuable experience in community leadership, public administration, budgeting, report preparation, program implementation, and coordination with barangay officials and community members. This experience became an important foundation for understanding the actual needs and responsibilities of barangay administration.');
-H3('Education and professional experience');
-P('After his involvement in public service, he pursued a career in education, working as a secondary school teacher for more than five years. He handled various subjects, including Mathematics, Calculus, Physics, Trends in Social Science, Empowerment Technologies, and Accounting.');
-P('His experience as an educator strengthened his ability to organize information, develop structured processes, communicate complex ideas, and integrate technology into everyday activities. He also completed TESDA Bookkeeping training in March 2020, gaining additional knowledge in financial documentation, transaction recording, and accounting processes.');
-P('Beyond education and public service, he has gained professional experience in customer service, bookkeeping, virtual assistance, administrative operations, real estate support, lead management, and digital marketing. These experiences exposed him to different business processes, information systems, productivity tools, and digital platforms, further broadening his understanding of how technology can improve organizational efficiency.');
-H3('From an idea to a working system');
-P('Driven by his long-standing vision, he eventually pursued the development of the Barangay Information Management System (BIMS), turning an idea he had carried since 2018 into an actual digital platform.');
-P('Using technologies such as Node.js, Express.js, PostgreSQL, JavaScript, EJS, Bootstrap, and Chart.js, he works on developing a web-based system designed to support various barangay operations and administrative functions.');
-P('BIMS aims to provide an organized digital environment for resident and household information management, document processing, incident recording, reporting, and other essential barangay services. It also considers practical operational requirements, including data accessibility, offline capabilities, record preservation, and the varying levels of technical familiarity among barangay personnel.');
-P('For him, developing BIMS is not simply about creating software. It is about translating firsthand public service experience into a practical technological solution. The system reflects his belief that barangay administration should continuously evolve alongside technological advancements and the changing demands of the communities it serves.');
-H3('Vision and commitment');
-P('Mario believes that digital transformation should not be exclusive to large institutions, cities, or highly developed organizations. Barangays should also have opportunities to benefit from technology through systems that are practical, accessible, sustainable, and responsive to their actual needs.');
-P('What began as a dream during his service as an SK Chairperson in 2018 has become a personal commitment to contribute to the modernization of local governance. Through BIMS, he hopes to help establish a more organized approach to barangay administration, strengthen information management, improve administrative efficiency, and support the delivery of better public services.');
-P('For him, this project represents more than a technological achievement. It is the realization of a vision that began with public service and continues through innovation.');
-QUOTE('Progress through technology, service through innovation.');
-H2('Education and qualifications');
-TABLE(['Qualification', 'Institution and year'], [
-  ['Bachelor of Secondary Education, Major in Mathematics (Leadership Awardee)', 'Bohol Island State University, Calape Campus · 2019'],
-  ['TESDA Bookkeeping Training', 'March 2020'],
-  ['Secondary Education, Class Valedictorian', 'Bohol Province Institute · 2015'],
-  ['Elementary Education, 1st Honorable Mention', 'Mandaug Gamay Elementary School'],
-], [4800, 4560]);
-H2('Public service and professional experience');
-TABLE(['Position', 'Organization', 'Period'], [
-  ['SK Chairperson', 'Barangay Mandaug', 'June 2018 – October 2022'],
-  ['Customer Service Representative', 'TaskUs Bohol', 'May 2022 – September 2022'],
-  ['Secondary School Teacher', 'Campao Oriental High School', 'October 2022 – July 2025'],
-  ['Freelance / Digital Professional', 'Various companies', 'May 2025 – present'],
-], [3500, 3200, 2660]);
-H2('Technical skills and technologies');
-TABLE(['Area', 'Skills'], [
-  ['System development', 'Node.js and Express.js; PostgreSQL; JavaScript; EJS; Bootstrap 5; Chart.js; IndexedDB and offline synchronization.'],
-  ['Business and administrative systems', 'QuickBooks Online; Xero; Zoho Books; NetSuite; Microsoft Excel; Google Sheets; CRM and workflow management systems.'],
-  ['Other professional skills', 'Administrative management; bookkeeping and financial documentation; records management; report preparation; process organization; digital marketing and communication.'],
-], [2800, 6560]);
-H2('Message from the System Developer');
-P('I believe that technology should make public service more efficient, accessible, and responsive to the needs of the community.');
-P('The idea of developing a Barangay Information Management System has been a personal dream of mine since 2018, when I was serving as the SK Chairperson of Barangay Mandaug. During that time, I began envisioning a system that could help make barangay administration more organized and capable of responding to the growing demands of the community and the changing times.');
-P('Years later, I took steps to turn that vision into reality through the development of BIMS. What was once an idea has gradually become a working digital platform designed to improve information management, document processing, records maintenance, reporting, and other essential barangay operations.');
-P('This project is more than just developing a website or an application. It represents years of carrying a vision inspired by my experience in public service and my belief that even at the barangay level, technology can make a meaningful difference.');
-P('I recognize that building a system is a continuous process. It requires listening, learning, adapting, and improving. My commitment is to continue developing BIMS in a way that responds to the actual needs of barangay personnel and the people they serve.');
-P('I hope this initiative will contribute to a more organized, efficient, and responsive Barangay Mandaug and encourage the continued adoption of practical digital solutions in local governance.');
-QUOTE('From a dream in 2018 to a digital initiative for better public service.', 'Mario Jr P. Soriano, System Developer');
-H2('Acknowledgment and credits');
-P('I would like to express my sincere gratitude to the entire Barangay Mandaug administration for its dedication and continued commitment to serving the community.');
-P('My appreciation goes to the Punong Barangay, members of the Sangguniang Barangay, and all barangay personnel whose efforts contribute to the delivery of essential public services.');
-P('I also recognize the importance of cooperation, support, and shared commitment in pursuing initiatives that promote better governance and community development. The realization and continuous development of this project reflect a vision that began during my years in public service. I hope that BIMS will become a meaningful contribution to the administration and to the people it serves.');
-P('Above all, this project is dedicated to the people of Barangay Mandaug, whose welfare, convenience, and continued progress remain at the heart of this initiative. May this system serve not only as a tool for managing information but also as a step toward a more organized and responsive community.');
-H2('Contact information');
-TABLE(['', ''], [
-  ['Professional email', 'rrsorianojr@gmail.com'],
-  ['Official BIMS website', 'https://mandaug.onrender.com'],
-  ['Public contact preference', 'Official website and professional email. Personal phone number and private contact details are not displayed.'],
-], [2800, 6560]);
+// ---------- About the Developer (shown right after the contents, kept to two pages) ----------
+const DEV = {
+  name: 'MARIO JR P. SORIANO',
+  fullName: 'Mario Jr Pampilon Soriano',
+  title: 'System Developer and Project Initiator',
+  former: 'Former SK Chairperson',
+  location: 'Barangay Mandaug, Calape, Bohol, Philippines',
+  email: 'rrsorianojr@gmail.com',
+  website: 'https://mandaug.onrender.com',
+  tagline: 'A Dream Since 2018. A Commitment to Better Public Service.',
+  quote: 'What started as a vision during my service as SK Chairperson in 2018 has become my commitment to building a more organized, efficient, and responsive barangay administration through technology.',
+  bio: [
+    'Mario Jr P. Soriano is an educator, former public servant, administrative professional, and system developer from Calape, Bohol. He earned his Bachelor of Secondary Education, major in Mathematics, from Bohol Island State University (BISU), Calape Campus, in 2019 as a **Leadership Awardee**.',
+    'His vision for BIMS began in **2018**, while serving as Sangguniang Kabataan (SK) Chairperson of Barangay Mandaug. Experiencing local governance firsthand, he saw the need for reliable records, organized information, efficient documentation and systematic processes, and envisioned a digital platform that would help barangay personnel serve the community better.',
+    'He later taught secondary school for more than five years (Mathematics, Calculus, Physics, Trends in Social Science, Empowerment Technologies and Accounting), completed TESDA Bookkeeping training, and gained experience in customer service, bookkeeping, virtual assistance, administration, real estate support and digital marketing.',
+    'Driven by the vision he carried since 2018, he developed BIMS with Node.js, Express.js, PostgreSQL, JavaScript, EJS, Bootstrap and Chart.js: a practical system for resident and household records, documents, incidents and reports, built with offline use, record preservation and ease of use in mind. He believes digital transformation should not be exclusive to large institutions; barangays deserve practical, accessible and sustainable technology too.',
+  ],
+  education: [
+    ['Bachelor of Secondary Education, Major in Mathematics', 'Bohol Island State University, Calape Campus · 2019 · Leadership Awardee'],
+    ['TESDA Bookkeeping Training', 'March 2020'],
+    ['Secondary Education, Class Valedictorian', 'Bohol Province Institute · 2015'],
+    ['Elementary Education, 1st Honorable Mention', 'Mandaug Gamay Elementary School'],
+  ],
+  experience: [
+    ['SK Chairperson', 'Barangay Mandaug', 'Jun 2018 – Oct 2022'],
+    ['Customer Service Representative', 'TaskUs Bohol', 'May 2022 – Sep 2022'],
+    ['Secondary School Teacher', 'Campao Oriental High School', 'Oct 2022 – Jul 2025'],
+    ['Freelance / Digital Professional', 'Various companies', 'May 2025 – present'],
+  ],
+  skills: [
+    ['System development', ['Node.js', 'Express.js', 'PostgreSQL', 'JavaScript', 'EJS', 'Bootstrap 5', 'Chart.js', 'IndexedDB and offline sync']],
+    ['Business systems', ['QuickBooks Online', 'Xero', 'Zoho Books', 'NetSuite', 'Excel', 'Google Sheets', 'CRM and workflow tools']],
+    ['Professional', ['Administrative management', 'Bookkeeping', 'Records management', 'Report preparation', 'Process organization', 'Digital marketing']],
+  ],
+  message: [
+    'I believe that technology should make public service more efficient, accessible, and responsive to the needs of the community.',
+    'The idea of developing a Barangay Information Management System has been a personal dream of mine since 2018, when I was serving as the SK Chairperson of Barangay Mandaug. During that time, I began envisioning a system that could help make barangay administration more organized and capable of responding to the growing demands of the community and the changing times.',
+    'Years later, I took steps to turn that vision into reality through the development of BIMS. What was once an idea has gradually become a working digital platform designed to improve information management, document processing, records maintenance, reporting, and other essential barangay operations.',
+    'This project is more than just developing a website or an application. It represents years of carrying a vision inspired by my experience in public service and my belief that even at the barangay level, technology can make a meaningful difference.',
+    'I recognize that building a system is a continuous process. It requires listening, learning, adapting, and improving. My commitment is to continue developing BIMS in a way that responds to the actual needs of barangay personnel and the people they serve.',
+    'I hope this initiative will contribute to a more organized, efficient, and responsive Barangay Mandaug and encourage the continued adoption of practical digital solutions in local governance.',
+  ],
+  closing: 'From a dream in 2018 to a digital initiative for better public service.',
+  thanks: [
+    'My sincere gratitude goes to the entire Barangay Mandaug administration: the Punong Barangay, the members of the Sangguniang Barangay, and all barangay personnel whose dedication makes essential public services possible.',
+    'Above all, this project is dedicated to the people of Barangay Mandaug, whose welfare, convenience, and continued progress remain at the heart of this initiative. May this system serve not only as a tool for managing information but also as a step toward a more organized and responsive community.',
+  ],
+  motto: 'Progress through technology, service through innovation.',
+};
+blocks.unshift({ aud: 'all', t: 'developer' });
 
-module.exports = { blocks };
+module.exports = { blocks, DEV };

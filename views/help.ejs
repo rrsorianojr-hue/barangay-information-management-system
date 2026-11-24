@@ -4,9 +4,9 @@
   // **bold** and web links
   const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(https:\/\/[^\s,)]+)/g, '<a href="$1">$1</a>');
   let n = 0;
-  const ids = blocks.map((b) => (b.t === 'h1' || b.t === 'h2') ? 'g' + (++n) : null);
+  const ids = blocks.map((b) => (b.t === 'h1' || b.t === 'h2' || b.t === 'developer') ? 'g' + (++n) : null);
   const toc = [];
-  blocks.forEach((b, i) => { if (b.t === 'h1') toc.push({ id: ids[i], part: b.part, text: b.text, subs: [] }); else if (b.t === 'h2' && toc.length) toc[toc.length - 1].subs.push({ id: ids[i], text: b.text }); });
+  blocks.forEach((b, i) => { if (b.t === 'developer') toc.push({ id: ids[i], part: 'Profile', text: 'About the Developer', subs: [] }); else if (b.t === 'h1') toc.push({ id: ids[i], part: b.part, text: b.text, subs: [] }); else if (b.t === 'h2' && toc.length) toc[toc.length - 1].subs.push({ id: ids[i], text: b.text }); });
 %>
 <div class="guide">
   <header class="guide-cover">
@@ -54,18 +54,43 @@
             <% if (!plain) { %><thead><tr><% b.head.forEach((h) => { %><th><%= h %></th><% }) %></tr></thead><% } %>
             <tbody><% b.rows.forEach((r) => { %><tr><% r.forEach((c, ci) => { %><<%= plain && ci === 0 ? 'th' : 'td' %>><%- rich(c) %></<%= plain && ci === 0 ? 'th' : 'td' %>><% }) %></tr><% }) %></tbody>
           </table></div>
-        <% } else if (b.t === 'devcard') { %>
+        <% } else if (b.t === 'developer') { %>
+          <div class="guide-part" id="<%= ids[i] %>"><span>Profile</span><h2>About the Developer</h2></div>
           <div class="guide-dev">
-            <img src="/img/developer.jpg" alt="Mario Jr P. Soriano">
+            <img src="/img/developer.jpg" alt="<%= DEV.name %>">
             <div>
               <div class="guide-kicker">System developer</div>
-              <div class="name">MARIO JR P. SORIANO</div>
-              <div class="role">System Developer and Project Initiator</div>
-              <div class="muted">Former SK Chairperson (2018–2022)</div>
-              <div class="muted">Barangay Mandaug, Calape, Bohol, Philippines</div>
-              <div class="motto">A Dream Since 2018. A Commitment to Better Public Service.</div>
+              <div class="name"><%= DEV.name %></div>
+              <div class="role"><%= DEV.title %></div>
+              <div class="muted"><%= DEV.former %> (2018–2022)</div>
+              <div class="muted"><%= DEV.location %></div>
+              <div class="muted"><i class="fa-solid fa-envelope me-1"></i><%= DEV.email %></div>
+              <div class="motto"><%= DEV.tagline %></div>
             </div>
           </div>
+          <blockquote class="guide-quote"><p><%= DEV.quote %></p></blockquote>
+          <% DEV.bio.forEach((p) => { %><p><%- rich(p) %></p><% }) %>
+          <div class="row g-3 mb-2">
+            <div class="col-md-6">
+              <h4>Public service and experience</h4>
+              <ul class="guide-timeline"><% DEV.experience.forEach(([pos, org, when]) => { %><li><span><%= when %></span><b><%= pos %></b><em><%= org %></em></li><% }) %></ul>
+            </div>
+            <div class="col-md-6">
+              <h4>Education and qualifications</h4>
+              <ul class="guide-timeline"><% DEV.education.forEach(([q, d]) => { %><li><b><%= q %></b><em><%= d %></em></li><% }) %></ul>
+            </div>
+          </div>
+          <h4>Skills</h4>
+          <% DEV.skills.forEach(([g, list]) => { %><div class="guide-chips"><strong><%= g %>:</strong> <% list.forEach((x) => { %><span><%= x %></span><% }) %></div><% }) %>
+          <div class="guide-message">
+            <div class="guide-kicker">In his own words</div>
+            <h3 class="mt-1">Message from the System Developer</h3>
+            <% DEV.message.forEach((p, k) => { %><p class="<%= k === 0 ? 'lead-msg' : '' %>"><%= p %></p><% }) %>
+            <p class="closing"><%= DEV.closing %></p>
+            <div class="sign"><img src="/img/developer.jpg" alt=""><div><b><%= DEV.name %></b><br><span><%= DEV.title %></span></div></div>
+          </div>
+          <div class="guide-tip"><strong>Acknowledgment</strong> <% DEV.thanks.forEach((p) => { %><%= p %> <% }) %></div>
+          <div class="guide-motto"><%= DEV.motto %></div>
         <% } %>
       <% }) %>
     </article>

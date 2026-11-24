@@ -12,8 +12,9 @@ const needLogin = (req, res, next) => (req.user ? next() : res.redirect('/login?
 
 router.get('/help', needLogin, (req, res) => {
   const staff = isStaff(req.user);
-  const blocks = require('../lib/guide.json').filter((b) => staff || b.aud === 'all');
-  res.render('help', { title: 'Help & user guide', blocks, staff });
+  const guide = require('../lib/guide.json');
+  const blocks = guide.blocks.filter((b) => staff || b.aud === 'all');
+  res.render('help', { title: 'Help & user guide', blocks, DEV: guide.DEV, staff });
 });
 
 // /help/guide.pdf or /help/guide.docx: the staff edition for staff, the residents' edition for residents.

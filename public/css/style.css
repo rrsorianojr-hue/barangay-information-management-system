@@ -519,3 +519,18 @@ body.site { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-ser
 .guide-dev .muted { color: #5b6475; font-size: .92rem; }
 .guide-dev .motto { border-top: 2px solid #c9a227; margin-top: 12px; padding-top: 10px; font-style: italic; font-weight: 700; color: #0f2942; }
 @media (max-width: 575.98px) { .guide-dev { flex-direction: column; } .guide-dev img { width: 100%; max-height: 360px; } .guide-cover h1 { font-size: 1.6rem; } }
+.guide-timeline { list-style: none; padding-left: 14px; border-left: 2px solid #c9a227; margin: 0 0 12px 4px; }
+.guide-timeline li { position: relative; margin-bottom: 9px; line-height: 1.35; }
+.guide-timeline li::before { content: ''; position: absolute; left: -21px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #0f2942; border: 2px solid #c9a227; }
+.guide-timeline span { display: block; font-size: .75rem; font-weight: 700; color: #a8861a; }
+.guide-timeline b { display: block; color: #0f2942; }
+.guide-timeline em { font-style: normal; color: #5b6475; font-size: .9rem; }
+.guide-chips { margin-bottom: 6px; font-size: .9rem; }
+.guide-chips span { display: inline-block; background: #eef3fb; border: 1px solid #d5dce8; border-radius: 12px; padding: 1px 9px; margin: 2px 2px; font-size: .82rem; color: #0f2942; }
+.guide-message { background: #fbfaf6; border: 1px solid #efe3b8; border-top: 5px solid #c9a227; border-radius: 14px; padding: 18px 22px; margin: 22px 0 14px; }
+.guide-message .lead-msg { font-weight: 700; font-style: italic; color: #0f2942; font-size: 1.08rem; }
+.guide-message .closing { text-align: center; font-weight: 700; color: #a8861a; }
+.guide-message .sign { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.guide-message .sign img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 2px solid #c9a227; }
+.guide-message .sign span { color: #5b6475; font-size: .85rem; }
+.guide-motto { background: #0f2942; color: #f1d77a; text-align: center; font-weight: 700; border-radius: 12px; padding: 12px; border-bottom: 4px solid #c9a227; margin-bottom: 10px; }
