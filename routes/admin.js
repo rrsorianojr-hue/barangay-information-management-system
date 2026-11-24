@@ -1165,7 +1165,8 @@ const WIPE_GROUPS = {
   residents: ['residents', 'families', 'households'],
   staff: [],
   website: ['org_chart_nodes', 'org_charts', 'committee_members', 'committees', 'content'],
-  templates: ['form_layouts', 'templates'],
+  // Templates (certificate/permit templates) are always preserved, like administrator accounts and settings
+  templates: [],
   sitios: ['sitios'],
   lists: ['resident_fields', 'blotter_statutes'],
 };
