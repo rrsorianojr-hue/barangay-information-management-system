@@ -17,7 +17,9 @@ const SUBSECTION_MODULES = [
   { key: 'households', label: 'Households & Multi-Family Links' },
   { key: 'documents', label: 'Issued Certificates & Barangay IDs' },
   { key: 'requests', label: 'Pending Document Requests' },
-  { key: 'permits', label: 'Business & Barangay Permits' },
+  // Permits are now sub-section under documents with classification
+  { key: 'permits', label: 'Permits', hidden: true },
+  { key: 'certificates', label: 'Certificates', hidden: true },
   { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
   { key: 'health', label: 'Confidential Health Registry' },
   { key: 'inventory', label: 'Supplies & Equipment Inventory' },
@@ -42,6 +44,14 @@ function parseGranularPermissions(raw) {
   }
   if (parsed && typeof parsed === 'object') return parsed;
   return {};
+}
+
+// Permit/certificate classification helpers
+function permitCategory(type) {
+  const lower = String(type || '').toLowerCase();
+  if (lower.includes('permit')) return 'permit';
+  if (lower.includes('certificate')) return 'certificate';
+  return 'other';
 }
 
 function granularPermissionsJson(body) {
