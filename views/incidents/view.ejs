@@ -131,7 +131,12 @@
           <form method="post" action="/incidents/<%= i.id %>/kp-notice" class="border-top mt-3 pt-3" id="kpNotice">
             <input type="hidden" name="form" id="kpNoticeForm">
             <input type="hidden" name="hearing_date" id="kpNoticeDate"><input type="hidden" name="hearing_time" id="kpNoticeTime">
-            <div class="fw-semibold small mb-1"><i class="fa-solid fa-paper-plane me-1"></i>Notify about <span id="kpNoticeTitle">this form</span> <span class="text-muted fw-normal">(<%= NL[i.notice_lang] || 'default language' %>)</span></div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+              <span class="fw-semibold small"><i class="fa-solid fa-paper-plane me-1"></i>Notify about <span id="kpNoticeTitle">this form</span></span>
+              <select class="form-select form-select-sm" name="lang" id="kpNoticeLang" style="width:auto" aria-label="Language of this notice">
+                <% Object.entries(kpLangs).forEach(([k, label]) => { %><option value="<%= k %>" <%= noticeLang === k ? 'selected' : '' %>><%= label %></option><% }) %>
+              </select>
+            </div>
             <div id="kpNoticeBody" class="small"></div>
             <button class="btn btn-sm btn-outline-primary mt-1" id="kpNoticeSend"><i class="fa-solid fa-paper-plane me-1"></i>Send</button>
           </form>
@@ -156,59 +161,53 @@
             </div>
           <% }) %>
 
-          <details class="border rounded p-2 mb-2" <%= services.length ? '' : 'open' %>>
-            <summary class="fw-semibold small"><i class="fa-solid fa-person-walking-arrow-right me-1"></i>Give a notice to serve</summary>
-            <form method="post" action="/incidents/<%= i.id %>/assign" class="row g-2 mt-1">
-              <div class="col-12"><select class="form-select form-select-sm" name="form" required>
-                <% Object.entries(kpForms).filter(([, f]) => f.serve).forEach(([k, f]) => { %><option value="<%= k %>"><%= f.code %> — <%= f.name %></option><% }) %>
-              </select></div>
-              <div class="col-12"><select class="form-select form-select-sm" name="served_to">
-                <option value="respondent">To the respondent: <%= i.respondent || '—' %></option>
-                <option value="complainant">To the complainant: <%= i.complainant || '—' %></option>
-              </select></div>
-              <div class="col-12">
-                <% if (servers.length) { %>
-                  <select class="form-select form-select-sm" name="server_id" required>
-                    <% servers.forEach((p) => { %><option value="<%= p.resident_id %>"><%= p.name %> (<%= p.role === 'tanod' ? 'Tanod' : 'Lupon' %>)<%= p.phone ? '' : ' · no mobile' %></option><% }) %>
-                  </select>
-                <% } else { %><div class="small text-danger">No Tanods yet. <a href="/incidents/roster">Add them from the residents</a>.</div><% } %>
-              </div>
-              <div class="col-12"><button class="btn btn-sm btn-primary" <%= servers.length ? '' : 'disabled' %>><i class="fa-solid fa-paper-plane me-1"></i>Give and notify</button>
-                <span class="small text-muted">They get a text to pick up the copy at the Barangay Hall.</span></div>
-            </form>
-          </details>
-
-          <details class="border rounded p-2" id="returnBox">
-            <summary class="fw-semibold small"><i class="fa-solid fa-file-signature me-1"></i>Record officer's return</summary>
-            <form method="post" action="/incidents/<%= i.id %>/service" class="row g-2 mt-1" id="returnForm">
-              <input type="hidden" name="service_id" id="svcId">
-              <div class="col-12"><select class="form-select form-select-sm" name="form" id="svcForm" required>
+          <form method="post" action="/incidents/<%= i.id %>/assign" class="border rounded p-2" id="serveForm">
+            <div class="fw-semibold small mb-2"><i class="fa-solid fa-hand-holding me-1"></i>Serve a notice</div>
+            <input type="hidden" name="service_id" id="svcId">
+            <div class="row g-2">
+              <div class="col-12"><select class="form-select form-select-sm" name="form" id="svcForm" required aria-label="Notice">
                 <% Object.entries(kpForms).filter(([, f]) => f.serve).forEach(([k, f]) => { %><option value="<%= k %>" data-to="<%= f.serveTo %>"><%= f.code %> — <%= f.name %></option><% }) %>
               </select></div>
-              <div class="col-12"><select class="form-select form-select-sm" name="served_to" id="svcTo">
-                <option value="respondent">Respondent: <%= i.respondent || '—' %></option>
-                <option value="complainant">Complainant: <%= i.complainant || '—' %></option>
-                <option value="other">Someone else (witness / Pangkat member)</option>
+              <div class="col-12"><select class="form-select form-select-sm" name="served_to" id="svcTo" aria-label="Served to">
+                <option value="respondent">To the respondent: <%= i.respondent || '—' %></option>
+                <option value="complainant">To the complainant: <%= i.complainant || '—' %></option>
+                <option value="other">To someone else (witness / Pangkat member)</option>
               </select></div>
               <div class="col-12" id="svcOtherName" hidden><input class="form-control form-control-sm" name="served_to_name" id="svcToName" placeholder="Name"></div>
-              <div class="col-12"><select class="form-select form-select-sm" name="how" id="svcHow" required>
+              <div class="col-12 d-flex flex-wrap gap-3 small">
+                <label class="form-check mb-0"><input class="form-check-input" type="radio" name="step" value="assign" checked> Give to a Tanod to serve</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="radio" name="step" value="return"> Already served: record the return</label>
+              </div>
+
+              <!-- step 1: give it to someone to serve -->
+              <div class="col-12" data-step="assign">
+                <% if (servers.length) { %>
+                  <select class="form-select form-select-sm" name="server_id" aria-label="Who will serve">
+                    <% servers.forEach((p) => { %><option value="<%= p.resident_id %>"><%= p.name %> (<%= p.role === 'tanod' ? 'Tanod' : 'Lupon' %>)<%= p.phone ? '' : ' · no mobile' %></option><% }) %>
+                  </select>
+                  <div class="small text-muted mt-1">They get a text to pick up the copy at the Barangay Hall; it shows as "To serve" until the return is recorded.</div>
+                <% } else { %><div class="small text-danger">No Tanods yet. <a href="/incidents/roster">Add them from the residents</a>.</div><% } %>
+              </div>
+
+              <!-- step 2: the officer's return -->
+              <div class="col-12" data-step="return" hidden><select class="form-select form-select-sm" name="how" id="svcHow" aria-label="How it was served">
                 <% Object.entries(kpHow).forEach(([k, label]) => { %><option value="<%= k %>"><%= label %></option><% }) %>
               </select></div>
-              <div class="col-7"><input type="date" class="form-control form-control-sm" name="served_date" value="<%= today %>" max="<%= today %>" aria-label="Date served"></div>
-              <div class="col-5"><input type="time" class="form-control form-control-sm" name="served_time" aria-label="Time"></div>
-              <div class="col-7" id="svcRecv"><input class="form-control form-control-sm" name="received_by" placeholder="Received by (name)"></div>
-              <div class="col-5" id="svcRel"><input class="form-control form-control-sm" name="relation" placeholder="Relationship"></div>
-              <div class="col-12">
+              <div class="col-7" data-step="return" hidden><input type="date" class="form-control form-control-sm" name="served_date" value="<%= today %>" max="<%= today %>" aria-label="Date served"></div>
+              <div class="col-5" data-step="return" hidden><input type="time" class="form-control form-control-sm" name="served_time" aria-label="Time"></div>
+              <div class="col-7" data-step="return" data-recv hidden><input class="form-control form-control-sm" name="received_by" placeholder="Received by (name)"></div>
+              <div class="col-5" data-step="return" data-rel hidden><input class="form-control form-control-sm" name="relation" placeholder="Relationship"></div>
+              <div class="col-12" data-step="return" hidden>
                 <input class="form-control form-control-sm" name="served_by" id="svcBy" list="svcServers" placeholder="Served by" value="<%= user.full_name || user.username %>">
                 <datalist id="svcServers"><% servers.forEach((p) => { %><option value="<%= p.name %>"><% }) %></datalist>
               </div>
-              <div class="col-12"><input class="form-control form-control-sm" name="note" placeholder="Remarks (optional)"></div>
+              <div class="col-12" data-step="return" hidden><input class="form-control form-control-sm" name="note" placeholder="Remarks (optional)"></div>
               <div class="col-12 d-flex flex-wrap align-items-center gap-2">
-                <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="notify" value="1" checked> Tell the complainant</label>
-                <button class="btn btn-sm btn-primary ms-auto"><i class="fa-solid fa-check me-1"></i>Save return</button>
+                <label class="form-check small mb-0" data-step="return" hidden><input class="form-check-input" type="checkbox" name="notify" value="1" checked> Tell the complainant</label>
+                <button class="btn btn-sm btn-primary ms-auto" id="serveBtn">Give and notify</button>
               </div>
-            </form>
-          </details>
+            </div>
+          </form>
         </div>
 
         <!-- PANGKAT: three Lupon members for this case -->
@@ -272,9 +271,15 @@
           <% if (canMessage()) { %><%- include('../partials/sms-box', { title: 'Message the parties', message: kpMsg, numbers: locals.partyNumbers || '', emails: locals.partyEmails || '', kind: 'kp', ref: 'incident:' + i.id, back: '/incidents/' + i.id }) %><% } else { %><div class="small text-muted">You don't have the messaging permission.</div><% } %>
         </div>
       </div>
-      <div class="card-footer small text-muted">
-        Notices: complainant <%= contact('complainant') ? '(' + contact('complainant') + ')' : '(no contact yet)' %>, respondent <%= contact('respondent') ? '(' + contact('respondent') + ')' : '(no contact yet)' %> · <%= NL[i.notice_lang] || 'default language' %>
-        · <a href="/incidents/<%= i.id %>/edit">change</a><% if (user.role === 'admin') { %> · <a href="/incidents/notices">notice texts</a><% } %><%= i.notify_parties === false ? ' · notices turned off for this case' : '' %>
+      <div class="card-footer small text-muted d-flex flex-wrap align-items-center gap-2">
+        <span>Notices: complainant <%= contact('complainant') ? '(' + contact('complainant') + ')' : '(no contact yet)' %>, respondent <%= contact('respondent') ? '(' + contact('respondent') + ')' : '(no contact yet)' %> · <a href="/incidents/<%= i.id %>/edit">change contacts</a><% if (user.role === 'admin') { %> · <a href="/incidents/notices">notice texts</a><% } %><%= i.notify_parties === false ? ' · notices turned off for this case' : '' %></span>
+        <form method="post" action="/incidents/<%= i.id %>/lang" class="d-flex align-items-center gap-1 ms-auto">
+          <label class="mb-0" for="caseLang">Language</label>
+          <select class="form-select form-select-sm py-0" id="caseLang" name="notice_lang" style="width:auto" onchange="this.form.submit()">
+            <option value="" <%= !i.notice_lang ? 'selected' : '' %>>Barangay default (<%= kpLangs[kpDefaultLang] %>)</option>
+            <% Object.entries(kpLangs).forEach(([k, label]) => { %><option value="<%= k %>" <%= i.notice_lang === k ? 'selected' : '' %>><%= label %></option><% }) %>
+          </select>
+        </form>
       </div>
     </div>
   </div>
@@ -295,7 +300,10 @@
 
     // Notice for the chosen form: tick who gets it; the message is ready and only opens when you want to change it.
     const FORMS = <%- JSON.stringify(kpForms) %>;
-    const TEXTS = <%- JSON.stringify(kpTexts) %>;
+    const TEXTS_ALL = <%- JSON.stringify(kpTextsAll) %>;
+    const INFORM = <%- JSON.stringify(kpInform) %>;
+    const langSel = document.getElementById('kpNoticeLang');
+    let TEXTS = TEXTS_ALL[langSel.value] || <%- JSON.stringify(kpTexts) %>;
     const KNOWN = <%- JSON.stringify({ complainant: !!(partiesKnown.complainant.residentId || partiesKnown.complainant.phone || partiesKnown.complainant.email), respondent: !!(partiesKnown.respondent.residentId || partiesKnown.respondent.phone || partiesKnown.respondent.email) }) %>;
     const NAMES = <%- JSON.stringify({ complainant: i.complainant || 'Complainant', respondent: i.respondent || 'Respondent' }) %>;
     const PANGKAT = <%- JSON.stringify([pangkat.ids.chair, pangkat.ids.secretary, pangkat.ids.member].filter(Boolean).map((rid) => { const p = roster.find((x) => x.resident_id === rid); return p ? { id: rid, name: p.name } : null; }).filter(Boolean)) %>;
@@ -317,6 +325,13 @@
       document.getElementById('kpNoticeTitle').textContent = f ? `${f.code} ${f.name}` : 'this form';
       document.querySelectorAll('.kp-hearing-field').forEach((el) => { el.hidden = !(f && f.hearing); });
       if (!f) { body.innerHTML = '<span class="text-muted">This form does not send a notice.</span>'; return; }
+      const others = ['complainant', 'respondent'].filter((s) => !f.who.includes(s));
+      const informHtml = others.map((w) => `<div class="border rounded p-2 mb-2 bg-light">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_${w}" value="1"> Also inform the ${w}: ${esc(NAMES[w])} <span class="text-muted">(only if needed)</span>${KNOWN[w] ? '' : ' <span class="text-danger">(no phone or email)</span>'}</label>
+            <a href="#" class="small text-nowrap" data-edit="${w}">Edit message</a>
+          </div>
+          <textarea class="form-control form-control-sm mt-1" name="text_${w}" rows="2" maxlength="600" hidden data-no-ai>${esc((INFORM[langSel.value] || INFORM.fil).replace('{form}', `${f.code} ${f.name}`))}</textarea></div>`).join('');
       body.innerHTML = f.who.map((w) => {
         const label = w === 'other' ? (f.otherLabel || 'Others') + 's' : `${w[0].toUpperCase() + w.slice(1)}: ${NAMES[w]}`;
         const known = w === 'other' || KNOWN[w];
@@ -327,7 +342,7 @@
           </div>
           ${w === 'other' ? otherBlock(f, key) : ''}
           <textarea class="form-control form-control-sm mt-1" name="text_${w}" rows="3" maxlength="600" hidden data-no-ai>${esc(TEXTS[key][w])}</textarea></div>`;
-      }).join('');
+      }).join('') + informHtml + '<div class="text-muted mb-1">Each text starts with "Magandang araw, [name]." and ends with "Salamat po." (in the chosen language).</div>';
       body.querySelectorAll('[data-edit]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const t = body.querySelector(`[name="text_${a.dataset.edit}"]`); t.hidden = !t.hidden; a.textContent = t.hidden ? 'Edit message' : 'Hide message'; }));
       const add = body.querySelector('[data-add-resident]');
       if (add) add.addEventListener('change', () => {
@@ -343,27 +358,44 @@
       document.getElementById('kpNoticeTime').value = f && f.hearing ? form.querySelector('[name=hearing_time]').value : '';
     }
     select.addEventListener('change', showNotice);
+    langSel.addEventListener('change', () => { TEXTS = TEXTS_ALL[langSel.value]; showNotice(); });
     form.addEventListener('input', syncDates);
     showNotice();
 
-    // Officer's return: from a notice given to a Tanod, fill in what is already known.
+    // Service: one form. "Give to a Tanod" or "Already served" shows only the fields that step needs.
+    const serveForm = document.getElementById('serveForm');
     const svcForm = document.getElementById('svcForm'); const svcTo = document.getElementById('svcTo'); const svcHow = document.getElementById('svcHow');
+    const stepOf = () => (serveForm.querySelector('[name=step]:checked') || {}).value || 'assign';
     function syncSvc(fromForm) {
       const to = svcForm.selectedOptions[0] && svcForm.selectedOptions[0].dataset.to;
       if (fromForm && to && to !== 'both') svcTo.value = to;
       document.getElementById('svcOtherName').hidden = svcTo.value !== 'other';
-      document.getElementById('svcRecv').hidden = !(svcHow.value === 'personal' || svcHow.value === 'substituted');
-      document.getElementById('svcRel').hidden = svcHow.value !== 'substituted';
+      const step = stepOf();
+      serveForm.action = '/incidents/<%= i.id %>/' + (step === 'return' ? 'service' : 'assign');
+      serveForm.querySelectorAll('[data-step]').forEach((el) => { el.hidden = el.dataset.step !== step; });
+      if (step === 'return') {
+        serveForm.querySelector('[data-recv]').hidden = !(svcHow.value === 'personal' || svcHow.value === 'substituted');
+        serveForm.querySelector('[data-rel]').hidden = svcHow.value !== 'substituted';
+      }
+      svcHow.required = step === 'return';
+      const sid = serveForm.querySelector('[name=server_id]'); if (sid) sid.required = step === 'assign';
+      document.getElementById('serveBtn').textContent = step === 'return' ? 'Save return' : 'Give and notify';
+      if (step === 'assign') document.getElementById('svcId').value = '';
     }
-    svcForm.addEventListener('change', () => syncSvc(true)); svcTo.addEventListener('change', () => syncSvc(false)); svcHow.addEventListener('change', () => syncSvc(false));
+    svcForm.addEventListener('change', () => syncSvc(true));
+    svcTo.addEventListener('change', () => syncSvc(false));
+    svcHow.addEventListener('change', () => syncSvc(false));
+    serveForm.querySelectorAll('[name=step]').forEach((r) => r.addEventListener('change', () => syncSvc(false)));
     syncSvc(true);
-    document.querySelectorAll('[data-return]').forEach((b) => b.addEventListener('click', () => {
-      document.getElementById('svcId').value = b.dataset.return;
-      svcForm.value = b.dataset.form; syncSvc(true);
-      svcTo.value = b.dataset.to; document.getElementById('svcToName').value = b.dataset.name;
-      document.getElementById('svcBy').value = b.dataset.by;
-      const box = document.getElementById('returnBox'); box.open = true; box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // "Record officer's return" on a notice given to a Tanod: the same form, on the return step, filled in.
+    document.querySelectorAll('[data-return]').forEach((btn) => btn.addEventListener('click', () => {
+      serveForm.querySelector('[name=step][value=return]').checked = true;
+      svcForm.value = btn.dataset.form; syncSvc(true);
+      svcTo.value = btn.dataset.to; document.getElementById('svcToName').value = btn.dataset.name;
+      document.getElementById('svcBy').value = btn.dataset.by;
       syncSvc(false);
+      document.getElementById('svcId').value = btn.dataset.return;
+      serveForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
   })();
 </script>

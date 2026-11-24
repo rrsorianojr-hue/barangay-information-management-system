@@ -2,6 +2,8 @@
   // Optional filters for "send to residents": sex, age, sectors, household heads, organizations.
   // Pass: f (saved filters in form shape, optional), orgs (organization names), note (optional text).
   const fv = locals.f || {};
+  // prefix: two separate audiences on one page (e.g. Newsletter: sms_ for the text, em_ for the email)
+  const P = locals.prefix || '';
   const fSectors = [].concat(fv.f_sector || []);
   const fOrgs = [].concat(fv.f_org || []);
   const orgList = locals.orgs || locals.audienceOrgs || [];
@@ -9,12 +11,21 @@
   const hasAny = fv.f_sex || (fv.f_age_min !== undefined && fv.f_age_min !== null && fv.f_age_min !== '') || (fv.f_age_max !== undefined && fv.f_age_max !== null && fv.f_age_max !== '') || fSectors.length || fv.f_heads || fv.f_fam_heads || fv.f_occupation || fOrgs.length;
   const SECT = [['senior', 'Senior citizens (60+)'], ['pwd', 'PWD'], ['4ps', '4Ps members'], ['solo_parent', 'Solo parents'], ['voter', 'Registered voters'], ['youth', 'Youth (15–30)'], ['children', 'Children (below 18)']];
 %>
+<% const fIds = [].concat(fv.f_ids || []); %>
+<div class="border rounded px-2 py-1 mb-2 small" data-pick-box>
+  <div class="fw-semibold"><i class="fa-solid fa-user-check me-1"></i>Only these residents <span class="text-muted fw-normal">(optional: leave empty to send to everyone above)</span></div>
+  <div class="d-flex flex-wrap gap-1 my-1" data-picked><% fIds.forEach((id) => { %><span class="badge text-bg-primary">#<%= id %><input type="hidden" name="<%= P %>f_ids" value="<%= id %>"> <a href="#" class="text-white ms-1" data-unpick>&times;</a></span><% }) %></div>
+  <div class="position-relative">
+    <input class="form-control form-control-sm" placeholder="Type a name to add a resident" data-pick-search autocomplete="off">
+    <div class="list-group position-absolute w-100 shadow-sm" style="z-index:20" data-pick-results></div>
+  </div>
+</div>
 <details class="audience-filters border rounded px-2 py-1 mb-2 small" <%= hasAny ? 'open' : '' %> id="<%= fid %>">
   <summary class="fw-semibold"><i class="fa-solid fa-filter me-1"></i>Filters (optional): only some residents</summary>
   <div class="row g-2 mt-1">
     <div class="col-sm-4">
       <label class="form-label mb-0">Sex</label>
-      <select name="f_sex" class="form-select form-select-sm">
+      <select name="<%= P %>f_sex" class="form-select form-select-sm">
         <option value="">Everyone</option>
         <option value="Female" <%= fv.f_sex === 'Female' ? 'selected' : '' %>>Female</option>
         <option value="Male" <%= fv.f_sex === 'Male' ? 'selected' : '' %>>Male</option>
@@ -24,30 +35,30 @@
       <label class="form-label mb-0">Age</label>
       <div class="input-group input-group-sm">
         <span class="input-group-text">from</span>
-        <input type="number" min="0" max="130" name="f_age_min" class="form-control" value="<%= fv.f_age_min ?? '' %>" placeholder="any">
+        <input type="number" min="0" max="130" name="<%= P %>f_age_min" class="form-control" value="<%= fv.f_age_min ?? '' %>" placeholder="any">
         <span class="input-group-text">to</span>
-        <input type="number" min="0" max="130" name="f_age_max" class="form-control" value="<%= fv.f_age_max ?? '' %>" placeholder="any">
+        <input type="number" min="0" max="130" name="<%= P %>f_age_max" class="form-control" value="<%= fv.f_age_max ?? '' %>" placeholder="any">
       </div>
     </div>
     <div class="col-12">
       <div class="mb-0">Sectors <span class="text-muted">(any of the ticked)</span></div>
       <div class="d-flex flex-wrap gap-2">
-        <% SECT.forEach(([k, label]) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_sector" value="<%= k %>" <%= fSectors.includes(k) ? 'checked' : '' %>> <%= label %></label><% }) %>
+        <% SECT.forEach(([k, label]) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<%= P %>f_sector" value="<%= k %>" <%= fSectors.includes(k) ? 'checked' : '' %>> <%= label %></label><% }) %>
       </div>
     </div>
     <div class="col-12 d-flex flex-wrap gap-3">
-      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_heads" value="1" <%= fv.f_heads ? 'checked' : '' %>> Household heads only</label>
-      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_fam_heads" value="1" <%= fv.f_fam_heads ? 'checked' : '' %>> Family heads only</label>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<%= P %>f_heads" value="1" <%= fv.f_heads ? 'checked' : '' %>> Household heads only</label>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<%= P %>f_fam_heads" value="1" <%= fv.f_fam_heads ? 'checked' : '' %>> Family heads only</label>
     </div>
     <div class="col-sm-8">
       <label class="form-label mb-0">Occupation contains</label>
-      <input name="f_occupation" class="form-control form-control-sm" maxlength="60" value="<%= fv.f_occupation || '' %>" placeholder="e.g. farmer, fisherman, vendor">
+      <input name="<%= P %>f_occupation" class="form-control form-control-sm" maxlength="60" value="<%= fv.f_occupation || '' %>" placeholder="e.g. farmer, fisherman, vendor">
     </div>
     <% if (orgList.length) { %>
       <div class="col-12">
         <div class="mb-0">Organizations <span class="text-muted">(members of any ticked, e.g. women's group, farmers' association; new organizations appear here automatically)</span></div>
         <div class="d-flex flex-wrap gap-2">
-          <% orgList.forEach((o) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="f_org" value="<%= o %>" <%= fOrgs.includes(o) ? 'checked' : '' %>> <%= o %></label><% }) %>
+          <% orgList.forEach((o) => { %><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<%= P %>f_org" value="<%= o %>" <%= fOrgs.includes(o) ? 'checked' : '' %>> <%= o %></label><% }) %>
         </div>
       </div>
     <% } else { %>
@@ -62,6 +73,26 @@
 </details>
 <script>
 (() => {
+  // add / remove specific residents
+  const pick = document.getElementById('<%= fid %>').previousElementSibling;
+  const search = pick.querySelector('[data-pick-search]'); const results = pick.querySelector('[data-pick-results]'); const picked = pick.querySelector('[data-picked]');
+  const escH = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = search.value.trim();
+    if (q.length < 2) { results.innerHTML = ''; return; }
+    timer = setTimeout(async () => {
+      const list = await fetch('/audience/residents?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }).then((r) => r.json()).catch(() => []);
+      results.innerHTML = list.map((p) => `<button type="button" class="list-group-item list-group-item-action py-1 small" data-id="${p.id}" data-name="${escH(p.name)}">${escH(p.name)}${p.sitio ? ' · ' + escH(p.sitio) : ''} <span class="text-muted">${p.phone ? '📱' : ''}${p.email ? ' ✉' : ''}</span></button>`).join('') || '<div class="list-group-item small text-muted">No match</div>';
+    }, 250);
+  });
+  results.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]'); if (!b) return;
+    if (!picked.querySelector(`input[value="${b.dataset.id}"]`)) picked.insertAdjacentHTML('beforeend', `<span class="badge text-bg-primary">${escH(b.dataset.name)}<input type="hidden" name="<%= P %>f_ids" value="${b.dataset.id}"> <a href="#" class="text-white ms-1" data-unpick>&times;</a></span>`);
+    results.innerHTML = ''; search.value = ''; search.focus();
+  });
+  picked.addEventListener('click', (e) => { if (e.target.matches('[data-unpick]')) { e.preventDefault(); e.target.closest('.badge').remove(); } });
   const box = document.getElementById('<%= fid %>');
   const form = box.closest('form');
   const btn = box.querySelector('.audience-count');
@@ -69,8 +100,11 @@
   btn.addEventListener('click', async () => {
     const fd = new FormData(form);
     const body = {};
-    for (const [k, v] of fd.entries()) {
-      if (!/^(f_|sitio_ids$)/.test(k) || typeof v !== 'string') continue;
+    const P = <%- JSON.stringify(P) %>;
+    for (const [key, v] of fd.entries()) {
+      if (!key.startsWith(P) || typeof v !== 'string') continue;
+      const k = key.slice(P.length);
+      if (!/^(f_|sitio_ids$)/.test(k)) continue;
       if (body[k] === undefined) body[k] = v; else body[k] = [].concat(body[k], v);
     }
     out.textContent = 'Counting...';

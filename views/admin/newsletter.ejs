@@ -54,21 +54,6 @@
             <input type="file" name="attachments" class="form-control" multiple>
           </div>
           <div class="mb-3">
-            <label class="form-label">Send to</label>
-            <div class="small text-muted mb-1">Leave all unticked to send to every sitio.</div>
-            <div class="d-flex flex-wrap gap-3">
-              <% sitios.forEach((s) => { %>
-                <label class="form-check">
-                  <input class="form-check-input" type="checkbox" name="sitio_ids" value="<%= s.id %>">
-                  <span class="form-check-label"><%= s.sitio_no ? s.sitio_no + '. ' : '' %><%= s.name %> <span class="text-muted">(<%= sitioCounts[s.id] || 0 %>)</span></span>
-                </label>
-              <% }) %>
-              <% if (!sitios.length) { %><span class="text-muted small">No sitios yet.</span><% } %>
-            </div>
-            <div class="mt-2"><%- include('../partials/audience-filters', { orgs: audienceOrgs, note: 'Filters apply to the text message and email. The residents portal post goes to everyone in the chosen sitios.' }) %></div>
-          </div>
-
-          <div class="mb-3">
             <label class="form-label">Send by</label>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_portal" value="1" checked>
@@ -89,6 +74,13 @@
                 <button type="button" class="btn btn-sm btn-link p-0" id="aiSms"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Make a text version</button>
               </div>
               <textarea class="form-control form-control-sm" name="sms_text" id="smsText" rows="4" data-no-ai></textarea>
+              <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
+        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
+        <label class="mb-0 ms-auto">in</label>
+        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
+          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+        </select>
+      </div>
               <div class="small text-muted" id="smsCount"></div>
             </div>
             <label class="form-check">
@@ -105,7 +97,74 @@
             </label>
           </div>
 
+          <!-- Who receives it: only the boxes that the chosen ways need -->
+          <div class="mb-3" id="whoBox">
+            <label class="form-label">Who receives it</label>
+
+            <div class="border rounded p-2 mb-2" id="aPortal">
+              <div class="fw-semibold small mb-1"><i class="fa-solid fa-bullhorn me-1"></i>Portal post: residents of</div>
+              <div class="d-flex flex-wrap gap-3 mb-1">
+                <% sitios.forEach((s) => { %>
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="portal_sitio_ids" value="<%= s.id %>"> <span class="form-check-label"><%= s.sitio_no ? s.sitio_no + '. ' : '' %><%= s.name %> <span class="text-muted">(<%= sitioCounts[s.id] || 0 %>)</span></span></label>
+                <% }) %>
+                <% if (!sitios.length) { %><span class="text-muted small">No sitios yet.</span><% } %>
+              </div>
+              <div class="small text-muted mb-2">No sitio ticked = every sitio.</div>
+            </div>
+
+            <div class="border rounded p-2 mb-2 bg-light small" id="aMode">
+              <div class="fw-semibold mb-1">Text and email</div>
+              <label class="form-check mb-0"><input class="form-check-input" type="radio" name="same_people" value="1" checked> Same people get both (each by text and by email, as their record has)</label>
+              <label class="form-check mb-0"><input class="form-check-input" type="radio" name="same_people" value="0"> Different people for the text and for the email</label>
+            </div>
+
+            <div class="border rounded p-2 mb-2" id="aSms">
+              <div class="fw-semibold small mb-1"><i class="fa-solid fa-comment-sms me-1"></i><span id="aSmsTitle">Text message goes to</span></div>
+              <div class="d-flex flex-wrap gap-3 mb-1">
+                <% sitios.forEach((s) => { %>
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sms_sitio_ids" value="<%= s.id %>"> <span class="form-check-label"><%= s.sitio_no ? s.sitio_no + '. ' : '' %><%= s.name %> <span class="text-muted">(<%= sitioCounts[s.id] || 0 %>)</span></span></label>
+                <% }) %>
+                <% if (!sitios.length) { %><span class="text-muted small">No sitios yet.</span><% } %>
+              </div>
+              <div class="small text-muted mb-2">No sitio ticked = every sitio.</div>
+              <%- include('../partials/audience-filters', { orgs: audienceOrgs, prefix: 'sms_' }) %>
+            </div>
+
+            <div class="border rounded p-2 mb-2" id="aEmail">
+              <div class="fw-semibold small mb-1"><i class="fa-solid fa-envelope me-1"></i>Email goes to</div>
+              <div class="d-flex flex-wrap gap-3 mb-1">
+                <% sitios.forEach((s) => { %>
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="em_sitio_ids" value="<%= s.id %>"> <span class="form-check-label"><%= s.sitio_no ? s.sitio_no + '. ' : '' %><%= s.name %> <span class="text-muted">(<%= sitioCounts[s.id] || 0 %>)</span></span></label>
+                <% }) %>
+                <% if (!sitios.length) { %><span class="text-muted small">No sitios yet.</span><% } %>
+              </div>
+              <div class="small text-muted mb-2">No sitio ticked = every sitio.</div>
+              <%- include('../partials/audience-filters', { orgs: audienceOrgs, prefix: 'em_' }) %>
+            </div>
+          </div>
+
           <button class="btn btn-primary" onclick="return confirm('Send this newsletter now?')"><i class="fa-solid fa-paper-plane me-1"></i>Send newsletter</button>
+          <script>
+          (() => {
+            // Show only the audience boxes the chosen ways of sending need.
+            const f = document.getElementById('whoBox').closest('form');
+            const on = (n) => { const el = f.querySelector(`[name="${n}"]`); return !!(el && el.checked && !el.disabled); };
+            function sync() {
+              const portal = on('send_portal'), sms = on('send_sms'), email = on('send_email');
+              const same = (f.querySelector('[name=same_people]:checked') || {}).value !== '0';
+              document.getElementById('aPortal').hidden = !portal;
+              document.getElementById('aMode').hidden = !(sms && email);
+              document.getElementById('aSms').hidden = !(sms || (email && same && sms));
+              document.getElementById('aEmail').hidden = !(email && (!sms || !same));
+              document.getElementById('aSmsTitle').textContent = sms && email && same ? 'Text message and email go to' : 'Text message goes to';
+              document.getElementById('whoBox').hidden = !(portal || sms || email);
+              // boxes that are hidden are not sent
+              ['aPortal', 'aSms', 'aEmail'].forEach((id) => { const box = document.getElementById(id); box.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = box.hidden; }); });
+            }
+            f.addEventListener('change', (e) => { if (/^(send_portal|send_sms|send_email|same_people)$/.test(e.target.name)) sync(); });
+            sync();
+          })();
+          </script>
         </form>
       </div>
     </div>

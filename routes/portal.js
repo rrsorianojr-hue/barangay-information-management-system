@@ -134,6 +134,8 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
   };
 }
 
+const isKpTemplate = (t) => /lupon|katarungang|\bkp\b|blotter|summons|pangkat/i.test(`${t.category || ''} ${t.name || ''}`) || /^kp[\s-]*(form)?\s*(no\.?)?\s*\d/i.test(String(t.name || ''));
+
 router.get('/', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   const resident = await myResident(req);
@@ -163,9 +165,12 @@ router.get('/', async (req, res) => {
     .filter((a) => !a.sitio_ids || String(a.sitio_ids).split(',').includes(mySitio))
     .map((a) => ({ ...a, isNew: !seenAt || new Date(a.created_at) > new Date(seenAt) }));
 
+  // KP / Lupon forms (complaints, summons, notices, certifications) are made by the barangay for a case,
+  // never requested by residents.
+  const requestable = allTemplates.filter((t) => !isKpTemplate(t));
   const templates = Array.isArray(portalConfig.allowed_template_ids)
-    ? allTemplates.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
-    : allTemplates;
+    ? requestable.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
+    : requestable;
 
   const customRecordFields = [];
   if (resident && portalConfig.show_custom_fields) {
@@ -272,6 +277,7 @@ router.post('/requests', async (req, res) => {
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
   const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(req.body.template_id)]);
+  if (template && isKpTemplate(template)) { u.flash(req, 'danger', 'This form is made by the barangay for a case and cannot be requested here.'); return res.redirect('/portal?tab=request'); }
   if (!template) {
     u.flash(req, 'danger', 'Please choose a document or permit.');
     return res.redirect('/portal?tab=request');
@@ -371,10 +377,10 @@ router.post('/photo', require('../lib/files').upload, async (req, res) => {
   if (req.body.cancel) {
     if (resident.photo_pending_id) { await db.q('UPDATE residents SET photo_pending_id=NULL, photo_pending_at=NULL WHERE id=$1', [resident.id]); await files.remove(resident.photo_pending_id); }
     u.flash(req, 'success', 'Photo removed.');
-    return res.redirect('/portal#myPhoto');
+    return res.redirect('/portal?tab=record#myPhoto');
   }
   const up = (req.files || []).find((f) => f.fieldname === 'photo');
-  if (!up) { u.flash(req, 'danger', 'Choose a photo first.'); return res.redirect('/portal#myPhoto'); }
+  if (!up) { u.flash(req, 'danger', 'Choose a photo first.'); return res.redirect('/portal?tab=record#myPhoto'); }
   try {
     const id = await files.save(up, { kind: 'image', isPublic: false });
     if (resident.photo_pending_id) await files.remove(resident.photo_pending_id);
@@ -385,7 +391,7 @@ router.post('/photo', require('../lib/files').upload, async (req, res) => {
     if (!(e instanceof u.UserError)) throw e;
     u.flash(req, 'danger', e.message);
   }
-  res.redirect('/portal#myPhoto');
+  res.redirect('/portal?tab=record#myPhoto');
 });
 
 // The resident's signature for their Barangay ID: drawn or uploaded in the portal, checked by staff first.
@@ -396,7 +402,7 @@ router.post('/signature', async (req, res) => {
   if (req.body.cancel) {
     if (resident.signature_pending_id) { await db.q('UPDATE residents SET signature_pending_id=NULL WHERE id=$1', [resident.id]); await files.remove(resident.signature_pending_id); }
     u.flash(req, 'success', 'Signature removed.');
-    return res.redirect('/portal#mySignature');
+    return res.redirect('/portal?tab=record#mySignature');
   }
   try {
     const id = await require('../lib/signatures').saveDataUrl(req.body.signature_data, `signature-resident-${resident.id}.png`);
@@ -408,7 +414,7 @@ router.post('/signature', async (req, res) => {
     if (!(e instanceof u.UserError)) throw e;
     u.flash(req, 'danger', e.message);
   }
-  res.redirect('/portal#mySignature');
+  res.redirect('/portal?tab=record#mySignature');
 });
 
 router.post('/notifications/read', async (req, res) => {

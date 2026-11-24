@@ -125,22 +125,34 @@ router.post('/sms/send', async (req, res) => {
     const out = [];
     if (sitioIds && !audience.isEmpty(filters)) out.push(`Filters: ${audience.describe(filters)} (${matched.length} resident(s)).`);
     let bad = false;
+    const greet = require('../lib/greet');
+    const lang = greet.langOf(req.body.greet_lang || (await u.getSettings()).kp_lang);
     if (bySms) {
       const residents = matched.map((r) => r.phone).filter(Boolean);
       const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
       if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
       if (typed.allowed.length) {
-        const r = await sms.queue({ text: req.body.message, recipients: typed.allowed, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
-        // (a text from one resident's page is recorded under that resident, see sms.queue ref 'resident:N')
+        // One formal text per number, greeting each person by name ("Magandang araw, Ana Santos. … Salamat po.");
+        // a number shared by several residents gets one text naming them all. From a resident's own page: that person.
+        const allowed = new Set(typed.allowed);
+        const one = /^resident:(\d+)$/.exec(String(req.body.ref || ''));
+        let rows;
+        if (one && typed.allowed.length === 1) rows = (await db.q('SELECT id, first_name, last_name, phone FROM residents WHERE id=$1', [Number(one[1])])).map((x) => ({ ...x, phone: typed.allowed[0] }));
+        else {
+          const known = matched.filter((r) => allowed.has(sms.normalize(r.phone)));
+          const knownNums = new Set(known.map((r) => sms.normalize(r.phone)));
+          rows = [...known, ...(await greet.rowsForNumbers(typed.allowed.filter((n) => !knownNums.has(n))))];
+        }
+        const r = await greet.sendPersonal({ rows, text: req.body.message, lang, kind: String(req.body.kind || 'manual').slice(0, 30), ref: req.body.ref || null, userId: req.user.id });
         await u.audit(req, 'sent text message', String(req.body.kind || 'sms'), null, `${r.total} number(s)`);
-        out.push(sms.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
+        out.push(greet.summary(r) + (typed.refused.length ? ` ${typed.refused.length} number(s) skipped: not residents of your assigned sitio(s).` : ''));
         bad = bad || !!r.error;
       } else out.push('Text: no mobile numbers to send to.');
     }
     if (byEmail) {
       const typedEmails = String(`${req.body.emails || ''},${req.body.numbers || ''}`).split(/[,;\s]+/).filter((x) => x.includes('@'));
       const residentEmails = matched.map((r) => r.email).filter(Boolean);
-      const r = await messaging.emailMany(req.user, { subject: u.clean(req.body.subject), body: String(req.body.message).trim().slice(0, 5000), emails: [...typedEmails, ...residentEmails] });
+      const r = await messaging.emailMany(req.user, { subject: u.clean(req.body.subject), body: String(req.body.message).trim().slice(0, 5000), emails: [...typedEmails, ...residentEmails], lang });
       if (r.total) await u.audit(req, 'sent email', String(req.body.kind || 'email'), null, `${r.total} address(es)`);
       out.push(messaging.emailSummary(r));
       bad = bad || !!r.error || !r.total;
@@ -197,7 +209,8 @@ router.post('/contact/email', async (req, res) => {
     u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
     return res.redirect(back);
   }
-  const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;"><div style="white-space:pre-line;">${u.esc(message)}</div>
+  const formal = require('../lib/greet').emailGroup(message, req.body.greet_lang || settings.kp_lang, settings);
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;"><div style="white-space:pre-line;">${u.esc(formal)}</div>
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p></div>`;
   // Same waiting list as the newsletter: each resident gets a hidden (BCC) copy; over the Gmail allowance waits for tomorrow.
   const queue = require('../lib/email-queue');
@@ -303,12 +316,26 @@ router.post('/inbox/check', u.requireAdmin, async (req, res) => {
   res.redirect('/inbox');
 });
 
+// Resident search for "Send only to these residents" (limited staff: only their sitios).
+router.get('/audience/residents', async (req, res) => {
+  const messaging = require('../lib/messaging');
+  if (!messaging.canSend(req.user)) return res.status(403).json([]);
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) return res.json([]);
+  const scope = messaging.sitioScope(req.user);
+  const rows = await db.q(`SELECT r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.phone, r.email, s.name AS sitio FROM residents r LEFT JOIN sitios s ON s.id = r.sitio_id
+    WHERE r.status='active' AND (r.first_name || ' ' || r.last_name) ILIKE '%' || $1 || '%' ${scope === null ? '' : 'AND r.sitio_id = ANY($2::int[])'}
+    ORDER BY r.last_name, r.first_name LIMIT 15`, scope === null ? [q] : [q, scope.length ? scope : [0]]);
+  res.json(rows.map((r) => ({ id: r.id, name: u.fullName(r), sitio: r.sitio || '', phone: !!r.phone, email: !!r.email })));
+});
+
 // How many residents a "send to residents" choice reaches (sitios + filters), for the Count button.
 router.post('/audience/count', express.json(), async (req, res) => {
   const messaging = require('../lib/messaging');
   if (!messaging.canSend(req.user)) return res.status(403).json({ ok: false, error: messaging.DENIED });
   const audience = require('../lib/audience');
   const rows = await audience.find(messaging.scopeSitios(req.user, (req.body || {}).sitio_ids), audience.parse(req.body || {}));
+  // (same people, counted once per mobile number as the texts are sent)
   res.json({ ok: true, people: rows.length, numbers: rows.filter((r) => sms.normalize(r.phone)).length, emails: rows.filter((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || '').trim())).length });
 });
 
@@ -343,6 +370,7 @@ async function scheduleForm(req) {
     subject: u.clean(b.subject) || null, body: body.slice(0, 5000), frequency,
     start_date: b.start_date, send_time: sendTime, end_date: endDate,
     filters: audience === 'residents' && !require('../lib/audience').isEmpty(require('../lib/audience').parse(b)) ? JSON.stringify(require('../lib/audience').parse(b)) : null,
+    greet_lang: require('../lib/greet').langOf(b.greet_lang),
   };
   row.next_run_at = schedule.firstRun(row);
   row.active = true;

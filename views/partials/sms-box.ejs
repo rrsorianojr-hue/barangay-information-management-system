@@ -57,6 +57,13 @@
         <span class="sms-count"></span>
         <span data-for="sms">Texts go out from the barangay phone using its text promo.</span>
       </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
+        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
+        <label class="mb-0 ms-auto">in</label>
+        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
+          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+        </select>
+      </div>
       <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send</button>
     </form>
   </div>

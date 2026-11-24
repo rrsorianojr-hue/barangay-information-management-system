@@ -356,6 +356,7 @@ async function ensureMigrations() {
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',
+    'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS greet_lang TEXT',
   ];
   for (const sql of statements) {
     try {

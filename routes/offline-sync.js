@@ -369,10 +369,10 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           if (!messaging.canSend(req.user)) throw new Error(messaging.DENIED);
           const ok = await messaging.allowedNumbers(req.user, Array.isArray(payload.numbers) ? payload.numbers : []);
           if (!ok.allowed.length) throw new Error('You can only text residents of your assigned sitio(s).');
-          const out = await require('../lib/sms').queue({
-            text: payload.message, recipients: ok.allowed, kind: 'field app', userId: req.user.id,
-          });
-          if (out.error && !out.sent) throw new Error(out.error);
+          // one formal text per number, greeting each person by name
+          const greet = require('../lib/greet');
+          const out = await greet.sendPersonal({ rows: await greet.rowsForNumbers(ok.allowed), text: payload.message, lang: (await u.getSettings()).kp_lang, kind: 'field app', userId: req.user.id });
+          if (out.error) throw new Error(out.error);
           await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.id, username: req.user.username });
           results.push({ client_uuid: uuid, ok: true, server_id: out.id });
 

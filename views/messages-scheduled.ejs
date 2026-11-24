@@ -57,6 +57,13 @@
       </div>
       <label class="form-label small mb-1">Message</label>
       <textarea class="form-control" name="body" rows="5" required maxlength="5000" id="schBody"><%= f.body || '' %></textarea>
+      <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
+        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
+        <label class="mb-0 ms-auto">in</label>
+        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
+          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (f.greet_lang || settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+        </select>
+      </div>
       <div class="form-text mb-2" id="schCount"></div>
 
       <div class="row g-2">

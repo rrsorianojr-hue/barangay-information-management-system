@@ -991,17 +991,27 @@ router.post('/newsletter', files.upload, async (req, res) => {
   const uploads = req.files || [];
   const inline = uploads.filter((f) => f.fieldname === 'inline_images').map((f, i) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype, cid: `inline${i}@newsletter` }));
   const attached = uploads.filter((f) => f.fieldname === 'attachments').map((f) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype }));
-  const sitioIds = [].concat(req.body.sitio_ids || []).map(Number).filter(Boolean);
+  // the portal post's sitios (older forms: sitio_ids)
+  const sitioIds = [].concat(req.body.portal_sitio_ids || req.body.sitio_ids || []).map(Number).filter(Boolean);
   const sendEmail = !!req.body.send_email;
   const sendFacebook = !!req.body.send_facebook;
   const sendPortal = !!req.body.send_portal;
   const sendSms = !!req.body.send_sms;
   const settings = await u.getSettings();
   // Optional filters (sex, age, sectors, household heads, organizations) for the text and email.
+  // Who receives what: the portal post goes to its sitios; the text and the email each have their own
+  // sitios / chosen residents / filters, or the same people for both ("same people get both").
   const audienceLib = require('../lib/audience');
-  const nlFilters = audienceLib.parse(req.body);
-  const filtered = !audienceLib.isEmpty(nlFilters);
-  const matched = await audienceLib.find(sitioIds, nlFilters);
+  const ids = (k) => [].concat(req.body[k] || []).map(Number).filter(Boolean);
+  const samePeople = !(sendSms && sendEmail) || req.body.same_people !== '0';
+  const smsFilters = audienceLib.parse(req.body, 'sms_');
+  const smsMatched = sendSms || (sendEmail && samePeople && sendSms) ? await audienceLib.find(ids('sms_sitio_ids'), smsFilters) : [];
+  const emPrefix = sendSms && samePeople ? 'sms_' : 'em_';
+  const emFilters = audienceLib.parse(req.body, emPrefix);
+  const emMatched = sendEmail ? (emPrefix === 'sms_' ? smsMatched : await audienceLib.find(ids('em_sitio_ids'), emFilters)) : [];
+  const matched = smsMatched;
+  const nlFilters = smsFilters;
+  const filtered = !audienceLib.isEmpty(smsFilters) || !audienceLib.isEmpty(emFilters);
 
   if (!subject || (!message && !inline.length)) {
     u.flash(req, 'danger', 'Please provide both a subject and a message.');
@@ -1044,7 +1054,7 @@ router.post('/newsletter', files.upload, async (req, res) => {
       failed = true;
       results.push('Email not sent: connect the barangay email first.');
     } else {
-      const recipients = [...new Set(matched.map((r) => String(r.email || '').trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].map((email) => ({ email }));
+      const recipients = [...new Set(emMatched.map((r) => String(r.email || '').trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].map((email) => ({ email }));
       if (!recipients.length) {
         results.push('No active residents with an email address matched.');
       } else {
@@ -1059,6 +1069,11 @@ router.post('/newsletter', files.upload, async (req, res) => {
           }
           inlineParts = [];
         }
+        // formal opening for everyone (blind copies): "Dear Residents of Barangay …,"
+        const G = require('../lib/greet');
+        const gl = G.langOf(req.body.greet_lang || settings.kp_lang);
+        bodyHtml = `<p>${u.esc(G.W[gl].dear)} ${u.esc({ fil: 'mga Residente ng Barangay', en: 'Residents of Barangay', ceb: 'mga Residente sa Barangay' }[gl])} ${u.esc(settings.barangay || '')},</p>` + bodyHtml
+          + `<p>${u.esc(G.W[gl].regards)}<br>Office of the Punong Barangay</p>`;
         const html = newsletterHtml(settings, subject, bodyHtml, true);
         // Into the waiting list, then send what today's allowance permits (the rest goes out automatically later).
         const queue = require('../lib/email-queue');
@@ -1080,9 +1095,10 @@ router.post('/newsletter', files.upload, async (req, res) => {
     const sms = require('../lib/sms');
     try {
       const smsBody = String(req.body.sms_text || '').trim() || `${subject}: ${message}`.replace(/[ \t]+/g, ' ').trim();
-      const numbers = matched.map((r) => r.phone).filter(Boolean);
-      const r = await sms.queue({ text: (req.body.urgent ? 'URGENT: ' : '') + smsBody, recipients: numbers, kind: 'newsletter', userId: req.user.id });
-      results.push(sms.summary(r));
+      // one formal text per number, greeting each person by name (shared numbers: one text naming everyone)
+      const greet = require('../lib/greet');
+      const r = await greet.sendPersonal({ rows: matched, text: (req.body.urgent ? 'URGENT: ' : '') + smsBody, lang: greet.langOf(req.body.greet_lang || settings.kp_lang), kind: 'newsletter', userId: req.user.id });
+      results.push(greet.summary(r));
       if (r.error) failed = true;
       await u.audit(req, 'sent text message', 'newsletter', null, `"${subject}" to ${r.total} number(s)`);
     } catch (err) {
@@ -1103,7 +1119,9 @@ router.post('/newsletter', files.upload, async (req, res) => {
     }
   }
 
-  if (filtered && (sendSms || sendEmail)) results.unshift(`Text and email filters: ${audienceLib.describe(nlFilters)} (${matched.length} resident(s)).${sendPortal ? ' The portal post goes to the chosen sitios.' : ''}`);
+  if (sendSms) results.unshift(`Text: ${smsMatched.length} resident(s)${audienceLib.isEmpty(smsFilters) ? '' : ' (' + audienceLib.describe(smsFilters) + ')'}.`);
+  if (sendEmail && !(sendSms && samePeople)) results.unshift(`Email: ${emMatched.length} resident(s)${audienceLib.isEmpty(emFilters) ? '' : ' (' + audienceLib.describe(emFilters) + ')'}.`);
+  if (sendSms && sendEmail && samePeople) results.unshift('Same people for text and email.');
   u.flash(req, failed ? 'warning' : 'success', results.join(' '));
   res.redirect('/newsletter');
 });

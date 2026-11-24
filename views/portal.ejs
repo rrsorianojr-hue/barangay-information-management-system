@@ -465,64 +465,10 @@
           </div>
           <div>
             <% if (!eidCard.photoId && !(resident && resident.photo_pending_id)) { %>
-              <span class="text-warning-emphasis"><i class="fa-solid fa-camera me-1"></i>No 2×2 photo on file yet. Upload one below, or have it taken at the Barangay Hall.</span>
+              <span class="text-warning-emphasis"><i class="fa-solid fa-camera me-1"></i>No 2×2 photo on file yet. Upload one in My Resident Record, or have it taken at the Barangay Hall.</span>
             <% } %>
           </div>
         </div>
-      <% } %>
-    </div>
-  </div>
-  <% } %>
-
-  <% if (resident) { %>
-  <div class="card p-3 shadow-sm mb-3" id="mySignature">
-    <h2 class="h6 mb-1"><i class="fa-solid fa-signature me-1"></i>My signature</h2>
-    <p class="small text-muted mb-2">Printed on your Barangay ID. Sign with your finger, or upload a photo of your signature on white paper (the background is removed automatically). The barangay checks it first.</p>
-    <div class="d-flex flex-wrap gap-3 align-items-center">
-      <div class="text-center small">
-        <div class="border rounded d-flex align-items-center justify-content-center" style="width:200px;height:70px;background:#fff">
-          <% if (resident.signature_id) { %><img src="/resident-signature/<%= resident.id %>" alt="Current signature" style="max-height:62px;max-width:190px"><% } else { %><span class="text-muted">None yet</span><% } %>
-        </div>
-        <div class="text-muted">Current</div>
-      </div>
-      <% if (resident.signature_pending_id) { %>
-        <div class="text-center small">
-          <div class="border rounded d-flex align-items-center justify-content-center" style="width:200px;height:70px;background:#fff;border-color:#f0ad4e!important;border-width:2px!important">
-            <img src="/resident-signature/<%= resident.id %>?pending=1" alt="Waiting for approval" style="max-height:62px;max-width:190px">
-          </div>
-          <div class="text-warning-emphasis fw-semibold">Waiting for approval</div>
-        </div>
-      <% } %>
-      <form method="post" action="/portal/signature">
-        <input type="hidden" name="signature_data" id="mySigData">
-        <button type="button" class="btn btn-sm btn-primary" data-signature-for="mySigData" data-signature-title="My signature" data-signature-submit><i class="fa-solid fa-signature me-1"></i><%= resident.signature_id || resident.signature_pending_id ? 'Sign again' : 'Add my signature' %></button>
-      </form>
-      <% if (resident.signature_pending_id) { %>
-        <form method="post" action="/portal/signature"><input type="hidden" name="cancel" value="1"><button class="btn btn-sm btn-link text-danger p-0">Remove waiting signature</button></form>
-      <% } %>
-    </div>
-  </div>
-  <script src="/js/signature-pad.js"></script>
-  <div class="card p-3 shadow-sm mb-3" id="myPhoto">
-    <h2 class="h6 mb-1"><i class="fa-solid fa-camera me-1"></i>My photo</h2>
-    <p class="small text-muted mb-2">Used on your resident record and Barangay ID. Use a clear, recent photo of your face (front view, plain background, no sunglasses or cap). The barangay checks it first.</p>
-    <div class="d-flex flex-wrap gap-3 align-items-start">
-      <div class="text-center small">
-        <% if (resident.photo_id) { %><img src="/files/<%= resident.photo_id %>" alt="Current photo" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid #ddd"><% } else { %><div style="width:96px;height:96px;border-radius:8px;border:1px dashed #bbb" class="d-flex align-items-center justify-content-center text-muted"><i class="fa-solid fa-user fa-2x"></i></div><% } %>
-        <div class="text-muted">Current</div>
-      </div>
-      <% if (resident.photo_pending_id) { %>
-        <div class="text-center small">
-          <img src="/files/<%= resident.photo_pending_id %>" alt="Waiting for approval" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:2px solid #f0ad4e">
-          <div class="text-warning-emphasis fw-semibold">Waiting for approval</div>
-        </div>
-      <% } %>
-      <form method="post" action="/portal/photo" enctype="multipart/form-data" class="flex-grow-1" style="min-width:220px">
-        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="user" class="form-control form-control-sm mb-2" required>
-        <button class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i><%= resident.photo_id || resident.photo_pending_id ? 'Send a new photo' : 'Upload photo' %></button>
-      </form>
-      <% if (resident.photo_pending_id) { %>
-        <form method="post" action="/portal/photo"><input type="hidden" name="cancel" value="1"><button class="btn btn-sm btn-link text-danger p-0">Remove waiting photo</button></form>
       <% } %>
     </div>
   </div>
@@ -772,6 +718,67 @@
           </div>
         <% } %>
       </div>
+    <% if (resident) { %>
+      <!-- My photo and signature (for the Barangay ID): only in My Resident Record, at the bottom -->
+      <h2 class="h6 text-navy mt-4 mb-2"><i class="fa-solid fa-id-badge me-1"></i>My photo and signature <span class="text-muted small fw-normal">(for the Barangay ID)</span></h2>
+      <div class="row g-3">
+        <div class="col-lg-6">
+  <div class="card p-3 shadow-sm mb-3" id="mySignature">
+    <h2 class="h6 mb-1"><i class="fa-solid fa-signature me-1"></i>My signature</h2>
+    <p class="small text-muted mb-2">Printed on your Barangay ID. Sign with your finger, or upload a photo of your signature on white paper (the background is removed automatically). The barangay checks it first.</p>
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+      <div class="text-center small">
+        <div class="border rounded d-flex align-items-center justify-content-center" style="width:200px;height:70px;background:#fff">
+          <% if (resident.signature_id) { %><img src="/resident-signature/<%= resident.id %>" alt="Current signature" style="max-height:62px;max-width:190px"><% } else { %><span class="text-muted">None yet</span><% } %>
+        </div>
+        <div class="text-muted">Current</div>
+      </div>
+      <% if (resident.signature_pending_id) { %>
+        <div class="text-center small">
+          <div class="border rounded d-flex align-items-center justify-content-center" style="width:200px;height:70px;background:#fff;border-color:#f0ad4e!important;border-width:2px!important">
+            <img src="/resident-signature/<%= resident.id %>?pending=1" alt="Waiting for approval" style="max-height:62px;max-width:190px">
+          </div>
+          <div class="text-warning-emphasis fw-semibold">Waiting for approval</div>
+        </div>
+      <% } %>
+      <form method="post" action="/portal/signature">
+        <input type="hidden" name="signature_data" id="mySigData">
+        <button type="button" class="btn btn-sm btn-primary" data-signature-for="mySigData" data-signature-title="My signature" data-signature-submit><i class="fa-solid fa-signature me-1"></i><%= resident.signature_id || resident.signature_pending_id ? 'Sign again' : 'Add my signature' %></button>
+      </form>
+      <% if (resident.signature_pending_id) { %>
+        <form method="post" action="/portal/signature"><input type="hidden" name="cancel" value="1"><button class="btn btn-sm btn-link text-danger p-0">Remove waiting signature</button></form>
+      <% } %>
+    </div>
+  </div>
+  <script src="/js/signature-pad.js"></script>
+  </div>
+        <div class="col-lg-6">
+<div class="card p-3 shadow-sm mb-3" id="myPhoto">
+    <h2 class="h6 mb-1"><i class="fa-solid fa-camera me-1"></i>My photo</h2>
+    <p class="small text-muted mb-2">Used on your resident record and Barangay ID. Use a clear, recent photo of your face (front view, plain background, no sunglasses or cap). The barangay checks it first.</p>
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+      <div class="text-center small">
+        <% if (resident.photo_id) { %><img src="/files/<%= resident.photo_id %>" alt="Current photo" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid #ddd"><% } else { %><div style="width:96px;height:96px;border-radius:8px;border:1px dashed #bbb" class="d-flex align-items-center justify-content-center text-muted"><i class="fa-solid fa-user fa-2x"></i></div><% } %>
+        <div class="text-muted">Current</div>
+      </div>
+      <% if (resident.photo_pending_id) { %>
+        <div class="text-center small">
+          <img src="/files/<%= resident.photo_pending_id %>" alt="Waiting for approval" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:2px solid #f0ad4e">
+          <div class="text-warning-emphasis fw-semibold">Waiting for approval</div>
+        </div>
+      <% } %>
+      <form method="post" action="/portal/photo" enctype="multipart/form-data" class="flex-grow-1" style="min-width:220px">
+        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="user" class="form-control form-control-sm mb-2" required>
+        <button class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i><%= resident.photo_id || resident.photo_pending_id ? 'Send a new photo' : 'Upload photo' %></button>
+      </form>
+      <% if (resident.photo_pending_id) { %>
+        <form method="post" action="/portal/photo"><input type="hidden" name="cancel" value="1"><button class="btn btn-sm btn-link text-danger p-0">Remove waiting photo</button></form>
+      <% } %>
+    </div>
+  </div>
+        </div>
+      </div>
+    <% } %>
     <% } %>
   </div>
 </div>
