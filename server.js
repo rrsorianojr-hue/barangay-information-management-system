@@ -145,7 +145,7 @@ async function main() {
 
   // Where the Android app opens: the right home page for whoever is signed in.
   app.get('/app', (req, res) => {
-    if (req.query.preview === '1') res.cookie('bims_app', '1', { maxAge: 30 * 86400000, httpOnly: false, sameSite: 'lax' });
+    if (req.query.preview !== '0') res.cookie('bims_app', '1', { maxAge: 30 * 86400000, httpOnly: false, sameSite: 'lax' });
     if (req.query.preview === '0') { res.clearCookie('bims_app'); return res.redirect('/'); }
     if (!req.user) return res.redirect('/login');
     return res.redirect(req.user.role === 'resident' ? '/portal' : '/dashboard');

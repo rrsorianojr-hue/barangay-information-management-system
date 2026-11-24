@@ -14,7 +14,7 @@
 </head>
 <body class="<%= locals.inApp ? 'in-app ' : '' %>site">
 <script src="/js/app-bridge.js"></script>
-<% if (locals.inApp) { %><%- include('../partials/app-nav', { sections: [], activeHref: '', staff: !!(user && user.role !== 'resident') && false }) %><% } %>
+<%- include('../partials/app-nav', { sections: [], activeHref: '', staff: false }) %>
 <a class="skip-link" href="#main">Skip to main content</a>
 <% const nav = [['/', 'Home'], ['/about', 'About Us'], ['/officials', 'Officials'], ['/services', 'Services'], ['/news', 'News'], ['/transparency', 'Transparency'], ['/projects', 'Projects'], ['/emergency', 'Emergency'], ['/community', 'Community'], ['/faq', 'FAQs'], ['/verify', 'Verify'], ['/contact', 'Contact']];
    const isActive = href => href === '/' ? path === '/' : path === href || path.startsWith(href + '/') || (href === '/community' && (path === '/gallery' || path === '/track'));
