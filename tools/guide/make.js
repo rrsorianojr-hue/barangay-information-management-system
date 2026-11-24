@@ -56,6 +56,8 @@ function renderBody(list, out) {
   for (const b of list) {
     switch (b.t) {
       case 'h2': out.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: b.text, font: FONT })] })); break;
+      case 'organizer': out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 }, children: [new ImageRun({ type: 'png', data: fs.readFileSync(path.join(__dirname, 'build', 'organizer.png')), transformation: { width: 624, height: 421 } })] }));
+        out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: 'Graphic organizer: the parts of BIMS', font: FONT, size: 16, color: GREY })] })); break;
       case 'h3': out.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun({ text: b.text, font: FONT })] })); break;
       case 'p': out.push(new Paragraph({ spacing: { after: 140, line: 288 }, children: runs(b.text) })); break;
       case 'bul': b.items.forEach((t) => out.push(new Paragraph({ numbering: { reference: 'bul', level: 0 }, spacing: { after: 70, line: 276 }, children: runs(t) }))); out.push(gap(60)); break;
@@ -97,7 +99,7 @@ function render(edition) {
   sections.push(normal([
     new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: 'INSIDE THIS GUIDE', font: FONT, size: 16, bold: true, color: GOLD, characterSpacing: 60 })] }),
     new Paragraph({ spacing: { after: 240 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: GOLD, space: 6 } }, children: [new TextRun({ text: 'Contents', font: FONT, bold: true, size: 52, color: NAVY })] }),
-    new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-1' }),
+    new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-2' }),
   ]));
 
   sections.push(fullPage(img('dev1'), 'About the Developer'));
@@ -124,6 +126,7 @@ function render(edition) {
         { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 2, color: NAVY }, paragraph: { spacing: { before: 0, after: 0 }, outlineLevel: 0 } },
         { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 28, bold: true, color: NAVY }, paragraph: { spacing: { before: 300, after: 120 }, keepNext: true, outlineLevel: 1, border: { left: { style: BorderStyle.SINGLE, size: 36, color: GOLD, space: 8 } }, indent: { left: 120 } } },
         { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 23, bold: true, color: NAVY2 }, paragraph: { spacing: { before: 200, after: 80 }, keepNext: true, outlineLevel: 2 } },
+        { id: 'TOC2', name: 'toc 2', basedOn: 'Normal', next: 'Normal', run: { font: FONT, size: 19, color: '3D4556' }, paragraph: { indent: { left: 420 }, spacing: { before: 0, after: 20 } } },
         { id: 'TOC1', name: 'toc 1', basedOn: 'Normal', next: 'Normal', run: { font: FONT, bold: true, color: NAVY, size: 26 }, paragraph: { spacing: { before: 200, after: 80 }, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'E3E7EF', space: 6 } } } },
       ],
     },

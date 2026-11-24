@@ -1,6 +1,6 @@
 # Prints the designed guide to PDF with Chrome (two passes: the second fills in the contents page numbers).
 # Usage (in tools/guide): python build-pdf.py
-import json, os, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 import pymupdf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +34,16 @@ def find_pages(path, edition):
         for n in range(1, 10):
             if ('@@p%d@@' % n) in t and ('p%d' % n) not in pages:
                 pages['p%d' % n] = i + 1
+        for m in re.findall(r'@@s(\d+)@@', t):
+            pages.setdefault('s' + m, i + 1)
     return pages
+
+# the graphic organizer as a picture (Word edition) and for the Help page
+subprocess.run(['node', os.path.join(HERE, 'organizer.js')], check=True, cwd=HERE)
+subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=2', '--window-size=1600,1080',
+                '--screenshot=' + os.path.join(BUILD, 'organizer.png'), 'file:///' + os.path.join(BUILD, 'organizer.html').replace('\\', '/')],
+               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+shutil.copy(os.path.join(BUILD, 'organizer.svg'), os.path.join(HERE, '..', '..', 'public', 'img', 'bims-organizer.svg'))
 
 for edition, name in [('full', 'Mandaug-BIMS-User-Guide'), ('residents', 'Mandaug-BIMS-Guide-for-Residents')]:
     src = os.path.join(BUILD, name + '.html')

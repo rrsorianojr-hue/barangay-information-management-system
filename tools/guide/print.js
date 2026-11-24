@@ -21,6 +21,9 @@ for (const b of keep) {
   else if (parts.length) parts[parts.length - 1].body.push(b);
 }
 const two = (n) => String(n).padStart(2, '0');
+let sid = 0;
+parts.forEach((p) => p.body.forEach((b) => { if (b.t === 'h2') b.sid = ++sid; }));
+const { organizerSvg } = require('./organizer');
 
 const ICON = {
   tip: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#c9a227"/><rect x="11" y="10" width="2" height="8" rx="1" fill="#fff"/><circle cx="12" cy="7" r="1.4" fill="#fff"/></svg>',
@@ -38,14 +41,18 @@ const EMBLEM = `<svg viewBox="0 0 120 120" class="emblem">
   <rect x="30" y="84" width="60" height="5" fill="#c9a227"/>
 </svg>`;
 
+let hl = '';
 function renderBlock(b) {
   switch (b.t) {
     case 'h2': {
+      hl = /^AI assistant/.test(b.text) ? 'ai' : /^Web automation/.test(b.text) ? 'auto' : '';
+      const pill = hl === 'ai' ? '<span class="pill ai">AI</span>' : hl === 'auto' ? '<span class="pill auto">AUTO</span>' : '';
       const m = b.text.match(/^(\d+)\.\s+(.*)$/);
-      return m ? `<h2 class="numbered"><span class="h2n">${m[1]}</span>${esc(m[2])}</h2>` : `<h2>${esc(b.text)}</h2>`;
+      const mk = `<span class="marker">@@s${b.sid}@@</span>`;
+      return m ? `<h2 class="numbered">${mk}<span class="h2n">${m[1]}</span>${esc(m[2])}</h2>` : `<h2 class="${hl}">${mk}${esc(b.text)}${pill}</h2>`;
     }
     case 'h3': return `<h3>${esc(b.text)}</h3>`;
-    case 'p': return `<p>${rich(b.text)}</p>`;
+    case 'p': return hl ? `<p class="hl-lead ${hl}">${rich(b.text)}</p>` : `<p>${rich(b.text)}</p>`;
     case 'bul': return `<ul>${b.items.map((t) => `<li>${rich(t)}</li>`).join('')}</ul>`;
     case 'num': return `<ol>${b.items.map((t) => `<li>${rich(t)}</li>`).join('')}</ol>`;
     case 'tip': {
@@ -56,11 +63,12 @@ function renderBlock(b) {
     case 'table': {
       const kind = { Feature: 'feat', User: 'role', Problem: 'qa', 'Website page': 'feat', Tab: 'tabs' }[b.head[0]];
       if (kind === 'qa') return `<div class="qa">${b.rows.map(([q, a]) => `<div class="qa-i"><div class="qa-q"><span>?</span>${rich(q)}</div><div class="qa-a">${rich(a)}</div></div>`).join('')}</div>`;
-      if (kind) return `<div class="cards ${kind}">${b.rows.map(([t, d], i) => `<div class="card"><div class="card-t">${kind === 'tabs' ? `<span class="card-n">${two(i + 1)}</span>` : ''}${rich(t)}</div><div class="card-d">${rich(d)}</div></div>`).join('')}</div>`;
+      if (kind) return `<div class="cards ${kind} ${hl}">${b.rows.map(([t, d], i) => `<div class="card"><div class="card-t">${kind === 'tabs' ? `<span class="card-n">${two(i + 1)}</span>` : ''}${rich(t)}</div><div class="card-d">${rich(d)}</div></div>`).join('')}</div>`;
       const plain = b.head.every((h) => !h);
       const total = b.widths.reduce((a, c) => a + c, 0);
       return `<table class="${plain ? 'plain' : ''}"><colgroup>${b.widths.map((w) => `<col style="width:${(100 * w / total).toFixed(1)}%">`).join('')}</colgroup>${plain ? '' : `<thead><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>`}<tbody>${b.rows.map((r) => `<tr>${r.map((c, i) => (plain && i === 0 ? `<th>${rich(c)}</th>` : `<td>${rich(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
     }
+    case 'organizer': return `<figure class="organizer">${organizerSvg().replace(/ width="1600" height="1080"/, '')}<figcaption>Graphic organizer: the parts of BIMS</figcaption></figure>`;
     default: return '';
   }
 }
@@ -85,8 +93,8 @@ const cover = `
   </div>
 </section>`;
 
-const tocItems = [{ key: 'dev', label: 'Profile', title: 'About the Developer', subs: ['Profile, experience and skills', 'Message from the System Developer'] },
-  ...parts.map((p, i) => ({ key: 'p' + (i + 1), label: p.part, title: p.text, subs: p.body.filter((b) => b.t === 'h2').map((b) => b.text) }))];
+const tocItems = [{ key: 'dev', label: 'Profile', title: 'About the Developer', subs: [{ text: 'Profile, experience, education and skills', page: pages.dev }, { text: 'Message from the System Developer', page: pages.dev ? pages.dev + 1 : '' }] },
+  ...parts.map((p, i) => ({ key: 'p' + (i + 1), label: p.part, title: p.text, subs: p.body.filter((b) => b.t === 'h2').map((b) => ({ text: b.text, page: pages['s' + b.sid] || '' })) }))];
 const toc = `
 <section class="toc">
   <div class="kicker">INSIDE THIS GUIDE</div>
@@ -97,7 +105,7 @@ const toc = `
         <div class="toc-num">${t.key === 'dev' ? '★' : two(i)}</div>
         <div class="toc-main">
           <div class="toc-head"><span class="toc-label">${esc(t.label)}</span><span class="toc-name">${esc(t.title)}</span><span class="toc-dots"></span><span class="toc-page">${pages[t.key] || ''}</span></div>
-          <div class="toc-subs">${t.subs.map(esc).join('<i>·</i>')}</div>
+          <div class="toc-subs">${t.subs.map((x) => `<div class="toc-sub"><span>${esc(x.text)}</span><i></i><b>${x.page || ''}</b></div>`).join('')}</div>
         </div>
       </div>`).join('')}
   </div>
@@ -236,9 +244,14 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10.3pt; 
 
 /* contents */
 .toc { break-after: page; }
-.toc-title { font-size: 30pt; color: #0f2942; margin: 2px 0 18px; }
-.toc-item { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1px solid #e3e7ef; break-inside: avoid; }
-.toc-num { flex: 0 0 46px; height: 46px; border-radius: 12px; background: #0f2942; color: #c9a227; font-weight: 700; font-size: 16pt; display: flex; align-items: center; justify-content: center; }
+.toc-item.dev, .toc-item { break-inside: avoid; }
+.content h2 { position: relative; }
+.organizer { margin: 10px 0 16px; break-inside: avoid; }
+.organizer svg { width: 100%; height: auto; display: block; border-radius: 12px; }
+.organizer figcaption { text-align: center; font-size: 8pt; color: #7a8499; margin-top: 4px; letter-spacing: .06em; }
+.toc-title { font-size: 26pt; color: #0f2942; margin: 0 0 8px; }
+.toc-item { display: flex; gap: 14px; padding: 6px 0; border-bottom: 1px solid #e3e7ef; break-inside: avoid; }
+.toc-num { flex: 0 0 40px; height: 40px; border-radius: 12px; background: #0f2942; color: #c9a227; font-weight: 700; font-size: 16pt; display: flex; align-items: center; justify-content: center; }
 .toc-item.dev .toc-num { background: #c9a227; color: #0f2942; }
 .toc-main { flex: 1; }
 .toc-head { display: flex; align-items: baseline; gap: 8px; }
@@ -246,8 +259,11 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10.3pt; 
 .toc-name { font-size: 13pt; font-weight: 700; color: #0f2942; }
 .toc-dots { flex: 1; border-bottom: 1.5px dotted #c3cbd9; transform: translateY(-4px); }
 .toc-page { font-weight: 700; color: #0f2942; font-size: 12pt; }
-.toc-subs { margin-top: 3px; font-size: 8.6pt; color: #5b6475; line-height: 1.55; }
-.toc-subs i { color: #c9a227; font-style: normal; margin: 0 6px; }
+.toc-subs { margin-top: 5px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; row-gap: 1px; font-size: 8.6pt; color: #3d4556; }
+.toc-sub { display: flex; align-items: baseline; gap: 5px; padding: 1.5px 0; }
+.toc-sub span::before { content: ''; display: inline-block; width: 5px; height: 5px; background: #c9a227; transform: rotate(45deg); margin: 0 7px 1px 0; }
+.toc-sub i { flex: 1; border-bottom: 1px dotted #c3cbd9; transform: translateY(-3px); }
+.toc-sub b { color: #0f2942; font-size: 8.6pt; min-width: 14px; text-align: right; }
 
 /* developer page 1 */
 .devpage { display: flex; background: #fff; }
@@ -312,7 +328,7 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10.3pt; 
 .d-foot { position: absolute; bottom: .5in; left: .9in; font-size: 8pt; letter-spacing: .2em; color: #8fa3c0; text-transform: uppercase; }
 
 /* contents legend + back cover */
-.legend { margin-top: 22px; background: #0f2942; color: #dce4f0; border-radius: 14px; padding: 14px 18px; break-inside: avoid; }
+.legend { margin-top: 10px; background: #0f2942; color: #dce4f0; border-radius: 14px; padding: 14px 18px; break-inside: avoid; }
 .legend-h { color: #c9a227; font-weight: 700; letter-spacing: .16em; font-size: 8pt; text-transform: uppercase; margin-bottom: 10px; }
 .legend-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; font-size: 8.6pt; }
 .legend-g > div { display: flex; align-items: center; gap: 9px; }
@@ -330,6 +346,18 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10.3pt; 
 .b-links svg { width: 14px; height: 14px; }
 .b-links span { margin-right: 14px; }
 .b-foot { position: absolute; bottom: .55in; left: 0; right: 0; font-size: 8pt; letter-spacing: .18em; color: #8fa3c0; text-transform: uppercase; }
+
+/* AI and automation highlights */
+.pill { margin-left: 10px; font-size: 8pt; letter-spacing: .1em; border-radius: 20px; padding: 2px 10px; vertical-align: middle; }
+.pill.ai { background: #c9a227; color: #0f2942; }
+.pill.auto { background: #1b7a5a; color: #fff; }
+.content h2.ai { border-left-color: #c9a227; }
+.content h2.auto { border-left-color: #1b7a5a; }
+.hl-lead { border-radius: 10px; padding: 10px 14px; }
+.hl-lead.ai { background: #fbf6e6; border: 1px solid #efe3b8; }
+.hl-lead.auto { background: #e9f6f0; border: 1px solid #bfe3d2; }
+.cards.ai .card { border-top-color: #c9a227; background: linear-gradient(180deg, #fdf8e8, #fff 55%); }
+.cards.auto .card { border-top-color: #1b7a5a; background: linear-gradient(180deg, #edf8f3, #fff 55%); }
 
 /* content */
 .marker { position: absolute; left: 0; top: 0; font-size: 1px; color: transparent; }

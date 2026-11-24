@@ -54,6 +54,8 @@
             <% if (!plain) { %><thead><tr><% b.head.forEach((h) => { %><th><%= h %></th><% }) %></tr></thead><% } %>
             <tbody><% b.rows.forEach((r) => { %><tr><% r.forEach((c, ci) => { %><<%= plain && ci === 0 ? 'th' : 'td' %>><%- rich(c) %></<%= plain && ci === 0 ? 'th' : 'td' %>><% }) %></tr><% }) %></tbody>
           </table></div>
+        <% } else if (b.t === 'organizer') { %>
+          <figure class="my-3"><img src="/img/bims-organizer.svg" alt="Graphic organizer of the parts of BIMS" class="img-fluid rounded-3 border"><figcaption class="small text-muted text-center mt-1">Graphic organizer: the parts of BIMS</figcaption></figure>
         <% } else if (b.t === 'developer') { %>
           <div class="guide-part" id="<%= ids[i] %>"><span>Profile</span><h2>About the Developer</h2></div>
           <div class="guide-dev">

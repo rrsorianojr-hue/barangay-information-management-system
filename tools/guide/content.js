@@ -47,7 +47,8 @@ P('The system holds personal information protected by the **Data Privacy Act of 
 /* ============ PART 2 (staff) ============ */
 AUD('staff');
 PART('Part 2', 'Features');
-P('The features are grouped the way they appear in the menu.');
+P('The graphic organizer below shows all parts of BIMS at a glance. The core features are in navy; the **artificial intelligence (AI)** features are in gold and the **web automation** in green. Each part is explained after the diagram, grouped the way it appears in the menu.');
+add({ t: 'organizer' });
 H2('Records');
 TABLE(['Feature', 'What it does'], [
   ['Dashboard', 'Summary of residents, households, requests, cases and events, with shortcuts to daily work.'],
@@ -94,6 +95,31 @@ B([
   '**Inbox**: replies by text and email shown as conversations, like a phone messaging app.',
   '**One Gmail per sitio** (optional): spreads the daily email limit across several Gmail accounts.',
 ]);
+H2('AI assistant (artificial intelligence)');
+P('BIMS has a built-in AI assistant that helps barangay personnel write clearly and quickly. It uses free AI services (Google Gemini, Groq and others), switching to the next one automatically when one is busy or reaches its daily limit. The AI only suggests: nothing is saved or sent until a staff member reviews it and clicks **Use this**.');
+TABLE(['Feature', 'What it does'], [
+  ['Suggest what to write', 'Next to a text box, the AI asks two or three short questions about what the box should say, then writes it from the answers. Answers may be typed in English, Tagalog or Bisaya.'],
+  ['Write from my notes', 'Turns short notes into complete, formal text for records, letters, announcements and descriptions.'],
+  ['Grammar and wording', 'Corrects, shortens or makes text more formal. Results come out in the language chosen under **AI writes in** at the top of the page.'],
+  ['Messages and newsletters', 'Suggests subject lines, writes the newsletter body, and shortens a message into a text message that fits a few SMS.'],
+  ['Website content', 'Drafts news, announcements, FAQs and page text, and prepares image prompts for tarpaulins, posters and photos.'],
+  ['Reports', 'Writes the heading of a printed list from its filters, and the narrative of monthly or quarterly reports from the barangay\'s numbers.'],
+  ['Forms and templates', 'Suggests the wording of a template, and finds the blanks on a scanned paper form so it can be turned into a fill-in template.'],
+  ['Ask Barangay AI', 'On the public FAQ page, residents ask questions and the AI answers using only the barangay\'s published information, such as services, requirements and office hours.'],
+], [2600, 6760]);
+H2('Web automation');
+P('Many routine tasks happen by themselves, so personnel spend less time on repetitive work and residents are informed on time.');
+TABLE(['Feature', 'What happens automatically'], [
+  ['Documents and forms', 'Certificates, barangay IDs, permits and KP Forms 7 to 25 are filled in from the records, with control numbers, QR codes and e-signatures.'],
+  ['Notices to residents', 'Texts and emails go out when a request moves to a new stage, a document is ready, a case is filed, a hearing is set or a case status changes, each greeting the person by name.'],
+  ['Katarungang Pambarangay', 'Each KP notice goes only to the party it is addressed to; the assigned Tanod gets a text when a summons is ready; the KP 9 Officer\'s Return is filled in from the recorded service.'],
+  ['Scheduled messages', 'Reminders and announcements are sent at a set time, or every day, week or month, even while no one is using the system.'],
+  ['Shared numbers and email', 'Residents who share one mobile number get one text that names each of them; emails are spread across the Gmail account assigned to each sitio.'],
+  ['Attendance', 'Scanning a barangay ID records attendance at once, and can send the resident a text.'],
+  ['Signatures and photos', 'The background of an uploaded signature is removed automatically.'],
+  ['Offline and app', 'Records collected offline are sent when the phone is back online; the app tells users when a new version is available.'],
+  ['Inbox and audit log', 'Replies by text and email are collected in the Inbox; every action is written in the audit log.'],
+], [2600, 6760]);
 H2('Operations and administration');
 TABLE(['Feature', 'What it does'], [
   ['Offline Field App', 'House-to-house profiling without internet; records sync later.'],
@@ -268,6 +294,15 @@ B([
   'Make regular backups: export resident lists to Excel, and use the database backup of the database provider.',
 ]);
 TIP('Wipe data and Reset control number in Settings cannot be undone. Make a backup first.', 'Caution');
+
+H2('13. AI assistant');
+N([
+  'Choose the language of the AI results under **AI writes in** at the top of the page.',
+  'Next to a text box, click **Suggest what to write** (the AI asks a few questions) or **Write from my notes** (type short notes first).',
+  'Answer the questions, or skip them to let the AI suggest.',
+  'Read the result. Click **Use this** to put it in the box, then edit it if needed and save as usual.',
+]);
+TIP('Administrators add or change the free AI keys in Settings › AI keys. If one AI service is busy, the next one is used automatically.');
 
 /* ============ PART 4 ============ */
 AUD('all');
