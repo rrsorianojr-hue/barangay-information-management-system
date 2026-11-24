@@ -104,7 +104,16 @@ jobs:
           APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            # Put the real reason on the run page (summary + red error box), so it can be copied easily.
+            reason="$(grep -A 12 -E '^\* What went wrong:|error: |FAILURE:' "$RUNNER_TEMP/gradle.log" | grep -vE '^\s+at ' | head -40)"
+            { echo "## The app build failed"; echo "Copy this and send it:"; echo '```'; echo "$reason"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Why the app build failed::$(echo "$reason" | head -15 | tr '\n' ' ' | cut -c1-900)"
+            exit $code
+          fi
 
       - name: Keep a copy in GitHub
         if: steps.key.outputs.ready == 'yes'

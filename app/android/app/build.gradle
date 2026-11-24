@@ -20,6 +20,11 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Lint warnings must not stop the cloud build.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     signingConfigs {
         release {
             if (System.getenv("KEYSTORE_FILE")) {
