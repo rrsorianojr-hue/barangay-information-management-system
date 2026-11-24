@@ -1,0 +1,7 @@
+{
+  "name": "bims-guide",
+  "private": true,
+  "description": "Builds the BIMS user guide (Word files and the /help page content)",
+  "scripts": { "build": "node make.js" },
+  "dependencies": { "docx": "9.5.1" }
+}

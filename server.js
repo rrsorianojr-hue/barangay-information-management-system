@@ -114,6 +114,7 @@ async function main() {
   app.use(require('./lib/files').router);
   app.use(require('./routes/site'));
   app.use(require('./routes/public'));
+  app.use(require('./routes/help'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
 
   // Incoming texts from the SMS Gateway phone app (no sign-in; the address has a private token).

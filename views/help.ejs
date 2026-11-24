@@ -1,0 +1,74 @@
+<%- include('partials/head') %>
+<%
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // **bold** and web links
+  const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(https:\/\/[^\s,)]+)/g, '<a href="$1">$1</a>');
+  let n = 0;
+  const ids = blocks.map((b) => (b.t === 'h1' || b.t === 'h2') ? 'g' + (++n) : null);
+  const toc = [];
+  blocks.forEach((b, i) => { if (b.t === 'h1') toc.push({ id: ids[i], part: b.part, text: b.text, subs: [] }); else if (b.t === 'h2' && toc.length) toc[toc.length - 1].subs.push({ id: ids[i], text: b.text }); });
+%>
+<div class="guide">
+  <header class="guide-cover">
+    <div class="guide-kicker">Barangay Mandaug · Calape, Bohol</div>
+    <h1>Help &amp; user guide</h1>
+    <p><%= staff ? 'System overview, features and the complete guide to the web system, the Resident Portal and the app.' : 'How to use the Resident Portal and the Mandaug BIMS app.' %></p>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-gold" href="/help/guide.pdf"><i class="fa-solid fa-file-pdf me-1"></i>Download PDF</a>
+      <a class="btn btn-outline-light" href="/help/guide.docx"><i class="fa-solid fa-file-word me-1"></i>Download Word</a>
+    </div>
+  </header>
+
+  <div class="row g-4">
+    <aside class="col-lg-3">
+      <nav class="guide-toc">
+        <div class="guide-toc-title">Contents</div>
+        <% toc.forEach((p) => { %>
+          <details <%= toc.length <= 4 ? 'open' : '' %>>
+            <summary><a href="#<%= p.id %>"><span><%= p.part %></span> <%= p.text %></a></summary>
+            <% p.subs.forEach((s) => { %><a class="sub" href="#<%= s.id %>"><%= s.text %></a><% }) %>
+          </details>
+        <% }) %>
+      </nav>
+    </aside>
+    <article class="col-lg-9 guide-body">
+      <% blocks.forEach((b, i) => { %>
+        <% if (b.t === 'h1') { %>
+          <div class="guide-part" id="<%= ids[i] %>"><span><%= b.part %></span><h2><%= b.text %></h2></div>
+        <% } else if (b.t === 'h2') { %>
+          <h3 id="<%= ids[i] %>"><%= b.text %></h3>
+        <% } else if (b.t === 'h3') { %>
+          <h4><%= b.text %></h4>
+        <% } else if (b.t === 'p') { %>
+          <p><%- rich(b.text) %></p>
+        <% } else if (b.t === 'bul') { %>
+          <ul><% b.items.forEach((t) => { %><li><%- rich(t) %></li><% }) %></ul>
+        <% } else if (b.t === 'num') { %>
+          <ol><% b.items.forEach((t) => { %><li><%- rich(t) %></li><% }) %></ol>
+        <% } else if (b.t === 'tip') { %>
+          <div class="guide-tip <%= b.label === 'Caution' ? 'caution' : '' %>"><strong><%= b.label %></strong> <%- rich(b.text) %></div>
+        <% } else if (b.t === 'quote') { %>
+          <blockquote class="guide-quote"><p><%= b.text %></p><% if (b.by) { %><footer>— <%= b.by %></footer><% } %></blockquote>
+        <% } else if (b.t === 'table') { const plain = b.head.every((h) => !h); %>
+          <div class="table-responsive"><table class="table guide-table <%= plain ? 'plain' : '' %>">
+            <% if (!plain) { %><thead><tr><% b.head.forEach((h) => { %><th><%= h %></th><% }) %></tr></thead><% } %>
+            <tbody><% b.rows.forEach((r) => { %><tr><% r.forEach((c, ci) => { %><<%= plain && ci === 0 ? 'th' : 'td' %>><%- rich(c) %></<%= plain && ci === 0 ? 'th' : 'td' %>><% }) %></tr><% }) %></tbody>
+          </table></div>
+        <% } else if (b.t === 'devcard') { %>
+          <div class="guide-dev">
+            <img src="/img/developer.jpg" alt="Mario Jr P. Soriano">
+            <div>
+              <div class="guide-kicker">System developer</div>
+              <div class="name">MARIO JR P. SORIANO</div>
+              <div class="role">System Developer and Project Initiator</div>
+              <div class="muted">Former SK Chairperson (2018–2022)</div>
+              <div class="muted">Barangay Mandaug, Calape, Bohol, Philippines</div>
+              <div class="motto">A Dream Since 2018. A Commitment to Better Public Service.</div>
+            </div>
+          </div>
+        <% } %>
+      <% }) %>
+    </article>
+  </div>
+</div>
+<%- include('partials/foot') %>

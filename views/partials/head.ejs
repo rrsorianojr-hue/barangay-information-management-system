@@ -53,11 +53,8 @@
     <span><small>Barangay</small><%= settings.barangay %></span>
   </a>
   <div class="ms-auto d-flex align-items-center gap-2">
-    <% if (!locals.bare) { %>
-      <button type="button" class="btn btn-sm btn-gold app-top-menu" data-bs-toggle="offcanvas" data-bs-target="#appMenu" aria-controls="appMenu" title="All sections"><i class="fa-solid fa-bars"></i><span class="ms-1">Menu</span></button>
-    <% } %>
     <% if (staff) { %>
-      <label class="d-none d-sm-inline-flex align-items-center gap-1 text-white-50 small mb-0" title="Language of every AI result, even if you type in another language">
+      <label class="d-none d-sm-inline-flex align-items-center gap-1 text-white-50 small mb-0 hide-in-app" title="Language of every AI result, even if you type in another language">
         <i class="fa-solid fa-language"></i><span class="d-none d-lg-inline">AI writes in</span>
         <select data-ai-lang class="form-select form-select-sm py-0" style="width:auto;font-size:12px" aria-label="Language of the AI results"></select>
       </label>
@@ -84,13 +81,16 @@
         })();
       </script>
     <% } %>
-    <a class="btn btn-sm btn-outline-light" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
+    <a class="btn btn-sm btn-outline-light hide-in-app" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
     <% if (user) { %>
-      <a class="btn btn-sm btn-outline-light" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
-      <form method="post" action="/logout" class="m-0"><button class="btn btn-sm btn-gold"><i class="fa-solid fa-right-from-bracket"></i><span class="d-none d-sm-inline ms-1">Sign out</span></button></form>
+      <a class="btn btn-sm btn-outline-light hide-in-app" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
+      <form method="post" action="/logout" class="m-0 hide-in-app"><button class="btn btn-sm btn-gold"><i class="fa-solid fa-right-from-bracket"></i><span class="d-none d-sm-inline ms-1">Sign out</span></button></form>
     <% } else { %>
       <a class="btn btn-sm btn-outline-light" href="/register">Register</a>
       <a class="btn btn-sm btn-gold" href="/login">Sign in</a>
+    <% } %>
+    <% if (!locals.bare) { %>
+      <button type="button" class="btn btn-sm btn-outline-light app-top-menu" data-bs-toggle="offcanvas" data-bs-target="#appMenu" aria-controls="appMenu" title="All sections"><i class="fa-solid fa-bars"></i></button>
     <% } %>
   </div>
 </nav>
@@ -116,6 +116,7 @@
   const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h))
     .filter((h) => path === h || path.startsWith(h + '/'))
     .sort((a, b) => b.length - a.length)[0];
+  sections.push(['Help', [['/help', 'fa-circle-question', 'Help & user guide']]]);
   if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
 %>
 <%- include('app-nav', { sections, activeHref, staff: true }) %>

@@ -201,6 +201,7 @@
         <div class="small text-uppercase opacity-75" style="letter-spacing:.06em;">Barangay <%= settings.barangay %> Resident Portal</div>
         <h1 class="h4 mb-1 text-white">Welcome, <%= resident ? resident.first_name : (user.full_name || user.username) %></h1>
         <div class="d-flex flex-wrap align-items-center gap-2 small">
+          <a class="badge text-bg-light text-decoration-none" href="/help"><i class="fa-solid fa-circle-question me-1"></i>Help &amp; user guide</a>
           <% if (resident) { %>
             <% if (resident.status === 'active') { %>
               <span class="badge text-bg-light text-success"><i class="fa-solid fa-circle-check me-1"></i>Verified Resident</span>
