@@ -53,6 +53,9 @@
     <span><small>Barangay</small><%= settings.barangay %></span>
   </a>
   <div class="ms-auto d-flex align-items-center gap-2">
+    <% if (locals.inApp && !locals.bare) { %>
+      <button type="button" class="btn btn-sm btn-gold app-top-menu" data-bs-toggle="offcanvas" data-bs-target="#appMenu" aria-controls="appMenu" title="All sections"><i class="fa-solid fa-bars"></i><span class="ms-1">Menu</span></button>
+    <% } %>
     <% if (staff) { %>
       <label class="d-none d-sm-inline-flex align-items-center gap-1 text-white-50 small mb-0" title="Language of every AI result, even if you type in another language">
         <i class="fa-solid fa-language"></i><span class="d-none d-lg-inline">AI writes in</span>

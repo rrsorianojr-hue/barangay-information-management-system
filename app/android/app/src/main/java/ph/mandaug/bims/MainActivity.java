@@ -16,7 +16,13 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebView;
+import android.view.ViewGroup;
 import android.widget.Toast;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -38,6 +44,23 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WebView web = getBridge().getWebView();
+
+        // Android 15+ draws apps behind the status bar and the navigation buttons. Keep the page
+        // between them (and above the keyboard), so the bottom tabs and the Menu are always visible.
+        ViewCompat.setOnApplyWindowInsetsListener(web, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) lp).setMargins(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                v.setLayoutParams(lp);
+            }
+            return WindowInsetsCompat.CONSUMED;
+        });
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
+        getWindow().getDecorView().setBackgroundColor(0xFF0F2942);
+        ViewCompat.requestApplyInsets(web);
+
         web.addJavascriptInterface(new NativeBridge(), "BIMSNative");
         web.getSettings().setSupportZoom(true);
         web.getSettings().setBuiltInZoomControls(true);

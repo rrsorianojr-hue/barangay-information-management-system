@@ -4,7 +4,9 @@
   "webDir": "www",
   "server": {
     "url": "https://mandaug.onrender.com/app",
-    "allowNavigation": ["mandaug.onrender.com"],
+    "allowNavigation": [
+      "mandaug.onrender.com"
+    ],
     "errorPath": "offline.html",
     "androidScheme": "https"
   },
@@ -14,5 +16,10 @@
     "captureInput": true,
     "webContentsDebuggingEnabled": false
   },
-  "backgroundColor": "#0f2942"
+  "backgroundColor": "#0f2942",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    }
+  }
 }
