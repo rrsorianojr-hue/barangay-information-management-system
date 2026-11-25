@@ -2586,12 +2586,38 @@ router.post('/households/:id/delete', u.requireAdmin, async (req, res) => {
 
 /* ---------- Incidents and blotter ---------- */
 
+// Resolve a party name + optional hidden resident_id: links automatically if an exact unique active resident matches.
+async function resolveParty(rawName, rawResidentId) {
+  const name = u.clean(rawName);
+  const explicitId = u.toInt(rawResidentId);
+  if (explicitId) {
+    const r = await db.one('SELECT id, first_name, middle_name, last_name, suffix, phone, email FROM residents WHERE id=$1', [explicitId]);
+    if (r) return { name: name || u.fullName(r), resident: r };
+  }
+  if (!name) return { name: null, resident: null };
+
+  const matches = await db.q(
+    `SELECT id, first_name, middle_name, last_name, suffix, phone, email
+     FROM residents
+     WHERE status = 'active'
+       AND (
+         regexp_replace(lower(trim(concat_ws(' ', first_name, nullif(middle_name,''), last_name, nullif(suffix,'')))), '\\s+', ' ', 'g') = regexp_replace(lower($1), '\\s+', ' ', 'g')
+         OR regexp_replace(lower(trim(concat_ws(' ', first_name, last_name, nullif(suffix,'')))), '\\s+', ' ', 'g') = regexp_replace(lower($1), '\\s+', ' ', 'g')
+         OR regexp_replace(lower(trim(last_name || ', ' || concat_ws(' ', first_name, nullif(middle_name,'')))), '\\s+', ' ', 'g') = regexp_replace(lower($1), '\\s+', ' ', 'g')
+       )
+     LIMIT 2`,
+    [name]
+  );
+  if (matches.length === 1) {
+    return { name, resident: matches[0] };
+  }
+  return { name, resident: null };
+}
+
 // Both parties' contact details for notices (typed, or from the linked resident record).
-async function partyFields(b) {
-  const cid = u.toInt(b.complainant_resident_id);
-  const c = cid ? await db.one('SELECT id, phone, email FROM residents WHERE id=$1', [cid]) : null;
-  const rid = u.toInt(b.respondent_resident_id);
-  const r = rid ? await db.one('SELECT id, phone, email FROM residents WHERE id=$1', [rid]) : null;
+async function partyFields(b, resolvedComp, resolvedResp) {
+  const c = resolvedComp ? resolvedComp.resident : null;
+  const r = resolvedResp ? resolvedResp.resident : null;
   return {
     complainant_resident_id: c ? c.id : null,
     complainant_phone: u.clean(b.complainant_phone) || (c && c.phone) || null,
@@ -2607,7 +2633,7 @@ const INCIDENT_STATUSES = ['reported', 'open', 'under mediation', 'resolved', 'd
 const INCIDENT_TYPES = ['Complaint', 'Dispute', 'Noise / disturbance', 'Theft', 'Physical injury', 'Property damage', 'Domestic', 'Other'];
 
 // Check for existing duplicate or overlapping blotter cases before inserting/updating.
-async function findDuplicateIncidents({ complainant, respondent, respondentResidentId, incidentDate, type, details, excludeId = null }) {
+async function findDuplicateIncidents({ complainant, complainantResidentId, respondent, respondentResidentId, incidentDate, type, details, excludeId = null }) {
   const compNorm = String(complainant || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const respNorm = String(respondent || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const typeNorm = String(type || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -2623,7 +2649,10 @@ async function findDuplicateIncidents({ complainant, respondent, respondentResid
          -- Rule A: Same complainant + same respondent (by normalized name or resident ID) on the same incident date
          (
            $4::text IS NOT NULL AND incident_date = $4
-           AND regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+           AND (
+             regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+             OR ($8::int IS NOT NULL AND complainant_resident_id = $8)
+           )
            AND (
              ($3 <> '' AND regexp_replace(lower(trim(coalesce(respondent,''))), '\\s+', ' ', 'g') = $3)
              OR ($5::int IS NOT NULL AND respondent_resident_id = $5)
@@ -2632,7 +2661,10 @@ async function findDuplicateIncidents({ complainant, respondent, respondentResid
          -- Rule B: Active/unsettled case between the exact same parties with the same complaint nature
          OR (
            status IN ('reported', 'open', 'under mediation')
-           AND regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+           AND (
+             regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+             OR ($8::int IS NOT NULL AND complainant_resident_id = $8)
+           )
            AND (
              ($3 <> '' AND regexp_replace(lower(trim(coalesce(respondent,''))), '\\s+', ' ', 'g') = $3)
              OR ($5::int IS NOT NULL AND respondent_resident_id = $5)
@@ -2642,13 +2674,16 @@ async function findDuplicateIncidents({ complainant, respondent, respondentResid
          -- Rule C: Exact same narrative snippet and date from the same complainant
          OR (
            $4::text IS NOT NULL AND incident_date = $4
-           AND regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+           AND (
+             regexp_replace(lower(trim(coalesce(complainant,''))), '\\s+', ' ', 'g') = $2
+             OR ($8::int IS NOT NULL AND complainant_resident_id = $8)
+           )
            AND length($7) >= 20
            AND left(regexp_replace(lower(trim(coalesce(details,''))), '\\s+', ' ', 'g'), 80) = $7
          )
        )
      ORDER BY id DESC LIMIT 5`,
-    [excludeId, compNorm, respNorm, dateNorm, respondentResidentId || null, typeNorm, detailsHead]
+    [excludeId, compNorm, respNorm, dateNorm, respondentResidentId || null, typeNorm, detailsHead, complainantResidentId || null]
   );
 }
 
@@ -2693,12 +2728,13 @@ router.post('/incidents', async (req, res) => {
   if (!u.canEditModule(req.user, 'incidents')) return denyModule(req, res, '/incidents');
   const b = req.body;
   const complaintType = u.clean(b.type);
-  const complainant = u.clean(b.complainant);
   const details = u.clean(b.details);
   const incidentDate = /^\d{4}-\d{2}-\d{2}$/.test(b.incident_date || '') ? b.incident_date : null;
-  const rid = u.toInt(b.respondent_resident_id);
-  const linked = rid ? await db.one('SELECT * FROM residents WHERE id=$1', [rid]) : null;
-  const respondent = u.clean(b.respondent) || (linked ? u.fullName(linked) : null);
+
+  const resolvedComp = await resolveParty(b.complainant, b.complainant_resident_id);
+  const resolvedResp = await resolveParty(b.respondent, b.respondent_resident_id);
+  const complainant = resolvedComp.name;
+  const respondent = resolvedResp.name;
 
   const rerenderNew = async (errorMsg, duplicates = []) => {
     const [residents, statutes, distinctTypes] = await Promise.all([
@@ -2716,7 +2752,11 @@ router.post('/incidents', async (req, res) => {
       LANGS: kpNotices.LANGS,
       CHANNELS: kpNotices.CHANNELS,
       defaultLang: await kpNotices.defaultLang(),
-      form: b,
+      form: {
+        ...b,
+        complainant_resident_id: resolvedComp.resident ? resolvedComp.resident.id : '',
+        respondent_resident_id: resolvedResp.resident ? resolvedResp.resident.id : '',
+      },
       duplicates,
       flash: errorMsg ? { type: 'danger', message: errorMsg } : null,
     });
@@ -2733,8 +2773,9 @@ router.post('/incidents', async (req, res) => {
   if (b.confirm_duplicate !== '1') {
     const duplicates = await findDuplicateIncidents({
       complainant,
+      complainantResidentId: resolvedComp.resident ? resolvedComp.resident.id : null,
       respondent,
-      respondentResidentId: linked ? linked.id : null,
+      respondentResidentId: resolvedResp.resident ? resolvedResp.resident.id : null,
       incidentDate,
       type: complaintType,
       details,
@@ -2756,7 +2797,7 @@ router.post('/incidents', async (req, res) => {
     statute_id: statuteId,
     complainant,
     respondent,
-    respondent_resident_id: linked ? linked.id : null,
+    respondent_resident_id: resolvedResp.resident ? resolvedResp.resident.id : null,
     location: u.clean(b.location),
     incident_date: incidentDate,
     incident_time: u.clean(b.incident_time),
@@ -2764,7 +2805,7 @@ router.post('/incidents', async (req, res) => {
     status: 'open',
     source: 'staff',
     created_by: req.user.id,
-    ...(await partyFields(b)),
+    ...(await partyFields(b, resolvedComp, resolvedResp)),
     notify_parties: notifyParties,
     notify_channel: notifyChannel,
   });
@@ -2862,20 +2903,28 @@ router.post('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) 
 
   const b = req.body;
   const complaintType = u.clean(b.type);
-  const complainant = u.clean(b.complainant);
   const details = u.clean(b.details);
   const incidentDate = /^\d{4}-\d{2}-\d{2}$/.test(b.incident_date || '') ? b.incident_date : null;
-  const linked = u.toInt(b.respondent_resident_id)
-    ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(b.respondent_resident_id)])
-    : null;
-  const respondent = u.clean(b.respondent) || (linked ? u.fullName(linked) : null);
+
+  const resolvedComp = await resolveParty(b.complainant, b.complainant_resident_id);
+  const resolvedResp = await resolveParty(b.respondent, b.respondent_resident_id);
+  const complainant = resolvedComp.name;
+  const respondent = resolvedResp.name;
 
   const rerenderEdit = async (errorMsg, duplicates = []) => {
     const distinctTypes = await db.q("SELECT DISTINCT trim(type) AS type FROM incidents WHERE coalesce(trim(type),'') <> '' ORDER BY 1 LIMIT 100");
     const typeSuggestions = [...new Set([...INCIDENT_TYPES, ...distinctTypes.map((r) => r.type)])];
     return res.status(400).render('incidents/edit', {
       title: `Edit ${existing.case_no}`,
-      i: { ...existing, ...b, id, case_no: existing.case_no, notify_parties: !!b.notify_parties },
+      i: {
+        ...existing,
+        ...b,
+        id,
+        case_no: existing.case_no,
+        complainant_resident_id: resolvedComp.resident ? resolvedComp.resident.id : '',
+        respondent_resident_id: resolvedResp.resident ? resolvedResp.resident.id : '',
+        notify_parties: !!b.notify_parties,
+      },
       types: typeSuggestions,
       statuses: INCIDENT_STATUSES,
       residents: await residentOptions(),
@@ -2898,8 +2947,9 @@ router.post('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) 
   if (b.confirm_duplicate !== '1') {
     const duplicates = await findDuplicateIncidents({
       complainant,
+      complainantResidentId: resolvedComp.resident ? resolvedComp.resident.id : null,
       respondent,
-      respondentResidentId: linked ? linked.id : null,
+      respondentResidentId: resolvedResp.resident ? resolvedResp.resident.id : null,
       incidentDate,
       type: complaintType,
       details,
@@ -2920,14 +2970,14 @@ router.post('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) 
     type: complaintType,
     complainant,
     respondent,
-    respondent_resident_id: linked ? linked.id : null,
+    respondent_resident_id: resolvedResp.resident ? resolvedResp.resident.id : null,
     location: u.clean(b.location),
     incident_date: incidentDate,
     incident_time: u.clean(b.incident_time),
     details,
     status: nextStatus,
     updated_at: new Date(),
-    ...(await partyFields(b)),
+    ...(await partyFields(b, resolvedComp, resolvedResp)),
     ...(b.notify_parties_shown ? { notify_parties: !!b.notify_parties } : {}),
     notify_channel: notifyChannel,
   });

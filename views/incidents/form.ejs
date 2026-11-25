@@ -18,6 +18,15 @@
   </div>
 <% } %>
 
+<datalist id="residentsDatalist">
+  <% residents.forEach(r => { 
+       const cleanName = [r.first_name, r.middle_name, r.last_name, r.suffix].filter(Boolean).join(' ');
+       const altName = `${r.last_name}, ${r.first_name}${r.middle_name ? ' ' + r.middle_name : ''}`;
+  %>
+    <option value="<%= cleanName %>" data-id="<%= r.id %>" data-alt="<%= altName %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>"><%= altName %></option>
+  <% }) %>
+</datalist>
+
 <form class="card p-4" method="post" action="/incidents" style="max-width:820px">
   <div class="row g-3">
     <div class="col-md-5">
@@ -49,33 +58,39 @@
       </div>
     <% } %>
 
+    <!-- COMPLAINANT (Single smart input: auto-links if registered resident, or accepts walk-in name) -->
+    <div class="col-12"><hr class="my-1"></div>
     <div class="col-md-6">
       <label class="form-label">Complainant *</label>
-      <input class="form-control" name="complainant" value="<%= (locals.form && form.complainant) || '' %>" required>
+      <input type="hidden" name="complainant_resident_id" id="complainantResId" value="<%= (locals.form && form.complainant_resident_id) || '' %>">
+      <input class="form-control" name="complainant" id="complainantInput" list="residentsDatalist" value="<%= (locals.form && form.complainant) || '' %>" placeholder="Type name or pick registered resident..." autocomplete="off" required>
+      <div class="form-text" id="complainantStatus">Type a registered resident's name to auto-link, or enter any walk-in complainant.</div>
     </div>
+    <div class="col-md-3">
+      <label class="form-label">Complainant mobile</label>
+      <input class="form-control" name="complainant_phone" id="complainantPhone" value="<%= (locals.form && form.complainant_phone) || '' %>" placeholder="0917 123 4567">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Complainant email</label>
+      <input class="form-control" type="email" name="complainant_email" id="complainantEmail" value="<%= (locals.form && form.complainant_email) || '' %>" placeholder="Optional">
+    </div>
+
+    <!-- RESPONDENT (Single smart input: auto-links if registered resident, or accepts non-resident name) -->
     <div class="col-md-6">
-      <label class="form-label">Respondent name</label>
-      <input class="form-control" name="respondent" value="<%= (locals.form && form.respondent) || '' %>" placeholder="Leave blank to use the resident chosen below">
+      <label class="form-label">Respondent</label>
+      <input type="hidden" name="respondent_resident_id" id="respondentResId" value="<%= (locals.form && form.respondent_resident_id) || '' %>">
+      <input class="form-control" name="respondent" id="respondentInput" list="residentsDatalist" value="<%= (locals.form && form.respondent) || '' %>" placeholder="Type name or pick registered resident..." autocomplete="off">
+      <div class="form-text" id="respondentStatus">Linking flags the resident on clearance requests while unsettled.</div>
     </div>
-
-    <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#complainantRes" placeholder="Type a name"></div>
-    <div class="col-md-8"><label class="form-label">Complainant is a registered resident</label>
-      <select class="form-select" id="complainantRes" name="complainant_resident_id">
-        <option value="">— Not linked —</option>
-        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(locals.form && form.complainant_resident_id) === Number(r.id) ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
-      </select></div>
-    <div class="col-md-6"><label class="form-label">Complainant mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="complainant_phone" id="complainantPhone" value="<%= (locals.form && form.complainant_phone) || '' %>" placeholder="0917 123 4567"></div>
-    <div class="col-md-6"><label class="form-label">Complainant email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="complainant_email" id="complainantEmail" value="<%= (locals.form && form.complainant_email) || '' %>"></div>
-
-    <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#respondent" placeholder="Type a name"></div>
-    <div class="col-md-8"><label class="form-label">Respondent is a registered resident</label>
-      <select class="form-select" id="respondent" name="respondent_resident_id">
-        <option value="">— Not linked —</option>
-        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(locals.form && form.respondent_resident_id) === Number(r.id) ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
-      </select>
-      <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div></div>
-    <div class="col-md-6"><label class="form-label">Respondent mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= (locals.form && form.respondent_phone) || '' %>" placeholder="0917 123 4567"></div>
-    <div class="col-md-6"><label class="form-label">Respondent email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= (locals.form && form.respondent_email) || '' %>"></div>
+    <div class="col-md-3">
+      <label class="form-label">Respondent mobile</label>
+      <input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= (locals.form && form.respondent_phone) || '' %>" placeholder="0917 123 4567">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Respondent email</label>
+      <input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= (locals.form && form.respondent_email) || '' %>" placeholder="Optional">
+    </div>
+    <div class="col-12"><hr class="my-1"></div>
 
     <div class="col-md-6">
       <label class="form-label">Notice language</label>
@@ -119,25 +134,81 @@
   <div class="mt-4"><button class="btn btn-primary">Save blotter entry</button> <a class="btn btn-link" href="/incidents">Cancel</a></div>
 </form>
 <script>
-// Picking a registered resident fills in their mobile number and email (if empty).
-[['complainantRes', 'complainantPhone', 'complainantEmail'], ['respondent', 'respondentPhone', 'respondentEmail']].forEach(([s, p, e]) => {
-  const sel = document.getElementById(s);
-  if (!sel) return;
-  sel.addEventListener('change', () => {
-    const o = sel.selectedOptions[0];
-    if (!o) return;
-    if (!document.getElementById(p).value && o.dataset.phone) document.getElementById(p).value = o.dataset.phone;
-    if (!document.getElementById(e).value && o.dataset.email) document.getElementById(e).value = o.dataset.email;
-  });
-});
+(function () {
+  const options = Array.from(document.querySelectorAll('#residentsDatalist option')).map(o => ({
+    id: o.dataset.id,
+    name: o.value,
+    alt: o.dataset.alt || '',
+    phone: o.dataset.phone || '',
+    email: o.dataset.email || ''
+  }));
 
-// Disable channel selector if automatic party notifications are unchecked.
-const notifyChk = document.getElementById('notifyPartiesChk');
-const channelSel = document.getElementById('notifyChannel');
-if (notifyChk && channelSel) {
-  const syncChannel = () => { channelSel.disabled = !notifyChk.checked; };
-  notifyChk.addEventListener('change', syncChannel);
-  syncChannel();
-}
+  function bindPartyLookup(inputId, hiddenId, phoneId, emailId, statusId, defaultHint) {
+    const inp = document.getElementById(inputId);
+    const hid = document.getElementById(hiddenId);
+    const ph = document.getElementById(phoneId);
+    const em = document.getElementById(emailId);
+    const st = document.getElementById(statusId);
+    if (!inp || !hid) return;
+
+    const updateBadge = (matched) => {
+      if (matched) {
+        st.innerHTML = `<span class="text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Linked to registered resident</span> · <a href="#" class="text-muted" data-unlink>Unlink</a>`;
+        st.querySelector('[data-unlink]').addEventListener('click', (e) => {
+          e.preventDefault();
+          hid.value = '';
+          updateBadge(null);
+        });
+      } else if (inp.value.trim()) {
+        st.innerHTML = `<span class="text-muted"><i class="fa-solid fa-user-pen me-1"></i>Not linked to a resident record (walk-in / external)</span>`;
+      } else {
+        st.textContent = defaultHint;
+      }
+    };
+
+    const syncMatch = (autoFillContacts) => {
+      const q = inp.value.trim().toLowerCase();
+      if (!q) {
+        hid.value = '';
+        updateBadge(null);
+        return;
+      }
+      const match = options.find(o => o.name.toLowerCase() === q || o.alt.toLowerCase() === q);
+      if (match) {
+        const isNewLink = hid.value !== match.id;
+        hid.value = match.id;
+        if (autoFillContacts && isNewLink) {
+          if (match.phone) ph.value = match.phone;
+          if (match.email) em.value = match.email;
+        }
+        updateBadge(match);
+      } else {
+        hid.value = '';
+        updateBadge(null);
+      }
+    };
+
+    inp.addEventListener('input', () => syncMatch(true));
+    inp.addEventListener('change', () => syncMatch(true));
+
+    if (hid.value) {
+      const existing = options.find(o => o.id === hid.value);
+      updateBadge(existing || { id: hid.value });
+    } else if (inp.value.trim()) {
+      syncMatch(false);
+    }
+  }
+
+  bindPartyLookup('complainantInput', 'complainantResId', 'complainantPhone', 'complainantEmail', 'complainantStatus', 'Type a registered resident\'s name to auto-link, or enter any walk-in complainant.');
+  bindPartyLookup('respondentInput', 'respondentResId', 'respondentPhone', 'respondentEmail', 'respondentStatus', 'Linking flags the resident on clearance requests while unsettled.');
+
+  const notifyChk = document.getElementById('notifyPartiesChk');
+  const channelSel = document.getElementById('notifyChannel');
+  if (notifyChk && channelSel) {
+    const syncChannel = () => { channelSel.disabled = !notifyChk.checked; };
+    notifyChk.addEventListener('change', syncChannel);
+    syncChannel();
+  }
+})();
 </script>
 <%- include('../partials/foot') %>
