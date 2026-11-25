@@ -65,7 +65,7 @@
       flex-direction: column;
     }
   </style>
-<style>.esig{display:block;max-height:52px;max-width:200px;margin:0 auto -14px;position:relative;z-index:1;pointer-events:none}.applicant .esig{margin-left:0}</style>
+<style>.esig{display:block;max-height:52px;max-width:200px;margin:0 auto -14px;position:relative;z-index:1;pointer-events:none}.applicant-sig{display:flex;flex-direction:column;align-items:center}.applicant-sig .esig{margin:0 auto -10px}</style>
 <script src="/js/esign-toggle.js"></script>
 <script src="/js/app-bridge.js"></script>
 </head>
@@ -128,7 +128,7 @@
   </div>
   <div class="paper-sign">
     <div class="applicant">
-      <% if (layout.show_applicant_signature) { %><% if (locals.applicantSig) { %><img class="esig" data-esig="person" src="<%= applicantSig %>" alt=""><% } %><div class="line">Signature of applicant</div><% } %>
+      <% if (layout.show_applicant_signature) { %><div class="applicant-sig"><% if (locals.applicantSig) { %><img class="esig" data-esig="person" src="<%= applicantSig %>" alt=""><% } %><div class="line">Signature of applicant</div></div><% } %>
       <% if (layout.show_thumbmark) { %><div class="thumb-box">Right thumbmark</div><% } %>
     </div>
     <div class="signatories">
