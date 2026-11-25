@@ -239,6 +239,10 @@ async function ensureMigrations() {
     )`,
     "ALTER TABLE requests ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'document'",
     'ALTER TABLE requests ALTER COLUMN template_id DROP NOT NULL',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS business_name TEXT',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS address TEXT',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS details TEXT',
+    'ALTER TABLE requests ADD COLUMN IF NOT EXISTS permit_id INT REFERENCES permits(id) ON DELETE SET NULL',
     "UPDATE requests SET kind='barangay_id', template_id=NULL WHERE coalesce(kind,'document')='document' AND purpose LIKE 'Official Printed Barangay ID Card%' AND status='pending'",
     // Multi-family household suffixes (NULL if single family; A, B, C... when families share a household)
     'ALTER TABLE families ADD COLUMN IF NOT EXISTS family_letter TEXT',

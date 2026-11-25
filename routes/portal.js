@@ -157,9 +157,9 @@ router.get('/', async (req, res) => {
   const rid = resident ? resident.id : 0;
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-  const [requests, permits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs, eidCard] = await Promise.all([
+  const [requests, legacyPermits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs, eidCard] = await Promise.all([
     db.q("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC", [rid]),
-    db.q('SELECT * FROM permits WHERE resident_id=$1 ORDER BY id DESC', [rid]),
+    db.q('SELECT * FROM permits WHERE resident_id=$1 AND id NOT IN (SELECT permit_id FROM requests WHERE permit_id IS NOT NULL) ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
     db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY category, name'),
     db.q('SELECT tracking_no, type, subject, status, anonymous, created_at FROM feedback WHERE user_id=$1 ORDER BY id DESC', [req.user.id]),
@@ -212,7 +212,7 @@ router.get('/', async (req, res) => {
     familyHead,
     eidCard,
     requests,
-    permits,
+    permits: legacyPermits,
     notifications,
     alerts,
     templates,
@@ -267,7 +267,7 @@ router.post('/request-eid', async (req, res) => {
   res.redirect('/portal?tab=id');
 });
 
-// One form for both certificates and permits.
+// Unified online request submission for certificates, clearances, and permits.
 router.post('/requests', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_requests) {
@@ -277,7 +277,10 @@ router.post('/requests', async (req, res) => {
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
   const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(req.body.template_id)]);
-  if (template && isKpTemplate(template)) { u.flash(req, 'danger', 'This form is made by the barangay for a case and cannot be requested here.'); return res.redirect('/portal?tab=request'); }
+  if (template && isKpTemplate(template)) {
+    u.flash(req, 'danger', 'This form is made by the barangay for a case and cannot be requested here.');
+    return res.redirect('/portal?tab=request');
+  }
   if (!template) {
     u.flash(req, 'danger', 'Please choose a document or permit.');
     return res.redirect('/portal?tab=request');
@@ -286,29 +289,43 @@ router.post('/requests', async (req, res) => {
     u.flash(req, 'danger', 'That document or permit is not available for online portal requests.');
     return res.redirect('/portal?tab=request');
   }
-  if (String(template.category || '').toLowerCase() !== 'permit') {
+
+  const isPermit = String(template.category || '').toLowerCase() === 'permit';
+  if (!isPermit) {
     if (!u.clean(req.body.purpose)) {
       u.flash(req, 'danger', 'Please state the purpose of the document.');
       return res.redirect('/portal?tab=request');
     }
-    const r = await db.ins('requests', { resident_id: resident.id, template_id: template.id, purpose: u.clean(req.body.purpose) });
+    const r = await db.ins('requests', {
+      resident_id: resident.id,
+      template_id: template.id,
+      kind: 'document',
+      purpose: u.clean(req.body.purpose),
+    });
     await u.audit(req, 'requested', 'request', r.id, template.name);
     await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);
     u.flash(req, 'success', `Your request for ${template.name} was submitted. You will be notified here once it is ready.`);
   } else {
-    if (!u.clean(req.body.address)) {
+    const address = u.clean(req.body.address);
+    if (!address) {
       u.flash(req, 'danger', 'Please give the location for the permit.');
       return res.redirect('/portal?tab=request');
     }
-    const p = await db.ins('permits', {
-      template_id: template.id, type: template.name, applicant_name: u.fullName(resident), resident_id: resident.id,
-      business_name: u.clean(req.body.business_name), address: u.clean(req.body.address), details: u.clean(req.body.details || req.body.purpose),
-      fee: template.fee, created_by: req.user.id,
+    const businessName = u.clean(req.body.business_name);
+    const details = u.clean(req.body.details || req.body.purpose);
+    const summaryPurpose = [businessName, address, details].filter(Boolean).join(' — ');
+    const r = await db.ins('requests', {
+      resident_id: resident.id,
+      template_id: template.id,
+      kind: 'permit',
+      purpose: summaryPurpose || template.name,
+      business_name: businessName,
+      address,
+      details,
     });
-    await db.ins('permit_logs', { permit_id: p.id, action: 'applied', note: 'Submitted online by the resident', username: req.user.username });
-    await u.audit(req, 'applied', 'permit', p.id, template.name);
-    await u.notifyResident(resident.id, `We received your ${template.name} application. We will let you know once it is reviewed.`);
-    u.flash(req, 'success', `Your ${template.name} application was submitted.`);
+    await u.audit(req, 'requested', 'request', r.id, `${template.name} (permit)`);
+    await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);
+    u.flash(req, 'success', `Your request for ${template.name} was submitted. You will be notified here once it is ready.`);
   }
   res.redirect('/portal?tab=request');
 });

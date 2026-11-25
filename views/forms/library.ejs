@@ -15,12 +15,27 @@
 <div class="row g-3">
   <aside class="col-lg-3">
     <div class="card p-2">
-      <button type="button" class="btn btn-sm text-start lib-cat active" data-cat=""><i class="fa-solid fa-layer-group me-1"></i>All <span class="badge text-bg-light float-end"><%= items.length %></span></button>
+      <div class="d-flex justify-content-between align-items-center px-2 py-1 mb-1 border-bottom">
+        <span class="small fw-semibold text-muted">Categories</span>
+        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" id="libToggleCats">Expand all</button>
+      </div>
+      <button type="button" class="btn btn-sm text-start lib-cat active mb-1" data-cat=""><i class="fa-solid fa-layer-group me-1"></i>All <span class="badge text-bg-light float-end"><%= items.length %></span></button>
       <% cats.forEach((c) => { const n = items.filter((i) => i.category === c.name).length; %>
-        <button type="button" class="btn btn-sm text-start lib-cat" data-cat="<%= c.name %>"><i class="fa-regular fa-folder me-1"></i><%= c.name %> <span class="badge text-bg-light float-end"><%= n %></span></button>
-        <% c.subs.forEach((s) => { const m = items.filter((i) => i.category === c.name && i.subcategory === s).length; %>
-          <button type="button" class="btn btn-sm text-start lib-cat ps-4 small text-muted" data-cat="<%= c.name %>" data-sub="<%= s %>"><%= s %> <span class="float-end"><%= m %></span></button>
-        <% }) %>
+        <% if (c.subs && c.subs.length) { %>
+          <details class="lib-cat-details mb-1">
+            <summary class="btn btn-sm text-start lib-cat w-100 d-flex align-items-center justify-content-between" data-cat="<%= c.name %>" style="list-style:none">
+              <span><i class="fa-solid fa-chevron-right fa-xs me-1 lib-caret"></i><i class="fa-regular fa-folder me-1"></i><%= c.name %></span>
+              <span class="badge text-bg-light"><%= n %></span>
+            </summary>
+            <div class="ps-3 pt-1 d-flex flex-column gap-1">
+              <% c.subs.forEach((s) => { const m = items.filter((i) => i.category === c.name && i.subcategory === s).length; %>
+                <button type="button" class="btn btn-sm text-start lib-cat ps-3 small text-muted" data-cat="<%= c.name %>" data-sub="<%= s %>"><%= s %> <span class="float-end"><%= m %></span></button>
+              <% }) %>
+            </div>
+          </details>
+        <% } else { %>
+          <button type="button" class="btn btn-sm text-start lib-cat mb-1" data-cat="<%= c.name %>"><i class="fa-regular fa-folder me-1"></i><%= c.name %> <span class="badge text-bg-light float-end"><%= n %></span></button>
+        <% } %>
       <% }) %>
     </div>
     <% if (isAdmin) { %>
@@ -88,6 +103,12 @@
   </section>
 </div>
 
+<style>
+  details.lib-cat-details > summary::-webkit-details-marker { display: none; }
+  details.lib-cat-details[open] > summary .lib-caret { transform: rotate(90deg); }
+  details.lib-cat-details > summary .lib-caret { transition: transform 0.15s ease; }
+</style>
+
 <script>
 (function () {
   let cat = '', sub = '', type = '';
@@ -108,6 +129,15 @@
     cat = b.dataset.cat || ''; sub = b.dataset.sub || '';
     apply();
   }));
+  const toggleBtn = document.getElementById('libToggleCats');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const allDetails = Array.from(document.querySelectorAll('details.lib-cat-details'));
+      const anyClosed = allDetails.some((d) => !d.open);
+      allDetails.forEach((d) => { d.open = anyClosed; });
+      toggleBtn.textContent = anyClosed ? 'Collapse all' : 'Expand all';
+    });
+  }
   search.addEventListener('input', apply);
   document.querySelectorAll('.lib-type').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.lib-type').forEach((x) => x.classList.remove('active'));

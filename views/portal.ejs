@@ -352,7 +352,7 @@
               <tbody>
                 <% requests.forEach(r => { %>
                   <tr>
-                    <td><b><%= r.template_name %></b><br><small class="text-muted"><%= r.purpose %></small></td>
+                    <td><b><%= r.template_name %></b><%= r.business_name ? ' — ' + r.business_name : '' %><br><small class="text-muted"><%= r.purpose %></small></td>
                     <td class="text-nowrap small"><%= fmtDate(r.created_at) %></td>
                     <td>
                       <%- badge(r.status) %>

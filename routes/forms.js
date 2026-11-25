@@ -16,6 +16,15 @@ const kp = require('./kp');
 
 const helpers = () => require('./printing').formHelpers;
 
+let docKindReady = false;
+async function ensureDocKind() {
+  if (docKindReady) return;
+  try {
+    await db.q("ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_kind TEXT DEFAULT 'certificate'");
+    docKindReady = true;
+  } catch (e) { /* ignore if already exists */ }
+}
+
 const DEFAULT_CATEGORIES = [
   { name: 'Certificates & Clearances', subs: ['Residency', 'Indigency', 'Clearance', 'Others'] },
   { name: 'Permits', subs: ['Business', 'Construction', 'Events', 'Others'] },
@@ -380,7 +389,27 @@ router.get('/forms-library/layout/:id/print', layoutOr404, async (req, res, next
   Object.assign(values, common);
   const residents = await db.q(`SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE status IN ('active','pending')
     ${u.getUserSitioIds(req.user) ? 'AND sitio_id = ANY($1::int[])' : ''} ORDER BY last_name, first_name LIMIT 5000`, u.getUserSitioIds(req.user) ? [u.getUserSitioIds(req.user)] : []);
-  if (req.query.log === '1' && resident) await u.audit(req, 'printed', 'form layout', req.layout.id, `${req.layout.name} for ${u.fullName(resident)}`);
+
+  if (req.query.log === '1') {
+    await ensureDocKind();
+    const controlNo = await docs.nextControlNo();
+    const targetName = resident ? u.fullName(resident) : 'Walk-in / General';
+    await db.ins('documents', {
+      resident_id: resident ? resident.id : null,
+      template_id: null,
+      template_name: req.layout.name,
+      doc_kind: 'other',
+      control_no: controlNo,
+      purpose: `Auto-filled Form (${req.layout.category || 'Forms & Templates'})`,
+      amount: 0,
+      body: `<p>Auto-filled form <b>${u.esc(req.layout.name)}</b> printed for <b>${u.esc(targetName)}</b>.</p>`,
+      issued_by: req.user.id,
+      stage: 'released',
+      stage_at: new Date(),
+    });
+    await u.audit(req, 'printed', 'form layout', req.layout.id, `${req.layout.name} for ${targetName} (${controlNo})`);
+  }
+
   res.render('forms/layout-print', { title: req.layout.name, f: req.layout, values, resident, residents });
 });
 
