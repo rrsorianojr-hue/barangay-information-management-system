@@ -48,10 +48,15 @@
 <script src="/js/app-bridge.js"></script>
 <% const staff = user && user.role !== 'resident'; %>
 <nav class="navbar navbar-expand navbar-dark topbar px-3">
-  <a class="navbar-brand d-flex align-items-center gap-2" href="<%= staff ? '/dashboard' : '/' %>">
-    <span class="mini-seal"><% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } else { %><i class="fa-solid fa-landmark"></i><% } %></span>
-    <span><small>Barangay</small><%= settings.barangay %></span>
-  </a>
+  <div class="d-flex align-items-center gap-2">
+    <button type="button" id="appGlobalBackBtn" class="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1" title="Go back to previous page" aria-label="Go back" style="display:none;">
+      <i class="fa-solid fa-arrow-left"></i><span class="d-none d-sm-inline">Back</span>
+    </button>
+    <a class="navbar-brand d-flex align-items-center gap-2 mb-0" href="<%= staff ? '/dashboard' : '/' %>">
+      <span class="mini-seal"><% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } else { %><i class="fa-solid fa-landmark"></i><% } %></span>
+      <span><small>Barangay</small><%= settings.barangay %></span>
+    </a>
+  </div>
   <div class="ms-auto d-flex align-items-center gap-2">
     <% if (staff) { %>
       <label class="d-none d-sm-inline-flex align-items-center gap-1 text-white-50 small mb-0 hide-in-app" title="Language of every AI result, even if you type in another language">
@@ -94,6 +99,38 @@
     <% } %>
   </div>
 </nav>
+<script>
+  (function () {
+    var backBtn = document.getElementById('appGlobalBackBtn');
+    if (!backBtn) return;
+    var p = window.location.pathname || '/';
+    var isRoot = p === '/' || p === '/dashboard' || p === '/portal' || p === '/login';
+    var hasHistory = window.history.length > 1 || (document.referrer && document.referrer.indexOf(window.location.origin) === 0);
+    if (!isRoot || hasHistory) {
+      backBtn.style.removeProperty('display');
+    } else {
+      backBtn.classList.remove('d-inline-flex');
+      backBtn.style.display = 'none';
+    }
+    backBtn.addEventListener('click', function () {
+      var viewer = document.getElementById('bimsFileViewerOverlay');
+      if (viewer && viewer.style.display === 'flex') {
+        viewer.querySelector('[data-viewer-close]')?.click();
+        return;
+      }
+      if (hasHistory) {
+        window.history.back();
+        return;
+      }
+      var parts = p.split('/').filter(Boolean);
+      if (parts.length > 1) {
+        window.location.href = '/' + parts[0];
+      } else {
+        window.location.href = '<%= staff ? "/dashboard" : "/portal" %>';
+      }
+    });
+  })();
+</script>
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
   const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'documents', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
