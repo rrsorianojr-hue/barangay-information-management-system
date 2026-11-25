@@ -8,7 +8,7 @@
      voters: 0, pwd: 0, four_ps: 0, households: 0, families: 0, sitiosCount: 0, sitios: []
    }; %>
 
-<section class="gov-hero<%= showcasePhotos.length ? ' has-photo' : '' %>"<% if (showcasePhotos.length) { %> style="--hero-photo:url('/files/<%= showcasePhotos[0].id %>')"<% } %>>
+<section id="govHeroBanner" class="gov-hero<%= showcasePhotos.length ? ' has-photo' : '' %>"<% if (showcasePhotos.length) { %> style="--hero-photo:url('/files/<%= showcasePhotos[0].id %>')"<% } %>>
   <div class="container">
     <p class="gov-kicker"><i class="fa-solid fa-landmark me-2"></i>Official website of Barangay <%= settings.barangay %><%= settings.municipality ? ', ' + settings.municipality : '' %></p>
     <h1>Welcome to Barangay <%= settings.barangay %></h1>
@@ -55,44 +55,6 @@
           </a>
         </div>
       <% }) %>
-    </div>
-  </div>
-</section>
-<% } %>
-
-<% if (showcasePhotos.length) { %>
-<section class="gov-section gov-alt py-4" aria-label="Featured barangay photos">
-  <div class="container">
-    <div id="homeShowcaseCarousel" class="carousel slide shadow-sm rounded overflow-hidden bg-dark" data-bs-ride="carousel">
-      <% if (showcasePhotos.length > 1) { %>
-        <div class="carousel-indicators">
-          <% showcasePhotos.forEach((ph, idx) => { %>
-            <button type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide-to="<%= idx %>" class="<%= idx === 0 ? 'active' : '' %>" aria-current="<%= idx === 0 ? 'true' : 'false' %>" aria-label="Slide <%= idx + 1 %>"></button>
-          <% }) %>
-        </div>
-      <% } %>
-      <div class="carousel-inner">
-        <% showcasePhotos.forEach((ph, idx) => { %>
-          <div class="carousel-item <%= idx === 0 ? 'active' : '' %>">
-            <img src="/files/<%= ph.id %>" class="d-block w-100" alt="<%= ph.caption || ('Barangay ' + settings.barangay) %>" style="max-height:430px; object-fit:cover;">
-            <% if (ph.caption) { %>
-              <div class="carousel-caption d-block bg-dark bg-opacity-75 rounded px-3 py-2">
-                <p class="mb-0 small fw-semibold"><%= ph.caption %></p>
-              </div>
-            <% } %>
-          </div>
-        <% }) %>
-      </div>
-      <% if (showcasePhotos.length > 1) { %>
-        <button class="carousel-control-prev" type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide="prev">
-          <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-          <span class="visually-hidden">Previous</span>
-        </button>
-        <button class="carousel-control-next" type="button" data-bs-target="#homeShowcaseCarousel" data-bs-slide="next">
-          <span class="carousel-control-next-icon" aria-hidden="true"></span>
-          <span class="visually-hidden">Next</span>
-        </button>
-      <% } %>
     </div>
   </div>
 </section>
@@ -283,6 +245,23 @@
     </div>
   </div>
 </section>
+
+<% if (showcasePhotos.length > 1) { %>
+<script>
+  // Rotate multiple showcase photos smoothly inside the hero background only
+  (function () {
+    const hero = document.getElementById('govHeroBanner');
+    const urls = <%- JSON.stringify(showcasePhotos.map(p => '/files/' + p.id)) %>;
+    if (!hero || urls.length < 2) return;
+    let idx = 0;
+    urls.forEach(src => { const img = new Image(); img.src = src; });
+    setInterval(() => {
+      idx = (idx + 1) % urls.length;
+      hero.style.setProperty('--hero-photo', `url('${urls[idx]}')`);
+    }, 6000);
+  })();
+</script>
+<% } %>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
