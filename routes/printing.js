@@ -17,6 +17,15 @@ const ai = require('../lib/ai');
 const FAMILY_LETTER = 'chr(64 + (SELECT count(*) FROM families f2 WHERE f2.household_id=f.household_id AND f2.id<=f.id)::int)';
 const HH_ORDER = "coalesce(nullif(regexp_replace(coalesce(h.household_no,''), '\\D', '', 'g'), ''), '999999999')::numeric, h.household_no";
 
+let docKindReady = false;
+async function ensureDocKind() {
+  if (docKindReady) return;
+  try {
+    await db.q("ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_kind TEXT DEFAULT 'certificate'");
+    docKindReady = true;
+  } catch (e) { /* ignore if already exists */ }
+}
+
 // RBAC Guard: Only authenticated Barangay Staff / Admins may access bulk printing, IDs, and stickers
 router.use(['/residents/print', '/residents/form-fill', '/residents/:id/barangay-id'], u.requireStaff);
 
@@ -859,10 +868,13 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     return res.status(404).render('error', { title: 'Resident not found', message: 'Invalid resident ID.' });
   }
 
+  const validity = require('../lib/validity');
+  const idv = validity.idValidity(s);
   const batchMode = !requestedId && req.query.batch === '1';
-  const issuedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.issued || '') ? req.query.issued : u.today();
-  const expYear = Number(issuedDate.slice(0, 4)) + 3;
-  const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(req.query.valid_until || '') ? req.query.valid_until : `${expYear}${issuedDate.slice(4)}`;
+  const pickedIssued = validity.isDate(req.query.issued) ? req.query.issued : null;
+  const pickedValid = validity.isDate(req.query.valid_until) ? req.query.valid_until : null;
+  const issuedDate = pickedIssued || u.today();
+  const validUntil = pickedValid || validity.addPeriod(issuedDate, idv.value, idv.unit);
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
   let targetRows = [];
@@ -891,19 +903,46 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
 
   // Each ID keeps its own issue / expiry dates (saved on the resident's record the first time, or when
   // changed above), so verification shows the same dates as the printed card.
-  const validity = require('../lib/validity');
-  const idv = validity.idValidity(s);
-  const pickedIssued = validity.isDate(req.query.issued) ? req.query.issued : null;
-  const pickedValid = validity.isDate(req.query.valid_until) ? req.query.valid_until : null;
+  await ensureDocKind();
+  const savedValidDates = [];
   const cards = await Promise.all(targetRows.map(async (r) => {
     const issued = pickedIssued || r.id_issued_on || u.today();
     const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
+    savedValidDates.push(valid);
     if (issued !== r.id_issued_on || valid !== r.id_valid_until) {
       await db.q('UPDATE residents SET id_issued_on=$1, id_valid_until=$2 WHERE id=$3', [issued, valid, r.id]);
     }
-    return buildBarangayIdCard(r, s, baseUrl, issued, valid);
+    const card = await buildBarangayIdCard(r, s, baseUrl, issued, valid);
+
+    // Log single-resident ID cards into Issued Documents -> IDs if not already recorded under this ID number
+    if (targetRows.length === 1) {
+      const existingDoc = await db.one(
+        "SELECT id FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND control_no=$2 AND status='valid' LIMIT 1",
+        [r.id, card.idCode]
+      );
+      if (!existingDoc) {
+        await db.ins('documents', {
+          resident_id: r.id,
+          template_id: null,
+          template_name: 'Official Barangay ID Card',
+          doc_kind: 'barangay_id',
+          control_no: card.idCode,
+          purpose: 'Barangay Identification Card',
+          amount: 0,
+          valid_until: valid,
+          body: `<p>Official Barangay ID Card (<b>${u.esc(card.idCode)}</b>) issued to <b>${u.esc(u.fullName(r))}</b>.</p>`,
+          issued_by: req.user.id,
+          stage: 'released',
+          stage_at: new Date(),
+        });
+      } else if (pickedValid || pickedIssued) {
+        await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2', [valid, existingDoc.id]);
+      }
+    }
+    return card;
   }));
   const shownIssued = targetRows[0] ? (pickedIssued || targetRows[0].id_issued_on || issuedDate) : issuedDate;
+  const shownValid = savedValidDates[0] || validUntil;
 
   const isSingle = cards.length === 1;
   const defaultSide = isSingle ? 'front' : 'both';
@@ -930,7 +969,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     selectedId: isSingle ? cards[0].id : (requestedId || ''),
     pageMode,
     issuedDate: shownIssued,
-    validUntil: cards[0] && targetRows[0] ? (pickedValid || (await db.one('SELECT id_valid_until FROM residents WHERE id=$1', [targetRows[0].id]) || {}).id_valid_until || validUntil) : validUntil,
+    validUntil: shownValid,
     sideMode,
     autoPrint,
     relationships: require('../lib/emergency').RELATIONSHIPS,
