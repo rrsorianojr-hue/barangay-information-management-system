@@ -302,7 +302,7 @@ async function ensureMigrations() {
     'ALTER TABLE requests ADD COLUMN IF NOT EXISTS stage_at TIMESTAMPTZ',
     'ALTER TABLE documents ADD COLUMN IF NOT EXISTS stage TEXT',
     'ALTER TABLE documents ADD COLUMN IF NOT EXISTS stage_at TIMESTAMPTZ',
-    // Blotter: contact details of both parties (for notices), hearing place, and whether to notify them.
+    // Blotter: contact details of both parties (for notices), hearing place, and notification channel selection.
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_resident_id INT REFERENCES residents(id) ON DELETE SET NULL',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_phone TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS complainant_email TEXT',
@@ -310,6 +310,7 @@ async function ensureMigrations() {
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS respondent_email TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS hearing_venue TEXT',
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_parties BOOLEAN DEFAULT true',
+    "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notify_channel TEXT DEFAULT 'both'",
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS notice_lang TEXT',
     // Edits of blotter entries record when they were last changed (was missing on older databases).
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now()',

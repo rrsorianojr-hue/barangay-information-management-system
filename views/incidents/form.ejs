@@ -1,38 +1,120 @@
 <%- include('../partials/head') %>
 <div class="page-head"><h1>New blotter entry</h1></div>
+
+<% if (locals.duplicates && duplicates.length) { %>
+  <div class="alert alert-warning mb-3" style="max-width:820px">
+    <div class="fw-semibold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Duplicate Blotter Record Found</div>
+    <p class="small mb-2">The following existing case(s) match the parties, date, complaint type, or incident narrative you entered:</p>
+    <ul class="small mb-2">
+      <% duplicates.forEach(d => { %>
+        <li>
+          <a href="/incidents/<%= d.id %>" target="_blank" class="fw-semibold"><%= d.case_no || '#' + d.id %></a>
+          — <b><%= d.type %></b> · <%= d.complainant %> vs. <%= d.respondent || '—' %>
+          (<%= d.incident_date ? fmtDate(d.incident_date) : 'No date' %> · <span class="text-uppercase"><%= d.status %></span>)
+        </li>
+      <% }) %>
+    </ul>
+    <div class="small text-muted">If this is a distinct incident, tick <b>Confirm &amp; record anyway</b> below and submit again.</div>
+  </div>
+<% } %>
+
 <form class="card p-4" method="post" action="/incidents" style="max-width:820px">
   <div class="row g-3">
-    <div class="col-md-4"><label class="form-label">Type</label>
-      <select class="form-select" name="type"><% types.forEach(t => { %><option><%= t %></option><% }) %></select></div>
-    <div class="col-md-4"><label class="form-label">Date of incident</label><input class="form-control" type="date" name="incident_date" value="<%= today %>" max="<%= today %>"></div>
-    <div class="col-md-4"><label class="form-label">Time</label><input class="form-control" type="time" name="incident_time"></div>
-    <div class="col-md-6"><label class="form-label">Complainant *</label><input class="form-control" name="complainant" required></div>
-    <div class="col-md-6"><label class="form-label">Respondent name</label><input class="form-control" name="respondent" placeholder="Leave blank to use the resident chosen below"></div>
+    <div class="col-md-5">
+      <label class="form-label">Nature of complaint / Type *</label>
+      <input class="form-control" name="type" list="complaintTypesList" value="<%= (locals.form && form.type) || '' %>" placeholder="Select or type custom complaint..." maxlength="150" required>
+      <datalist id="complaintTypesList">
+        <% types.forEach(t => { %><option value="<%= t %>"><% }) %>
+      </datalist>
+      <div class="form-text">Choose a preset or type any custom nature of complaint.</div>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Date of incident</label>
+      <input class="form-control" type="date" name="incident_date" value="<%= (locals.form && form.incident_date) || today %>" max="<%= today %>">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Time</label>
+      <input class="form-control" type="time" name="incident_time" value="<%= (locals.form && form.incident_time) || '' %>">
+    </div>
+
+    <% if (locals.statutes && statutes.length) { %>
+      <div class="col-12">
+        <label class="form-label">Applicable Statute / Ordinance <span class="text-muted small">(optional)</span></label>
+        <select class="form-select" name="statute_id">
+          <option value="">— None selected —</option>
+          <% statutes.forEach(s => { %>
+            <option value="<%= s.id %>" <%= Number(locals.form && form.statute_id) === Number(s.id) ? 'selected' : '' %>><%= s.code ? s.code + ' — ' : '' %><%= s.title %></option>
+          <% }) %>
+        </select>
+      </div>
+    <% } %>
+
+    <div class="col-md-6">
+      <label class="form-label">Complainant *</label>
+      <input class="form-control" name="complainant" value="<%= (locals.form && form.complainant) || '' %>" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Respondent name</label>
+      <input class="form-control" name="respondent" value="<%= (locals.form && form.respondent) || '' %>" placeholder="Leave blank to use the resident chosen below">
+    </div>
+
     <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#complainantRes" placeholder="Type a name"></div>
     <div class="col-md-8"><label class="form-label">Complainant is a registered resident</label>
       <select class="form-select" id="complainantRes" name="complainant_resident_id">
         <option value="">— Not linked —</option>
-        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(locals.form && form.complainant_resident_id) === Number(r.id) ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
       </select></div>
-    <div class="col-md-6"><label class="form-label">Complainant mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="complainant_phone" id="complainantPhone" placeholder="0917 123 4567"></div>
-    <div class="col-md-6"><label class="form-label">Complainant email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="complainant_email" id="complainantEmail"></div>
+    <div class="col-md-6"><label class="form-label">Complainant mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="complainant_phone" id="complainantPhone" value="<%= (locals.form && form.complainant_phone) || '' %>" placeholder="0917 123 4567"></div>
+    <div class="col-md-6"><label class="form-label">Complainant email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="complainant_email" id="complainantEmail" value="<%= (locals.form && form.complainant_email) || '' %>"></div>
+
     <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#respondent" placeholder="Type a name"></div>
     <div class="col-md-8"><label class="form-label">Respondent is a registered resident</label>
       <select class="form-select" id="respondent" name="respondent_resident_id">
         <option value="">— Not linked —</option>
-        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>"><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
+        <% residents.forEach(r => { %><option value="<%= r.id %>" data-phone="<%= r.phone || '' %>" data-email="<%= r.email || '' %>" <%= Number(locals.form && form.respondent_resident_id) === Number(r.id) ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
       </select>
       <div class="form-text">Linking flags the resident when a clearance is requested while the case is unsettled.</div></div>
-    <div class="col-md-6"><label class="form-label">Respondent mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="respondent_phone" id="respondentPhone" placeholder="0917 123 4567"></div>
-    <div class="col-md-6"><label class="form-label">Respondent email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="respondent_email" id="respondentEmail"></div>
-    <div class="col-md-6"><label class="form-label">Notice language</label>
+    <div class="col-md-6"><label class="form-label">Respondent mobile number <span class="text-muted small">(for notices)</span></label><input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= (locals.form && form.respondent_phone) || '' %>" placeholder="0917 123 4567"></div>
+    <div class="col-md-6"><label class="form-label">Respondent email <span class="text-muted small">(optional)</span></label><input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= (locals.form && form.respondent_email) || '' %>"></div>
+
+    <div class="col-md-6">
+      <label class="form-label">Notice language</label>
       <select class="form-select" name="notice_lang">
-        <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= defaultLang === k ? 'selected' : '' %>><%= label %><%= k === defaultLang ? ' (barangay default)' : '' %></option><% }) %>
+        <% const chosenLang = (locals.form && form.notice_lang) || defaultLang; %>
+        <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= chosenLang === k ? 'selected' : '' %>><%= label %><%= k === defaultLang ? ' (barangay default)' : '' %></option><% }) %>
       </select>
-      <div class="form-text">The language of the texts and emails both parties receive.</div></div>
-    <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" checked> <span class="form-check-label">Notify both parties by text / email (when recorded, when a hearing is set, and when the status changes)</span></label></div>
-    <div class="col-12"><label class="form-label">Location</label><input class="form-control" name="location"></div>
-    <div class="col-12"><label class="form-label">Details *</label><textarea class="form-control" name="details" rows="5" required></textarea></div>
+      <div class="form-text">The language of the texts and emails both parties receive.</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Notification delivery channel</label>
+      <select class="form-select" name="notify_channel" id="notifyChannel">
+        <% const chosenChannel = (locals.form && form.notify_channel) || 'both'; %>
+        <% Object.entries(CHANNELS).forEach(([k, label]) => { %><option value="<%= k %>" <%= chosenChannel === k ? 'selected' : '' %>><%= label %></option><% }) %>
+      </select>
+      <div class="form-text">Choose whether automatic notices are sent via SMS, Email, or both.</div>
+    </div>
+
+    <div class="col-12">
+      <% const notifyChecked = !locals.form || !Object.keys(form).length || !!form.notify_parties; %>
+      <label class="form-check">
+        <input class="form-check-input" type="checkbox" name="notify_parties" value="1" id="notifyPartiesChk" <%= notifyChecked ? 'checked' : '' %>>
+        <span class="form-check-label">Notify both parties when recorded, when a hearing is set, and when the status changes</span>
+      </label>
+    </div>
+
+    <div class="col-12"><label class="form-label">Location</label><input class="form-control" name="location" value="<%= (locals.form && form.location) || '' %>"></div>
+    <div class="col-12"><label class="form-label">Details *</label><textarea class="form-control" name="details" rows="5" required><%= (locals.form && form.details) || '' %></textarea></div>
+
+    <% if (locals.duplicates && duplicates.length) { %>
+      <div class="col-12">
+        <div class="border border-warning bg-warning-subtle rounded p-3">
+          <label class="form-check mb-0 fw-semibold">
+            <input class="form-check-input" type="checkbox" name="confirm_duplicate" value="1">
+            <span class="form-check-label">Confirm &amp; record anyway (this is a separate incident, not a duplicate)</span>
+          </label>
+        </div>
+      </div>
+    <% } %>
   </div>
   <div class="mt-4"><button class="btn btn-primary">Save blotter entry</button> <a class="btn btn-link" href="/incidents">Cancel</a></div>
 </form>
@@ -48,5 +130,14 @@
     if (!document.getElementById(e).value && o.dataset.email) document.getElementById(e).value = o.dataset.email;
   });
 });
+
+// Disable channel selector if automatic party notifications are unchecked.
+const notifyChk = document.getElementById('notifyPartiesChk');
+const channelSel = document.getElementById('notifyChannel');
+if (notifyChk && channelSel) {
+  const syncChannel = () => { channelSel.disabled = !notifyChk.checked; };
+  notifyChk.addEventListener('change', syncChannel);
+  syncChannel();
+}
 </script>
 <%- include('../partials/foot') %>

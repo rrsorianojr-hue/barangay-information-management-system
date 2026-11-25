@@ -9,18 +9,31 @@
   </div>
 </div>
 
+<% if (locals.duplicates && duplicates.length) { %>
+  <div class="alert alert-warning mb-3" style="max-width:860px">
+    <div class="fw-semibold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>Possible Duplicate Blotter Record Found</div>
+    <p class="small mb-2">The updated details match the following existing case(s):</p>
+    <ul class="small mb-2">
+      <% duplicates.forEach(d => { %>
+        <li>
+          <a href="/incidents/<%= d.id %>" target="_blank" class="fw-semibold"><%= d.case_no || '#' + d.id %></a>
+          — <b><%= d.type %></b> · <%= d.complainant %> vs. <%= d.respondent || '—' %>
+          (<%= d.incident_date ? fmtDate(d.incident_date) : 'No date' %> · <span class="text-uppercase"><%= d.status %></span>)
+        </li>
+      <% }) %>
+    </ul>
+    <div class="small text-muted">If this is intentional, tick <b>Confirm &amp; save anyway</b> below and submit again.</div>
+  </div>
+<% } %>
+
 <form class="card p-4" method="post" action="/incidents/<%= i.id %>/edit" style="max-width:860px">
   <div class="row g-3">
     <div class="col-md-4">
-      <label class="form-label">Type *</label>
-      <select class="form-select" name="type">
-        <% types.forEach(t => { %>
-          <option value="<%= t %>" <%= i.type === t ? 'selected' : '' %>><%= t %></option>
-        <% }) %>
-        <% if (!types.includes(i.type)) { %>
-          <option value="<%= i.type %>" selected><%= i.type %></option>
-        <% } %>
-      </select>
+      <label class="form-label">Nature of complaint / Type *</label>
+      <input class="form-control" name="type" list="complaintTypesList" value="<%= i.type || '' %>" placeholder="Select or type custom complaint..." maxlength="150" required>
+      <datalist id="complaintTypesList">
+        <% types.forEach(t => { %><option value="<%= t %>"><% }) %>
+      </datalist>
     </div>
     <div class="col-md-3">
       <label class="form-label">Date of incident</label>
@@ -80,12 +93,30 @@
     </div>
     <div class="col-md-6"><label class="form-label">Respondent mobile number</label><input class="form-control" name="respondent_phone" id="respondentPhone" value="<%= i.respondent_phone || '' %>"></div>
     <div class="col-md-6"><label class="form-label">Respondent email</label><input class="form-control" type="email" name="respondent_email" id="respondentEmail" value="<%= i.respondent_email || '' %>"></div>
-    <div class="col-md-6"><label class="form-label">Notice language</label>
+
+    <div class="col-md-6">
+      <label class="form-label">Notice language</label>
       <select class="form-select" name="notice_lang">
         <% Object.entries(LANGS).forEach(([k, label]) => { %><option value="<%= k %>" <%= (i.notice_lang || defaultLang) === k ? 'selected' : '' %>><%= label %><%= k === defaultLang ? ' (barangay default)' : '' %></option><% }) %>
       </select>
-      <div class="form-text">The language of the texts and emails both parties receive.</div></div>
-    <div class="col-12"><input type="hidden" name="notify_parties_shown" value="1"><label class="form-check"><input class="form-check-input" type="checkbox" name="notify_parties" value="1" <%= i.notify_parties !== false ? 'checked' : '' %>> <span class="form-check-label">Notify both parties by text / email about hearings and status changes</span></label></div>
+      <div class="form-text">The language of the texts and emails both parties receive.</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Notification delivery channel</label>
+      <select class="form-select" name="notify_channel" id="notifyChannel">
+        <% const chosenChannel = i.notify_channel || 'both'; %>
+        <% Object.entries(CHANNELS).forEach(([k, label]) => { %><option value="<%= k %>" <%= chosenChannel === k ? 'selected' : '' %>><%= label %></option><% }) %>
+      </select>
+      <div class="form-text">Choose whether automatic notices are sent via SMS, Email, or both.</div>
+    </div>
+
+    <div class="col-12">
+      <input type="hidden" name="notify_parties_shown" value="1">
+      <label class="form-check">
+        <input class="form-check-input" type="checkbox" name="notify_parties" value="1" id="notifyPartiesChk" <%= i.notify_parties !== false ? 'checked' : '' %>>
+        <span class="form-check-label">Notify both parties about hearings and status changes</span>
+      </label>
+    </div>
 
     <div class="col-12">
       <label class="form-label">Location</label>
@@ -96,6 +127,17 @@
       <label class="form-label">Details *</label>
       <textarea class="form-control" name="details" rows="6" required><%= i.details || '' %></textarea>
     </div>
+
+    <% if (locals.duplicates && duplicates.length) { %>
+      <div class="col-12">
+        <div class="border border-warning bg-warning-subtle rounded p-3">
+          <label class="form-check mb-0 fw-semibold">
+            <input class="form-check-input" type="checkbox" name="confirm_duplicate" value="1">
+            <span class="form-check-label">Confirm &amp; save anyway (this is a separate incident, not a duplicate)</span>
+          </label>
+        </div>
+      </div>
+    <% } %>
   </div>
 
   <div class="mt-4 d-flex gap-2">
@@ -114,5 +156,13 @@
     if (!document.getElementById(e).value && o.dataset.email) document.getElementById(e).value = o.dataset.email;
   });
 });
+
+const notifyChk = document.getElementById('notifyPartiesChk');
+const channelSel = document.getElementById('notifyChannel');
+if (notifyChk && channelSel) {
+  const syncChannel = () => { channelSel.disabled = !notifyChk.checked; };
+  notifyChk.addEventListener('change', syncChannel);
+  syncChannel();
+}
 </script>
 <%- include('../partials/foot') %>
