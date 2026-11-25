@@ -180,6 +180,23 @@ router.post('/events/:id/delete', u.requireAdmin, async (req, res, next) => {
   res.redirect('/events');
 });
 
+// Returns currently recorded resident IDs and ID numbers so the scanner clears deleted entries.
+router.get('/events/:id/attendees-state', async (req, res) => {
+  const id = u.toInt(req.params.id);
+  const rows = await db.q(
+    `SELECT a.resident_id, r.barangay_id_no
+     FROM event_attendance a JOIN residents r ON r.id=a.resident_id
+     WHERE a.event_id=$1`, [id]
+  );
+  res.json({
+    ok: true,
+    keys: rows.flatMap((r) => [
+      'r' + r.resident_id,
+      r.barangay_id_no ? 'c' + String(r.barangay_id_no).toUpperCase() : null,
+    ]).filter(Boolean),
+  });
+});
+
 // Online scan or manual add. Returns JSON for the scanner page.
 router.post('/events/:id/attend', express.json(), async (req, res) => {
   const out = await events.record({

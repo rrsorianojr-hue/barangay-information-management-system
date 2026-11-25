@@ -43,7 +43,7 @@
           <td><%= r.sitio || '—' %></td>
           <td class="text-nowrap small"><%= fmtDate(r.scanned_at, true) %></td>
           <td class="small"><%= r.method === 'manual' ? 'Added by name' : 'QR scan' %><%= r.recorder ? ' · ' + r.recorder : '' %></td>
-          <td class="text-end no-print"><form method="post" action="/events/<%= ev.id %>/attendance/<%= r.id %>/remove" onsubmit="return confirm('Remove this attendee?')"><button class="btn btn-sm btn-link text-danger p-0">Remove</button></form></td>
+          <td class="text-end no-print"><form method="post" action="/events/<%= ev.id %>/attendance/<%= r.id %>/remove" onsubmit="if (!confirm('Remove this attendee?')) return false; try { const k = 'attendance:<%= ev.id %>'; const list = JSON.parse(localStorage.getItem(k) || '[]').filter(x => x.key !== 'r<%= r.resident_id %>' && x.key !== 'c<%= String(r.barangay_id_no || '').toUpperCase() %>'); localStorage.setItem(k, JSON.stringify(list)); } catch (e) {}"><button class="btn btn-sm btn-link text-danger p-0">Remove</button></form></td>
         </tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="7" class="text-center text-muted py-4">No attendance yet. Click "Scan attendance".</td></tr><% } %>
