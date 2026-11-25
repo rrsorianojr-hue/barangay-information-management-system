@@ -37,26 +37,23 @@
   <div class="collapse mb-4" id="newInventoryItem">
     <div class="card p-3 border-primary">
       <h2 class="h6 mb-3">Add New Supply, Gadget, Appliance, or Equipment</h2>
-      <form method="post" action="/inventory" class="row g-2">
-        <div class="col-md-2">
-          <label class="form-label small mb-0">Property / Item Code</label>
-          <input class="form-control" name="item_code" placeholder="e.g. BRGY-IT-01">
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small mb-0">Item Name *</label>
-          <input class="form-control" name="item_name" required placeholder="e.g. Epson L3210 Printer / A4 Bond Paper">
-        </div>
+      <form method="post" action="/inventory" class="row g-2" id="addInvForm">
         <div class="col-md-3">
-          <label class="form-label small mb-0">Category</label>
-          <select class="form-select" name="category">
+          <label class="form-label small mb-0">Category *</label>
+          <select class="form-select" name="category" id="invCategorySelect">
             <% categories.forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %>
           </select>
         </div>
-        <div class="col-md-3">
-          <label class="form-label small mb-0">Condition</label>
-          <select class="form-select" name="condition">
-            <% conditions.forEach(cond => { %><option value="<%= cond %>"><%= cond %></option><% }) %>
+        <div class="col-md-5">
+          <label class="form-label small mb-0">Item / Equipment Preset *</label>
+          <select class="form-select" name="preset_item" id="invPresetSelect" required>
+            <option value="">-- Choose an item or select Others --</option>
           </select>
+          <input class="form-control mt-2" name="item_name" id="invCustomName" placeholder="Type custom item or equipment name..." style="display:none">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Property / Item Code</label>
+          <input class="form-control" name="item_code" placeholder="e.g. BRGY-IT-01">
         </div>
         <div class="col-md-2">
           <label class="form-label small mb-0">Initial Quantity</label>
@@ -64,14 +61,21 @@
         </div>
         <div class="col-md-2">
           <label class="form-label small mb-0">Unit</label>
-          <input class="form-control" name="unit" value="pcs" placeholder="pcs, reams, boxes, sets">
+          <input class="form-control" name="unit" id="invUnitInput" value="reams" placeholder="pcs, reams, boxes, sets">
         </div>
         <div class="col-md-2">
           <label class="form-label small mb-0">Low-Stock Alert At</label>
-          <input class="form-control" type="number" name="reorder_level" value="2" min="0">
+          <input class="form-control" type="number" name="reorder_level" id="invReorderInput" value="5" min="0">
         </div>
-        <div class="col-md-3">
-          <label class="form-label small mb-0">Serial / Model No. (for gadgets/appliances)</label>
+        <div class="col-md-3" id="invConditionWrap">
+          <label class="form-label small mb-0">Condition <span class="text-muted">(optional for consumables)</span></label>
+          <select class="form-select" name="condition" id="invConditionSelect">
+            <option value="N/A">Not applicable (Consumable supply)</option>
+            <% conditions.forEach(cond => { %><option value="<%= cond %>"><%= cond %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-md-2" id="invSerialWrap">
+          <label class="form-label small mb-0">Serial / Model No.</label>
           <input class="form-control" name="serial_no" placeholder="Optional">
         </div>
         <div class="col-md-3">
@@ -118,6 +122,7 @@
     <tbody>
       <% items.forEach(it => {
         const isLow = it.quantity <= it.reorder_level;
+        const cond = it.condition && it.condition !== 'N/A' ? it.condition : '';
       %>
         <tr class="<%= isLow ? 'table-warning' : '' %>">
           <td><code><%= it.item_code || '—' %></code></td>
@@ -130,7 +135,13 @@
             <b><%= it.quantity %></b> <%= it.unit %>
             <% if (isLow) { %><span class="badge text-bg-danger ms-1">Low</span><% } %>
           </td>
-          <td><span class="badge text-bg-<%= it.condition === 'Serviceable' ? 'success' : it.condition.includes('Repair') ? 'warning' : 'secondary' %>"><%= it.condition %></span></td>
+          <td>
+            <% if (cond) { %>
+              <span class="badge text-bg-<%= cond === 'Serviceable' ? 'success' : cond.includes('Repair') ? 'warning' : 'secondary' %>"><%= cond %></span>
+            <% } else { %>
+              <span class="text-muted small">—</span>
+            <% } %>
+          </td>
           <td class="small"><%= it.assigned_to || it.location || 'Barangay Hall' %></td>
           <td class="text-end text-nowrap">
             <% if (canEditModule('inventory')) { %>
@@ -200,8 +211,9 @@
                         <input class="form-control" type="number" name="reorder_level" value="<%= it.reorder_level %>" min="0">
                       </div>
                     </div>
-                    <label class="form-label small mb-0">Condition</label>
+                    <label class="form-label small mb-0">Condition <span class="text-muted">(optional for consumables)</span></label>
                     <select class="form-select mb-2" name="condition">
+                      <option value="N/A" <%= !it.condition || it.condition === 'N/A' ? 'selected' : '' %>>Not applicable (Consumable supply)</option>
                       <% conditions.forEach(cond => { %><option <%= it.condition === cond ? 'selected' : '' %>><%= cond %></option><% }) %>
                     </select>
                     <label class="form-label small mb-0">Serial / Model No.</label>
@@ -248,4 +260,63 @@
     </div>
   </div>
 <% } %>
+
+<script>
+(() => {
+  const PRESETS = <%- JSON.stringify(presets || {}) %>;
+  const CONSUMABLES = new Set(<%- JSON.stringify(consumableCategories || []) %>);
+  const catSel = document.getElementById('invCategorySelect');
+  const presetSel = document.getElementById('invPresetSelect');
+  const customInput = document.getElementById('invCustomName');
+  const unitInput = document.getElementById('invUnitInput');
+  const reorderInput = document.getElementById('invReorderInput');
+  const condSel = document.getElementById('invConditionSelect');
+  const serialWrap = document.getElementById('invSerialWrap');
+  if (!catSel || !presetSel) return;
+
+  function applyMode(isConsumable) {
+    if (condSel) condSel.value = isConsumable ? 'N/A' : 'Serviceable';
+    if (serialWrap) serialWrap.style.opacity = isConsumable ? '0.6' : '1';
+  }
+
+  function populatePresets() {
+    const cat = catSel.value;
+    const list = PRESETS[cat] || [];
+    presetSel.innerHTML = '<option value="">-- Choose an item or select Others --</option>'
+      + list.map((p, idx) => `<option value="${p.name.replace(/"/g, '&quot;')}" data-idx="${idx}">${p.name}</option>`).join('')
+      + '<option value="__other__">Others (specify custom item...)</option>';
+    customInput.style.display = 'none';
+    customInput.required = false;
+    customInput.value = '';
+    applyMode(CONSUMABLES.has(cat));
+  }
+
+  catSel.addEventListener('change', populatePresets);
+
+  presetSel.addEventListener('change', () => {
+    const val = presetSel.value;
+    if (val === '__other__') {
+      customInput.style.display = '';
+      customInput.required = true;
+      customInput.focus();
+      applyMode(CONSUMABLES.has(catSel.value));
+      return;
+    }
+    customInput.style.display = 'none';
+    customInput.required = false;
+    customInput.value = '';
+    const opt = presetSel.options[presetSel.selectedIndex];
+    const idx = opt ? opt.getAttribute('data-idx') : null;
+    const list = PRESETS[catSel.value] || [];
+    if (idx !== null && list[idx]) {
+      const p = list[idx];
+      if (unitInput && p.unit) unitInput.value = p.unit;
+      if (reorderInput && p.reorder !== undefined) reorderInput.value = p.reorder;
+      applyMode(!!p.consumable);
+    }
+  });
+
+  populatePresets();
+})();
+</script>
 <%- include('../partials/foot') %>
