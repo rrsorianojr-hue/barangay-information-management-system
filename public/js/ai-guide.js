@@ -1,15 +1,15 @@
-// "Suggest what to write": a small panel under a box. The AI asks a few questions about what the
-// box should say, then writes it from the answers (or suggests something if they are skipped).
-// The result is shown for review; nothing goes into the box until "Use this" is clicked.
+// "Suggest what to write" & "Suggest Edits / Simplify":
 (function () {
   if (window.BimsAiGuide) return;
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const post = (url, body) => fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body),
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
   }).then((r) => r.json()).catch(() => ({ ok: false, error: 'Could not reach the server.' }));
 
   function open(opts) {
-    // One panel per box; clicking again closes it.
     const existing = opts.anchor.parentNode.querySelector(':scope > .bims-guide');
     if (existing) { existing.remove(); return; }
     const panel = document.createElement('div');
@@ -59,7 +59,81 @@
     });
   }
 
-  // What is already filled in on the form, so suggestions fit (title, category, etc.).
+  function openSuggestEdits(opts) {
+    const existing = opts.anchor.parentNode.querySelector(':scope > .bims-suggest-edits');
+    if (existing) { existing.remove(); return; }
+
+    const panel = document.createElement('div');
+    panel.className = 'bims-suggest-edits border rounded p-3 mb-2 shadow-sm';
+    panel.style.cssText = 'background:#f8fafc;border-color:#93c5fd !important;font-size:14px';
+    panel.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="fw-semibold text-primary"><i class="fa-solid fa-sparkles me-1"></i>AI Suggest Edits &amp; Document Simplifier</div>
+        <button type="button" class="btn-close btn-sm bims-se-close" aria-label="Close"></button>
+      </div>
+      <div class="d-flex flex-wrap gap-1 mb-2">
+        <button type="button" class="btn btn-sm btn-outline-primary bims-se-preset" data-mode="simplify"><i class="fa-solid fa-feather-pointed me-1"></i>Simplify for Residents</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary bims-se-preset" data-mode="formal"><i class="fa-solid fa-landmark me-1"></i>Official Legal Polish</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary bims-se-preset" data-mode="grammar"><i class="fa-solid fa-spell-check me-1"></i>Fix Grammar</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary bims-se-preset" data-mode="tagalog">Tagalog</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary bims-se-preset" data-mode="bisaya">Bisaya</button>
+      </div>
+      <div class="input-group input-group-sm mb-2">
+        <input type="text" class="form-control bims-se-inst" placeholder="Or tell AI what to change (e.g. 'Add a line noting valid ID is required', 'Make shorter')...">
+        <button type="button" class="btn btn-primary bims-se-run"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Suggest</button>
+      </div>
+      <div class="bims-se-out"></div>
+    `;
+    opts.anchor.insertAdjacentElement('afterend', panel);
+
+    const out = panel.querySelector('.bims-se-out');
+    const instInput = panel.querySelector('.bims-se-inst');
+
+    async function runEdit(mode) {
+      const current = opts.getCurrent ? opts.getCurrent() : '';
+      if (!String(current).replace(/<[^>]*>/g, '').trim()) {
+        out.innerHTML = '<div class="text-warning small">The document body is empty. Type or generate text first.</div>';
+        return;
+      }
+      out.innerHTML = '<div class="text-muted small"><i class="fa-solid fa-spinner fa-spin me-1"></i>Reviewing text and preparing suggestions...</div>';
+      const res = await post('/website/ai/suggest-edits', {
+        text: current,
+        mode,
+        instruction: instInput.value.trim(),
+        isHtml: !!opts.html,
+        contextLabel: opts.section || '',
+      });
+      if (!res.ok) {
+        out.innerHTML = `<div class="text-danger small">${esc(res.error)}</div>`;
+        return;
+      }
+      out.innerHTML = `
+        <div class="small text-success fw-semibold mb-1"><i class="fa-solid fa-circle-info me-1"></i>${esc(res.notes)}</div>
+        <div class="border rounded bg-white p-2 small mb-2" style="max-height:240px;overflow:auto;white-space:${opts.html ? 'normal' : 'pre-wrap'}">${opts.html ? res.revised : esc(res.revised)}</div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-success bims-se-apply"><i class="fa-solid fa-check me-1"></i>Replace Text</button>
+          <button type="button" class="btn btn-sm btn-outline-primary bims-se-copy"><i class="fa-regular fa-copy me-1"></i>Copy Plain Explanation</button>
+        </div>
+      `;
+      out.querySelector('.bims-se-apply').addEventListener('click', () => {
+        opts.apply(res.revised);
+        panel.remove();
+      });
+      out.querySelector('.bims-se-copy').addEventListener('click', (e) => {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = res.revised;
+        navigator.clipboard?.writeText(tmp.innerText || res.revised);
+        e.target.textContent = 'Copied!';
+      });
+    }
+
+    panel.querySelectorAll('.bims-se-preset').forEach((b) => {
+      b.addEventListener('click', () => runEdit(b.dataset.mode));
+    });
+    panel.querySelector('.bims-se-run').addEventListener('click', () => runEdit('custom'));
+    panel.querySelector('.bims-se-close').addEventListener('click', () => panel.remove());
+  }
+
   function formContext(form, skipName) {
     const ctx = {};
     if (!form) return ctx;
@@ -73,5 +147,5 @@
     return ctx;
   }
 
-  window.BimsAiGuide = { open, formContext };
+  window.BimsAiGuide = { open, openSuggestEdits, formContext };
 })();

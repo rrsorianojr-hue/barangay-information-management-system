@@ -222,7 +222,12 @@
 
       <div class="d-flex justify-content-between align-items-center mb-1">
         <label class="form-label mb-0">Document Body Text</label>
-        <span class="badge text-bg-light border text-muted"><i class="fa-solid fa-eye me-1"></i>Updates live preview on right</span>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-primary" id="docSuggestEditsBtn">
+            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest Edits / Simplify
+          </button>
+          <span class="badge text-bg-light border text-muted"><i class="fa-solid fa-eye me-1"></i>Updates live preview on right</span>
+        </div>
       </div>
       <%- include('../partials/rich', { name: 'body', value: d.body, doc: true }) %>
       <div class="form-text">Edits update the live document sheet preview immediately. Click <b>Save changes</b> to persist.</div>
@@ -377,6 +382,27 @@
     if (hiddenBody) {
       hiddenBody.addEventListener('input', syncBody);
     }
+
+    const docAiBtn = document.getElementById('docSuggestEditsBtn');
+    if (docAiBtn && window.BimsAiGuide) {
+      docAiBtn.addEventListener('click', () => {
+        window.BimsAiGuide.openSuggestEdits({
+          anchor: docAiBtn.closest('.d-flex'),
+          section: <%= JSON.stringify(d.template_name || 'Issued Document') %>,
+          html: true,
+          getCurrent: () => (richEditor ? richEditor.innerHTML : (hiddenBody ? hiddenBody.value : '')),
+          apply: (val) => {
+            if (richEditor) {
+              richEditor.innerHTML = val;
+              richEditor.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (hiddenBody) hiddenBody.value = val;
+            syncBody();
+          },
+        });
+      });
+    }
+  
 
     // Sync metadata inputs
     const fldCtrl = document.getElementById('fldControlNo');

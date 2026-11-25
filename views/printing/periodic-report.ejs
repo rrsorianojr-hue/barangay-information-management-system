@@ -99,6 +99,18 @@
             <i class="fa-solid fa-wand-magic-sparkles"></i> AI Draft
           </button>
         </div>
+        <div class="col-md-8 mt-2">
+          <label class="form-label small fw-semibold mb-1">Guided Highlights / Key Accomplishments to Include (Optional)</label>
+          <input type="text" id="customNotes" class="form-control form-control-sm" placeholder="e.g. Conducted coastal clean-up drive in Purok 3, distributed 120 senior citizen food packs, completed solar streetlight repair...">
+        </div>
+        <div class="col-md-4 mt-2">
+          <label class="form-label small fw-semibold mb-1">Narrative Style</label>
+          <select id="reportTone" class="form-select form-select-sm">
+            <option value="formal_dilg" selected>Formal DILG Executive Report</option>
+            <option value="assembly">Barangay Assembly (Resident-Friendly)</option>
+            <option value="concise">Concise Bullet Summary</option>
+          </select>
+        </div>
       </form>
       <div id="aiStatus" class="small text-muted mt-2">
         <% if (aiConfigured) { %>
@@ -200,6 +212,8 @@
             date_from: document.getElementById('dateFrom').value,
             date_to: document.getElementById('dateTo').value,
             focus_area: document.getElementById('focusArea').value,
+            custom_notes: document.getElementById('customNotes')?.value || '',
+            tone: document.getElementById('reportTone')?.value || 'formal_dilg',
           }),
         });
         const data = await res.json();

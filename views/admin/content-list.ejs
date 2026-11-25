@@ -13,6 +13,11 @@
       <a class="btn btn-outline-primary" href="/committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a>
       <a class="btn btn-outline-primary" href="/officials/structure" target="_blank"><i class="fa-solid fa-sitemap me-1"></i>Organizational chart</a>
     <% } %>
+    <% if (type === 'faq') { %>
+      <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiFaqGenModal">
+        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Generate FAQs with AI
+      </button>
+    <% } %>
     <a class="btn btn-primary" href="/website/<%= type %>/new"><i class="fa-solid fa-plus me-1"></i>Add <%= d.singular %></a>
   </div>
 </div>
@@ -48,6 +53,88 @@
     </tbody>
   </table>
 </div>
+
+<% if (type === 'faq') { %>
+<div class="modal fade" id="aiFaqGenModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>One-Click AI FAQ Generator</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Automatically generate resident-friendly Frequently Asked Questions using your barangay's active services and standard procedures.</p>
+        <div class="row g-2 mb-3">
+          <div class="col-md-8">
+            <label class="form-label small fw-semibold">Topic or Focus Area</label>
+            <input type="text" id="aiFaqTopic" class="form-control form-control-sm" placeholder="e.g. Barangay Clearance, Indigency, Business Permits, Blotter & Lupon Mediation">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Number of FAQs</label>
+            <select id="aiFaqCount" class="form-select form-select-sm">
+              <option value="3">3 Questions</option>
+              <option value="5" selected>5 Questions</option>
+              <option value="8">8 Questions</option>
+            </select>
+          </div>
+        </div>
+        <div id="aiFaqPreviewList" class="d-none border rounded p-3 bg-light mb-2" style="max-height:340px;overflow:auto;"></div>
+        <div id="aiFaqStatus" class="small"></div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="aiFaqPreviewBtn"><i class="fa-solid fa-eye me-1"></i>Preview Drafts</button>
+        <button type="button" class="btn btn-primary btn-sm" id="aiFaqSaveAllBtn"><i class="fa-solid fa-bolt me-1"></i>Generate &amp; Publish All</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const prevBtn = document.getElementById('aiFaqPreviewBtn');
+  const saveBtn = document.getElementById('aiFaqSaveAllBtn');
+  const statusEl = document.getElementById('aiFaqStatus');
+  const listEl = document.getElementById('aiFaqPreviewList');
+
+  async function runFaqGen(autoSave) {
+    const topic = document.getElementById('aiFaqTopic').value.trim();
+    const count = document.getElementById('aiFaqCount').value;
+    prevBtn.disabled = true;
+    saveBtn.disabled = true;
+    statusEl.className = 'small text-primary';
+    statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Generating resident FAQs...';
+    try {
+      const res = await fetch('/website/ai/generate-faqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, count, autoSave }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to generate FAQs.');
+      if (autoSave) {
+        statusEl.className = 'small text-success fw-semibold';
+        statusEl.textContent = 'Saved ' + data.faqs.length + ' new FAQs! Reloading...';
+        setTimeout(() => location.reload(), 700);
+        return;
+      }
+      listEl.classList.remove('d-none');
+      listEl.innerHTML = data.faqs.map((f, i) =>
+        '<div class="mb-2 pb-2 border-bottom"><b>' + (i + 1) + '. ' + f.question + '</b><div class="small text-muted mt-1">' + f.answer + '</div></div>'
+      ).join('');
+      statusEl.className = 'small text-success';
+      statusEl.textContent = 'Preview ready. Click "Generate & Publish All" to add them to your website.';
+    } catch (err) {
+      statusEl.className = 'small text-danger';
+      statusEl.textContent = err.message;
+    } finally {
+      prevBtn.disabled = false;
+      saveBtn.disabled = false;
+    }
+  }
+  prevBtn?.addEventListener('click', () => runFaqGen(false));
+  saveBtn?.addEventListener('click', () => runFaqGen(true));
+})();
+</script>
+<% } %>
 <%- include('../partials/foot') %>
 
 <script>

@@ -1274,4 +1274,65 @@ router.get('/audit', async (req, res) => {
   res.render('audit', { title: 'Audit log', rows, search });
 });
 
+
+router.post('/website/ai/generate-faqs', async (req, res) => {
+  try {
+    const { topic, count, autoSave } = req.body || {};
+    const settings = res.locals.settings || {};
+    let servicesContext = '';
+    try {
+      const svc = await db.query("SELECT title, fee, requirements FROM cms_items WHERE type = 'service' AND active = true LIMIT 15");
+      if (svc.rows.length) {
+        servicesContext = svc.rows.map((s) => `- ${s.title} (Fee: ${s.fee || 'Free'})`).join('\n');
+      }
+    } catch (e) {}
+
+    const faqs = await ai.generateBarangayFaqs({
+      topic,
+      servicesContext,
+      count: Number(count) || 5,
+      barangayName: settings.barangay,
+    });
+
+    if (autoSave && faqs.length) {
+      for (let i = 0; i < faqs.length; i++) {
+        await db.query(
+          `INSERT INTO cms_items (type, title, body, published, sort_order, created_at, updated_at)
+           VALUES ('faq', $1, $2, true, $3, NOW(), NOW())`,
+          [faqs[i].question, `<p>${faqs[i].answer}</p>`, (i + 1) * 10]
+        ).catch(async () => {
+          await db.query(
+            `INSERT INTO cms_items (type, data, published, sort_order, created_at, updated_at)
+             VALUES ('faq', $1::jsonb, true, $2, NOW(), NOW())`,
+            [JSON.stringify({ question: faqs[i].question, answer: faqs[i].answer, title: faqs[i].question }), (i + 1) * 10]
+          );
+        });
+      }
+    }
+
+    res.json({ ok: true, faqs, saved: !!autoSave });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message || 'Could not generate FAQs.' });
+  }
+});
+
+router.post('/website/ai/suggest-edits', async (req, res) => {
+  try {
+    const { text, mode, instruction, isHtml, contextLabel } = req.body || {};
+    if (!text || !String(text).trim()) {
+      return res.status(400).json({ ok: false, error: 'Please enter or select some text first.' });
+    }
+    const result = await ai.suggestDocumentEdits({
+      text: String(text),
+      mode: mode || 'simplify',
+      instruction: instruction || '',
+      isHtml: !!isHtml,
+      contextLabel: contextLabel || '',
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message || 'Could not generate edit suggestions.' });
+  }
+});
+
 module.exports = router;

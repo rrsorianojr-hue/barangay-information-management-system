@@ -358,6 +358,9 @@ document.addEventListener('DOMContentLoaded', function () {
       <button type="button" class="bims-ai-pill" data-action="draft" title="Type a few notes; AI writes this item for you">
         <i class="fa-solid fa-wand-magic-sparkles text-primary"></i>Write from my notes
       </button>
+      <button type="button" class="bims-ai-pill" data-action="suggest-edits" title="Simplify or ask AI for specific edits">
+        <i class="fa-solid fa-pen-to-square text-primary"></i>Suggest Edits / Simplify
+      </button>
       <button type="button" class="bims-ai-pill" data-mode="grammar" title="Fix grammar, spelling & punctuation">
         <i class="fa-solid fa-spell-check text-primary"></i>Fix Grammar
       </button>
@@ -412,6 +415,19 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // "Write from my notes": fills this item (or this page section) from a few typed notes.
+    
+    bar.querySelector('[data-action="suggest-edits"]')?.addEventListener('click', () => {
+      const isRich = targetEl.classList.contains('rich-wrap');
+      const field = isRich ? targetEl.querySelector('textarea') : targetEl;
+      window.BimsAiGuide.openSuggestEdits({
+        anchor: bar,
+        section: <%- JSON.stringify(aiItemLabel) %>,
+        html: isRich,
+        getCurrent: () => (isRich ? targetEl.querySelector('.editor').innerHTML : field.value),
+        apply: (val) => setFieldValue(field.name, val),
+      });
+    });
+  
     bar.querySelector('[data-action="draft"]').addEventListener('click', () => {
       const notes = window.prompt('Type a few notes (what, when, where, who). Any language: English, Tagalog or Bisaya.');
       if (!notes || !notes.trim()) return;

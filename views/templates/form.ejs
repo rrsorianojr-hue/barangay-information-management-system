@@ -64,9 +64,14 @@
     </div>
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-1 gap-2">
       <label class="form-label mb-0">Content</label>
-      <button type="button" class="btn btn-sm btn-outline-primary" id="aiFormatTplBtn">
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="aiFormatTplBtn">
         <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest / Format Content
       </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="tplSuggestEditsBtn">
+          <i class="fa-solid fa-pen-to-square me-1"></i>Suggest Edits / Simplify
+        </button>
+      </div>
     </div>
     <div id="aiTplStatus" class="small text-muted mb-2" style="display:none;"></div>
     <%- include('../partials/rich', { name: 'body', value: t.body, doc: true }) %>
@@ -243,6 +248,22 @@
     // 1. AI Suggest / Format button
     const btn = document.getElementById('aiFormatTplBtn');
     const statusEl = document.getElementById('aiTplStatus');
+    
+    const tplSuggestBtn = document.getElementById('tplSuggestEditsBtn');
+    if (tplSuggestBtn && window.BimsAiGuide) {
+      tplSuggestBtn.addEventListener('click', () => {
+        const editor = document.querySelector('.rich-editor[data-name="body"], [contenteditable="true"]');
+        const hiddenField = document.querySelector('textarea[name="body"], input[name="body"]');
+        window.BimsAiGuide.openSuggestEdits({
+          anchor: tplSuggestBtn.closest('.d-flex').parentElement,
+          section: (document.getElementById('tplName')?.value || 'Document Template'),
+          html: true,
+          getCurrent: () => (editor ? editor.innerHTML : (hiddenField ? hiddenField.value : '')),
+          apply: (val) => applyAiResultToForm({ body: val }),
+        });
+      });
+    }
+  
     if (btn) {
       btn.addEventListener('click', async () => {
         const nameInput = document.getElementById('tplName');
