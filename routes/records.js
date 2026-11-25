@@ -1912,12 +1912,27 @@ async function showSlips(req, res, people, back) {
 // Text / email the sign-in details to the resident when asked (their own number / address on record).
 async function sendLogin(req, r, creds, b) {
   const accounts = require('../lib/accounts');
+  const notify = require('../lib/notify');
   if (!b.send_sms && !b.send_email) return '';
   if (!require('../lib/messaging').canSend(req.user)) return 'not sent (no permission to send messages)';
-  const ways = await require('../lib/notify').person({ residentId: r.id }, {
-    text: accounts.message(await u.getSettings(), `${req.protocol}://${req.get('host')}/login`, creds),
-    subject: 'Your barangay portal account', kind: 'account', sms: !!b.send_sms, email: !!b.send_email, portal: false,
-  });
+  const settings = await u.getSettings();
+  const ways = [];
+
+  if (b.send_sms) {
+    // Omit the URL for SMS so Philippine telco anti-spam filters do not block the message
+    const smsText = accounts.message(settings, '', creds).replace(/https?:\/\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim();
+    ways.push(...await notify.person({ residentId: r.id }, {
+      text: smsText, subject: 'Your barangay portal account', kind: 'account', sms: true, email: false, portal: false,
+    }));
+  }
+
+  if (b.send_email) {
+    const emailText = accounts.message(settings, `${req.protocol}://${req.get('host')}/login`, creds);
+    ways.push(...await notify.person({ residentId: r.id }, {
+      text: emailText, subject: 'Your barangay portal account', kind: 'account', sms: false, email: true, portal: false,
+    }));
+  }
+
   return ways.length ? 'sent by ' + ways.join(' and ') : 'not sent (no mobile number or email on record)';
 }
 
