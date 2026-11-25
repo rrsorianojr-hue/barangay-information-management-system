@@ -294,6 +294,7 @@ ALTER TABLE org_chart_nodes ADD COLUMN IF NOT EXISTS branch_role TEXT NOT NULL D
 CREATE INDEX IF NOT EXISTS org_chart_nodes_chart_idx ON org_chart_nodes(chart_id);
 -- Resident query indexes
 CREATE INDEX IF NOT EXISTS idx_residents_status ON residents(status);
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS barangay_id_no TEXT;
 CREATE INDEX IF NOT EXISTS idx_residents_barangay_id_no ON residents(barangay_id_no) WHERE barangay_id_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_residents_sitio_id ON residents(sitio_id);
 CREATE INDEX IF NOT EXISTS idx_residents_is_pwd ON residents(is_pwd) WHERE is_pwd;
