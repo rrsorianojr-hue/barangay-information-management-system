@@ -534,3 +534,27 @@ body.site { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-ser
 .guide-message .sign img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 2px solid #c9a227; }
 .guide-message .sign span { color: #5b6475; font-size: .85rem; }
 .guide-motto { background: #0f2942; color: #f1d77a; text-align: center; font-weight: 700; border-radius: 12px; padding: 12px; border-bottom: 4px solid #c9a227; margin-bottom: 10px; }
+
+/* ---------- Full-width edge-to-edge public layout ---------- */
+body.site .container,
+body.site .container-lg,
+body.site .container-xl,
+body.site .container-xxl {
+  max-width: 100% !important;
+  width: 100% !important;
+  padding-left: clamp(16px, 3vw, 48px);
+  padding-right: clamp(16px, 3vw, 48px);
+}
+
+/* Make the home featured photo carousel touch the sides edge-to-edge */
+body.site section[aria-label="Featured barangay photos"] {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+body.site section[aria-label="Featured barangay photos"] .container {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+body.site #homeShowcaseCarousel {
+  border-radius: 0 !important;
+}
