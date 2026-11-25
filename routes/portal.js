@@ -231,11 +231,6 @@ router.get('/', async (req, res) => {
 
 // Request printed PVC/laminated Barangay ID card pickup (Digital e-ID is already available automatically)
 router.post('/request-eid', async (req, res) => {
-  const portalConfig = getPortalConfig(res.locals.settings);
-  if (portalConfig.allow_eid_request === false) {
-    u.flash(req, 'danger', 'Online Barangay ID requests are currently disabled.');
-    return res.redirect('/portal');
-  }
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
 

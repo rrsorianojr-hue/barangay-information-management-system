@@ -37,7 +37,7 @@
   const availableSections = [];
   availableSections.push(['alerts', 'fa-bullhorn', 'Alerts & Announcements', newAlerts ? `${newAlerts} new from the barangay` : 'Announcements from the barangay']);
   if (cfg.allow_requests) availableSections.push(['request', 'fa-file-circle-plus', 'Request Document / Permit', 'Apply for clearances, certificates, or barangay permits']);
-  if (cfg.allow_eid_request !== false) availableSections.push(['id', 'fa-address-card', 'My Barangay ID', 'View or print your QR-coded digital e-Barangay ID or request an official card']);
+  availableSections.push(['id', 'fa-address-card', 'My Barangay ID', 'View or print your QR-coded digital e-Barangay ID or request an official card']);
   if (cfg.allow_complaints) availableSections.push(['complaint', 'fa-comment-dots', 'Concerns & Minor Incidents', 'Send a concern, minor disturbance report (anonymous allowed), or record correction']);
   if (cfg.allow_incidents) availableSections.push(['incident', 'fa-triangle-exclamation', 'Report an Incident (Blotter)', 'Submit a formal online blotter report to the barangay']);
   availableSections.push(['notifications', 'fa-bell', 'Notifications', unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'Status updates from the barangay']);
@@ -383,7 +383,6 @@
   </div>
   <% } %>
 
-  <% if (cfg.allow_eid_request !== false) { %>
   <div class="tab-pane fade <%= active === 'id' ? 'show active' : '' %>" id="tab-id" role="tabpanel">
     <div class="card p-4 shadow-sm">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
@@ -475,7 +474,6 @@
       <% } %>
     </div>
   </div>
-  <% } %>
 
   <% if (cfg.allow_complaints) { %>
   <div class="tab-pane fade <%= active === 'complaint' ? 'show active' : '' %>" id="tab-complaint" role="tabpanel">
