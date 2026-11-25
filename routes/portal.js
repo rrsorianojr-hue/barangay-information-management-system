@@ -1,5 +1,5 @@
-// Pages for residents who log in: request documents, permits, and e-Barangay ID (with QR),
-// file complaints and incident reports, see notifications and their own record (read-only).
+// Pages for residents who log in: request documents, permits, and physical Barangay ID card (digital e-ID with QR is always ready),
+// file complaints/concerns (including anonymous/minor reports) and incident reports, see notifications and their own record (read-only).
 const crypto = require('crypto');
 const router = require('express').Router();
 const db = require('../db');
@@ -80,14 +80,30 @@ async function idCardRequestState(resident) {
 
 async function buildPortalEidCard(resident, settings, baseUrl) {
   if (!resident) return null;
-  const idCode = resident.barangay_id_no || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+
+  // Digital e-ID is automatically provisioned immediately for active residents (no request or signature needed)
+  let idCode = resident.barangay_id_no;
+  let idToken = resident.barangay_id_token;
+  if (resident.status === 'active' && (!idCode || !idToken)) {
+    try {
+      await require('../lib/numbering').syncResidents([resident.id]);
+      const fresh = await db.one('SELECT barangay_id_no, barangay_id_token FROM residents WHERE id=$1', [resident.id]);
+      idCode = (fresh && fresh.barangay_id_no) || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+      idToken = (fresh && fresh.barangay_id_token) || crypto.randomBytes(16).toString('hex');
+      await db.upd('residents', resident.id, { barangay_id_no: idCode, barangay_id_token: idToken });
+    } catch (e) {
+      idCode = idCode || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+    }
+  } else if (!idCode) {
+    idCode = `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
+  }
+
   const sig = u.signVerifyCode('resident', resident.id, idCode);
   const verifyUrl = `${baseUrl}/verify?no=${encodeURIComponent(idCode)}&sig=${encodeURIComponent(sig)}`;
   const qrSrc = await u.qrDataUrl(verifyUrl, { width: 240, margin: 1 });
   const extra = fields.extraOf(resident);
 
   const card = await idCardRequestState(resident);
-  // e-ID dates: the saved ID dates, or (first time) today + the ID validity from Settings, saved.
   const validity = require('../lib/validity');
   let issuedDate = resident.id_issued_on;
   let validUntil = resident.id_valid_until;
@@ -103,7 +119,7 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
     verifyUrl,
     qrSrc,
     secretCode: u.fmtSecret(sig),
-    isActivated: Boolean(resident.barangay_id_no || resident.barangay_id_token),
+    isActivated: resident.status === 'active',
     physicalRequested: Boolean(resident.e_id_requested),
     cardBlocked: card.blocked,
     cardStatus: card.status,
@@ -157,15 +173,12 @@ router.get('/', async (req, res) => {
     buildPortalEidCard(resident, res.locals.settings, baseUrl),
   ]);
 
-  // Barangay alerts and announcements for everyone, or for this resident's sitio.
   const seenAt = ((await db.one('SELECT alerts_seen_at FROM users WHERE id=$1', [req.user.id])) || {}).alerts_seen_at;
   const mySitio = resident && resident.sitio_id ? String(resident.sitio_id) : '';
   const alerts = (await db.q('SELECT id, title, body_html, urgent, sitio_ids, created_at FROM portal_alerts ORDER BY id DESC LIMIT 40'))
     .filter((a) => !a.sitio_ids || String(a.sitio_ids).split(',').includes(mySitio))
     .map((a) => ({ ...a, isNew: !seenAt || new Date(a.created_at) > new Date(seenAt) }));
 
-  // KP / Lupon forms (complaints, summons, notices, certifications) are made by the barangay for a case,
-  // never requested by residents.
   const requestable = allTemplates.filter((t) => !isKpTemplate(t));
   const templates = Array.isArray(portalConfig.allowed_template_ids)
     ? requestable.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
@@ -216,18 +229,16 @@ router.get('/', async (req, res) => {
   });
 });
 
-// Generate digital e-Copy of Barangay ID with QR code OR request printed PVC/laminated card pickup
-// Digital e-ID works immediately without requiring a signature.
+// Request printed PVC/laminated Barangay ID card pickup (Digital e-ID is already available automatically)
 router.post('/request-eid', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
-  if (!portalConfig.allow_eid_request) {
-    u.flash(req, 'danger', 'Online Barangay e-ID requests are currently disabled.');
+  if (portalConfig.allow_eid_request === false) {
+    u.flash(req, 'danger', 'Online Barangay ID requests are currently disabled.');
     return res.redirect('/portal');
   }
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
 
-  const mode = req.body.mode === 'physical' ? 'physical' : 'digital';
   await require('../lib/numbering').syncResidents([resident.id]);
   const numbered = await db.one('SELECT barangay_id_no FROM residents WHERE id=$1', [resident.id]);
   const idNo = (numbered && numbered.barangay_id_no) || `BRGY-ID-${String(resident.id).padStart(6, '0')}`;
@@ -236,33 +247,27 @@ router.post('/request-eid', async (req, res) => {
   await db.upd('residents', resident.id, {
     barangay_id_no: idNo,
     barangay_id_token: token,
-    e_id_requested: mode === 'physical' ? true : Boolean(resident.e_id_requested),
+    e_id_requested: true,
   });
 
-  if (mode === 'physical') {
-    // A printed ID card is its own request type, and can be requested only once (see idCardRequestState).
-    const state = await idCardRequestState(resident);
-    if (state.blocked) {
-      u.flash(req, 'warning', `You already requested a printed ID card (${state.status}). If your card was lost, please ask the barangay office to allow a new request.`);
-      return res.redirect('/portal?tab=id');
-    }
-    await db.ins('requests', {
-      resident_id: resident.id,
-      kind: 'barangay_id',
-      purpose: `Official Printed Barangay ID Card (${idNo})${state.allowed ? ' - replacement' : ''}`,
-    });
-    if (state.allowed) {
-      const ex = fields.extraOf(resident);
-      delete ex._id_reissue_allowed;
-      await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), resident.id]);
-    }
-    await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
-    await u.notifyResident(resident.id, `We received your request for a printed Barangay ID card (${idNo}). We will let you know when it is ready.`);
-    u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted. You can also use or print your digital e-ID below right now.`);
-  } else {
-    await u.audit(req, 'generated e-ID', 'resident', resident.id, idNo);
-    u.flash(req, 'success', `Your e-Barangay ID (${idNo}) with QR verification code is ready.`);
+  const state = await idCardRequestState(resident);
+  if (state.blocked) {
+    u.flash(req, 'warning', `You already requested a printed ID card (${state.status}). If your card was lost, please ask the barangay office to allow a new request.`);
+    return res.redirect('/portal?tab=id');
   }
+  await db.ins('requests', {
+    resident_id: resident.id,
+    kind: 'barangay_id',
+    purpose: `Official Printed Barangay ID Card (${idNo})${state.allowed ? ' - replacement' : ''}`,
+  });
+  if (state.allowed) {
+    const ex = fields.extraOf(resident);
+    delete ex._id_reissue_allowed;
+    await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), resident.id]);
+  }
+  await u.audit(req, 'requested printed ID', 'resident', resident.id, idNo);
+  await u.notifyResident(resident.id, `We received your request for a printed Barangay ID card (${idNo}). We will let you know when it is ready.`);
+  u.flash(req, 'success', `Your request for a printed Barangay ID card (${idNo}) has been submitted.`);
 
   res.redirect('/portal?tab=id');
 });
@@ -313,6 +318,7 @@ router.post('/requests', async (req, res) => {
   res.redirect('/portal?tab=request');
 });
 
+// Concerns, minor incidents/disturbances, custom categories, and anonymous/minor protected reports
 router.post('/complaints', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_complaints) {
@@ -321,12 +327,19 @@ router.post('/complaints', async (req, res) => {
   }
   try {
     const payload = { ...req.body };
-    if (payload.type === 'Other' && u.clean(payload.custom_type)) {
-      payload.type = u.clean(payload.custom_type, 80);
+    const selectedType = String(payload.type || '').trim();
+    const customType = u.clean(payload.custom_type, 80);
+    if (selectedType.toLowerCase() === 'other') {
+      if (!customType) {
+        u.flash(req, 'danger', 'Please specify the custom complaint or concern type.');
+        return res.redirect('/portal?tab=complaint');
+      }
+      payload.type = customType;
+      payload.custom_type = customType;
     }
-    if (payload.is_minor) {
+    if (payload.anonymous_minor || payload.is_minor) {
       payload.anonymous = true;
-      payload.subject = `[Minor / Child Protection] ${u.clean(payload.subject || 'Confidential Report', 140)}`;
+      payload.subject = `[Minor / Protected] ${u.clean(payload.subject || 'Confidential Minor Report', 140)}`;
     }
     const no = await feedback.create(req, payload, { userId: req.user.id });
     u.flash(req, 'success', `Submitted. Your tracking number is ${no}.` + (payload.anonymous ? ' Barangay staff will not see your name.' : ''));
@@ -337,6 +350,7 @@ router.post('/complaints', async (req, res) => {
   res.redirect('/portal?tab=complaint');
 });
 
+// Formal Barangay Blotter incident reports (requires verified resident complainant; never anonymous)
 router.post('/incidents', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_incidents) {
@@ -344,42 +358,36 @@ router.post('/incidents', async (req, res) => {
     return res.redirect('/portal');
   }
   const resident = await myResident(req);
-  const isAnonymousMinor = Boolean(req.body.anonymous_minor);
-  if (!isAnonymousMinor && notVerified(req, resident)) return res.redirect('/portal?tab=incident');
+  if (notVerified(req, resident)) return res.redirect('/portal?tab=incident');
   const b = req.body;
   if (!u.clean(b.details) || !u.clean(b.location)) {
     u.flash(req, 'danger', 'Please give the location and describe what happened.');
     return res.redirect('/portal?tab=incident');
   }
 
-  // Resolve custom complaint/incident type if entered
   const rawType = u.clean(b.custom_type || b.type, 80);
-  const resolvedType = (b.type === 'Other' && u.clean(b.custom_type))
+  const resolvedType = (String(b.type || '').trim().toLowerCase() === 'other' && u.clean(b.custom_type))
     ? u.clean(b.custom_type, 80)
     : (INCIDENT_TYPES.includes(b.type) ? b.type : (rawType || 'Other'));
 
-  const complainantName = isAnonymousMinor
-    ? 'Anonymous Minor (Protected)'
-    : (resident ? u.fullName(resident) : (req.user.full_name || req.user.username));
-
   let inc = await db.ins('incidents', {
     type: resolvedType,
-    complainant: complainantName,
+    complainant: resident ? u.fullName(resident) : (req.user.full_name || req.user.username),
     respondent: u.clean(b.respondent),
     location: u.clean(b.location),
     incident_date: /^\d{4}-\d{2}-\d{2}$/.test(b.incident_date || '') ? b.incident_date : null,
     incident_time: u.clean(b.incident_time),
     details: u.clean(b.details),
     status: 'reported',
-    source: isAnonymousMinor ? 'online-minor-anon' : 'online',
-    reported_by: isAnonymousMinor ? null : req.user.id,
+    source: 'online',
+    reported_by: req.user.id,
   });
   inc = await db.upd('incidents', inc.id, { case_no: `CASE-${year()}-${pad(inc.id)}` });
   await db.ins('incident_logs', {
     incident_id: inc.id,
-    action: isAnonymousMinor ? 'reported online (anonymous minor)' : 'reported online',
+    action: 'reported online',
     note: null,
-    username: isAnonymousMinor ? 'anonymous-minor' : req.user.username,
+    username: req.user.username,
   });
   await u.audit(req, 'reported', 'incident', inc.id, inc.case_no);
   u.flash(req, 'success', `Incident report ${inc.case_no} submitted. The barangay will review it and may contact you.`);
@@ -393,8 +401,7 @@ router.post('/alerts/seen', async (req, res) => {
   res.redirect('/portal?tab=alerts');
 });
 
-// The resident uploads a 2x2 / profile photo. It waits for barangay staff to approve it before it is used
-// on the record and the Barangay ID (a new upload replaces one that is still waiting).
+// The resident uploads a 2x2 / profile photo.
 router.post('/photo', require('../lib/files').upload, async (req, res) => {
   const files = require('../lib/files');
   const resident = await myResident(req);
@@ -419,7 +426,7 @@ router.post('/photo', require('../lib/files').upload, async (req, res) => {
   res.redirect('/portal?tab=record#myPhoto');
 });
 
-// The resident's signature for their Barangay ID: drawn or uploaded in the portal, checked by staff first.
+// The resident's signature for their printed Barangay ID.
 router.post('/signature', async (req, res) => {
   const files = require('../lib/files');
   const resident = await myResident(req);

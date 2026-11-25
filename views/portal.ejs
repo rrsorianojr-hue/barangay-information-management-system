@@ -37,9 +37,9 @@
   const availableSections = [];
   availableSections.push(['alerts', 'fa-bullhorn', 'Alerts & Announcements', newAlerts ? `${newAlerts} new from the barangay` : 'Announcements from the barangay']);
   if (cfg.allow_requests) availableSections.push(['request', 'fa-file-circle-plus', 'Request Document / Permit', 'Apply for clearances, certificates, or barangay permits']);
-  if (cfg.allow_eid_request) availableSections.push(['id', 'fa-address-card', 'My Barangay ID', 'View or print your QR-coded digital e-Barangay ID or request an official card']);
-  if (cfg.allow_complaints) availableSections.push(['complaint', 'fa-comment-dots', 'Concerns & Feedback', 'Send a concern, suggestion, or request for record correction']);
-  if (cfg.allow_incidents) availableSections.push(['incident', 'fa-triangle-exclamation', 'Report an Incident', 'Submit an online blotter report to the barangay']);
+  if (cfg.allow_eid_request !== false) availableSections.push(['id', 'fa-address-card', 'My Barangay ID', 'View or print your QR-coded digital e-Barangay ID or request an official card']);
+  if (cfg.allow_complaints) availableSections.push(['complaint', 'fa-comment-dots', 'Concerns & Minor Incidents', 'Send a concern, minor disturbance report (anonymous allowed), or record correction']);
+  if (cfg.allow_incidents) availableSections.push(['incident', 'fa-triangle-exclamation', 'Report an Incident (Blotter)', 'Submit a formal online blotter report to the barangay']);
   availableSections.push(['notifications', 'fa-bell', 'Notifications', unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'Status updates from the barangay']);
   availableSections.push(['record', 'fa-id-card', 'My Resident Record', 'View your official barangay profile and issued documents']);
 
@@ -188,7 +188,7 @@
       padding: 0.25in;
       background: #fff;
     }
-    .eid-card { box-shadow: none !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .eid-card, .eeid { box-shadow: none !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   }
 </style>
 
@@ -246,7 +246,7 @@
 <% if (!resident) { %>
   <div class="alert alert-warning">Your account is not linked to a resident record. Please visit the barangay hall.</div>
 <% } else if (resident.status === 'pending') { %>
-  <div class="alert alert-warning"><i class="fa-solid fa-user-clock me-1"></i>Your resident record is awaiting verification by barangay staff. You can still submit concerns or protected minor/anonymous reports right away.</div>
+  <div class="alert alert-warning"><i class="fa-solid fa-user-clock me-1"></i>Your resident record is awaiting verification by barangay staff. You can still submit concerns or protected minor/anonymous reports under <b>Concerns &amp; Minor Incidents</b> right away.</div>
 <% } else if (resident.status === 'archived') { %>
   <div class="alert alert-secondary">Your resident record is no longer active. Please contact the barangay hall.</div>
 <% } %>
@@ -383,14 +383,14 @@
   </div>
   <% } %>
 
-  <% if (cfg.allow_eid_request) { %>
+  <% if (cfg.allow_eid_request !== false) { %>
   <div class="tab-pane fade <%= active === 'id' ? 'show active' : '' %>" id="tab-id" role="tabpanel">
     <div class="card p-4 shadow-sm">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
         <div>
           <h2 class="h5 mb-1"><i class="fa-solid fa-address-card text-primary me-2"></i>Digital &amp; Printable Barangay Identification Card</h2>
           <p class="small text-muted mb-1">
-            Your official Digital e-Barangay ID is ready immediately without requiring a signature—authenticated by a tamper-evident QR code.
+            Your official Digital e-Barangay ID is ready immediately without requiring a request or signature—authenticated by a tamper-evident QR code. You may also request a physical printed ID card for pickup at the Barangay Hall.
           </p>
           <span class="badge text-bg-success-subtle text-success border border-success-subtle">
             <i class="fa-solid fa-qrcode me-1"></i>Digital e-ID Active &middot; No Signature Required
@@ -398,19 +398,13 @@
         </div>
         <% if (verified && locals.eidCard) { %>
           <div class="d-flex flex-wrap gap-2">
-            <% if (!eidCard.isActivated) { %>
-              <form method="post" action="/portal/request-eid">
-                <input type="hidden" name="mode" value="digital">
-                <button class="btn btn-primary btn-sm"><i class="fa-solid fa-qrcode me-1"></i>Activate / Log Digital e-ID</button>
-              </form>
-            <% } %>
             <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
-              <i class="fa-solid fa-print me-1"></i>Print / Save e-ID (PDF)
+              <i class="fa-solid fa-print me-1"></i>Print / Save Digital e-ID (PDF)
             </button>
             <form method="post" action="/portal/request-eid">
               <input type="hidden" name="mode" value="physical">
               <button class="btn btn-outline-primary btn-sm" <%= eidCard.cardBlocked ? 'disabled' : '' %> title="<%= eidCard.cardBlocked ? 'Already requested. Ask the barangay if your card was lost.' : '' %>">
-                <i class="fa-solid fa-id-badge me-1"></i><%= eidCard.cardBlocked ? 'Printed ID card already requested (' + eidCard.cardStatus + ')' : 'Request printed ID card' %>
+                <i class="fa-solid fa-id-badge me-1"></i><%= eidCard.cardBlocked ? 'Printed ID card requested (' + eidCard.cardStatus + ')' : 'Request Physical Printed ID Card' %>
               </button>
             </form>
           </div>
@@ -488,7 +482,8 @@
     <div class="row g-3">
       <div class="<%= isSingleColumn ? 'col-12' : 'col-lg-6' %>">
         <div class="card p-3 shadow-sm">
-          <h2 class="h6 mb-2">File a complaint or concern</h2>
+          <h2 class="h6 mb-1">File a concern, suggestion, or minor incident report</h2>
+          <p class="small text-muted mb-2">Use this form for minor disturbances (noise, stray animals, broken streetlights, neighborhood nuisance), suggestions, or record corrections. Anonymous filing is allowed here.</p>
           <form method="post" action="/portal/complaints">
             <div class="row g-2">
               <div class="col-sm-6">
@@ -499,11 +494,11 @@
               </div>
               <div class="col-sm-6">
                 <label class="form-label small fw-semibold mb-1">Location (if any)</label>
-                <input class="form-control" name="location">
+                <input class="form-control" name="location" placeholder="Sitio / street / landmark">
               </div>
               <div class="col-12" id="complaintCustomTypeBox" hidden>
                 <label class="form-label small fw-semibold mb-1">Specify Custom Complaint / Concern Type *</label>
-                <input class="form-control" name="custom_type" id="complaintCustomTypeInput" maxlength="100" placeholder="Enter your custom concern or complaint category">
+                <input class="form-control" name="custom_type" id="complaintCustomTypeInput" maxlength="80" placeholder="e.g. Noise disturbance, stray animals, street lighting">
               </div>
               <div class="col-12">
                 <label class="form-label small fw-semibold mb-1">Subject</label>
@@ -518,7 +513,7 @@
               <div class="col-12">
                 <div class="form-check mb-1">
                   <input class="form-check-input" type="checkbox" name="anonymous" value="1" id="anon">
-                  <label class="form-check-label small" for="anon"><b>Stay anonymous</b> — barangay staff will not see your name or contact details.</label>
+                  <label class="form-check-label small" for="anon"><b>Stay anonymous</b> — barangay staff will not see your name or contact details (ideal for minor disturbances or neighborhood concerns).</label>
                 </div>
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" name="anonymous_minor" value="1" id="anonMinorComplaint">
@@ -539,12 +534,12 @@
           <h2 class="h6 mb-2">My complaints and concerns</h2>
           <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
-              <thead><tr><th>Tracking no.</th><th>Subject</th><th>Status</th></tr></thead>
+              <thead><tr><th>Tracking no.</th><th>Type / Subject</th><th>Status</th></tr></thead>
               <tbody>
                 <% concerns.forEach(c => { %>
                   <tr>
                     <td><a href="/track?no=<%= c.tracking_no %>"><%= c.tracking_no %></a><% if (c.anonymous) { %><br><small class="text-muted">anonymous</small><% } %></td>
-                    <td><%= c.subject || c.type %></td>
+                    <td><span class="badge text-bg-light border me-1"><%= c.type %></span><%= c.subject || '' %></td>
                     <td><%- badge(c.status) %></td>
                   </tr>
                 <% }) %>
@@ -563,7 +558,8 @@
     <div class="row g-3">
       <div class="<%= isSingleColumn ? 'col-12' : 'col-lg-6' %>">
         <div class="card p-3 shadow-sm">
-          <h2 class="h6 mb-2">Report an incident for the barangay blotter</h2>
+          <h2 class="h6 mb-1">Report a formal incident for the barangay blotter</h2>
+          <p class="small text-muted mb-2">Formal blotter entries require a verified complainant name. For anonymous minor disturbances, use <b>Concerns &amp; Minor Incidents</b>.</p>
           <form method="post" action="/portal/incidents" id="incidentReportForm">
             <div class="row g-2">
               <div class="col-sm-6">
@@ -582,7 +578,7 @@
               </div>
               <div class="col-12" id="incidentCustomTypeBox" hidden>
                 <label class="form-label small fw-semibold mb-1">Specify Custom Incident / Offense Type *</label>
-                <input class="form-control" name="custom_type" id="incidentCustomTypeInput" maxlength="100" placeholder="Enter your custom incident type" <%= verified ? '' : 'disabled' %>>
+                <input class="form-control" name="custom_type" id="incidentCustomTypeInput" maxlength="80" placeholder="Enter your custom incident type" <%= verified ? '' : 'disabled' %>>
               </div>
               <div class="col-12">
                 <label class="form-label small fw-semibold mb-1">Location *</label>
@@ -596,15 +592,7 @@
                 <label class="form-label small fw-semibold mb-1">What happened *</label>
                 <textarea class="form-control" name="details" rows="4" required <%= verified ? '' : 'disabled' %>></textarea>
               </div>
-              <div class="col-12">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" name="anonymous_minor" value="1" id="anonMinorIncident">
-                  <label class="form-check-label small text-primary-emphasis" for="anonMinorIncident">
-                    <i class="fa-solid fa-child-reaching me-1"></i><b>Filing as a Minor (Protected / Anonymous)</b> — masks complainant name on the blotter and allows protected filing even before account verification.
-                  </label>
-                </div>
-              </div>
-              <div class="col-12 pt-1"><button class="btn btn-primary" id="incidentSubmitBtn" <%= verified ? '' : 'disabled' %>><i class="fa-solid fa-paper-plane me-1"></i>Submit report</button></div>
+              <div class="col-12 pt-1"><button class="btn btn-primary" id="incidentSubmitBtn" <%= verified ? '' : 'disabled' %>><i class="fa-solid fa-paper-plane me-1"></i>Submit blotter report</button></div>
             </div>
           </form>
           <p class="small text-muted mt-2 mb-0">For emergencies, call 911 or the barangay hotline right away.</p>
@@ -613,7 +601,7 @@
 
       <div class="<%= isSingleColumn ? 'col-12' : 'col-lg-6' %>">
         <div class="card p-3 shadow-sm">
-          <h2 class="h6 mb-2">My incident reports</h2>
+          <h2 class="h6 mb-2">My blotter incident reports</h2>
           <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
               <thead><tr><th>Case no.</th><th>Type</th><th>Status</th></tr></thead>
@@ -723,7 +711,7 @@
             </dl>
 
             <div class="alert alert-light border mt-3 mb-0 small">
-              <i class="fa-solid fa-circle-info me-1"></i>Your official record can only be updated by authorized barangay staff. If any detail needs correction, visit the barangay hall or submit a request under <b>Concerns &amp; Feedback</b>.
+              <i class="fa-solid fa-circle-info me-1"></i>Your official record can only be updated by authorized barangay staff. If any detail needs correction, visit the barangay hall or submit a request under <b>Concerns &amp; Minor Incidents</b>.
             </div>
           </div>
         </div>
@@ -760,7 +748,7 @@
         <div class="col-lg-6">
   <div class="card p-3 shadow-sm mb-3" id="mySignature">
     <h2 class="h6 mb-1"><i class="fa-solid fa-signature me-1"></i>My signature</h2>
-    <p class="small text-muted mb-2">Printed on your Barangay ID. Sign with your finger, or upload a photo of your signature on white paper (the background is removed automatically). The barangay checks it first.</p>
+    <p class="small text-muted mb-2">Printed on your physical Barangay ID. Sign with your finger, or upload a photo of your signature on white paper (the background is removed automatically). The barangay checks it first.</p>
     <div class="d-flex flex-wrap gap-3 align-items-center">
       <div class="text-center small">
         <div class="border rounded d-flex align-items-center justify-content-center" style="width:200px;height:70px;background:#fff">
@@ -848,21 +836,6 @@
       selectEl.addEventListener('change', syncCustom);
       syncCustom();
     });
-
-    // Enable incident form fields for unverified/minor accounts when "Filing as a Minor (Protected / Anonymous)" is checked
-    const minorIncidentChk = document.getElementById('anonMinorIncident');
-    const incidentForm = document.getElementById('incidentReportForm');
-    const isVerified = <%= verified ? 'true' : 'false' %>;
-    if (minorIncidentChk && incidentForm && !isVerified) {
-      const syncMinorUnlock = () => {
-        const allow = minorIncidentChk.checked;
-        incidentForm.querySelectorAll('input:not([type="checkbox"]), select, textarea, button').forEach((el) => {
-          el.disabled = !allow;
-        });
-      };
-      minorIncidentChk.addEventListener('change', syncMinorUnlock);
-      syncMinorUnlock();
-    }
   })();
 </script>
 <%- include('partials/foot') %>
