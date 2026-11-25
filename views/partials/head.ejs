@@ -81,10 +81,10 @@
         })();
       </script>
     <% } %>
-    <a class="btn btn-sm btn-outline-light hide-in-app" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
+    <a class="btn btn-sm btn-outline-light" href="/" title="Public website"><i class="fa-solid fa-globe"></i><span class="d-none d-md-inline ms-1">Website</span></a>
     <% if (user) { %>
-      <a class="btn btn-sm btn-outline-light hide-in-app" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
-      <form method="post" action="/logout" class="m-0 hide-in-app"><button class="btn btn-sm btn-gold"><i class="fa-solid fa-right-from-bracket"></i><span class="d-none d-sm-inline ms-1">Sign out</span></button></form>
+      <a class="btn btn-sm btn-outline-light" href="/account" title="My account"><i class="fa-solid fa-user"></i><span class="d-none d-md-inline ms-1"><%= user.username %></span></a>
+      <form method="post" action="/logout" class="m-0"><button type="submit" class="btn btn-sm btn-gold" title="Sign out"><i class="fa-solid fa-right-from-bracket"></i><span class="d-none d-sm-inline ms-1">Sign out</span></button></form>
     <% } else { %>
       <a class="btn btn-sm btn-outline-light" href="/register">Register</a>
       <a class="btn btn-sm btn-gold" href="/login">Sign in</a>

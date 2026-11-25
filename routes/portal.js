@@ -125,10 +125,9 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
       settings && settings.province,
     ].filter(Boolean).join(', ').toUpperCase(),
     householdNo: (resident.family_hh_no || resident.household_no || 'N/A').toUpperCase(),
-    bloodType: (extra._blood_type || extra.blood_type || 'N/A').toUpperCase(),
+    bloodType: (resident.blood_type || extra._blood_type || extra.blood_type || 'N/A').toUpperCase(),
     emergencyContact: require('../lib/emergency').contactLine(require('../lib/emergency').contactOf(extra, resident)) || 'Barangay Hall Hotline',
     contact: require('../lib/emergency').contactOf(extra, resident),
-    bloodType: resident.blood_type || extra._blood_type || '',
     issuedDate: u.fmtDate(issuedDate).toUpperCase(),
     validUntil: u.fmtDate(validUntil).toUpperCase(),
   };
@@ -218,6 +217,7 @@ router.get('/', async (req, res) => {
 });
 
 // Generate digital e-Copy of Barangay ID with QR code OR request printed PVC/laminated card pickup
+// Digital e-ID works immediately without requiring a signature.
 router.post('/request-eid', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_eid_request) {
@@ -320,8 +320,16 @@ router.post('/complaints', async (req, res) => {
     return res.redirect('/portal');
   }
   try {
-    const no = await feedback.create(req, req.body, { userId: req.user.id });
-    u.flash(req, 'success', `Submitted. Your tracking number is ${no}.` + (req.body.anonymous ? ' Barangay staff will not see your name.' : ''));
+    const payload = { ...req.body };
+    if (payload.type === 'Other' && u.clean(payload.custom_type)) {
+      payload.type = u.clean(payload.custom_type, 80);
+    }
+    if (payload.is_minor) {
+      payload.anonymous = true;
+      payload.subject = `[Minor / Child Protection] ${u.clean(payload.subject || 'Confidential Report', 140)}`;
+    }
+    const no = await feedback.create(req, payload, { userId: req.user.id });
+    u.flash(req, 'success', `Submitted. Your tracking number is ${no}.` + (payload.anonymous ? ' Barangay staff will not see your name.' : ''));
   } catch (e) {
     if (!(e instanceof u.UserError)) throw e;
     u.flash(req, 'danger', e.message);
@@ -336,26 +344,43 @@ router.post('/incidents', async (req, res) => {
     return res.redirect('/portal');
   }
   const resident = await myResident(req);
-  if (notVerified(req, resident)) return res.redirect('/portal?tab=incident');
+  const isAnonymousMinor = Boolean(req.body.anonymous_minor);
+  if (!isAnonymousMinor && notVerified(req, resident)) return res.redirect('/portal?tab=incident');
   const b = req.body;
   if (!u.clean(b.details) || !u.clean(b.location)) {
     u.flash(req, 'danger', 'Please give the location and describe what happened.');
     return res.redirect('/portal?tab=incident');
   }
+
+  // Resolve custom complaint/incident type if entered
+  const rawType = u.clean(b.custom_type || b.type, 80);
+  const resolvedType = (b.type === 'Other' && u.clean(b.custom_type))
+    ? u.clean(b.custom_type, 80)
+    : (INCIDENT_TYPES.includes(b.type) ? b.type : (rawType || 'Other'));
+
+  const complainantName = isAnonymousMinor
+    ? 'Anonymous Minor (Protected)'
+    : (resident ? u.fullName(resident) : (req.user.full_name || req.user.username));
+
   let inc = await db.ins('incidents', {
-    type: INCIDENT_TYPES.includes(b.type) ? b.type : 'Other',
-    complainant: u.fullName(resident),
+    type: resolvedType,
+    complainant: complainantName,
     respondent: u.clean(b.respondent),
     location: u.clean(b.location),
     incident_date: /^\d{4}-\d{2}-\d{2}$/.test(b.incident_date || '') ? b.incident_date : null,
     incident_time: u.clean(b.incident_time),
     details: u.clean(b.details),
     status: 'reported',
-    source: 'online',
-    reported_by: req.user.id,
+    source: isAnonymousMinor ? 'online-minor-anon' : 'online',
+    reported_by: isAnonymousMinor ? null : req.user.id,
   });
   inc = await db.upd('incidents', inc.id, { case_no: `CASE-${year()}-${pad(inc.id)}` });
-  await db.ins('incident_logs', { incident_id: inc.id, action: 'reported online', note: null, username: req.user.username });
+  await db.ins('incident_logs', {
+    incident_id: inc.id,
+    action: isAnonymousMinor ? 'reported online (anonymous minor)' : 'reported online',
+    note: null,
+    username: isAnonymousMinor ? 'anonymous-minor' : req.user.username,
+  });
   await u.audit(req, 'reported', 'incident', inc.id, inc.case_no);
   u.flash(req, 'success', `Incident report ${inc.case_no} submitted. The barangay will review it and may contact you.`);
   res.redirect('/portal?tab=incident');

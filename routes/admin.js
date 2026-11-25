@@ -445,6 +445,7 @@ const TEXT_KEYS = [
   'email', 'office_hours', 'dpo_name', 'dpo_contact', 'id_validity_value', 'id_validity_unit',
   'hh_control_format', 'id_control_format',
   'smtp_host', 'smtp_port', 'smtp_user', 'smtp_from',
+  'sms_provider', 'sms_url', 'sms_prefix', 'sms_device_id', 'sms_sim',
 ];
 const LOGO_KEYS = ['logo_barangay', 'logo_municipal'];
 
@@ -563,6 +564,35 @@ router.post('/settings/ai-keys/:id/move', async (req, res) => {
 
 router.post('/settings/ai-test', async (req, res) => {
   res.json({ ok: true, results: await require('../lib/ai').testKeys() });
+});
+
+// AI Suggest Document Edits & AI FAQ Generator endpoints
+router.post('/ai/suggest-edits', async (req, res) => {
+  try {
+    const ai = require('../lib/ai');
+    const out = await ai.suggestDocumentEdits({
+      title: req.body.title,
+      body: req.body.body,
+      instruction: req.body.instruction,
+    });
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({ ok: false, error: e.message });
+  }
+});
+
+router.post('/ai/generate-faqs', async (req, res) => {
+  try {
+    const ai = require('../lib/ai');
+    const faqs = await ai.generateFaqsFromInfo({
+      topic: req.body.topic,
+      notes: req.body.notes,
+      count: req.body.count,
+    });
+    res.json({ ok: true, faqs });
+  } catch (e) {
+    res.status(e instanceof u.UserError ? 400 : 500).json({ ok: false, error: e.message });
+  }
 });
 
 router.get('/settings', async (req, res) => {
