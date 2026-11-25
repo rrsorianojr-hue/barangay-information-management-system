@@ -1,4 +1,8 @@
 <%- include('partials/head') %>
+<%
+  const smsProviders = locals.providers || {};
+  const activeProvider = locals.provider || settings.sms_provider || 'smsgate';
+%>
 <div class="page-head">
   <div>
     <a class="small" href="/settings">&larr; Settings</a>
@@ -15,11 +19,11 @@
 </ul>
 
 <h2 class="h5 mt-2" id="sms"><i class="fa-solid fa-comment-sms me-1"></i>Text messages (SMS) <span class="badge <%= connected ? 'text-bg-success' : 'text-bg-secondary' %> align-middle"><%= connected ? 'Connected' : 'Not connected' %></span></h2>
-<p class="text-muted small">Texts are sent by the barangay's own Android phone and SIM, so they use that SIM's text promo (any network), not regular load. <%= withPhone %> active resident(s) have a mobile number.</p>
+<p class="text-muted small">Send texts through the barangay's own Android phone and SIM (using your unli-text promo, any network) or an optional Philippine/cloud SMS gateway. <%= withPhone %> active resident(s) have a mobile number.</p>
 <div class="row g-4">
   <div class="col-lg-6">
-    <div class="card mb-4">
-      <div class="card-header fw-semibold"><i class="fa-solid fa-mobile-screen-button me-1"></i> 1. Set up the phone (once, about 10 minutes)</div>
+    <div class="card mb-4" id="smsPhoneGuideCard" style="<%= activeProvider === 'smsgate' ? '' : 'display:none;' %>">
+      <div class="card-header fw-semibold"><i class="fa-solid fa-mobile-screen-button me-1"></i> 1. Set up the phone (SMS Gateway for Android — once, about 10 minutes)</div>
       <div class="card-body small">
         <p class="mb-2">You need an <b>Android phone</b> (not iPhone) with a SIM from <b>any network</b> and an active <b>unli all-net text promo</b>. Keep it plugged in, with signal and mobile data or Wi-Fi.</p>
         <ol class="mb-2">
@@ -28,7 +32,7 @@
             Under the newest version, open <b>Assets</b> and download the file ending in <b>.apk</b>. Open it from the phone's <b>Files</b> app to install.</li>
           <li><b>If Android says "App blocked to protect your device":</b> tap <b>More details &rsaquo; Install anyway</b>. If that option isn't there, open <b>Play Store &rsaquo; your profile picture &rsaquo; Play Protect &rsaquo; gear icon</b>, turn off <b>Scan apps with Play Protect</b>, install, then <b>turn it back on</b>.</li>
           <li><b>Allow texting.</b> Open the app and allow SMS. If it says <b>"App was denied access"</b> or <b>"Restricted setting"</b>: tap OK, go to <b>Settings &rsaquo; Apps &rsaquo; SMS Gateway</b>, tap <b>&#8942;</b> (top right; on some phones it's at the bottom) &rsaquo; <b>Allow restricted settings</b>, then go back to <b>Permissions &rsaquo; SMS &rsaquo; Allow</b>. Allow notifications too.</li>
-          <li><b>Turn on the cloud connection.</b> On the app's home screen, switch on <b>Cloud server</b> and tap <b>Online</b> / start. The <b>Username</b> and <b>Password</b> appear there: type them in <b>2. Connect</b> below and click <b>Save and check</b>. This also lets residents' text replies come into the <a href="/inbox">Inbox</a>.</li>
+          <li><b>Turn on the cloud connection.</b> On the app's home screen, switch on <b>Cloud server</b> and tap <b>Online</b> / start. The <b>Username</b> and <b>Password</b> appear there: type them in <b>Connect SMS Gateway</b> below and click <b>Save and check</b>. This also lets residents' text replies come into the <a href="/inbox">Inbox</a>.</li>
           <li><b>App settings</b> (in the app's <b>Settings &rsaquo; Messages</b>): set <b>Delay between messages</b> to about <b>5 to 10 seconds</b>, turn off <b>Working hours</b>, and remove any <b>Limits</b>.</li>
           <li><b>Keep it awake.</b> In the phone's <b>Settings &rsaquo; Apps &rsaquo; SMS Gateway &rsaquo; Battery</b>, choose <b>Unrestricted</b> and turn off <b>Pause app activity if unused</b>. Don't swipe the app away from recent apps. On Xiaomi/Oppo/Vivo/Realme, also turn on <b>Autostart</b>.</li>
           <li><b>Which SIM sends</b> (dual-SIM phones): leave <b>Phone's default SIM</b> below and set the default SIM for texts in the phone's <b>SIM settings</b> (not "Ask every time"), or pick SIM 1 / SIM 2 below.</li>
@@ -41,14 +45,34 @@
     </div>
 
     <div class="card mb-4">
-      <div class="card-header fw-semibold"><i class="fa-solid fa-plug me-1"></i> 2. Connect</div>
+      <div class="card-header fw-semibold"><i class="fa-solid fa-plug me-1"></i> Connect SMS Gateway</div>
       <div class="card-body">
         <form method="post" action="/sms/settings" class="row g-2">
-          <div class="col-6"><label class="form-label small mb-0">Username (from the app)</label>
-            <input name="sms_user" class="form-control form-control-sm" autocomplete="off" placeholder="<%= userSet ? 'Saved. Leave blank to keep it.' : 'e.g. ABCDEF' %>"></div>
-          <div class="col-6"><label class="form-label small mb-0">Password (from the app)</label>
-            <input name="sms_pass" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<%= userSet ? 'Saved. Leave blank to keep it.' : '' %>"></div>
           <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">SMS Gateway / Provider</label>
+            <select name="sms_provider" id="smsProviderSelect" class="form-select form-select-sm">
+              <% Object.entries(smsProviders).forEach(([key, info]) => { %>
+                <option value="<%= key %>" <%= activeProvider === key ? 'selected' : '' %>><%= info.label %></option>
+              <% }) %>
+            </select>
+            <div class="form-text text-primary-emphasis" id="smsProviderHelp"><%= (smsProviders[activeProvider] || {}).help || '' %></div>
+          </div>
+
+          <div class="col-6" id="smsUserCol">
+            <label class="form-label small mb-0" id="smsUserLabel">Username (from the app)</label>
+            <input name="sms_user" id="smsUserInput" class="form-control form-control-sm" autocomplete="off" placeholder="<%= userSet ? 'Saved. Leave blank to keep it.' : 'e.g. ABCDEF' %>">
+          </div>
+          <div class="col-6" id="smsPassCol">
+            <label class="form-label small mb-0" id="smsPassLabel">Password (from the app)</label>
+            <input name="sms_pass" id="smsPassInput" type="password" class="form-control form-control-sm" autocomplete="new-password" placeholder="<%= passSet ? 'Saved. Leave blank to keep it.' : '' %>">
+          </div>
+
+          <div class="col-12" id="smsDeviceCol" style="<%= ['smsgate', 'twilio', 'vonage', 'webhook'].includes(activeProvider) ? '' : 'display:none;' %>">
+            <label class="form-label small mb-0" id="smsDeviceLabel">Device ID / Sender Number <span class="text-muted">(optional)</span></label>
+            <input name="sms_device_id" id="smsDeviceInput" class="form-control form-control-sm" value="<%= settings.sms_device_id || '' %>" placeholder="Leave blank for default phone">
+          </div>
+
+          <div class="col-12" id="smsSimCol" style="<%= activeProvider === 'smsgate' ? '' : 'display:none;' %>">
             <label class="form-label small mb-0">Which SIM sends the texts (dual-SIM phone)</label>
             <div class="d-flex flex-wrap gap-3 small">
               <% [['', "Phone's default SIM for texts"], ['1', 'SIM 1'], ['2', 'SIM 2']].forEach(([val, label]) => { %>
@@ -57,18 +81,24 @@
             </div>
             <div class="form-text">Leave it on the phone's default to let the phone decide; or pick the slot with the unli-text promo. Any network works.</div>
           </div>
+
           <div class="col-12"><label class="form-label small mb-0">Start every text with</label>
             <input name="sms_prefix" class="form-control form-control-sm" maxlength="30" value="<%= prefix %>">
             <div class="form-text">So residents know it is from the barangay.</div></div>
+
           <div class="col-12">
             <label class="form-check"><input class="form-check-input" type="checkbox" name="sms_notify_requests" value="1" <%= settings.sms_notify_requests === '1' ? 'checked' : '' %>>
               <span class="form-check-label small">Text residents about their requests and permits (approved, ready for pickup, released, not approved) and record verification</span></label>
           </div>
-          <details class="col-12 small"><summary class="text-muted">Advanced: own SMS Gateway server</summary>
-            <input name="sms_url" class="form-control form-control-sm mt-1" value="<%= settings.sms_url || '' %>" placeholder="https://api.sms-gate.app (leave blank)"></details>
+
+          <div class="col-12" id="smsUrlWrap">
+            <label class="form-label small mb-0">Server / API Endpoint URL <span class="text-muted">(leave blank for default)</span></label>
+            <input name="sms_url" id="smsUrlInput" class="form-control form-control-sm" value="<%= settings.sms_url || '' %>" placeholder="<%= (smsProviders[activeProvider] || {}).defaultUrl || 'https://...' %>">
+          </div>
+
           <div class="col-12 d-flex gap-2">
             <button class="btn btn-sm btn-primary">Save and check</button>
-            <% if (userSet) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect text messages?')">Disconnect</button><% } %>
+            <% if (userSet || passSet) { %><button class="btn btn-sm btn-outline-danger" name="disconnect" value="1" onclick="return confirm('Disconnect text messages?')">Disconnect</button><% } %>
           </div>
         </form>
         <% if (connected) { %>
@@ -88,7 +118,7 @@
         <span><i class="fa-solid fa-hourglass-half me-1"></i> Texts sent and waiting</span>
         <form method="post" action="/sms/run" class="m-0"><button class="btn btn-sm btn-outline-primary">Retry waiting texts</button></form>
       </div>
-      <div class="card-body py-2 small">Texts handed to the phone today: <b><%= usedToday %></b> (no limit).</div>
+      <div class="card-body py-2 small">Texts handed to gateway today: <b><%= usedToday %></b> (no limit).</div>
       <ul class="list-group list-group-flush small">
         <% smsQueue.forEach((q) => { %>
           <li class="list-group-item">
@@ -235,6 +265,50 @@
     </div>
   </div>
 </div>
+<script>
+(function () {
+  const PROVIDERS = <%- JSON.stringify(smsProviders) %>;
+  const userSaved = <%= userSet ? 'true' : 'false' %>;
+  const passSaved = <%= passSet ? 'true' : 'false' %>;
+  const META = {
+    smsgate:   { user: 'Username (from the app)', pass: 'Password (from the app)', device: 'Device ID (optional)', showUser: true, showSim: true, showDevice: true, reqUrl: false },
+    httpsms:   { user: 'Android Phone Number (+639...)', pass: 'httpSMS API Key', device: '', showUser: true, showSim: false, showDevice: false, reqUrl: false },
+    traccar:   { user: 'Sender Label (optional)', pass: 'Authorization Token', device: '', showUser: false, showSim: false, showDevice: false, reqUrl: true },
+    semaphore: { user: 'Sender Name (optional)', pass: 'Semaphore API Key', device: '', showUser: true, showSim: false, showDevice: false, reqUrl: false },
+    iprog:     { user: 'Sender Label (optional)', pass: 'IPROG API Token', device: '', showUser: false, showSim: false, showDevice: false, reqUrl: false },
+    philsms:   { user: 'Sender ID (e.g. PhilSMS)', pass: 'PhilSMS API Token', device: '', showUser: true, showSim: false, showDevice: false, reqUrl: false },
+    twilio:    { user: 'Account SID', pass: 'Auth Token', device: 'Twilio Phone Number (+1...)', showUser: true, showSim: false, showDevice: true, reqUrl: false },
+    vonage:    { user: 'API Key', pass: 'API Secret', device: 'Sender Name / Number', showUser: true, showSim: false, showDevice: true, reqUrl: false },
+    webhook:   { user: 'Sender Name (optional)', pass: 'Bearer Token (optional)', device: 'Device / Sender ID (optional)', showUser: true, showSim: false, showDevice: true, reqUrl: true },
+  };
+  const sel = document.getElementById('smsProviderSelect');
+  function syncSmsProvider() {
+    if (!sel) return;
+    const key = sel.value;
+    const p = PROVIDERS[key] || {};
+    const m = META[key] || META.smsgate;
+    document.getElementById('smsProviderHelp').textContent = p.help || '';
+    document.getElementById('smsPhoneGuideCard').style.display = key === 'smsgate' ? '' : 'none';
+    document.getElementById('smsSimCol').style.display = m.showSim ? '' : 'none';
+    document.getElementById('smsUserCol').style.display = m.showUser ? '' : 'none';
+    document.getElementById('smsPassCol').className = m.showUser ? 'col-6' : 'col-12';
+    document.getElementById('smsUserLabel').textContent = m.user;
+    document.getElementById('smsPassLabel').textContent = m.pass;
+    document.getElementById('smsUserInput').placeholder = userSaved ? 'Saved. Leave blank to keep it.' : '';
+    document.getElementById('smsPassInput').placeholder = passSaved ? 'Saved. Leave blank to keep it.' : '';
+    const devCol = document.getElementById('smsDeviceCol');
+    devCol.style.display = m.showDevice ? '' : 'none';
+    if (m.device) document.getElementById('smsDeviceLabel').textContent = m.device;
+    const urlInput = document.getElementById('smsUrlInput');
+    urlInput.placeholder = p.defaultUrl || 'https://...';
+    urlInput.required = !!m.reqUrl;
+  }
+  if (sel) {
+    sel.addEventListener('change', syncSmsProvider);
+    syncSmsProvider();
+  }
+})();
+</script>
 <script>
 document.querySelectorAll('.copy-script').forEach((b) => b.addEventListener('click', async () => {
   const t = document.getElementById(b.dataset.target);

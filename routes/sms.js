@@ -1,4 +1,4 @@
-// Text messages (SMS) through the barangay's Android phone and SIM: setup (admin) and sending (staff).
+// Text messages (SMS) through the barangay's Android phone and SIM or cloud SMS providers: setup (admin) and sending (staff).
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
@@ -15,12 +15,16 @@ router.get('/sms', u.requireAdmin, (req, res) => res.redirect('/settings/connect
 // Data for the text-message part of Settings > Connections.
 async function setupData(settings) {
   const cfg = await sms.config(settings);
+  const provider = sms.PROVIDERS[settings.sms_provider] ? settings.sms_provider : 'smsgate';
   return {
     connected: !!cfg,
+    provider,
+    providers: sms.PROVIDERS,
     userSet: !!(await privateSetting('_sms_user')),
+    passSet: !!(await privateSetting('_sms_pass')),
     usedToday: await sms.usedToday(),
     simChoice: settings.sms_sim || '',
-    prefix: cfg ? cfg.prefix : (settings.sms_prefix || `Brgy ${settings.barangay || ''}:`),
+    prefix: cfg ? cfg.prefix : (settings.sms_prefix !== undefined && settings.sms_prefix !== null ? settings.sms_prefix : `Brgy ${settings.barangay || ''}:`),
     withPhone: (await db.one("SELECT count(*)::int n FROM residents WHERE status='active' AND regexp_replace(phone, '[^0-9]', '', 'g') ~ '9[0-9]{9}$'")).n,
     smsQueue: await db.q('SELECT q.*, us.username FROM sms_queue q LEFT JOIN users us ON us.id=q.created_by ORDER BY q.id DESC LIMIT 15'),
   };
@@ -32,32 +36,43 @@ router.post('/sms/settings', u.requireAdmin, async (req, res) => {
     u.flash(req, 'success', 'Text messages disconnected.');
     return res.redirect('/settings/connections#sms');
   }
+  const provider = sms.PROVIDERS[req.body.sms_provider] ? req.body.sms_provider : 'smsgate';
+  await saveSetting('sms_provider', provider);
+
   const user = String(req.body.sms_user || '').trim();
   const pass = String(req.body.sms_pass || '').trim();
   if (user) await saveSetting('_sms_user', user);
   if (pass) await saveSetting('_sms_pass', pass);
+
   await saveSetting('sms_prefix', String(req.body.sms_prefix || '').trim().slice(0, 30));
+  await saveSetting('sms_device_id', String(req.body.sms_device_id || '').trim().slice(0, 80));
   await saveSetting('sms_notify_requests', req.body.sms_notify_requests ? '1' : '0');
   await saveSetting('sms_sim', ['1', '2'].includes(String(req.body.sms_sim)) ? String(req.body.sms_sim) : '');
+
   const url = String(req.body.sms_url || '').trim();
-  // Own server: https, or http only on this computer (local testing / a server on the same machine).
+  // Own server / custom endpoint: https, or http only on this computer (local testing / a server on the same machine).
   await saveSetting('sms_url', /^(https:\/\/[\w.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?(\/.*)?$/.test(url) ? url : '');
+
   if (u.clearSettingsCache) u.clearSettingsCache();
-  await u.audit(req, 'updated', 'settings', null, 'Text message (SMS) connection');
-  // Check the connection right away, and have the phone forward received texts to the Inbox.
+  await u.audit(req, 'updated', 'settings', null, `Text message (SMS) connection (${sms.PROVIDERS[provider].label})`);
+
   const cfg = await sms.config();
   if (cfg) {
-    await require('../lib/inbox').registerSmsWebhook(`${req.protocol}://${req.get('host')}`).catch(() => {});
-    try {
-      const list = await sms.devices(cfg);
-      u.flash(req, list.length ? 'success' : 'warning', list.length
-        ? `Connected. Phone: ${list.map((d) => d.name).join(', ')}. Send a test text below.`
-        : 'Saved, but no phone is connected to this account yet. Open the SMS Gateway app and turn on "Cloud server".');
-    } catch (err) {
-      u.flash(req, 'warning', `Saved, but the connection did not work: ${sms.explain(err)}`);
+    if (cfg.provider === 'smsgate') {
+      await require('../lib/inbox').registerSmsWebhook(`${req.protocol}://${req.get('host')}`).catch(() => {});
+      try {
+        const list = await sms.devices(cfg);
+        u.flash(req, list.length ? 'success' : 'warning', list.length
+          ? `Connected. Phone: ${list.map((d) => d.name).join(', ')}. Send a test text below.`
+          : 'Saved, but no phone is connected to this account yet. Open the SMS Gateway app and turn on "Cloud server".');
+      } catch (err) {
+        u.flash(req, 'warning', `Saved, but the connection did not work: ${sms.explain(err)}`);
+      }
+    } else {
+      u.flash(req, 'success', `Saved ${sms.PROVIDERS[cfg.provider].label}. Send a test text below to verify delivery.`);
     }
   } else {
-    u.flash(req, 'success', 'Saved.');
+    u.flash(req, 'warning', 'Saved, but credentials are incomplete for the selected SMS provider.');
   }
   res.redirect('/settings/connections#sms');
 });
@@ -65,7 +80,7 @@ router.post('/sms/settings', u.requireAdmin, async (req, res) => {
 router.post('/sms/test', u.requireAdmin, async (req, res) => {
   try {
     const r = await sms.queue({ text: String(req.body.text || 'Test text from the barangay system.'), recipients: [req.body.to], kind: 'test', userId: req.user.id });
-    u.flash(req, r.error ? 'warning' : 'success', r.error ? sms.summary(r) : `Test text handed to the phone for ${req.body.to}. It should arrive in a few seconds (if the phone is on and has signal).`);
+    u.flash(req, r.error ? 'warning' : 'success', r.error ? sms.summary(r) : `Test text sent/handed to gateway for ${req.body.to}.`);
   } catch (err) {
     u.flash(req, 'danger', err.message);
   }
@@ -110,15 +125,11 @@ router.post('/sms/send', async (req, res) => {
   const messaging = require('../lib/messaging');
   if (!messaging.canSend(req.user)) { u.flash(req, 'danger', messaging.DENIED); return res.redirect(back); }
   try {
-    // Residents of chosen sitios (limited staff: only their own sitios), plus typed numbers that this
-    // user may text (limited staff: only numbers of residents in their sitios).
-    // Text, email, or both (forms without the choice send a text).
     const byEmail = !!req.body.send_email;
     const bySms = req.body.send_sms !== undefined ? !!req.body.send_sms : !byEmail;
     if (!bySms && !byEmail) throw new u.UserError('Tick "Text" or "Email" (or both).');
     if (!String(req.body.message || '').trim()) throw new u.UserError('Please write the message.');
     const sitioIds = req.body.audience === 'residents' ? messaging.scopeSitios(req.user, req.body.sitio_ids) : null;
-    // Residents of the sitios who match the filters (sex, age, sectors, household heads, organizations).
     const audience = require('../lib/audience');
     const filters = audience.parse(req.body);
     const matched = sitioIds ? await audience.find(sitioIds, filters) : [];
@@ -132,8 +143,6 @@ router.post('/sms/send', async (req, res) => {
       const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
       if (!typed.allowed.length && typed.refused.length) throw new u.UserError('You can only text residents of your assigned sitio(s).');
       if (typed.allowed.length) {
-        // One formal text per number, greeting each person by name ("Magandang araw, Ana Santos. … Salamat po.");
-        // a number shared by several residents gets one text naming them all. From a resident's own page: that person.
         const allowed = new Set(typed.allowed);
         const one = /^resident:(\d+)$/.exec(String(req.body.ref || ''));
         let rows;
@@ -212,7 +221,6 @@ router.post('/contact/email', async (req, res) => {
   const formal = require('../lib/greet').emailGroup(message, req.body.greet_lang || settings.kp_lang, settings);
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;"><div style="white-space:pre-line;">${u.esc(formal)}</div>
     <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p></div>`;
-  // Same waiting list as the newsletter: each resident gets a hidden (BCC) copy; over the Gmail allowance waits for tomorrow.
   const queue = require('../lib/email-queue');
   const out = await queue.sendNow({ subject, html, text: `${message}\n\nBarangay ${settings.barangay || ''}`, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
   await u.audit(req, 'emailed', 'residents', null, `"${subject}" to ${people.length} resident(s)`);
@@ -225,13 +233,10 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   const inbox = require('../lib/inbox');
   const channel = ['sms', 'email'].includes(req.query.channel) ? req.query.channel : '';
   const contact = String(req.query.contact || '');
-  // Tabs: text messages (phone) and emails; optionally only conversations where the person replied.
   const tab = ['sms', 'email'].includes(req.query.tab) ? req.query.tab : (channel || 'sms');
   const repliesOnly = req.query.replies === '1';
-  // Emails: which Gmail account (the barangay Gmail = 0, or a sitio Gmail); empty = all accounts.
   const accounts = tab === 'email' ? (await require('../lib/senders').list()).map((x) => ({ id: x.id, label: x.label, email: x.email })) : [];
   const acct = tab === 'email' && accounts.length && /^\d+$/.test(String(req.query.acct || '')) ? Number(req.query.acct) : null;
-  // Like a phone's messaging app / Gmail: people on the left (latest on top), the conversation on the right.
   const conv = await inbox.conversations(tab, repliesOnly, acct);
   let messages = [];
   let current = null;
@@ -243,7 +248,6 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
     await inbox.markRead(channel, contact);
     res.locals.inboxUnread = await inbox.unreadCount();
   } else if (conv.length) {
-    // On a computer the latest conversation shows right away (not marked read until opened).
     current = conv[0];
     messages = await inbox.thread(current.channel, current.contact);
     current.sharedBy = await inbox.peopleWith(current.channel, current.contact);
@@ -261,7 +265,6 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   });
 });
 
-// Delete one message, or a whole conversation, from the Inbox (the phone and Gmail keep their own copies).
 router.post('/inbox/message/:id/delete', u.requireAdmin, async (req, res) => {
   const m = await db.one('SELECT channel, contact FROM inbox_messages WHERE id=$1', [u.toInt(req.params.id)]);
   if (m) {
@@ -283,7 +286,6 @@ router.post('/inbox/conversation/delete', u.requireAdmin, async (req, res) => {
   res.redirect(`/inbox?tab=${channel}`);
 });
 
-// Live updates for the bell and the Inbox page (checked every few seconds by the browser).
 router.get('/inbox/status', u.requireAdmin, async (req, res) => {
   res.json({ ok: true, ...(await require('../lib/inbox').status()) });
 });
@@ -302,7 +304,6 @@ router.post('/inbox/reply', u.requireAdmin, async (req, res) => {
   res.redirect(back);
 });
 
-// "Check now": fetch email replies, and (on the live site) make sure the phone forwards received texts.
 router.post('/inbox/check', u.requireAdmin, async (req, res) => {
   const inbox = require('../lib/inbox');
   const notes = [];
@@ -316,7 +317,6 @@ router.post('/inbox/check', u.requireAdmin, async (req, res) => {
   res.redirect('/inbox');
 });
 
-// Resident search for "Send only to these residents" (limited staff: only their sitios).
 router.get('/audience/residents', async (req, res) => {
   const messaging = require('../lib/messaging');
   if (!messaging.canSend(req.user)) return res.status(403).json([]);
@@ -329,13 +329,11 @@ router.get('/audience/residents', async (req, res) => {
   res.json(rows.map((r) => ({ id: r.id, name: u.fullName(r), sitio: r.sitio || '', phone: !!r.phone, email: !!r.email })));
 });
 
-// How many residents a "send to residents" choice reaches (sitios + filters), for the Count button.
 router.post('/audience/count', express.json(), async (req, res) => {
   const messaging = require('../lib/messaging');
   if (!messaging.canSend(req.user)) return res.status(403).json({ ok: false, error: messaging.DENIED });
   const audience = require('../lib/audience');
   const rows = await audience.find(messaging.scopeSitios(req.user, (req.body || {}).sitio_ids), audience.parse(req.body || {}));
-  // (same people, counted once per mobile number as the texts are sent)
   res.json({ ok: true, people: rows.length, numbers: rows.filter((r) => sms.normalize(r.phone)).length, emails: rows.filter((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || '').trim())).length });
 });
 
@@ -443,7 +441,6 @@ router.post('/messages/scheduled/:id/:action', async (req, res) => {
     await db.q('UPDATE scheduled_messages SET active=true, next_run_at=$1 WHERE id=$2', [next, s.id]);
     u.flash(req, 'success', 'Resumed.');
   } else {
-    // Send now, without changing the schedule.
     await schedule.runOne({ ...s, frequency: 'once' });
     if (s.active) await db.q('UPDATE scheduled_messages SET active=true, next_run_at=$1 WHERE id=$2', [s.next_run_at, s.id]);
     const r = await db.one('SELECT last_result FROM scheduled_messages WHERE id=$1', [s.id]);
