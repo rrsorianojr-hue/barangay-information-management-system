@@ -17,7 +17,8 @@
    const sitioList = Array.isArray(locals.sitios) ? sitios : [];
    const allTemplatesAllowed = pCfg.allowed_template_ids === null;
    const allowedSet = new Set((pCfg.allowed_template_ids || []).map(Number));
-   const visibleSet = new Set(pCfg.visible_fields || []); %>
+   const visibleSet = new Set(pCfg.visible_fields || []);
+   const activeDefaultLang = settings.default_lang || settings.kp_lang || 'en'; %>
 
 <div class="page-head">
   <div>
@@ -58,7 +59,16 @@
       <label class="form-label">Lupon Secretary <span class="text-muted">(leave blank to use Barangay Secretary)</span></label>
       <input class="form-control" name="lupon_secretary" value="<%= settings.lupon_secretary || '' %>" placeholder="Designated Lupon / Pangkat Secretary">
     </div>
-    <div class="col-12"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
+    <div class="col-md-8"><label class="form-label">Contact line <span class="text-muted">(printed under the certificate header)</span></label><input class="form-control" name="contact" value="<%= settings.contact %>" placeholder="Tel. no. / email"></div>
+    <div class="col-md-4">
+      <label class="form-label">Default Message &amp; Notice Language</label>
+      <select class="form-select" name="default_lang">
+        <% [['en', 'English'], ['fil', 'Tagalog (Filipino)'], ['ceb', 'Bisaya (Cebuano)']].forEach(([k, l]) => { %>
+          <option value="<%= k %>" <%= activeDefaultLang === k ? 'selected' : '' %>><%= l %></option>
+        <% }) %>
+      </select>
+      <div class="form-text">Default language for SMS greetings, emails, request updates, and blotter notices.</div>
+    </div>
 
     </div></div>
     <div class="col-12 settings-panel" data-panel="sitios"><div class="row g-3">

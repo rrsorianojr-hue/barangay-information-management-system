@@ -2328,7 +2328,7 @@ router.post('/residents/:id/email', async (req, res, next) => {
     u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
     return res.redirect('/residents/' + id + '#contact');
   }
-  const formalText = require('../lib/greet').email(message, require('../lib/greet').shortName(r), req.body.greet_lang || settings.kp_lang || 'en', settings);
+  const formalText = require('../lib/greet').email(message, require('../lib/greet').shortName(r), req.body.greet_lang || settings.default_lang || settings.kp_lang || 'en', settings);
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;">
     <p>Dear ${u.esc(u.fullName(r))},</p>
     <div style="white-space:pre-line;">${u.esc(message)}</div>
@@ -3089,9 +3089,9 @@ router.post('/incidents/:id/pangkat', async (req, res, next) => {
     const text = kpNotices.render((await kpf.texts(lang))['kp-11'].other, fresh, await u.getSettings(), lang);
     const notify = require('../lib/notify');
     let n = 0;
-    for (const rid of ids) { const ways = await notify.person({ residentId: rid }, { text, subject: `KP 11: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }); if (ways.length) n++; }
-    sent = ` KP 11 notice sent to ${n} of ${ids.length}.`;
-    await db.ins('incident_logs', { incident_id: id, action: 'notice: KP 11 Notice to Chosen Pangkat Member', note: `Notified ${n} of ${ids.length} Pangkat member(s)`, username: req.user.username });
+    for (const rid of ids) { const ways = await notify.person({ residentId: rid }, { text, subject: `Notice to Chosen Pangkat Member: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }); if (ways.length) n++; }
+    sent = ` Notice to Chosen Pangkat Member sent to ${n} of ${ids.length}.`;
+    await db.ins('incident_logs', { incident_id: id, action: 'notice: Notice to Chosen Pangkat Member', note: `Notified ${n} of ${ids.length} Pangkat member(s)`, username: req.user.username });
   }
   u.flash(req, 'success', 'Pangkat saved; KP forms now fill in their names.' + sent);
   res.redirect('/incidents/' + id + '#tab-pangkat');
@@ -3117,12 +3117,13 @@ router.post('/incidents/:id/assign', async (req, res, next) => {
   if (to === 'respondent' && inc.respondent_resident_id) { const r = await db.one('SELECT address FROM residents WHERE id=$1', [inc.respondent_resident_id]); address = (r && r.address) || ''; }
   if (to === 'respondent' && !address) address = inc.respondent_address || '';
   if (to === 'complainant') address = inc.complainant_address || '';
+  const formTitle = [f.code, f.name].filter(Boolean).join(' ');
   const lang = await kpNotices.defaultLang();
-  const text = kpp.ASSIGN[lang].replace('{form}', `${f.code} ${f.name}`).replace('{served_to}', toName || to).replace('{address}', address ? ` (${address})` : '').replace('{case_no}', inc.case_no || '#' + id);
-  const ways = await require('../lib/notify').person({ residentId: server.resident_id }, { text, subject: `${f.code} to serve: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, lang });
-  await db.ins('incident_logs', { incident_id: id, action: `${f.code} given to serve`, note: `${server.name} (${kpp.ROLES[server.role]}) to serve ${toName || to}; told by ${ways.length ? ways.join(', ') : 'nothing (no phone or email)'}`, username: req.user.username });
-  await u.audit(req, 'assigned service', 'incident', id, `${f.code} → ${server.name}`);
-  u.flash(req, 'success', `${f.code} given to ${server.name} to serve.` + (ways.length ? ` They were told by ${ways.join(' and ')}.` : ' They have no phone or email on record; tell them in person.'));
+  const text = kpp.ASSIGN[lang].replace('{form}', formTitle).replace('{served_to}', toName || to).replace('{address}', address ? ` (${address})` : '').replace('{case_no}', inc.case_no || '#' + id);
+  const ways = await require('../lib/notify').person({ residentId: server.resident_id }, { text, subject: `${formTitle} to serve: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, lang });
+  await db.ins('incident_logs', { incident_id: id, action: `${formTitle} given to serve`, note: `${server.name} (${kpp.ROLES[server.role]}) to serve ${toName || to}; told by ${ways.length ? ways.join(', ') : 'nothing (no phone or email)'}`, username: req.user.username });
+  await u.audit(req, 'assigned service', 'incident', id, `${formTitle} → ${server.name}`);
+  u.flash(req, 'success', `${formTitle} given to ${server.name} to serve.` + (ways.length ? ` They were told by ${ways.join(' and ')}.` : ' They have no phone or email on record; tell them in person.'));
   res.redirect('/incidents/' + id + '#tab-service');
 });
 
@@ -3174,13 +3175,14 @@ router.post('/incidents/:id/kp-notice', async (req, res, next) => {
   const channel = kpNotices.channelOk(req.body.channel || inc.notify_channel);
   const { sms, email } = kpNotices.channelFlags(channel);
   const parts = [];
+  const formTitle = [f.code, f.name].filter(Boolean).join(' ');
   // the form's addressees, plus the other party when "also inform" was ticked
   for (const side of [...f.who, ...kpf.informOf(f)]) {
     if (!req.body['send_' + side]) continue;
     const text = String(req.body['text_' + side] || '').trim().slice(0, 600);
     if (!text) continue;
     const message = kpNotices.render(text, inc, settings, lang);
-    const subject = `${f.code} ${f.name}: case ${inc.case_no}`;
+    const subject = `${formTitle}: case ${inc.case_no}`;
     if (side === 'other') {
       const numbers = String(req.body.other_contacts || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
       const rids = [...new Set([].concat(req.body.other_residents || []).map(u.toInt).filter(Boolean))].slice(0, 20);
@@ -3202,9 +3204,9 @@ router.post('/incidents/:id/kp-notice', async (req, res, next) => {
     }
   }
   const line = parts.length ? `Notified ${parts.join('; ')} [${kpNotices.CHANNELS[channel]}]` : 'Nobody was ticked';
-  await db.ins('incident_logs', { incident_id: id, action: `notice: ${f.code} ${f.name}`, note: line, username: req.user.username });
-  await u.audit(req, 'sent KP notice', 'incident', id, `${f.code} ${line}`);
-  u.flash(req, parts.length ? 'success' : 'warning', `${f.code}: ${line}.`);
+  await db.ins('incident_logs', { incident_id: id, action: `notice: ${formTitle}`, note: line, username: req.user.username });
+  await u.audit(req, 'sent KP notice', 'incident', id, `${formTitle} ${line}`);
+  u.flash(req, parts.length ? 'success' : 'warning', `${formTitle}: ${line}.`);
   res.redirect('/incidents/' + id + '#kpNotice');
 });
 
@@ -3231,36 +3233,37 @@ router.post('/incidents/:id/service', async (req, res, next) => {
   // completing a notice that was given to a Tanod to serve
   const pending = u.toInt(b.service_id) ? await db.one("SELECT id FROM kp_service WHERE id=$1 AND incident_id=$2 AND status='pending'", [u.toInt(b.service_id), id]) : null;
   const row = pending ? await db.upd('kp_service', pending.id, fields) : await db.ins('kp_service', { incident_id: id, ...fields, created_by: req.user.id });
+  const formTitle = [f.code, f.name].filter(Boolean).join(' ');
   const how = kpf.HOW[b.how];
-  await db.ins('incident_logs', { incident_id: id, action: `served ${f.code}`, note: `${toName || to}: ${how}${row.received_by ? ' — received by ' + row.received_by + (row.relation ? ' (' + row.relation + ')' : '') : ''} on ${u.fmtDate(date)}${row.served_time ? ' ' + row.served_time : ''}; served by ${row.served_by}`, username: req.user.username });
-  await u.audit(req, 'recorded service', 'incident', id, `${f.code} ${how}`);
+  await db.ins('incident_logs', { incident_id: id, action: `served ${formTitle}`, note: `${toName || to}: ${how}${row.received_by ? ' — received by ' + row.received_by + (row.relation ? ' (' + row.relation + ')' : '') : ''} on ${u.fmtDate(date)}${row.served_time ? ' ' + row.served_time : ''}; served by ${row.served_by}`, username: req.user.username });
+  await u.audit(req, 'recorded service', 'incident', id, `${formTitle} ${how}`);
   let sent = '';
   if (b.notify) {
     const lang = kpNotices.langOk(inc.notice_lang) || await kpNotices.defaultLang();
     const { sms, email } = kpNotices.channelFlags(inc.notify_channel);
     const T = kpf.SERVICE[lang] || kpf.SERVICE.en;
     const kind = b.how === 'refused' ? 'refused' : b.how === 'not_found' ? 'not_found' : 'served';
-    const fill = (s) => s.replace('{form}', `${f.code} ${f.name}`).replace('{served_to}', toName || to).replace('{case_no}', inc.case_no || '#' + id)
+    const fill = (s) => s.replace('{form}', formTitle).replace('{served_to}', toName || to).replace('{case_no}', inc.case_no || '#' + id)
       .replace('{served_date}', u.fmtDate(date)).replace('{received}', row.received_by && kind === 'served' ? T.received.replace('{received_by}', row.received_by + (row.relation ? ` (${row.relation})` : '')) : '');
     const text = fill(T[kind]);
     const who = await kpNotices.parties(inc);
     const notify = require('../lib/notify');
     const told = [];
     if (to !== 'complainant') {
-      const ways = (who.complainant.residentId || who.complainant.phone || who.complainant.email) ? await notify.person(who.complainant, { text, subject: `${f.code}: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }) : [];
+      const ways = (who.complainant.residentId || who.complainant.phone || who.complainant.email) ? await notify.person(who.complainant, { text, subject: `${formTitle}: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }) : [];
       told.push(`complainant (${ways.length ? ways.join(', ') : 'no contact'})`);
     }
     if ((b.how === 'substituted' || b.how === 'posted') && to !== 'other') {
       const p = who[to];
-      const ways = (p.residentId || p.phone || p.email) ? await notify.person(p, { text, subject: `${f.code}: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }) : [];
+      const ways = (p.residentId || p.phone || p.email) ? await notify.person(p, { text, subject: `${formTitle}: case ${inc.case_no}`, kind: 'kp', ref: 'incident:' + id, sms, email, lang }) : [];
       told.push(`${to} (${ways.length ? ways.join(', ') : 'no contact'})`);
     }
     if (told.length) {
       sent = `Told ${told.join('; ')}`;
-      await db.ins('incident_logs', { incident_id: id, action: `notice: ${f.code} service`, note: sent, username: 'system' });
+      await db.ins('incident_logs', { incident_id: id, action: `notice: ${formTitle} service`, note: sent, username: 'system' });
     }
   }
-  u.flash(req, 'success', `${f.code} service recorded: ${how}.` + (sent ? ' ' + sent + '.' : ''));
+  u.flash(req, 'success', `${formTitle} service recorded: ${how}.` + (sent ? ' ' + sent + '.' : ''));
   res.redirect('/incidents/' + id + '#service');
 });
 router.post('/incidents/:id/service/:sid/delete', async (req, res) => {
@@ -3312,7 +3315,7 @@ router.get('/incidents/notices', u.requireAdmin, async (req, res) => {
 });
 router.post('/incidents/notices', u.requireAdmin, async (req, res) => {
   const put = (k, v) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [k, v]);
-  const lang = kpNotices.langOk(req.body.lang) || 'fil';
+  const lang = kpNotices.langOk(req.body.lang) || 'en';
   for (const k of kpNotices.KEYS) {
     const v = String(req.body[k] || '').trim().slice(0, 600);
     await put(`kp_msg_${lang}_${k}`, req.body.reset || v === kpNotices.DEFAULTS[lang][k] ? '' : v);

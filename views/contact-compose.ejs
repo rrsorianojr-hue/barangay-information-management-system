@@ -2,6 +2,12 @@
 <%
   const withPhone = people.filter((p) => p.number);
   const withEmail = people.filter((p) => p.emailOk);
+  const defLang = settings.default_lang || settings.kp_lang || 'en';
+  const emailSamples = {
+    en: 'Greeting & closing: "Dear Residents of Barangay …, … Respectfully, Office of the Punong Barangay"',
+    fil: 'Greeting & closing: "Mahal na mga Residente ng Barangay …, … Lubos na gumagalang, Office of the Punong Barangay"',
+    ceb: 'Greeting & closing: "Minahal nga mga Residente sa Barangay …, … Matinahuron, Office of the Punong Barangay"',
+  };
 %>
 <div class="page-head">
   <div>
@@ -55,13 +61,26 @@
             </span>
           </div>
           <textarea class="form-control form-control-sm" name="message" id="grpText" rows="7" required data-no-ai></textarea>
-          <div class="small text-muted" id="grpAi">Each resident gets their own copy; they don't see each other's addresses.</div>
+          <div class="d-flex flex-wrap align-items-center gap-2 small mt-2">
+            <span class="text-muted" id="grpGreetPreview"><%= emailSamples[defLang] || emailSamples.en %></span>
+            <label class="mb-0 ms-auto">in</label>
+            <select class="form-select form-select-sm py-0" name="greet_lang" id="grpGreetLang" style="width:auto" aria-label="Greeting language">
+              <% [['en', 'English'], ['fil', 'Tagalog (Filipino)'], ['ceb', 'Bisaya (Cebuano)']].forEach(([k, l]) => { %><option value="<%= k %>" <%= defLang === k ? 'selected' : '' %>><%= l %></option><% }) %>
+            </select>
+          </div>
+          <div class="small text-muted mt-1" id="grpAi">Each resident gets their own copy; they don't see each other's addresses.</div>
           <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send email to <%= withEmail.length %></button>
         </form>
         <script>
           document.addEventListener('DOMContentLoaded', function () {
             const ta = document.getElementById('grpText');
             const msg = document.getElementById('grpAi');
+            const langSel = document.getElementById('grpGreetLang');
+            const previewEl = document.getElementById('grpGreetPreview');
+            const samples = <%- JSON.stringify(emailSamples) %>;
+            if (langSel && previewEl) {
+              langSel.addEventListener('change', () => { previewEl.textContent = samples[langSel.value] || samples.en; });
+            }
             const toText = (html) => String(html || '').replace(/<\/p>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '- ').replace(/<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
             document.querySelectorAll('[data-grp-ai]').forEach((btn) => btn.addEventListener('click', async () => {
               const subject = document.getElementById('grpSubject').value;

@@ -136,8 +136,9 @@ router.post('/sms/send', async (req, res) => {
     const out = [];
     if (sitioIds && !audience.isEmpty(filters)) out.push(`Filters: ${audience.describe(filters)} (${matched.length} resident(s)).`);
     let bad = false;
+    const settings = await u.getSettings();
     const greet = require('../lib/greet');
-    const lang = greet.langOf(req.body.greet_lang || (await u.getSettings()).kp_lang);
+    const lang = greet.langOf(req.body.greet_lang || greet.defaultLang(settings));
     if (bySms) {
       const residents = matched.map((r) => r.phone).filter(Boolean);
       const typed = await messaging.allowedNumbers(req.user, [...sms.numbersIn(req.body.numbers), ...residents]);
@@ -218,11 +219,13 @@ router.post('/contact/email', async (req, res) => {
     u.flash(req, 'danger', 'Email is not connected yet (Settings > Connections).');
     return res.redirect(back);
   }
-  const formal = require('../lib/greet').emailGroup(message, req.body.greet_lang || settings.kp_lang, settings);
+  const greet = require('../lib/greet');
+  const useLang = greet.langOf(req.body.greet_lang || greet.defaultLang(settings));
+  const formal = greet.emailGroup(message, useLang, settings);
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;max-width:640px;"><div style="white-space:pre-line;">${u.esc(formal)}</div>
-    <p style="margin-top:20px;">Barangay ${u.esc(settings.barangay || '')}${settings.municipality ? ', ' + u.esc(settings.municipality) : ''}</p></div>`;
+    ${settings.municipality ? `<p style="margin-top:8px;color:#555;font-size:13px">${u.esc(settings.municipality)}${settings.province ? ', ' + u.esc(settings.province) : ''}</p>` : ''}</div>`;
   const queue = require('../lib/email-queue');
-  const out = await queue.sendNow({ subject, html, text: `${message}\n\nBarangay ${settings.barangay || ''}`, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
+  const out = await queue.sendNow({ subject, html, text: formal, recipients: [...new Set(people.map((p) => p.email.trim().toLowerCase()))] });
   await u.audit(req, 'emailed', 'residents', null, `"${subject}" to ${people.length} resident(s)`);
   u.flash(req, out.error ? 'warning' : 'success', `Email sent to ${out.sent} of ${out.total} resident(s).${out.waiting && !out.error ? ` ${out.waiting} more will be sent automatically when the daily email allowance resets.` : ''}${out.error ? ' Not sent yet: ' + out.error : ''}`);
   res.redirect(back);
@@ -344,6 +347,8 @@ const canManage = (user, s) => user.role === 'admin' || s.created_by === user.id
 async function scheduleForm(req) {
   const b = req.body;
   const messaging = require('../lib/messaging');
+  const settings = await u.getSettings();
+  const greet = require('../lib/greet');
   const channel = ['sms', 'email', 'both'].includes(b.channel) ? b.channel : 'sms';
   const frequency = schedule.FREQ[b.frequency] ? b.frequency : 'once';
   const body = String(b.body || '').trim();
@@ -368,7 +373,7 @@ async function scheduleForm(req) {
     subject: u.clean(b.subject) || null, body: body.slice(0, 5000), frequency,
     start_date: b.start_date, send_time: sendTime, end_date: endDate,
     filters: audience === 'residents' && !require('../lib/audience').isEmpty(require('../lib/audience').parse(b)) ? JSON.stringify(require('../lib/audience').parse(b)) : null,
-    greet_lang: require('../lib/greet').langOf(b.greet_lang),
+    greet_lang: greet.langOf(b.greet_lang || greet.defaultLang(settings)),
   };
   row.next_run_at = schedule.firstRun(row);
   row.active = true;

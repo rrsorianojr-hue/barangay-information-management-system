@@ -4,6 +4,12 @@
   const boxId = 'sms' + Math.random().toString(36).slice(2, 8);
   const withEmail = !locals.noEmail;
   const sitioList = locals.sitios || null;
+  const defLang = settings.default_lang || settings.kp_lang || 'en';
+  const greetSamples = {
+    en: 'Each one is greeted by name: "Good day, [name]. … Thank you."',
+    fil: 'Each one is greeted by name: "Magandang araw, [name]. … Salamat po."',
+    ceb: 'Each one is greeted by name: "Maayong adlaw, [name]. … Salamat."',
+  };
 %>
 <div class="card mb-3 no-print">
   <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
@@ -58,10 +64,10 @@
         <span data-for="sms">Texts go out from the barangay phone using its text promo.</span>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
-        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
+        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i><span class="greet-preview"><%= greetSamples[defLang] || greetSamples.en %></span></span>
         <label class="mb-0 ms-auto">in</label>
-        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
-          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+        <select class="form-select form-select-sm py-0 greet-lang-sel" name="greet_lang" style="width:auto" aria-label="Greeting language">
+          <% [['en', 'English'], ['fil', 'Tagalog (Filipino)'], ['ceb', 'Bisaya (Cebuano)']].forEach(([k, l]) => { %><option value="<%= k %>" <%= defLang === k ? 'selected' : '' %>><%= l %></option><% }) %>
         </select>
       </div>
       <button class="btn btn-sm btn-primary mt-2"><i class="fa-solid fa-paper-plane me-1"></i>Send</button>
@@ -71,7 +77,8 @@
 <script>
   // Characters and number of texts (160 per text; Filipino letters like ñ make it 70 per text).
   document.querySelectorAll('#<%= boxId %> .sms-text').forEach((ta) => {
-    const out = ta.closest('form').querySelector('.sms-count');
+    const f0 = ta.closest('form');
+    const out = f0.querySelector('.sms-count');
     const show = () => {
       const n = ta.value.length + <%= JSON.stringify(((settings.sms_prefix !== undefined && settings.sms_prefix !== null && settings.sms_prefix !== '') ? settings.sms_prefix : 'Brgy ' + (settings.barangay || '') + ':').length + 1) %>;
       const uni = /[^\x00-\x7F]/.test(ta.value);
@@ -80,8 +87,17 @@
     };
     ta.addEventListener('input', show);
     show();
+
+    const samples = <%- JSON.stringify(greetSamples) %>;
+    const langSel = f0.querySelector('.greet-lang-sel');
+    const previewEl = f0.querySelector('.greet-preview');
+    if (langSel && previewEl) {
+      langSel.addEventListener('change', () => {
+        previewEl.textContent = samples[langSel.value] || samples.en;
+      });
+    }
+
     // Show the text or email parts for what is ticked.
-    const f0 = ta.closest('form');
     const syncCh = () => {
       const s = f0.querySelector('[data-ch=sms]'), e = f0.querySelector('[data-ch=email]');
       if (!s || !e) return;
@@ -92,9 +108,8 @@
     f0.querySelectorAll('[data-ch]').forEach((c) => c.addEventListener('change', syncCh));
     syncCh();
     // AI help: write a short text from the notes (or shorten it), or translate it, in the "AI writes in" language.
-    const form = ta.closest('form');
-    const msg = form.querySelector('.sms-ai-msg');
-    form.querySelectorAll('[data-sms-ai]').forEach((btn) => btn.addEventListener('click', async () => {
+    const msg = f0.querySelector('.sms-ai-msg');
+    f0.querySelectorAll('[data-sms-ai]').forEach((btn) => btn.addEventListener('click', async () => {
       const notes = ta.value.trim();
       if (!notes) { msg.textContent = 'Type a few words first (what the text is about).'; return; }
       const mode = btn.dataset.smsAi;
@@ -120,6 +135,6 @@
         btn.innerHTML = old;
       }
     }));
-    form.querySelectorAll('[data-ai-lang-slot]').forEach((slot) => { if (window.BimsAiLang && !slot.querySelector('select')) slot.appendChild(window.BimsAiLang.control()); });
+    f0.querySelectorAll('[data-ai-lang-slot]').forEach((slot) => { if (window.BimsAiLang && !slot.querySelector('select')) slot.appendChild(window.BimsAiLang.control()); });
   });
 </script>

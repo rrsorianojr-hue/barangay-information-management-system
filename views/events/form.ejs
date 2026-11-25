@@ -1,4 +1,13 @@
 <%- include('../partials/head') %>
+<%
+  const defLang = (settings && (settings.default_lang || settings.kp_lang)) || 'en';
+  const scanLang = ev.scan_sms_lang || defLang;
+  const scanSamples = typeof SCAN_TEXTS !== 'undefined' ? SCAN_TEXTS : {
+    en: 'Thank you for attending, {name}! Your attendance at {event} ({date}, {time}) has been recorded.',
+    fil: 'Salamat sa pagdalo, {name}! Naitala ang inyong attendance sa {event} ({date}, {time}).',
+    ceb: 'Salamat sa pagtambong, {name}! Narekord na ang imong attendance sa {event} ({date}, {time}).',
+  };
+%>
 <div class="page-head">
   <div><a class="small" href="/events">← Events</a><h1 class="mb-0"><%= title %></h1></div>
 </div>
@@ -12,11 +21,29 @@
     <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="3"><%= ev.description || '' %></textarea></div>
     <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="active" value="1" <%= ev.active !== false ? 'checked' : '' %>> <span class="form-check-label">Open for attendance (shown in the scanner)</span></label></div>
     <div class="col-12">
-      <label class="form-check"><input class="form-check-input" type="checkbox" name="scan_sms" value="1" id="scanSms" <%= ev.scan_sms ? 'checked' : '' %>> <span class="form-check-label">Text each attendee automatically when their ID is scanned</span></label>
-      <textarea class="form-control form-control-sm mt-1" name="scan_sms_text" rows="2" maxlength="300" placeholder="Salamat sa pagdalo, {name}! Naitala ang inyong attendance sa {event} ({date}, {time})."><%= ev.scan_sms_text || '' %></textarea>
-      <div class="form-text">Leave blank to use the message shown. You can use {name}, {event}, {date}, {time}, {venue}. Sent once per person, only to residents with a mobile number, through the barangay phone.</div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="scan_sms" value="1" id="scanSms" <%= ev.scan_sms ? 'checked' : '' %>> <span class="form-check-label">Text each attendee automatically when their ID is scanned</span></label>
+        <div class="d-flex align-items-center gap-1 small">
+          <label class="mb-0 text-muted" for="scanSmsLang">Default language</label>
+          <select class="form-select form-select-sm py-0" name="scan_sms_lang" id="scanSmsLang" style="width:auto">
+            <% [['en', 'English'], ['fil', 'Tagalog (Filipino)'], ['ceb', 'Bisaya (Cebuano)']].forEach(([k, l]) => { %>
+              <option value="<%= k %>" <%= scanLang === k ? 'selected' : '' %>><%= l %></option>
+            <% }) %>
+          </select>
+        </div>
+      </div>
+      <textarea class="form-control form-control-sm mt-1" name="scan_sms_text" id="scanSmsText" rows="2" maxlength="300" placeholder="<%= scanSamples[scanLang] || scanSamples.en %>"><%= ev.scan_sms_text || '' %></textarea>
+      <div class="form-text">Leave blank to use the standard message in the chosen language above, or type a custom message. You can use {name}, {event}, {date}, {time}, {venue}. Sent once per person, only to residents with a mobile number, through the barangay phone.</div>
     </div>
   </div>
   <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">Save event</button><a class="btn btn-link" href="<%= ev.id ? '/events/' + ev.id : '/events' %>">Cancel</a></div>
 </form>
+<script>
+(() => {
+  const samples = <%- JSON.stringify(scanSamples) %>;
+  const sel = document.getElementById('scanSmsLang');
+  const ta = document.getElementById('scanSmsText');
+  if (sel && ta) sel.addEventListener('change', () => { ta.placeholder = samples[sel.value] || samples.en; });
+})();
+</script>
 <%- include('../partials/foot') %>

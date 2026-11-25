@@ -4,6 +4,7 @@
   const picked = String(f.sitio_ids || '').split(',').map(Number).filter(Boolean);
   const phTime = (d) => d ? new Date(d).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) : '—';
   const chanLabel = { sms: 'Text', email: 'Email', both: 'Text + email' };
+  const initialLang = f.greet_lang || settings.kp_lang || 'en';
 %>
 <div class="page-head">
   <div>
@@ -58,10 +59,10 @@
       <label class="form-label small mb-1">Message</label>
       <textarea class="form-control" name="body" rows="5" required maxlength="5000" id="schBody"><%= f.body || '' %></textarea>
       <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
-        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
+        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: <span id="schGreetPreview">"Good day, [name]. … Thank you."</span></span>
         <label class="mb-0 ms-auto">in</label>
-        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
-          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (f.greet_lang || settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
+        <select class="form-select form-select-sm py-0" name="greet_lang" id="schGreetLang" style="width:auto" aria-label="Greeting language">
+          <% [['en', 'English'], ['fil', 'Filipino'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= initialLang === k ? 'selected' : '' %>><%= l %></option><% }) %>
         </select>
       </div>
       <div class="form-text mb-2" id="schCount"></div>
@@ -133,16 +134,23 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  const greetSamples = {
+    en: '"Good day, [name]. … Thank you."',
+    fil: '"Magandang araw, [name]. … Salamat po."',
+    ceb: '"Maayong adlaw, [name]. … Salamat."',
+  };
   const sync = () => {
     const typed = $('schAudience').value === 'typed';
     $('schSitios').hidden = typed; $('schFilters').hidden = typed; $('schTyped').hidden = !typed;
     $('schSubject').hidden = $('schChannel').value === 'sms';
     const once = $('schFreq').value === 'once';
     $('schEnd').hidden = once; $('schStartLabel').textContent = once ? 'Date' : 'Starting';
+    const lang = $('schGreetLang').value;
+    $('schGreetPreview').textContent = greetSamples[lang] || greetSamples.en;
     const n = $('schBody').value.length;
     $('schCount').textContent = n ? n + ' characters' + ($('schChannel').value !== 'email' ? ' · about ' + Math.max(1, Math.ceil(n / 153)) + ' text(s) per person' : '') : '';
   };
-  ['schAudience', 'schChannel', 'schFreq', 'schBody'].forEach((id) => $(id).addEventListener('input', sync));
+  ['schAudience', 'schChannel', 'schFreq', 'schBody', 'schGreetLang'].forEach((id) => $(id).addEventListener('input', sync));
   sync();
 })();
 </script>

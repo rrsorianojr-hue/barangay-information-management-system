@@ -17,8 +17,8 @@
 </div>
 <% if (ev.description) { %><p class="text-muted"><%= ev.description %></p><% } %>
 <%
-  const evWhen = [ev.event_date ? fmtDate(ev.event_date) : '', ev.start_time || '', ev.venue ? 'sa ' + ev.venue : ''].filter(Boolean).join(', ');
-  const evMsg = `Paalala: ${ev.title}${evWhen ? ' - ' + evWhen : ''}. Inaanyayahan po ang lahat na dumalo. Dalhin ang inyong Barangay ID para sa attendance.`;
+  const evWhen = [ev.event_date ? fmtDate(ev.event_date) : '', ev.start_time || '', ev.venue ? 'at ' + ev.venue : ''].filter(Boolean).join(', ');
+  const evMsg = `Reminder: ${ev.title}${evWhen ? ' - ' + evWhen : ''}. Everyone is invited to attend. Please bring your Barangay ID for attendance.`;
 %>
 <% if (canMessage()) { %><%- include('../partials/sms-box', { title: 'Text a reminder to residents', message: evMsg, sitios, audienceOrgs, kind: 'event', ref: 'event:' + ev.id, back: '/events/' + ev.id }) %><% } %>
 

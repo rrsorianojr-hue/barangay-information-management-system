@@ -1,4 +1,12 @@
 <%- include('../partials/head') %>
+<%
+  const defLang = settings.default_lang || settings.kp_lang || 'en';
+  const greetSamples = {
+    en: 'Each one is greeted by name: "Good day, [name]. … Thank you."',
+    fil: 'Each one is greeted by name: "Magandang araw, [name]. … Salamat po."',
+    ceb: 'Each one is greeted by name: "Maayong adlaw, [name]. … Salamat."',
+  };
+%>
 <style>
   .nl-ai { background: #f5f9ff; border: 1px solid #dbeafe; border-radius: 8px; padding: 6px 8px; }
   .nl-ai .btn { font-size: 13px; }
@@ -75,12 +83,12 @@
               </div>
               <textarea class="form-control form-control-sm" name="sms_text" id="smsText" rows="4" data-no-ai></textarea>
               <div class="d-flex flex-wrap align-items-center gap-2 small mt-1">
-        <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i>Each one is greeted by name: "Magandang araw, [name]. … Salamat po."</span>
-        <label class="mb-0 ms-auto">in</label>
-        <select class="form-select form-select-sm py-0" name="greet_lang" style="width:auto" aria-label="Greeting language">
-          <% [['fil', 'Filipino'], ['en', 'English'], ['ceb', 'Cebuano']].forEach(([k, l]) => { %><option value="<%= k %>" <%= (settings.kp_lang || 'fil') === k ? 'selected' : '' %>><%= l %></option><% }) %>
-        </select>
-      </div>
+                <span class="text-muted"><i class="fa-solid fa-handshake me-1"></i><span id="nlGreetPreview"><%= greetSamples[defLang] || greetSamples.en %></span></span>
+                <label class="mb-0 ms-auto">in</label>
+                <select class="form-select form-select-sm py-0" name="greet_lang" id="nlGreetLang" style="width:auto" aria-label="Greeting language">
+                  <% [['en', 'English'], ['fil', 'Tagalog (Filipino)'], ['ceb', 'Bisaya (Cebuano)']].forEach(([k, l]) => { %><option value="<%= k %>" <%= defLang === k ? 'selected' : '' %>><%= l %></option><% }) %>
+                </select>
+              </div>
               <div class="small text-muted" id="smsCount"></div>
             </div>
             <label class="form-check">
@@ -323,6 +331,12 @@ document.addEventListener('DOMContentLoaded', function () {
   const ta = document.getElementById('smsText');
   const count = document.getElementById('smsCount');
   const form = document.getElementById('newsletterForm');
+  const langSel = document.getElementById('nlGreetLang');
+  const previewEl = document.getElementById('nlGreetPreview');
+  const samples = <%- JSON.stringify(greetSamples) %>;
+  if (langSel && previewEl) {
+    langSel.addEventListener('change', () => { previewEl.textContent = samples[langSel.value] || samples.en; });
+  }
   const show = () => { box.style.display = tick.checked ? '' : 'none'; };
   const counter = () => {
     const n = ta.value.length;

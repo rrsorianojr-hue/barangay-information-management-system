@@ -16,6 +16,7 @@ const eventFromBody = (b) => ({
   active: b.active === undefined ? true : !!b.active,
   // Text each attendee when their ID is scanned (or they are added by name).
   scan_sms: !!b.scan_sms,
+  scan_sms_lang: ['en', 'fil', 'ceb'].includes(b.scan_sms_lang) ? b.scan_sms_lang : null,
   scan_sms_text: String(b.scan_sms_text || '').trim().slice(0, 300) || null,
 });
 
@@ -26,7 +27,7 @@ router.get('/events', async (req, res) => {
 });
 
 router.get('/events/new', (req, res) => {
-  res.render('events/form', { title: 'New event', ev: { event_date: u.today(), active: true } });
+  res.render('events/form', { title: 'New event', ev: { event_date: u.today(), active: true }, SCAN_TEXTS: events.SCAN_TEXTS });
 });
 
 router.post('/events', async (req, res) => {
@@ -153,7 +154,7 @@ router.get('/events/:id', async (req, res, next) => {
 router.get('/events/:id/edit', async (req, res, next) => {
   const ev = await db.one('SELECT * FROM events WHERE id=$1', [u.toInt(req.params.id)]);
   if (!ev) return next();
-  res.render('events/form', { title: 'Edit event', ev });
+  res.render('events/form', { title: 'Edit event', ev, SCAN_TEXTS: events.SCAN_TEXTS });
 });
 
 router.post('/events/:id', async (req, res, next) => {

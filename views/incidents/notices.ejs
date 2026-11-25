@@ -11,7 +11,7 @@
   <div class="row g-3 mb-2">
     <div class="col-md-7">
       <label class="form-check"><input class="form-check-input" type="checkbox" name="kp_notify" value="1" <%= on ? 'checked' : '' %>> <span class="form-check-label fw-semibold">Send notices to both parties automatically</span>
-        <span class="d-block small text-muted">When a case is recorded (or a portal report is accepted), when a hearing is set or moved, and when the status changes. Printing a KP form sends nothing. One case can be switched off on its Edit page.</span></label>
+        <span class="d-block small text-muted">When a case is recorded (or a portal report is accepted), when a hearing is set or moved, and when the status changes. Printing a notice sends nothing. One case can be switched off on its Edit page.</span></label>
     </div>
     <div class="col-md-5">
       <label class="form-label small mb-0 fw-semibold">Barangay default language</label>
@@ -40,12 +40,12 @@
       <% }) %>
     </div>
   <% }) %>
-  <h2 class="h6 text-navy mt-4 mb-1">Notices for each KP form</h2>
-  <div class="small text-muted mb-2">Offered on the case page when that form is chosen, only to the people the form concerns. Open one form to change its wording.</div>
+  <h2 class="h6 text-navy mt-4 mb-1">Notices for each document / action</h2>
+  <div class="small text-muted mb-2">Offered on the case page when that document or action is chosen, only to the people it concerns. Open one item to change its wording.</div>
   <div class="accordion" id="kpFormAcc">
     <% Object.entries(kpForms).forEach(([key, f], ix) => { %>
       <div class="accordion-item">
-        <h3 class="accordion-header"><button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#acc<%= ix %>"><b class="me-1"><%= f.code %></b> <%= f.name %> <span class="text-muted ms-2">→ <%= f.who.map((w) => w === 'other' ? (f.otherLabel || 'others') : w).join(', ') %></span></button></h3>
+        <h3 class="accordion-header"><button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#acc<%= ix %>"><b><%= f.name %></b> <span class="text-muted ms-2">→ <%= f.who.map((w) => w === 'other' ? (f.otherLabel || 'others') : w).join(', ') %></span></button></h3>
         <div id="acc<%= ix %>" class="accordion-collapse collapse" data-bs-parent="#kpFormAcc">
           <div class="accordion-body row g-2">
             <% f.who.forEach((w) => { %>
@@ -59,7 +59,7 @@
   </div>
   <div class="d-flex flex-wrap gap-2 mt-3">
     <button class="btn btn-primary">Save <%= LANGS[lang] %> texts</button>
-    <button class="btn btn-outline-secondary" name="reset" value="1" onclick="return confirm('Use the standard <%= LANGS[lang] %> wording again for all six notices?')">Use standard <%= LANGS[lang] %> wording</button>
+    <button class="btn btn-outline-secondary" name="reset" value="1" onclick="return confirm('Use the standard <%= LANGS[lang] %> wording again for all notices?')">Use standard <%= LANGS[lang] %> wording</button>
   </div>
 </form>
 <script>

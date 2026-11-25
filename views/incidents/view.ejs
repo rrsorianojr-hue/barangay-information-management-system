@@ -153,7 +153,7 @@
           <% services.forEach((s) => { const F = kpForms[s.form] || { code: s.form, name: '' }; %>
             <div class="border rounded p-2 mb-2 small <%= s.status === 'pending' ? 'border-warning' : '' %>">
               <div class="d-flex justify-content-between gap-2">
-                <div><b><%= F.code %></b> <%= F.name %> → <%= s.served_to_name || s.served_to %></div>
+                <div><% if (F.code) { %><b><%= F.code %></b> <% } %><b><%= F.name %></b> → <%= s.served_to_name || s.served_to %></div>
                 <% if (s.status === 'pending') { %><span class="badge text-bg-warning">To serve</span><% } else { %><span class="badge <%= s.how === 'refused' ? 'text-bg-danger' : 'text-bg-success' %>"><%= kpHow[s.how] || s.how %></span><% } %>
               </div>
               <% if (s.status === 'pending') { %>
@@ -172,7 +172,7 @@
             <input type="hidden" name="service_id" id="svcId">
             <div class="row g-2">
               <div class="col-12"><select class="form-select form-select-sm" name="form" id="svcForm" required aria-label="Notice">
-                <% Object.entries(kpForms).filter(([, f]) => f.serve).forEach(([k, f]) => { %><option value="<%= k %>" data-to="<%= f.serveTo %>"><%= f.code %> — <%= f.name %></option><% }) %>
+                <% Object.entries(kpForms).filter(([, f]) => f.serve).forEach(([k, f]) => { %><option value="<%= k %>" data-to="<%= f.serveTo %>"><%= f.code ? f.code + ' — ' + f.name : f.name %></option><% }) %>
               </select></div>
               <div class="col-12"><select class="form-select form-select-sm" name="served_to" id="svcTo" aria-label="Served to">
                 <option value="respondent">To the respondent: <%= i.respondent || '—' %></option>
@@ -230,7 +230,7 @@
                   </select></div>
               <% }) %>
               <div class="col-12 d-flex flex-wrap align-items-center gap-2">
-                <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="notify" value="1"> Send KP 11 notice to them</label>
+                <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="notify" value="1"> Send Notice to Chosen Pangkat Member to them</label>
                 <button class="btn btn-sm btn-primary ms-auto">Save Pangkat</button>
               </div>
             </form>
@@ -278,7 +278,13 @@
         <div class="tab-pane fade" id="tab-message" role="tabpanel">
           <%
             const kpWhen = [i.hearing_date ? fmtDate(i.hearing_date) : '[date]', i.hearing_time || '[time]'].join(', ');
-            const kpMsg = `Paalala sa Kaso Blg. ${i.case_no || ''}: may pagdinig (hearing) sa ${kpWhen} sa Barangay Hall. Mangyaring dumalo. Salamat.`;
+            const kpVenue = i.hearing_venue || 'Barangay Hall';
+            const kpMsgByLang = {
+              en: `Reminder regarding Case No. ${i.case_no || ''}: a hearing is scheduled on ${kpWhen} at ${kpVenue}. Please attend.`,
+              fil: `Paalala sa Kaso Blg. ${i.case_no || ''}: may pagdinig (hearing) sa ${kpWhen} sa ${kpVenue}. Mangyaring dumalo.`,
+              ceb: `Pahinumdom bahin sa Kaso No. ${i.case_no || ''}: adunay hearing sa ${kpWhen} sa ${kpVenue}. Palihug tambong.`,
+            };
+            const kpMsg = kpMsgByLang[noticeLang] || kpMsgByLang.en;
           %>
           <% if (canMessage()) { %><%- include('../partials/sms-box', { title: 'Message the parties', message: kpMsg, numbers: locals.partyNumbers || '', emails: locals.partyEmails || '', kind: 'kp', ref: 'incident:' + i.id, back: '/incidents/' + i.id }) %><% } else { %><div class="small text-muted">You don't have the messaging permission.</div><% } %>
         </div>
@@ -328,6 +334,11 @@
     const NAMES = <%- JSON.stringify({ complainant: i.complainant || 'Complainant', respondent: i.respondent || 'Respondent' }) %>;
     const PANGKAT = <%- JSON.stringify([pangkat.ids.chair, pangkat.ids.secretary, pangkat.ids.member].filter(Boolean).map((rid) => { const p = roster.find((x) => x.resident_id === rid); return p ? { id: rid, name: p.name } : null; }).filter(Boolean)) %>;
     const WITNESSES = <%- JSON.stringify(witnessOptions.map((r) => [r.id, [r.last_name, r.first_name].filter(Boolean).join(', ')])) %>;
+    const GREET_NOTES = {
+      en: 'Each text starts with "Good day, [name]." and ends with "Thank you."',
+      fil: 'Each text starts with "Magandang araw, [name]." and ends with "Salamat po."',
+      ceb: 'Each text starts with "Maayong adlaw, [name]." and ends with "Salamat."',
+    };
     const body = document.getElementById('kpNoticeBody');
     const esc = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     function otherBlock(f, key) {
@@ -341,8 +352,9 @@
       updateAction();
       const key = select.value;
       const f = FORMS[key];
+      const formLabel = f ? [f.code, f.name].filter(Boolean).join(' ') : 'this form';
       document.getElementById('kpNoticeForm').value = key;
-      document.getElementById('kpNoticeTitle').textContent = f ? `${f.code} ${f.name}` : 'this form';
+      document.getElementById('kpNoticeTitle').textContent = formLabel;
       document.querySelectorAll('.kp-hearing-field').forEach((el) => { el.hidden = !(f && f.hearing); });
       if (!f) { body.innerHTML = '<span class="text-muted">This form does not send a notice.</span>'; return; }
       const others = ['complainant', 'respondent'].filter((s) => !f.who.includes(s));
@@ -351,7 +363,8 @@
             <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="send_${w}" value="1"> Also inform the ${w}: ${esc(NAMES[w])} <span class="text-muted">(only if needed)</span>${KNOWN[w] ? '' : ' <span class="text-danger">(no phone or email)</span>'}</label>
             <a href="#" class="small text-nowrap" data-edit="${w}">Edit message</a>
           </div>
-          <textarea class="form-control form-control-sm mt-1" name="text_${w}" rows="2" maxlength="600" hidden data-no-ai>${esc((INFORM[langSel.value] || INFORM.fil).replace('{form}', `${f.code} ${f.name}`))}</textarea></div>`).join('');
+          <textarea class="form-control form-control-sm mt-1" name="text_${w}" rows="2" maxlength="600" hidden data-no-ai>${esc((INFORM[langSel.value] || INFORM.en).replace('{form}', formLabel))}</textarea></div>`).join('');
+      const greetNote = GREET_NOTES[langSel.value] || GREET_NOTES.en;
       body.innerHTML = f.who.map((w) => {
         const label = w === 'other' ? (f.otherLabel || 'Others') + 's' : `${w[0].toUpperCase() + w.slice(1)}: ${NAMES[w]}`;
         const known = w === 'other' || KNOWN[w];
@@ -362,7 +375,7 @@
           </div>
           ${w === 'other' ? otherBlock(f, key) : ''}
           <textarea class="form-control form-control-sm mt-1" name="text_${w}" rows="3" maxlength="600" hidden data-no-ai>${esc(TEXTS[key][w])}</textarea></div>`;
-      }).join('') + informHtml + '<div class="text-muted mb-1">Each text starts with "Magandang araw, [name]." and ends with "Salamat po." (in the chosen language).</div>';
+      }).join('') + informHtml + `<div class="text-muted mb-1">${esc(greetNote)}</div>`;
       body.querySelectorAll('[data-edit]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const t = body.querySelector(`[name="text_${a.dataset.edit}"]`); t.hidden = !t.hidden; a.textContent = t.hidden ? 'Edit message' : 'Hide message'; }));
       const add = body.querySelector('[data-add-resident]');
       if (add) add.addEventListener('change', () => {
