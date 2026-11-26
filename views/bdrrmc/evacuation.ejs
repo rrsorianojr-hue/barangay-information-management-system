@@ -13,15 +13,45 @@
   <div class="col-6 col-md-3"><div class="card p-3 text-center border-success"><div class="fs-2 fw-bold text-success"><%= totals.reliefPacks %></div><div class="small text-muted">Relief Packs Needed</div></div></div>
 </div>
 <div class="row g-3 mb-4">
-  <div class="col-lg-6"><div class="card p-3 h-100 border-primary"><h2 class="h6 fw-semibold mb-2">Scan Barangay ID QR or Search Evacuee</h2>
-    <form method="post" action="/bdrrmc/evacuation/checkin" class="row g-2">
-      <div class="col-md-8"><input type="text" name="code" class="form-control" placeholder="Scan QR or type ID / Name..." autofocus required></div>
-      <div class="col-md-4"><input type="number" name="headcount" class="form-control" value="1" min="1" max="30"></div>
-      <div class="col-md-8"><input type="text" name="evacuation_center" class="form-control" value="<%= activeDisaster.evacuation_center %>"></div>
-      <div class="col-md-4"><button type="submit" class="btn btn-primary w-100">Check In</button></div>
+  <div class="col-lg-7"><div class="card p-3 h-100 border-primary">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h2 class="h6 fw-semibold mb-0"><i class="fa-solid fa-qrcode me-1 text-primary"></i>QR Scan, Roster Search, or Walk-In / Visitor</h2>
+      <div class="d-flex gap-1">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="evacStartCam"><i class="fa-solid fa-camera me-1"></i>Scan QR</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="evacStopCam" style="display:none">Stop</button>
+      </div>
+    </div>
+    <div id="evacQrBox" style="display:none;max-width:360px;margin:0 auto 10px;border-radius:10px;overflow:hidden;background:#000"></div>
+    <form method="post" action="/bdrrmc/evacuation/checkin" id="evacForm" class="row g-2">
+      <input type="hidden" name="resident_id" id="evacResidentId" value="">
+      <div class="col-md-8">
+        <label class="form-label small mb-1">Resident Name, Barangay ID, or Visitor Name</label>
+        <input type="text" name="code" id="evacCodeInput" list="evacRosterList" class="form-control" placeholder="Type name to search roster or enter visitor..." autocomplete="off" autofocus required>
+        <datalist id="evacRosterList"></datalist>
+      </div>
+      <div class="col-md-4"><label class="form-label small mb-1">Family / Group Size</label><input type="number" name="headcount" class="form-control" value="1" min="1" max="30"></div>
+      <div class="col-12" id="evacMatchBanner" style="display:none"></div>
+      <div class="col-12" id="evacVisitorFields" style="display:none">
+        <div class="p-2 rounded border bg-light row g-2">
+          <div class="col-md-6"><label class="form-label small mb-1">Sitio / Visitor Origin</label>
+            <input type="text" name="sitio_name" id="evacSitioInput" list="evacSitioOptions" class="form-control form-control-sm" value="Visitor / Walk-in">
+            <datalist id="evacSitioOptions"><option value="Visitor / Walk-in"><% (locals.sitios||[]).forEach(s=>{ %><option value="<%= s.name %>"><% }) %></datalist>
+          </div>
+          <div class="col-md-6"><label class="form-label small mb-1">Priority Tags (Optional)</label>
+            <div class="d-flex flex-wrap gap-2 pt-1 small">
+              <label><input type="checkbox" name="visitor_tags" value="Senior"> Senior</label>
+              <label><input type="checkbox" name="visitor_tags" value="PWD"> PWD</label>
+              <label><input type="checkbox" name="visitor_tags" value="Pregnant"> Pregnant</label>
+              <label><input type="checkbox" name="visitor_tags" value="Infant"> Infant</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-8"><label class="form-label small mb-1">Evacuation Center</label><input type="text" name="evacuation_center" class="form-control" value="<%= activeDisaster.evacuation_center %>"></div>
+      <div class="col-md-4 d-flex align-items-end"><button type="submit" class="btn btn-primary w-100"><i class="fa-solid fa-check me-1"></i>Check In</button></div>
     </form>
   </div></div>
-  <div class="col-lg-6"><div class="card p-3 h-100"><h2 class="h6 fw-semibold mb-2">Relief Packs Needed per Sitio</h2>
+  <div class="col-lg-5"><div class="card p-3 h-100"><h2 class="h6 fw-semibold mb-2">Relief Packs Needed per Sitio</h2>
     <table class="table table-sm mb-0"><thead><tr><th>Sitio</th><th class="text-end">Evacuees</th><th class="text-end">Families</th><th class="text-end">Packs</th></tr></thead>
     <tbody><% sitioStats.forEach(s => { %><tr><td><%= s.sitio %></td><td class="text-end"><%= s.evacuees %></td><td class="text-end"><%= s.families %></td><td class="text-end fw-bold text-success"><%= s.reliefPacks %></td></tr><% }) %>
     <% if (!sitioStats.length) { %><tr><td colspan="4" class="text-muted text-center">No evacuees yet.</td></tr><% } %></tbody></table>
@@ -29,9 +59,49 @@
 </div>
 <div class="card"><div class="card-header fw-semibold">Checked-In Evacuees (<%= evacuees.length %>)</div>
   <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Evacuee</th><th>Sitio / HH</th><th>Tags</th><th>Count</th><th>Center</th><th></th></tr></thead>
-    <tbody><% evacuees.forEach(e => { %><tr><td class="fw-semibold"><%= e.full_name %></td><td><%= e.sitio_name || '—' %> <%= e.household_no ? '(#' + e.household_no + ')' : '' %></td><td><%= e.vulnerability_tags || '—' %></td><td><%= e.headcount %></td><td><%= e.evacuation_center %></td><td class="text-end"><form method="post" action="/bdrrmc/evacuation/<%= e.id %>/checkout" class="d-inline"><button class="btn btn-sm btn-outline-secondary">Check Out</button></form></td></tr><% }) %>
-    <% if (!evacuees.length) { %><tr><td colspan="6" class="text-center text-muted py-3">No active evacuees.</td></tr><% } %></tbody>
+    <thead><tr><th>Evacuee</th><th>Type</th><th>Sitio / HH</th><th>Tags</th><th>Count</th><th>Center</th><th></th></tr></thead>
+    <tbody><% evacuees.forEach(e => { %><tr><td class="fw-semibold"><% if (e.resident_id) { %><a href="/residents/<%= e.resident_id %>"><%= e.full_name %></a><% } else { %><%= e.full_name %><% } %></td><td><%- e.resident_id ? '<span class="badge text-bg-primary">Resident</span>' : '<span class="badge text-bg-secondary">Visitor / Walk-in</span>' %></td><td><%= e.sitio_name || '—' %> <%= e.household_no ? '(#' + e.household_no + ')' : '' %></td><td><%= e.vulnerability_tags || '—' %></td><td><%= e.headcount %></td><td><%= e.evacuation_center %></td><td class="text-end"><form method="post" action="/bdrrmc/evacuation/<%= e.id %>/checkout" class="d-inline"><button class="btn btn-sm btn-outline-secondary">Check Out</button></form></td></tr><% }) %>
+    <% if (!evacuees.length) { %><tr><td colspan="7" class="text-center text-muted py-3">No active evacuees.</td></tr><% } %></tbody>
   </table></div>
 </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  const roster = <%- JSON.stringify(locals.residentsJson || []) %>;
+  const inp = document.getElementById("evacCodeInput"), rid = document.getElementById("evacResidentId"), dl = document.getElementById("evacRosterList");
+  const banner = document.getElementById("evacMatchBanner"), visBox = document.getElementById("evacVisitorFields");
+  dl.innerHTML = roster.map(r => `<option value="${r.label} #${r.id}">${r.sitio}${r.hh ? " · HH #" + r.hh : ""}${r.bid ? " · " + r.bid : ""}</option>`).join("");
+  function syncMatch() {
+    const val = (inp.value || "").trim(), m = /#(\d+)$/.exec(val), low = val.toLowerCase();
+    const hit = m ? roster.find(r => String(r.id) === m[1]) : roster.find(r => r.name.toLowerCase() === low || r.label.toLowerCase() === low || (r.bid && r.bid.toLowerCase() === low));
+    if (hit) {
+      rid.value = hit.id; visBox.style.display = "none"; banner.style.display = "block";
+      banner.innerHTML = `<div class="alert alert-success py-1 px-2 mb-0 small"><strong>Linked Resident:</strong> ${hit.name} · ${hit.sitio}${hit.hh ? " (HH #" + hit.hh + ")" : ""}${hit.tags.length ? " · <span class='badge text-bg-warning'>" + hit.tags.join(", ") + "</span>" : ""}</div>`;
+    } else if (val.length > 1) {
+      rid.value = ""; banner.style.display = "none"; visBox.style.display = "block";
+    } else {
+      rid.value = ""; banner.style.display = "none"; visBox.style.display = "none";
+    }
+  }
+  inp.addEventListener("input", syncMatch); inp.addEventListener("change", syncMatch);
+  let qr = null;
+  const startBtn = document.getElementById("evacStartCam"), stopBtn = document.getElementById("evacStopCam"), box = document.getElementById("evacQrBox");
+  startBtn.addEventListener("click", async () => {
+    if (!window.Html5Qrcode) return alert("QR library still loading, try again.");
+    box.style.display = "block"; startBtn.style.display = "none"; stopBtn.style.display = "inline-block";
+    qr = new Html5Qrcode("evacQrBox");
+    try {
+      await qr.start({ facingMode: "environment" }, { fps: 10, qrbox: 220 }, async (txt) => {
+        inp.value = txt; syncMatch();
+        try { await qr.stop(); } catch (_) {}
+        document.getElementById("evacForm").submit();
+      });
+    } catch (e) { box.style.display = "none"; startBtn.style.display = "inline-block"; stopBtn.style.display = "none"; alert("Camera unavailable: " + e); }
+  });
+  stopBtn.addEventListener("click", async () => {
+    if (qr) { try { await qr.stop(); } catch (_) {} }
+    box.style.display = "none"; startBtn.style.display = "inline-block"; stopBtn.style.display = "none";
+  });
+})();
+</script>
 <%- include('../partials/foot') %>

@@ -80,7 +80,7 @@ router.post('/bdrrmc/sms-alert', async (req, res) => {
 router.get('/bdrrmc/evacuation', async (req, res) => {
   let activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
   if (!activeDisaster) activeDisaster = await db.ins('disaster_events', { title: 'BDRRMC Evacuation Operations', alert_level: 'Active Monitoring', evacuation_center: 'Mandaug Elementary School', status: 'active', created_by: req.user.id });
-  const evacuees = await db.q(`SELECT e.*, r.barangay_id_no, r.phone FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC`, [activeDisaster.id]);
+  const evacuees = await db.q('SELECT e.*, r.barangay_id_no, r.phone FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC', [activeDisaster.id]);
   const bySitioMap = new Map(), familiesSet = new Set();
   let totalHeadcount = 0, vulnerableCount = 0;
   for (const ev of evacuees) {
@@ -90,21 +90,39 @@ router.get('/bdrrmc/evacuation', async (req, res) => {
     const entry = bySitioMap.get(sitio); entry.evacuees += hc; entry.families.add(famKey); if (ev.vulnerability_tags) entry.vulnerable++;
   }
   const sitioStats = [...bySitioMap.values()].map((s) => ({ sitio: s.sitio, evacuees: s.evacuees, families: s.families.size, vulnerable: s.vulnerable, reliefPacks: s.families.size })).sort((a, b) => b.evacuees - a.evacuees);
-  res.render('bdrrmc/evacuation', { title: 'Evacuation Center QR Check-In', activeDisaster, evacuees, sitioStats, totals: { evacuees: totalHeadcount, families: familiesSet.size, vulnerable: vulnerableCount, reliefPacks: familiesSet.size } });
+  const [sitios, rosterList] = await Promise.all([
+    db.q('SELECT id, name FROM sitios ORDER BY name'),
+    db.q("SELECT r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.barangay_id_no, r.is_pwd, COALESCE(r.is_pregnant,false) AS is_pregnant, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id WHERE r.status='active' ORDER BY r.last_name ASC, r.first_name ASC LIMIT 5000"),
+  ]);
+  const residentsJson = rosterList.map((r) => {
+    const tags = [];
+    if (r.age !== null && r.age >= 60) tags.push('Senior');
+    if (r.is_pwd) tags.push('PWD');
+    if (r.is_pregnant) tags.push('Pregnant');
+    if (r.age !== null && r.age <= 2) tags.push('Infant');
+    return { id: r.id, name: u.fullName(r), label: [r.last_name, r.first_name].filter(Boolean).join(', ') + (r.suffix ? ' ' + r.suffix : ''), bid: r.barangay_id_no || '', sitio: r.sitio_name, hh: r.household_no || '', tags };
+  });
+  res.render('bdrrmc/evacuation', { title: 'Evacuation Center QR Check-In', sitios, residentsJson, activeDisaster, evacuees, sitioStats, totals: { evacuees: totalHeadcount, families: familiesSet.size, vulnerable: vulnerableCount, reliefPacks: familiesSet.size } });
 });
 router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
   const active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
   if (!active) return res.redirect('/bdrrmc/evacuation');
   let raw = u.clean(req.body.code, 300);
+  const resId = u.toInt(req.body.resident_id) || 0;
   const center = u.clean(req.body.evacuation_center, 140) || active.evacuation_center || 'Mandaug Elementary School';
   const headcount = Math.max(1, Math.min(30, u.toInt(req.body.headcount) || 1));
-  if (!raw) { u.flash(req, 'danger', 'Scan a QR ID or enter a name.'); return res.redirect('/bdrrmc/evacuation'); }
+  if (!raw && !resId) { u.flash(req, 'danger', 'Scan a QR ID, pick a resident, or enter a visitor name.'); return res.redirect('/bdrrmc/evacuation'); }
   const m = raw.match(/[?&]no=([^&]+)/i) || raw.match(/\/verify\/([^/?#]+)/i);
   if (m) { try { raw = decodeURIComponent(m[1]).trim(); } catch (_) { raw = m[1].trim(); } }
-  const resident = await db.one(`SELECT r.*, COALESCE(s.name, r.purok, 'Unassigned') AS sitio_name, h.household_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id WHERE r.status='active' AND (lower(COALESCE(r.barangay_id_no,''))=lower($1) OR r.id::text=$1 OR lower(r.first_name||' '||r.last_name)=lower($1) OR lower(r.last_name||', '||r.first_name)=lower($1)) LIMIT 1`, [raw]);
+  const idTag = raw.match(/#(\d+)$/);
+  const lookupId = resId || (idTag ? u.toInt(idTag[1]) : 0);
+  const cleanName = raw.replace(/\s*#\d+$/, '').trim();
+  const resident = lookupId
+    ? await db.one("SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id WHERE r.id=$1", [lookupId])
+    : await db.one("SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id WHERE r.status='active' AND (lower(COALESCE(r.barangay_id_no,''))=lower($1) OR lower(r.first_name||' '||r.last_name)=lower($1) OR lower(r.last_name||', '||r.first_name)=lower($1)) LIMIT 1", [cleanName]);
   if (resident) {
     if (await db.one('SELECT id FROM disaster_evacuations WHERE disaster_id=$1 AND resident_id=$2 AND checked_out_at IS NULL', [active.id, resident.id])) {
-      u.flash(req, 'warning', `${u.fullName(resident)} is already checked in.`); return res.redirect('/bdrrmc/evacuation');
+      u.flash(req, 'warning', u.fullName(resident) + ' is already checked in.'); return res.redirect('/bdrrmc/evacuation');
     }
     const tags = [];
     if (resident.age !== null && resident.age >= 60) tags.push('Senior');
@@ -112,10 +130,13 @@ router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
     if (resident.is_pregnant) tags.push('Pregnant');
     if (resident.age !== null && resident.age <= 2) tags.push('Infant');
     await db.ins('disaster_evacuations', { disaster_id: active.id, resident_id: resident.id, full_name: u.fullName(resident), sitio_name: resident.sitio_name, household_no: resident.household_no || null, vulnerability_tags: tags.join(', ') || null, headcount, evacuation_center: center, checked_in_by: req.user.id });
-    u.flash(req, 'success', `Checked in: ${u.fullName(resident)} (${resident.sitio_name}).`);
-  } else {
-    await db.ins('disaster_evacuations', { disaster_id: active.id, full_name: raw, sitio_name: u.clean(req.body.sitio_name, 80) || 'Walk-in', headcount, evacuation_center: center, checked_in_by: req.user.id });
-    u.flash(req, 'info', `Checked in walk-in: ${raw} (${headcount}).`);
+    u.flash(req, 'success', `Checked in resident: ${u.fullName(resident)} (${resident.sitio_name}).`);
+  }
+  else {
+    const vTags = [].concat(req.body.visitor_tags || []).map((t) => u.clean(t, 30)).filter(Boolean).join(', ') || null;
+    const sitio = u.clean(req.body.sitio_name, 80) || 'Visitor / Walk-in';
+    await db.ins('disaster_evacuations', { disaster_id: active.id, full_name: cleanName, sitio_name: sitio, vulnerability_tags: vTags, headcount, evacuation_center: center, checked_in_by: req.user.id });
+    u.flash(req, 'info', `Checked in walk-in/visitor: ${cleanName} (${sitio}, ${headcount} pax).`);
   }
   res.redirect('/bdrrmc/evacuation');
 });
