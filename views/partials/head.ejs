@@ -131,7 +131,7 @@
 </script>
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
-  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'documents', '/templates': 'documents', '/forms-library': 'documents', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
+  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'documents', '/templates': 'documents', '/forms-library': 'documents', '/print-report/periodic': 'printing', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
   const navOk = (href) => !NAV_MODULE[href] || canViewModule(NAV_MODULE[href]);
   const sections = [
     ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
@@ -139,6 +139,7 @@
     ['Services', [['/documents', 'fa-file-lines', 'Issued documents'], ['/forms-library', 'fa-folder-tree', 'Forms & Templates'], ['/requests', 'fa-inbox', 'Online requests']]],
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],
     ['Operations', [
+      ['/print-report/periodic', 'fa-chart-column', 'Periodic Reports'],
       ['/offline-app', 'fa-mobile-screen-button', 'Offline Field App'],
       ...(canMessage() ? [['/messages/scheduled', 'fa-clock', 'Scheduled messages']] : []),
       ...(canAccessSensitiveModule('health') ? [['/health', 'fa-heart-pulse', 'Health & disease cases']] : []),
