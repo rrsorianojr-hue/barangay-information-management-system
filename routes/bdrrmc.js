@@ -77,7 +77,7 @@ router.post('/bdrrmc/sms-alert', async (req, res) => {
   u.flash(req, 'success', `Emergency SMS queued for ${phones.length} vulnerable contact(s).`);
   res.redirect('/bdrrmc' + (sitioId ? `?sitio_id=${sitioId}` : ''));
 });
-const EVAC_COLS = 'ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false';
+const EVAC_COLS = 'ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false; ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT;';
 const EVAC_RES = "SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, h.head_name, COALESCE(f.family_hh_no,h.household_no) AS fam_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id";
 function getTags(r) { const t = []; if (r.age !== null && r.age >= 60) t.push('Senior'); if (r.is_pwd) t.push('PWD'); if (r.is_pregnant) t.push('Pregnant'); if (r.age !== null && r.age <= 2) t.push('Infant'); return t; }
 router.get('/bdrrmc/evacuation', async (req, res) => {
