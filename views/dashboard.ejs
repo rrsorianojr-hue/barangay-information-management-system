@@ -12,6 +12,7 @@
   }
   const canView = (key) => { if (isAdmin || permObj === null) return true; const entry = permObj[key]; return !!(entry && (entry.view || entry.edit || entry.print)); };
   const canHealth = canView('health');
+  const unreadCount = Number((locals.actionQueue && actionQueue.unreadInbox) || locals.inboxUnread || 0);
 %>
 <div class="page-head">
   <div>
@@ -19,9 +20,29 @@
     <span class="text-muted">Welcome, <%= user.full_name || user.username %> <span class="badge text-bg-light text-dark border ms-1"><%= roleTitle %></span> · <%= fmtDate(new Date()) %></span>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <% if (canView('events')) { %><a href="/events" class="btn btn-sm btn-primary"><i class="fa-solid fa-calendar-check me-1"></i>Events &amp; Attendance</a><a href="/events/scan" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-qrcode me-1"></i>Scan attendance</a><% } %>
-    <% if (isAdmin) { %><a href="/newsletter" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-envelope-open-text me-1"></i>Send Newsletter</a><% } %>
-    <% if (canHealth) { %><a href="/health" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-heart-pulse me-1"></i>Confidential Health Registry</a><% } %>
+    <a href="/events/scan" class="btn btn-sm btn-primary"><i class="fa-solid fa-qrcode me-1"></i>Scan</a>
+    <a href="/inbox" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-inbox me-1"></i>Inbox<% if (unreadCount) { %> <span class="badge text-bg-danger ms-1"><%= unreadCount %></span><% } %></a>
+    <div class="btn-group">
+      <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-print me-1"></i>Print Data</button>
+      <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <li><a class="dropdown-item" href="javascript:window.print()"><i class="fa-solid fa-desktop me-2 text-primary"></i>Print Current Dashboard</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="/print-report/periodic"><i class="fa-solid fa-chart-column me-2 text-success"></i>Periodic AI Accomplishment Report</a></li>
+        <li><a class="dropdown-item" href="/residents?print=1"><i class="fa-solid fa-users me-2 text-primary"></i>Residents Master Roster</a></li>
+        <li><a class="dropdown-item" href="/sitios/all?view=heads&print=1"><i class="fa-solid fa-house-user me-2 text-primary"></i>Households &amp; Families List</a></li>
+        <li><a class="dropdown-item" href="/bdrrmc/print" target="_blank"><i class="fa-solid fa-kit-medical me-2 text-danger"></i>BDRRMC Priority Rescue Roster</a></li>
+        <li><a class="dropdown-item" href="/bdrrmc/evacuation/print" target="_blank"><i class="fa-solid fa-house-flood-water me-2 text-danger"></i>Evacuation Center Master Log</a></li>
+        <li><a class="dropdown-item" href="/documents"><i class="fa-solid fa-file-lines me-2 text-warning"></i>Certificates &amp; Clearances</a></li>
+        <li><a class="dropdown-item" href="/incidents"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>KP Blotter &amp; Incidents</a></li>
+      </ul>
+    </div>
+  </div>
+</div>
+ Center Master Log</a></li>
+        <li><a class="dropdown-item" href="/documents"><i class="fa-solid fa-file-lines me-2 text-warning"></i>Certificates &amp; Clearances</a></li>
+        <li><a class="dropdown-item" href="/incidents"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>KP Blotter &amp; Incidents</a></li>
+      </ul>
+    </div>
   </div>
 </div>
 <% if (locals.unnumbered && unnumbered.length) { %>
@@ -34,7 +55,7 @@
 <%
   const allCards = [
     { key: 'residents', href: '/residents', icon: 'fa-users', num: Number(stats.residents || 0).toLocaleString('en-PH'), label: 'Active residents', tone: 'primary' },
-    { key: 'households', href: '/households', icon: 'fa-house-user', num: `${Number(stats.households || 0).toLocaleString('en-PH')} <span class="fs-6 fw-normal text-muted">/ ${Number(stats.families || 0).toLocaleString('en-PH')} fam</span>`, label: 'Households & Families', tone: 'primary', html: true },
+    { key: 'households', href: '/households', icon: 'fa-house-user', num: `${Number(stats.households || 0).toLocaleString('en-PH')} <span class="fs-6 fw-normal text-muted">/ ${Number(stats.families || 0).toLocaleString('en-PH')} fam</span>`, label: 'Households & Families', tone: 'primary' },
     { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: Number(stats.pendingCerts || 0).toLocaleString('en-PH'), label: 'Pending certification requests', tone: 'warning' },
     { key: 'permits', href: '/permits?status=pending', icon: 'fa-file-signature', num: Number(stats.pendingPermits || 0).toLocaleString('en-PH'), label: 'Pending permit applications', tone: 'warning' },
     { key: 'incidents', href: '/incidents', icon: 'fa-scale-balanced', num: Number(stats.openIncidents || 0).toLocaleString('en-PH'), label: 'Unsettled incidents', tone: 'danger' },
@@ -46,58 +67,28 @@
 %>
 <% if (visibleCards.length) { %>
   <div class="row g-3 mb-4">
-    <% visibleCards.forEach(c => { %>
-      <div class="col-6 col-lg-3">
-        <a href="<%= c.href %>" class="card stat stat-<%= c.tone %> d-block h-100">
-          <div class="d-flex justify-content-between align-items-start">
-            <div class="num"><%- c.html ? c.num : c.num %></div>
-            <span class="stat-icon"><i class="fa-solid <%= c.icon %>"></i></span>
-          </div>
-          <div class="lbl"><%= c.label %></div>
-        </a>
-      </div>
-    <% }) %>
+    <% visibleCards.forEach(c => { %><div class="col-6 col-lg-3"><a href="<%= c.href %>" class="card stat stat-<%= c.tone %> d-block h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%- c.num %></div><span class="stat-icon"><i class="fa-solid <%= c.icon %>"></i></span></div><div class="lbl"><%= c.label %></div></a></div><% }) %>
   </div>
 <% } %>
-<%- include('partials/dashboard-exec') %>
 <div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="chart-card h-100">
+      <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
+      <div style="position:relative; height:240px;"><canvas id="ageChart" aria-label="Residents by age group"></canvas></div>
+    </div>
+  </div>
   <div class="col-lg-7">
-    <div class="card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h6 mb-0"><i class="fa-solid fa-map-pin me-2 text-primary"></i>Per sitio breakdown</h2>
-        <a class="small" href="/sitios">Manage sitios</a>
+    <div class="chart-card h-100">
+      <div class="chart-card-head d-flex justify-content-between align-items-center">
+        <h3 class="mb-0"><i class="fa-solid fa-people-group me-2"></i>Organizations and associations</h3>
+        <% if (isAdmin) { %><a class="small" href="/resident-fields">Manage</a><% } %>
       </div>
-      <table class="table table-sm mb-0">
-        <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Families</th><th class="text-end">Residents</th></tr></thead>
-        <tbody>
-          <% sitios.forEach(s => { %>
-            <tr>
-              <td><a href="/sitios/<%= s.id %>"><%= s.name %></a></td>
-              <td class="text-end"><a href="/sitios/<%= s.id %>?view=heads"><%= s.households %></a></td>
-              <td class="text-end"><a href="/sitios/<%= s.id %>?view=families"><%= s.families %></a></td>
-              <td class="text-end fw-semibold"><a href="/sitios/<%= s.id %>?view=residents"><%= s.residents %></a></td>
-            </tr>
-          <% }) %>
-          <% if (!sitios.length) { %><tr><td colspan="4" class="text-muted">No sitios yet. <a href="/sitios">Add sitios</a>.</td></tr><% } %>
-        </tbody>
-      </table>
-    </div>
-  </div>
-  <div class="col-lg-5">
-    <div class="chart-card h-100">
-      <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
-      <div style="position:relative; height:240px;"><canvas id="ageChart" aria-label="Residents by age group"></canvas></div>
+      <% const orgs = locals.orgStats || []; %>
+      <% if (orgs.length) { %><div style="position:relative; height:240px;"><canvas id="orgChart" aria-label="Members per organization"></canvas></div><% } else { %><p class="text-muted small mt-2 mb-0">No organizations added yet.</p><% } %>
     </div>
   </div>
 </div>
-  <div class="col-lg-5">
-    <div class="chart-card h-100">
-      <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
-      <div style="position:relative; height:240px;"><canvas id="ageChart" aria-label="Residents by age group"></canvas></div>
-    </div>
-  </div>
-</div>
-<div class="row g-3">
+<div class="row g-3 mb-4">
   <div class="col-lg-5">
     <div class="chart-card h-100">
       <div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Sex and sectors</h3></div>
@@ -114,20 +105,22 @@
   <div class="col-lg-7">
     <div class="chart-card h-100">
       <div class="chart-card-head d-flex justify-content-between align-items-center">
-        <h3 class="mb-0"><i class="fa-solid fa-peso-sign me-2"></i>Monthly collections (₱)</h3>
-        <a class="small" href="/documents">Documents</a>
+        <h3 class="mb-0"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>Top incident categories</h3>
+        <a class="small" href="/incidents">View blotter</a>
       </div>
-      <div style="position:relative; height:240px;"><canvas id="revenueChart" aria-label="Monthly collections"></canvas></div>
+      <div style="position:relative; height:240px;"><canvas id="incidentCatChart" aria-label="Top incident categories"></canvas></div>
     </div>
   </div>
 </div>
+<%- include('partials/dashboard-exec') %>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
   (function () {
     if (typeof Chart === 'undefined') return;
-    const NAVY = '#0b2a5b', GOLD = '#d4a017', INK = '#475569';
+    const NAVY = '#0b2a5b', GOLD = '#d4a017', INK = '#475569', GRID = '#e8edf5';
     Chart.defaults.font.family = "'Source Sans 3', system-ui, sans-serif";
     Chart.defaults.color = INK;
+    const hbar = { x: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { precision: 0 } }, y: { grid: { display: false }, border: { display: false } } };
     const ages = <%- JSON.stringify([stats.children || 0, stats.youth || 0, stats.adults || 0, stats.seniors || 0]) %>;
     const total = ages.reduce((a, b) => a + b, 0);
     const ageCtx = document.getElementById('ageChart');
@@ -139,14 +132,15 @@
         plugins: [{ id: 'centerTotal', afterDraw(chart) { const { ctx, chartArea } = chart, x = (chartArea.left + chartArea.right) / 2, y = (chartArea.top + chartArea.bottom) / 2; ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = NAVY; ctx.font = "700 24px 'Source Sans 3', sans-serif"; ctx.fillText(total.toLocaleString(), x, y + 4); ctx.fillStyle = INK; ctx.font = "500 12px 'Source Sans 3', sans-serif"; ctx.fillText('with birthdate', x, y + 20); ctx.restore(); } }]
       });
     }
-    const ex = <%- JSON.stringify(locals.execCharts || { monthlyRev: [] }) %>;
-    const revCtx = document.getElementById('revenueChart');
-    if (revCtx && ex.monthlyRev && ex.monthlyRev.length) {
-      new Chart(revCtx, {
-        type: 'bar',
-        data: { labels: ex.monthlyRev.map(r => r.label), datasets: [{ label: 'Certificates', data: ex.monthlyRev.map(r => r.docs), backgroundColor: '#0f766e', borderRadius: 4 }, { label: 'Permits', data: ex.monthlyRev.map(r => r.permits), backgroundColor: '#d97706', borderRadius: 4 }] },
-        options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } }
-      });
+    const orgs = <%- JSON.stringify((locals.orgStats || []).slice(0, 12)) %>;
+    const orgCtx = document.getElementById('orgChart');
+    if (orgCtx && orgs.length) {
+      new Chart(orgCtx, { type: 'bar', data: { labels: orgs.map(o => o.name), datasets: [{ label: 'Members', data: orgs.map(o => o.count), backgroundColor: '#0e7490', borderRadius: 6, maxBarThickness: 18 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbar, plugins: { legend: { display: false } } } });
+    }
+    const ex = <%- JSON.stringify(locals.execCharts || { incidentCats: [] }) %>;
+    const incCtx = document.getElementById('incidentCatChart');
+    if (incCtx && ex.incidentCats && ex.incidentCats.length) {
+      new Chart(incCtx, { type: 'bar', data: { labels: ex.incidentCats.map(r => r.type), datasets: [{ label: 'Cases', data: ex.incidentCats.map(r => r.count), backgroundColor: '#b91c1c', borderRadius: 6, maxBarThickness: 20 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbar, plugins: { legend: { display: false } } } });
     }
   })();
 </script>

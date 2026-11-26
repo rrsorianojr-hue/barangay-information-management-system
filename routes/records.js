@@ -105,8 +105,9 @@ router.get('/dashboard', async (req, res) => {
   const pendVer = await count("SELECT COUNT(*)::int n FROM residents WHERE status=$1", ["pending"]);
   const actionQueue = { pendingVerifications: pendVer, unreadInbox: res.locals.inboxUnread || 0, unreturnedItems: unret, urgentKp: kpDeadlines.filter(k=>k.days_left<=3).length, seniorCandidates: seniorCandidates.length };
   const execCharts = { sitioSex: sitSex, monthlyRev: monRev.map(r=>({label:r.label,docs:Number(r.docs||0),permits:Number(r.permits||0)})), incidentCats: incCat };
+  const upcomingBirthdays = await db.q("SELECT r.id, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.phone, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, (EXTRACT(YEAR FROM AGE(CURRENT_DATE + INTERVAL '30 days', r.birthdate)))::int AS turning_age, to_char(r.birthdate,'Mon DD') AS bday_label FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.status='active' AND r.birthdate IS NOT NULL AND ((EXTRACT(MONTH FROM r.birthdate)*100 + EXTRACT(DAY FROM r.birthdate)) BETWEEN (EXTRACT(MONTH FROM CURRENT_DATE)*100 + EXTRACT(DAY FROM CURRENT_DATE)) AND (EXTRACT(MONTH FROM CURRENT_DATE + INTERVAL '30 days')*100 + EXTRACT(DAY FROM CURRENT_DATE + INTERVAL '30 days'))) ORDER BY EXTRACT(MONTH FROM r.birthdate), EXTRACT(DAY FROM r.birthdate) LIMIT 12").catch(()=>[]);
   const execData = await require('../lib/dashboard-exec')(res.locals.inboxUnread);
-  res.render('dashboard', { ...execData, kpDeadlines, seniorCandidates, actionQueue, execCharts, title: 'Dashboard', stats, sitios, unnumbered, orgStats, todayBirthdays });
+  res.render('dashboard', { ...execData, kpDeadlines, seniorCandidates, actionQueue, execCharts, title: 'Dashboard', stats, sitios, unnumbered, orgStats, todayBirthdays, upcomingBirthdays });
 });
 
 /* ---------- Sitios ---------- */
