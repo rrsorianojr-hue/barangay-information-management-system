@@ -238,90 +238,45 @@ function computePeriodRange(period, refDateStr) {
 }
 
 async function gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios = null, canViewHealth = false) {
-  const [pop, docsCount, permitsCount, kpStats, healthStats, concernsCount] = await Promise.all([
-    db.one(
-      `SELECT count(*)::int AS active_residents,
-              count(*) FILTER (WHERE sex='Male')::int AS male,
-              count(*) FILTER (WHERE sex='Female')::int AS female,
-              count(*) FILTER (WHERE is_pwd)::int AS pwd,
-              count(*) FILTER (WHERE is_4ps)::int AS four_ps,
-              count(*) FILTER (WHERE voter)::int AS voters
-       FROM residents
-       WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))`,
-      [allowedSitios]
-    ),
-    db.one(
-      `SELECT count(*)::int AS issued
-       FROM documents
-       WHERE created_at::date BETWEEN $1::date AND $2::date`,
-      [dateFrom, dateTo]
-    ).catch(() => ({ issued: 0 })),
-    db.one(
-      `SELECT count(*)::int AS processed
-       FROM permits
-       WHERE created_at::date BETWEEN $1::date AND $2::date`,
-      [dateFrom, dateTo]
-    ).catch(() => ({ processed: 0 })),
-    db.one(
-      `SELECT count(*)::int AS total_cases,
-              count(*) FILTER (WHERE status IN ('settled','resolved'))::int AS settled_cases,
-              count(*) FILTER (WHERE status IN ('reported','open','mediation'))::int AS ongoing_cases
-       FROM incidents
-       WHERE incident_date BETWEEN $1 AND $2`,
-      [dateFrom, dateTo]
-    ).catch(() => ({ total_cases: 0, settled_cases: 0, ongoing_cases: 0 })),
-    canViewHealth
-      ? db.one(
-          `SELECT count(*)::int AS reported_cases,
-                  count(*) FILTER (WHERE status IN ('monitoring','under treatment'))::int AS active_monitoring,
-                  count(*) FILTER (WHERE status='recovered')::int AS recovered
-           FROM health_cases
-           WHERE date_reported BETWEEN $1 AND $2
-             AND ($3::int[] IS NULL OR sitio_id = ANY($3::int[]))`,
-          [dateFrom, dateTo, allowedSitios]
-        ).catch(() => ({ reported_cases: 0, active_monitoring: 0, recovered: 0 }))
-      : Promise.resolve(null),
-    db.one(
-      `SELECT count(*)::int AS received,
-              count(*) FILTER (WHERE status='resolved')::int AS resolved
-       FROM feedback
-       WHERE created_at::date BETWEEN $1::date AND $2::date`,
-      [dateFrom, dateTo]
-    ).catch(() => ({ received: 0, resolved: 0 })),
+  const [pop, docsCount, docTypes, permitsCount, kpStats, kpTypes, healthStats, concernsCount, bdrrmcStats, eventsCount, invStats] = await Promise.all([
+    db.one(`SELECT count(*)::int AS active_residents, count(*) FILTER (WHERE sex='Male')::int AS male, count(*) FILTER (WHERE sex='Female')::int AS female, count(*) FILTER (WHERE is_pwd)::int AS pwd, count(*) FILTER (WHERE is_4ps)::int AS four_ps, count(*) FILTER (WHERE is_solo_parent)::int AS solo_parents, count(*) FILTER (WHERE is_pregnant)::int AS pregnant, count(*) FILTER (WHERE voter)::int AS voters, count(*) FILTER (WHERE birthdate IS NOT NULL AND DATE_PART('year', AGE(birthdate)) >= 60)::int AS seniors FROM residents WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))`, [allowedSitios]),
+    db.one(`SELECT count(*)::int AS issued FROM documents WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ issued: 0 })),
+    db.q(`SELECT COALESCE(doc_type,'Certificate') AS type, count(*)::int AS total FROM documents WHERE created_at::date BETWEEN $1::date AND $2::date GROUP BY 1 ORDER BY total DESC LIMIT 8`, [dateFrom, dateTo]).catch(() => []),
+    db.one(`SELECT count(*)::int AS processed FROM permits WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ processed: 0 })),
+    db.one(`SELECT count(*)::int AS total_cases, count(*) FILTER (WHERE status IN ('settled','resolved'))::int AS settled_cases, count(*) FILTER (WHERE status IN ('reported','open','mediation'))::int AS ongoing_cases FROM incidents WHERE incident_date BETWEEN $1 AND $2`, [dateFrom, dateTo]).catch(() => ({ total_cases: 0, settled_cases: 0, ongoing_cases: 0 })),
+    db.q(`SELECT COALESCE(incident_type,'General') AS type, count(*)::int AS total FROM incidents WHERE incident_date BETWEEN $1 AND $2 GROUP BY 1 ORDER BY total DESC LIMIT 6`, [dateFrom, dateTo]).catch(() => []),
+    canViewHealth ? db.one(`SELECT count(*)::int AS reported_cases, count(*) FILTER (WHERE status IN ('monitoring','under treatment'))::int AS active_monitoring, count(*) FILTER (WHERE status='recovered')::int AS recovered FROM health_cases WHERE date_reported BETWEEN $1 AND $2 AND ($3::int[] IS NULL OR sitio_id = ANY($3::int[]))`, [dateFrom, dateTo, allowedSitios]).catch(() => ({ reported_cases: 0, active_monitoring: 0, recovered: 0 })) : Promise.resolve(null),
+    db.one(`SELECT count(*)::int AS received, count(*) FILTER (WHERE status='resolved')::int AS resolved FROM feedback WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ received: 0, resolved: 0 })),
+    db.one(`SELECT (SELECT count(*)::int FROM disaster_events WHERE created_at::date BETWEEN $1::date AND $2::date OR status='active') AS disasters, COALESCE(SUM(headcount),0)::int AS evacuees, count(DISTINCT COALESCE(household_no, full_name))::int AS families FROM disaster_evacuations WHERE checked_in_at::date BETWEEN $1::date AND $2::date OR checked_out_at IS NULL`, [dateFrom, dateTo]).catch(() => ({ disasters: 0, evacuees: 0, families: 0 })),
+    db.one(`SELECT count(*)::int AS total_events FROM events WHERE event_date::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ total_events: 0 })),
+    db.one(`SELECT count(*)::int AS items, count(*) FILTER (WHERE quantity <= COALESCE(reorder_level,5))::int AS low_stock FROM inventory_items`).catch(() => ({ items: 0, low_stock: 0 })),
   ]);
-
+  const presets = [
+    { value: '', label: 'Full Executive Report (All Barangay Operations)', badge: 'All Modules' },
+    { value: 'Peace & Order / Katarungang Pambarangay (Lupong Tagapamayapa)', label: 'Peace & Order / Katarungang Pambarangay', badge: `${kpStats.total_cases} cases` },
+    { value: 'Frontline Clearances, Certifications & Business Permits', label: 'Frontline Clearances & Business Permits', badge: `${docsCount.issued + permitsCount.processed} issued` },
+    { value: 'Social Welfare, Demographics & Vulnerable Sectors (Seniors, PWDs, 4Ps, Solo Parents)', label: 'Social Welfare & Vulnerable Sectors', badge: `${pop.seniors + pop.pwd + pop.four_ps} vulnerable` },
+    { value: 'BDRRMC Disaster Preparedness & Evacuation Center Operations', label: 'BDRRMC & Evacuation Operations', badge: `${bdrrmcStats.evacuees} evacuees` },
+    { value: 'Community Concerns, Citizen Feedback & Public Events', label: 'Citizen Concerns & Community Events', badge: `${concernsCount.received} concerns · ${eventsCount.total_events} events` },
+  ];
+  if (healthStats) presets.splice(3, 0, { value: 'Barangay Health Surveillance & Sanitation', label: 'Health & Sanitation Surveillance', badge: `${healthStats.reported_cases} cases` });
+  if (invStats.items > 0) presets.push({ value: 'Barangay Assets, Equipment & Relief Inventory Management', label: 'Assets & Relief Inventory', badge: `${invStats.items} items` });
   return {
-    coverage: { dateFrom, dateTo },
-    demographics: pop,
-    clearances_issued: docsCount.issued,
-    permits_processed: permitsCount.processed,
-    katarungang_pambarangay: kpStats,
-    ...(healthStats ? { health_surveillance: healthStats } : {}),
-    community_concerns: concernsCount,
+    coverage: { dateFrom, dateTo }, demographics: pop, clearances_issued: docsCount.issued, document_breakdown: docTypes,
+    permits_processed: permitsCount.processed, katarungang_pambarangay: { ...kpStats, by_type: kpTypes },
+    ...(healthStats ? { health_surveillance: healthStats } : {}), community_concerns: concernsCount,
+    bdrrmc_evacuation: bdrrmcStats, community_events: eventsCount, inventory: invStats, presets,
   };
 }
-
 router.get('/print-report/periodic', async (req, res) => {
   const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
   const range = computePeriodRange(period, req.query.ref_date);
   const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_from || '') ? req.query.date_from : range.dateFrom;
   const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
-
-  const allowedSitios = getUserAllowedSitios(req.user);
-  const canViewHealth = u.canAccessSensitiveModule(req.user, 'health');
-  const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios, canViewHealth);
-  const settings = await u.getSettings();
-
+  const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
   res.render('printing/periodic-report', {
-    title: 'Periodic AI Accomplishment Reports',
-    period,
-    periodLabel: range.label,
-    dateFrom,
-    dateTo,
-    metrics,
-    settings,
-    aiConfigured: await ai.hasApiKey(),
-    generated: null,
+    title: 'Periodic AI Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
+    metrics, settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
   });
 });
 
@@ -331,30 +286,48 @@ router.post('/print-report/periodic/generate', express.json(), async (req, res) 
     const range = computePeriodRange(period, req.body.ref_date);
     const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_from || '') ? req.body.date_from : range.dateFrom;
     const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_to || '') ? req.body.date_to : range.dateTo;
-    const focusArea = u.clean(req.body.focus_area) || '';
-
-    const allowedSitios = getUserAllowedSitios(req.user);
-    const canViewHealth = u.canAccessSensitiveModule(req.user, 'health');
-    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios, canViewHealth);
-
-    const report = await ai.generatePeriodicReport({
-      period,
-      periodLabel: range.label,
-      dateFrom,
-      dateTo,
-      metrics,
-      focusArea,
-    });
-
-    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()} (${dateFrom} to ${dateTo})`);
+    const focusArea = u.clean(req.body.focus_area, 200) || '';
+    const customNotes = u.clean(req.body.custom_notes, 600) || '';
+    const tone = u.clean(req.body.tone, 40) || 'formal_dilg';
+    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+    const report = await ai.generatePeriodicReport({ period, periodLabel: range.label, dateFrom, dateTo, metrics, focusArea, customNotes, tone });
+    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
     res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
   } catch (err) {
-    res.status(err instanceof u.UserError ? 400 : 500).json({
-      ok: false,
-      error: err.message || 'Failed to generate periodic AI report.',
-    });
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });
   }
 });
+EOFcat << 'EOF' >> _rb.tmp
+router.get('/print-report/periodic', async (req, res) => {
+  const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
+  const range = computePeriodRange(period, req.query.ref_date);
+  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_from || '') ? req.query.date_from : range.dateFrom;
+  const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
+  const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+  res.render('printing/periodic-report', {
+    title: 'Periodic AI Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
+    metrics, settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
+  });
+});
+
+router.post('/print-report/periodic/generate', express.json(), async (req, res) => {
+  try {
+    const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.body.period) ? req.body.period : 'monthly';
+    const range = computePeriodRange(period, req.body.ref_date);
+    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_from || '') ? req.body.date_from : range.dateFrom;
+    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_to || '') ? req.body.date_to : range.dateTo;
+    const focusArea = u.clean(req.body.focus_area, 200) || '';
+    const customNotes = u.clean(req.body.custom_notes, 600) || '';
+    const tone = u.clean(req.body.tone, 40) || 'formal_dilg';
+    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+    const report = await ai.generatePeriodicReport({ period, periodLabel: range.label, dateFrom, dateTo, metrics, focusArea, customNotes, tone });
+    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
+    res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
+  } catch (err) {
+    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });
+  }
+});
+
 
 router.post('/print-report/ai-heading', express.json(), async (req, res) => {
   try {

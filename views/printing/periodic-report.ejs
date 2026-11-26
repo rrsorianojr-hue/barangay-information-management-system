@@ -90,8 +90,9 @@
           <input type="date" name="date_to" id="dateTo" value="<%= dateTo %>" class="form-control form-control-sm">
         </div>
         <div class="col-md-3">
-          <label class="form-label small fw-semibold mb-1">Committee / Focus (Optional)</label>
-          <input type="text" id="focusArea" class="form-control form-control-sm" placeholder="e.g. Peace & Order, Health, Full">
+          <label class="form-label small fw-semibold mb-1">Committee / Focus Area</label>
+          <input type="text" id="focusArea" list="focusPresetsList" class="form-control form-control-sm" placeholder="All Operations or pick/type focus...">
+          <datalist id="focusPresetsList"><% (metrics.presets || []).forEach(p => { if (p.value) { %><option value="<%= p.value %>"><%= p.label %> (<%= p.badge %>)</option><% } }) %></datalist>
         </div>
         <div class="col-md-2 d-flex gap-1">
           <button type="submit" class="btn btn-sm btn-outline-secondary w-50" title="Refresh Counts">Load</button>
@@ -111,6 +112,17 @@
             <option value="concise">Concise Bullet Summary</option>
           </select>
         </div>
+              <div class="col-12 mt-2">
+          <div class="d-flex flex-wrap align-items-center gap-1" id="focusPresetChips">
+            <span class="small text-muted fw-semibold me-1"><i class="fa-solid fa-bullseye text-primary me-1"></i>Data Presets:</span>
+            <% (metrics.presets || []).forEach((p, idx) => { %>
+              <button type="button" class="btn btn-xs btn-sm py-0 px-2 <%= idx === 0 ? 'btn-primary' : 'btn-outline-secondary' %> focus-chip" data-focus="<%= p.value %>">
+                <%= p.label %> <span class="badge text-bg-light text-dark ms-1"><%= p.badge %></span>
+              </button>
+            <% }) %>
+          </div>
+        </div>
+
       </form>
       <div id="aiStatus" class="small text-muted mt-2">
         <% if (aiConfigured) { %>
@@ -197,6 +209,19 @@
 </div>
 
 <script>
+    const focusInput = document.getElementById('focusArea');
+  const chips = Array.from(document.querySelectorAll('.focus-chip'));
+  function syncChips() {
+    const cur = (focusInput.value || '').trim();
+    chips.forEach((b) => {
+      const active = (b.dataset.focus || '') === cur;
+      b.classList.toggle('btn-primary', active);
+      b.classList.toggle('btn-outline-secondary', !active);
+    });
+  }
+  chips.forEach((b) => b.addEventListener('click', () => { focusInput.value = b.dataset.focus || ''; syncChips(); }));
+  focusInput.addEventListener('input', syncChips);
+
   const aiBtn = document.getElementById('aiGenBtn');
   if (aiBtn) {
     aiBtn.addEventListener('click', async () => {
