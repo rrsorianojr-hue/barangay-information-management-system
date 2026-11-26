@@ -377,3 +377,28 @@ DO $$ BEGIN
   ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT;
 EXCEPTION WHEN undefined_table THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS call_logs (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER,
+  resident_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT 'barangay_phone',
+  outcome TEXT NOT NULL DEFAULT 'Queued to Barangay Phone',
+  notes TEXT,
+  called_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_call_logs_resident ON call_logs(resident_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS call_queue (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER,
+  resident_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  requested_by TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  dialed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_call_queue_status ON call_queue(status, created_at);

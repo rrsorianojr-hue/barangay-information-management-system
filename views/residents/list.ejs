@@ -508,7 +508,10 @@
     pane.innerHTML = `
       <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <span class="fw-bold text-navy">Resident Details</span>
-        <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
+        <div class="d-flex gap-1">
+          ${r.phone ? `<button type="button" class="btn btn-sm btn-success" data-call-resident data-id="${esc(r.id)}" data-name="${esc(r.last_name + ', ' + r.first_name)}" data-phone="${esc(r.phone)}"><i class="fa-solid fa-phone me-1"></i>Call</button>` : ''}
+          <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
+        </div>
       </div>
       <div class="card-body">
         ${dupHtml}

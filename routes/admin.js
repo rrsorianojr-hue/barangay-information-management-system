@@ -921,8 +921,14 @@ router.post('/settings/email-senders/:id', async (req, res) => {
 router.get('/settings/connections', async (req, res) => {
   const settings = res.locals.settings || {};
   const cfg = await mailConfig(settings);
+  const callsMod = require('./calls');
+  await callsMod.ensureCallTables();
+  const callRelayToken = await callsMod.getCallRelayToken();
+  const pendingCalls = await db.q("SELECT * FROM call_queue WHERE status='pending' ORDER BY created_at DESC LIMIT 10");
   res.render('settings-connections', {
     title: 'Connections',
+    callRelayToken,
+    pendingCalls,
     smtpReady: !!cfg,
     mailProvider: (cfg || {}).provider || '',
     relaySet: !!(await privateSetting('_gmail_relay_url')),

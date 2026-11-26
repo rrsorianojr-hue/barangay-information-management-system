@@ -2091,6 +2091,8 @@ router.get('/residents/:id', async (req, res, next) => {
 
   const ecView = require('../lib/emergency').contactOf(rf.extraOf(r), r);
   // For "Contact this resident": is texting / email connected?
+  await require('./calls').ensureCallTables();
+  const callLogs = await db.q('SELECT id, phone, method, outcome, notes, called_by, created_at FROM call_logs WHERE resident_id=$1 ORDER BY created_at DESC LIMIT 15', [id]);
   const smsReady = !!(await require('../lib/sms').config(res.locals.settings));
   const mailReady = !!(await require('../lib/mailer').config(res.locals.settings));
   res.render('residents/view', {
@@ -2098,6 +2100,7 @@ router.get('/residents/:id', async (req, res, next) => {
     suggestedUsername: await require('../lib/accounts').suggestUsername(r),
     sharedPhone: await samePhone(r),
     smsReady,
+    callLogs,
     mailReady,
     emergencyLine: require('../lib/emergency').contactLine(ecView),
     title: u.fullName(r), r, extras, placement: await placementOf(r),

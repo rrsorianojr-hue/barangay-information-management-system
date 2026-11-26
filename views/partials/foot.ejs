@@ -200,5 +200,182 @@
       updateOnlineStatus();
     })();
   </script>
+
+<!-- Global Call Resident Modal -->
+<div class="modal fade" id="bimsCallModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="fa-solid fa-phone-volume me-2"></i>Call Resident</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3 p-2 bg-light rounded border d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-bold" id="callModalName">Resident</div>
+            <div class="text-muted small font-monospace" id="callModalPhoneDisplay">+639...</div>
+          </div>
+          <span class="badge text-bg-success">Unlimited SIM Promo Ready</span>
+        </div>
+
+        <label class="form-label small fw-semibold">Choose How to Place This Call</label>
+        <div class="d-grid gap-2 mb-3">
+          <button type="button" class="btn btn-primary text-start p-2" id="btnCallBarangayPhone">
+            <div class="fw-bold"><i class="fa-solid fa-tower-broadcast me-1"></i> Dial via Official Barangay Phone (Recommended)</div>
+            <div class="small opacity-75">Sends this number to the Barangay Hall Android phone so the resident always sees the official Barangay SIM number—even if you are on another phone or PC.</div>
+          </button>
+          <a href="#" class="btn btn-outline-success text-start p-2" id="btnCallThisDevice">
+            <div class="fw-bold"><i class="fa-solid fa-mobile-screen-button me-1"></i> Dial from This Device (SIM / Windows Phone Link)</div>
+            <div class="small text-muted">Uses the SIM card on this phone/tablet (or your paired phone via Windows Phone Link).</div>
+          </a>
+        </div>
+
+        <div id="callModalAlert" class="alert py-2 small d-none"></div>
+
+        <hr class="my-2">
+        <div class="row g-2">
+          <div class="col-md-5">
+            <label class="form-label small mb-1">Call Outcome</label>
+            <select class="form-select form-select-sm" id="callModalOutcome">
+              <option value="Queued to Barangay Phone">Queued to Barangay Phone</option>
+              <option value="Answered">Answered</option>
+              <option value="No Answer">No Answer</option>
+              <option value="Busy / Unreachable">Busy / Unreachable</option>
+              <option value="Follow-up Needed">Follow-up Needed</option>
+            </select>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label small mb-1">Call Notes (optional)</label>
+            <input type="text" class="form-control form-control-sm" id="callModalNotes" placeholder="e.g. Reminded about clearance pickup">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-sm btn-success" id="btnSaveCallLog"><i class="fa-solid fa-check me-1"></i>Save Call Log</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  let activeCall = { resident_id: null, resident_name: '', phone: '', log_id: null, method: 'barangay_phone' };
+  function normalizePh(raw) {
+    const d = String(raw || '').replace(/[^0-9+]/g, '');
+    if (!d) return '';
+    if (d.startsWith('+')) return d;
+    if (d.startsWith('09') && d.length === 11) return '+63' + d.slice(1);
+    if (d.startsWith('639') && d.length === 12) return '+' + d;
+    return d;
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-call-resident]');
+    if (!btn) return;
+    e.preventDefault();
+    const phone = normalizePh(btn.dataset.phone);
+    activeCall = {
+      resident_id: btn.dataset.id || null,
+      resident_name: btn.dataset.name || 'Resident',
+      phone,
+      log_id: null,
+      method: 'barangay_phone'
+    };
+    document.getElementById('callModalName').textContent = activeCall.resident_name;
+    document.getElementById('callModalPhoneDisplay').textContent = phone || 'No number';
+    document.getElementById('btnCallThisDevice').href = phone ? 'tel:' + phone : '#';
+    document.getElementById('callModalOutcome').value = 'Queued to Barangay Phone';
+    document.getElementById('callModalNotes').value = '';
+    const alertBox = document.getElementById('callModalAlert');
+    alertBox.className = 'alert py-2 small d-none';
+    alertBox.textContent = '';
+    const modalEl = document.getElementById('bimsCallModal');
+    if (window.bootstrap && modalEl) {
+      window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+  });
+
+  async function recordCall(method, outcome) {
+    const alertBox = document.getElementById('callModalAlert');
+    const notes = document.getElementById('callModalNotes').value.trim();
+    const res = await fetch('/calls/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        resident_id: activeCall.resident_id,
+        resident_name: activeCall.resident_name,
+        phone: activeCall.phone,
+        method,
+        outcome,
+        notes
+      })
+    }).then((r) => r.json());
+    if (!res.ok) throw new Error(res.error || 'Could not log call.');
+    activeCall.log_id = res.log_id;
+    activeCall.method = method;
+    return res;
+  }
+
+  const btnBrgy = document.getElementById('btnCallBarangayPhone');
+  if (btnBrgy) {
+    btnBrgy.addEventListener('click', async () => {
+      const alertBox = document.getElementById('callModalAlert');
+      btnBrgy.disabled = true;
+      try {
+        await recordCall('barangay_phone', 'Queued to Barangay Phone');
+        alertBox.className = 'alert alert-success py-2 small';
+        alertBox.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> <b>Sent to Barangay Phone!</b> The official Barangay Android phone will auto-dial <b>' + activeCall.phone + '</b> using its unlimited SIM promo. You can update the outcome and notes below after talking.';
+      } catch (err) {
+        alertBox.className = 'alert alert-danger py-2 small';
+        alertBox.textContent = err.message;
+      } finally {
+        btnBrgy.disabled = false;
+      }
+    });
+  }
+
+  const btnDev = document.getElementById('btnCallThisDevice');
+  if (btnDev) {
+    btnDev.addEventListener('click', async () => {
+      document.getElementById('callModalOutcome').value = 'Answered';
+      try {
+        await recordCall('device', 'Dialed from Device');
+      } catch (_) {}
+    });
+  }
+
+  const btnSave = document.getElementById('btnSaveCallLog');
+  if (btnSave) {
+    btnSave.addEventListener('click', async () => {
+      const alertBox = document.getElementById('callModalAlert');
+      const outcome = document.getElementById('callModalOutcome').value;
+      const notes = document.getElementById('callModalNotes').value.trim();
+      btnSave.disabled = true;
+      try {
+        if (activeCall.log_id) {
+          const r = await fetch('/calls/' + activeCall.log_id + '/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ outcome, notes })
+          }).then((x) => x.json());
+          if (!r.ok) throw new Error(r.error || 'Save failed.');
+        } else {
+          await recordCall(activeCall.method, outcome);
+        }
+        alertBox.className = 'alert alert-success py-2 small';
+        alertBox.innerHTML = '<i class="fa-solid fa-check me-1"></i> Call log saved.';
+        if (window.location.pathname.startsWith('/residents/')) {
+          setTimeout(() => window.location.reload(), 600);
+        }
+      } catch (err) {
+        alertBox.className = 'alert alert-danger py-2 small';
+        alertBox.textContent = err.message;
+      } finally {
+        btnSave.disabled = false;
+      }
+    });
+  }
+})();
+</script>
 </body>
 </html>

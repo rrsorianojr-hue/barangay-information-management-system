@@ -114,6 +114,7 @@ async function main() {
   app.use(require('./lib/files').router);
   app.use(require('./routes/site'));
   app.use(require('./routes/public'));
+  app.use(require('./routes/calls').publicApiRouter);
   app.use(require('./routes/help'));
   app.use('/portal', u.requireResident, require('./routes/portal'));
 
@@ -190,6 +191,7 @@ async function main() {
   app.use(u.requireStaff, require('./routes/forms'));
   app.use(u.requireStaff, require('./routes/events'));
   app.use(u.requireStaff, require('./routes/sms').router);
+  app.use(u.requireStaff, require('./routes/calls').staffRouter);
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
   app.use(u.requireStaff, require('./routes/offline-sync'));
