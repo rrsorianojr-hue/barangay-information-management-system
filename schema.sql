@@ -402,3 +402,12 @@ CREATE TABLE IF NOT EXISTS call_queue (
   dialed_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_call_queue_status ON call_queue(status, created_at);
+
+CREATE TABLE IF NOT EXISTS birthday_greetings_log (
+  id SERIAL PRIMARY KEY,
+  resident_id INTEGER NOT NULL,
+  greet_year INTEGER NOT NULL,
+  channels TEXT NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (resident_id, greet_year)
+);

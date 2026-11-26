@@ -918,6 +918,33 @@ router.post('/settings/email-senders/:id', async (req, res) => {
   res.redirect('/settings/connections#sender' + s.id);
 });
 
+
+router.post('/settings/birthdays', async (req, res) => {
+  const mode = ['both', 'sms', 'email', 'off'].includes(req.body.birthday_greeting_mode)
+    ? req.body.birthday_greeting_mode
+    : 'both';
+  const tpl = String(req.body.birthday_greeting_template || '').trim();
+  for (const [k, v] of [['birthday_greeting_mode', mode], ['birthday_greeting_template', tpl]]) {
+    await db.q(
+      'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value',
+      [k, v]
+    );
+  }
+  await u.audit(req, 'updated', 'settings', 0, 'Automated birthday greeting settings (' + mode + ')');
+  u.flash(req, 'success', 'Birthday greeting settings saved.');
+  res.redirect('/settings/connections#birthdays');
+});
+
+router.post('/settings/birthdays/run', async (req, res) => {
+  const out = await require('../lib/birthdays').run({ force: true });
+  if (out.note && !out.sent) {
+    u.flash(req, 'warning', out.note);
+  } else {
+    u.flash(req, 'success', `Birthday check complete: ${out.sent} greeting(s) queued/sent, ${out.skipped} already sent or without contact details.`);
+  }
+  res.redirect('/settings/connections#birthdays');
+});
+
 router.get('/settings/connections', async (req, res) => {
   const settings = res.locals.settings || {};
   const cfg = await mailConfig(settings);
@@ -925,10 +952,15 @@ router.get('/settings/connections', async (req, res) => {
   await callsMod.ensureCallTables();
   const callRelayToken = await callsMod.getCallRelayToken();
   const pendingCalls = await db.q("SELECT * FROM call_queue WHERE status='pending' ORDER BY created_at DESC LIMIT 10");
+  const birthdaysMod = require('../lib/birthdays');
+  const todayBirthdays = await birthdaysMod.todaysCelebrants();
+  const birthdayDefaultTemplate = birthdaysMod.DEFAULT_TEMPLATE;
   res.render('settings-connections', {
     title: 'Connections',
     callRelayToken,
     pendingCalls,
+    todayBirthdays,
+    birthdayDefaultTemplate,
     smtpReady: !!cfg,
     mailProvider: (cfg || {}).provider || '',
     relaySet: !!(await privateSetting('_gmail_relay_url')),

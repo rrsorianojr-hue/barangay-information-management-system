@@ -234,7 +234,8 @@ async function main() {
   require('./lib/email-queue').start(); // sends waiting newsletter emails as the daily allowance allows
   require('./lib/sms').start(); // sends waiting text messages
   require('./lib/schedule').start(); // scheduled and recurring texts / emails (checked every minute)
-  require('./lib/inbox').start(); // checks the barangay Gmail for email replies every 5 minutes
+  require('./lib/inbox').start();
+  require('./lib/birthdays').start(); // sends automatic daily birthday greetings via SMS and/or Email // checks the barangay Gmail for email replies every 5 minutes
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 

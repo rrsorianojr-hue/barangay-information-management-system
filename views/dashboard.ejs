@@ -33,6 +33,44 @@
     <form method="post" action="/households/assign-numbers" class="m-0"><button class="btn btn-sm btn-warning">Give them numbers now</button></form>
   </div>
 <% } %>
+
+<% if (locals.todayBirthdays && todayBirthdays.length) { %>
+  <div class="card border-warning-subtle mb-3">
+    <div class="card-header bg-warning-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span class="fw-semibold text-dark">
+        <i class="fa-solid fa-cake-candles me-1 text-danger"></i>
+        Today's Birthday Celebrants (<%= todayBirthdays.length %>)
+      </span>
+      <% if (isAdmin) { %>
+        <a href="/settings/connections#birthdays" class="btn btn-sm btn-outline-dark">Birthday Greeting Settings</a>
+      <% } %>
+    </div>
+    <div class="card-body py-2">
+      <div class="d-flex flex-wrap gap-2">
+        <% todayBirthdays.forEach((b) => { %>
+          <div class="border rounded px-2 py-1 bg-light d-flex align-items-center gap-2 small">
+            <a href="/residents/<%= b.id %>" class="fw-semibold text-decoration-none"><%= fullName(b) %></a>
+            <% if (b.age) { %><span class="badge text-bg-secondary">Turning <%= b.age %></span><% } %>
+            <% if (b.sitio) { %><span class="text-muted">· <%= b.sitio %></span><% } %>
+            <% if (b.greeted_channels) { %>
+              <span class="badge text-bg-success" title="Automatic greeting sent"><i class="fa-solid fa-check me-1"></i>Sent (<%= b.greeted_channels %>)</span>
+            <% } else if (b.phone || b.email) { %>
+              <span class="badge text-bg-info text-dark">Scheduled</span>
+            <% } else { %>
+              <span class="badge text-bg-light text-muted border">No phone/email</span>
+            <% } %>
+            <% if (b.phone) { %>
+              <button type="button" class="btn btn-xs btn-outline-success py-0 px-1" data-call-resident data-id="<%= b.id %>" data-name="<%= fullName(b) %>" data-phone="<%= b.phone %>" title="Call celebrant">
+                <i class="fa-solid fa-phone"></i>
+              </button>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+<% } %>
+
 <div class="page-head">
   <div>
     <h1 class="mb-0">Dashboard</h1>

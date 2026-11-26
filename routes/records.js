@@ -92,7 +92,9 @@ router.get('/dashboard', async (req, res) => {
        ${hasSitioScope ? 'AND h.sitio_id = ANY($1::int[])' : ''}`,
     hasSitioScope ? [scopeList] : []
   );
-  res.render('dashboard', { title: 'Dashboard', stats, sitios, unnumbered, orgStats });
+  const allBirthdays = await require('../lib/birthdays').todaysCelebrants();
+  const todayBirthdays = hasSitioScope ? allBirthdays.filter((b) => scopeList.includes(b.sitio_id)) : allBirthdays;
+  res.render('dashboard', { title: 'Dashboard', stats, sitios, unnumbered, orgStats, todayBirthdays });
 });
 
 /* ---------- Sitios ---------- */

@@ -243,6 +243,44 @@
   </div>
   <div class="col-lg-6" id="facebook">
     
+    
+    <div class="card mt-3" id="birthdays">
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-cake-candles me-1 text-danger"></i> Automated Birthday Greetings (SMS &amp; Email)</span>
+        <span class="badge <%= (settings.birthday_greeting_mode || 'both') === 'off' ? 'text-bg-secondary' : 'text-bg-success' %>">
+          <%= (settings.birthday_greeting_mode || 'both') === 'off' ? 'Off' : 'Active (Daily 7:00 AM PHT)' %>
+        </span>
+      </div>
+      <div class="card-body small">
+        <p class="text-muted mb-2">
+          Automatically checks active residents celebrating their birthday each day and sends a personalized greeting via <b>SMS, Email, or both</b> depending on which contact details are on their record and which channels are connected. Each resident is greeted once per year.
+        </p>
+        <form method="post" action="/settings/birthdays">
+          <div class="mb-2">
+            <label class="form-label fw-semibold mb-1">Delivery Mode</label>
+            <select name="birthday_greeting_mode" class="form-select form-select-sm">
+              <% const bMode = settings.birthday_greeting_mode || 'both'; %>
+              <option value="both" <%= bMode === 'both' ? 'selected' : '' %>>Both SMS &amp; Email (sends whichever is available, or both if both exist)</option>
+              <option value="sms" <%= bMode === 'sms' ? 'selected' : '' %>>SMS Only (for residents with a mobile number)</option>
+              <option value="email" <%= bMode === 'email' ? 'selected' : '' %>>Email Only (for residents with an email address)</option>
+              <option value="off" <%= bMode === 'off' ? 'selected' : '' %>>Off (do not send automatic greetings)</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-semibold mb-1">Greeting Message Template</label>
+            <textarea name="birthday_greeting_template" class="form-control form-control-sm" rows="3"><%= settings.birthday_greeting_template || locals.birthdayDefaultTemplate || '' %></textarea>
+            <div class="text-muted mt-1">Placeholders: <code>{first_name}</code>, <code>{full_name}</code>, <code>{age}</code>, <code>{barangay}</code>, <code>{municipality}</code>, <code>{captain}</code></div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="submit" class="btn btn-sm btn-primary">Save Birthday Settings</button>
+            <button type="submit" formaction="/settings/birthdays/run" class="btn btn-sm btn-outline-success">
+              <i class="fa-solid fa-paper-plane me-1"></i>Send Today's Greetings Now (<%= (locals.todayBirthdays || []).length %> celebrant<%= (locals.todayBirthdays || []).length === 1 ? '' : 's' %>)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div class="card mt-3" id="callRelay">
       <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
         <span><i class="fa-solid fa-phone-volume me-1 text-success"></i> Barangay Phone Call Relay (Zero-Cost Unlimited SIM Promo)</span>
