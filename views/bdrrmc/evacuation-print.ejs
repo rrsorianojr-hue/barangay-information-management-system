@@ -1,6 +1,6 @@
 <%- include('../partials/print-head') %>
 <style>
-  @page { size: <%= paper || 'letter' %> <%= landscape ? 'landscape' : 'portrait' %>; }
+  @page { size: <%= pageSizeCss || "letter portrait" %>; }
   .evac-report-body { font-size: <%= fontSize %>; }
   @media print { .sitio-sheet { break-before: page; page-break-before: always; } .sitio-sheet:first-of-type { break-before: auto; page-break-before: auto; } }
 </style>
@@ -73,6 +73,8 @@
     </table>
   </div>
   <% }) %>
+  <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
+  <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
   <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold border-top border-dark d-inline-block px-4 pt-1"><%= sig.name %></div><div class="small text-muted"><%= sig.title %></div></div><% }) %></div><% } %>
   <%- include('../partials/print-foot') %>
 </div>
