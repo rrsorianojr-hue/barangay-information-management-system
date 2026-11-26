@@ -9,7 +9,7 @@ const publicApiRouter = express.Router();
 let tablesReady = false;
 async function ensureCallTables() {
   if (tablesReady) return;
-  await db.exec(`
+  await db.q(`
     CREATE TABLE IF NOT EXISTS call_logs (
       id SERIAL PRIMARY KEY,
       resident_id INTEGER,
@@ -20,8 +20,10 @@ async function ensureCallTables() {
       notes TEXT,
       called_by TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_call_logs_resident ON call_logs(resident_id, created_at DESC);
+    )
+  `);
+  await db.q('CREATE INDEX IF NOT EXISTS idx_call_logs_resident ON call_logs(resident_id, created_at DESC)');
+  await db.q(`
     CREATE TABLE IF NOT EXISTS call_queue (
       id SERIAL PRIMARY KEY,
       resident_id INTEGER,
@@ -31,9 +33,9 @@ async function ensureCallTables() {
       status TEXT NOT NULL DEFAULT 'pending',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       dialed_at TIMESTAMPTZ
-    );
-    CREATE INDEX IF NOT EXISTS idx_call_queue_status ON call_queue(status, created_at);
+    )
   `);
+  await db.q('CREATE INDEX IF NOT EXISTS idx_call_queue_status ON call_queue(status, created_at)');
   tablesReady = true;
 }
 
