@@ -336,3 +336,9 @@ DO $$ BEGIN
   ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_suggested_reply TEXT;
 EXCEPTION WHEN undefined_table THEN NULL;
 END $$;
+
+DO $$ BEGIN
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_notified_officials TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_auto_replied BOOLEAN NOT NULL DEFAULT false;
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;

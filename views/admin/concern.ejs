@@ -56,6 +56,14 @@
           <span class="badge text-bg-info text-dark" id="aiComBadge"><i class="fa-solid fa-people-group me-1"></i><%= f.ai_committee || "" %></span>
         </div>
         <div class="small mb-2"><strong>AI Summary:</strong> <span id="aiSumText"><%= f.ai_summary || "" %></span></div>
+        <% if (f.ai_notified_officials) { %>
+          <div class="small mb-2 text-dark"><i class="fa-solid fa-mobile-screen-button text-success me-1"></i><strong>Official SMS Alert Sent To:</strong> <%= f.ai_notified_officials %></div>
+        <% } %>
+        <% if (f.ai_auto_replied) { %>
+          <div class="small mb-2 text-success fw-semibold"><i class="fa-solid fa-robot me-1"></i>AI Auto-Replied to Resident</div>
+        <% } else if (f.ai_category === "Blotter / Dispute") { %>
+          <div class="small mb-2 text-warning-emphasis fw-semibold"><i class="fa-solid fa-user-shield me-1"></i>Regular Blotter — Held for Admin Manual Reply</div>
+        <% } %>
         <div class="small mb-1 fw-semibold">Suggested Resident Reply:</div>
         <div class="border rounded bg-white p-2 small mb-2" id="aiReplyText" style="white-space:pre-wrap"><%= f.ai_suggested_reply || "" %></div>
         <% if (canEditConcerns) { %>
