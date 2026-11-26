@@ -1,10 +1,27 @@
-<% if (locals.actionQueue) { %>
-<div class="card p-3 mb-3 border-primary bg-light"><div class="d-flex justify-content-between mb-2"><strong class="text-primary"><i class="fa-solid fa-bolt me-1"></i>Needs Action Today</strong><span class="small text-muted">7:00 AM PHT governance checks active</span></div>
-<div class="d-flex flex-wrap gap-2">
-<a href="/residents?status=pending" class="btn btn-sm <%= actionQueue.pendingVerifications ? "btn-warning" : "btn-outline-secondary" %>">Pending Verifications: <strong><%= actionQueue.pendingVerifications %></strong></a>
-<a href="/inbox" class="btn btn-sm <%= actionQueue.unreadInbox ? "btn-danger" : "btn-outline-secondary" %>">Unread Inbox: <strong><%= actionQueue.unreadInbox %></strong></a>
-<a href="/incidents" class="btn btn-sm <%= actionQueue.urgentKp ? "btn-danger" : "btn-outline-secondary" %>">KP Deadlines (&le;3d): <strong><%= actionQueue.urgentKp %></strong></a>
-<a href="/residents" class="btn btn-sm <%= actionQueue.seniorCandidates ? "btn-info" : "btn-outline-secondary" %>">Turning 60: <strong><%= actionQueue.seniorCandidates %></strong></a>
-<a href="/inventory" class="btn btn-sm <%= actionQueue.unreturnedItems ? "btn-warning" : "btn-outline-secondary" %>">Borrowed/Repair: <strong><%= actionQueue.unreturnedItems %></strong></a>
-<a href="/bdrrmc" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-kit-medical me-1"></i>BDRRMC Roster</a>
-</div></div><% } %>
+<%
+  const aq = locals.actionQueue || {};
+  const bdays = locals.todayBirthdays || [];
+  const items = [
+    aq.pendingVerifications ? { href: '/residents?status=pending', cls: 'btn-warning', label: 'Pending Verifications', n: aq.pendingVerifications } : null,
+    aq.unreadInbox ? { href: '/inbox', cls: 'btn-danger', label: 'Unread Inbox', n: aq.unreadInbox } : null,
+    aq.urgentKp ? { href: '/incidents', cls: 'btn-danger', label: 'KP Deadlines (≤3d)', n: aq.urgentKp } : null,
+    aq.seniorCandidates ? { href: '/residents', cls: 'btn-info', label: 'Turning 60', n: aq.seniorCandidates } : null,
+    aq.unreturnedItems ? { href: '/inventory', cls: 'btn-warning', label: 'Borrowed/Repair', n: aq.unreturnedItems } : null,
+  ].filter(Boolean);
+%>
+<% if (locals.actionQueue || bdays.length) { %>
+<div class="card px-3 py-2 mb-3 border-primary-subtle bg-light">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <strong class="text-primary small"><i class="fa-solid fa-bolt me-1"></i>Needs Action:</strong>
+      <% items.forEach(it => { %><a href="<%= it.href %>" class="btn btn-xs btn-sm py-0 px-2 <%= it.cls %>"><%= it.label %>: <strong><%= it.n %></strong></a><% }) %>
+      <% if (!items.length) { %><span class="badge text-bg-success-subtle text-success border">All clear today</span><% } %>
+      <% bdays.forEach(b => { %><a href="/residents/<%= b.id %>" class="badge text-bg-warning text-dark text-decoration-none"><i class="fa-solid fa-cake-candles text-danger me-1"></i><%= fullName(b) %><%= b.age ? ' (' + b.age + ')' : '' %></a><% }) %>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <% if (user.role === 'admin' && bdays.length) { %><a href="/settings/connections#birthdays" class="btn btn-sm py-0 px-2 btn-outline-secondary">Birthday Settings</a><% } %>
+      <a href="/bdrrmc" class="btn btn-sm py-0 px-2 btn-outline-danger"><i class="fa-solid fa-kit-medical me-1"></i>BDRRMC Roster</a>
+    </div>
+  </div>
+</div>
+<% } %>
