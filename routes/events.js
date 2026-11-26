@@ -3,6 +3,17 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+let eventScanColsReady = false;
+async function ensureEventScanColumns() {
+  if (eventScanColsReady) return;
+  try {
+    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false");
+    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT");
+    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT");
+  } catch (e) {}
+  eventScanColsReady = true;
+}
+
 const u = require('../lib/util');
 const events = require('../lib/events');
 
