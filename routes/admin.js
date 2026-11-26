@@ -7,7 +7,9 @@ const files = require('../lib/files');
 const content = require('../lib/content');
 const letterhead = require('../lib/letterhead');
 
-router.use(['/users', '/settings', '/audit', '/resident-fields', '/resident-orgs', '/newsletter'], u.requireAdmin);
+router.use(['/users', '/settings', '/newsletter'], u.requireAdmin);
+router.use('/audit', u.requireModule('audit', 'view'));
+router.use(['/resident-fields', '/resident-orgs'], (req, res, next) => u.requireModule('resident_fields', req.method === 'GET' ? 'view' : 'edit')(req, res, next));
 
 /* ---------- Granular Sub-Section Definitions ---------- */
 
@@ -17,17 +19,21 @@ const SUBSECTION_MODULES = [
   { key: 'households', label: 'Households & Multi-Family Links' },
   { key: 'documents', label: 'Issued Certificates & Barangay IDs' },
   { key: 'requests', label: 'Pending Document Requests' },
-  // Permits are now sub-section under documents with classification
-  { key: 'permits', label: 'Permits', hidden: true },
-  { key: 'certificates', label: 'Certificates', hidden: true },
+  { key: 'permits', label: 'Business & Barangay Permits' },
   { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
   { key: 'health', label: 'Confidential Health Registry' },
   { key: 'inventory', label: 'Supplies & Equipment Inventory' },
   { key: 'events', label: 'Events & Attendance' },
-  { key: 'messages', label: 'Text & email messages (send to residents)' },
+  { key: 'events_all_sitios', label: 'Events: Scan & Record Attendance Across Any Sitio' },
+  { key: 'messages', label: 'Text & Email Messages (Send to Residents)' },
+  { key: 'schedules', label: 'Scheduled & Recurring Messages' },
+  { key: 'inbox', label: 'SMS & Email Inbox (Read & Reply)' },
   { key: 'concerns', label: 'Community Concerns & Feedback' },
   { key: 'printing', label: 'Centralized Printing & Reports' },
   { key: 'cms', label: 'Website & Announcements CMS' },
+  { key: 'committees', label: 'Committees & Organizational Charts' },
+  { key: 'resident_fields', label: 'Custom Resident Fields, Sectors & Orgs' },
+  { key: 'audit', label: 'System Audit Trail & Activity Logs' },
 ];
 
 // Supports both legacy flat array ["residents"] and new granular object { residents: { view, edit, print } }
@@ -61,6 +67,10 @@ function granularPermissionsJson(body) {
     const v = !!body[`perm_${mod.key}_view`];
     const e = !!body[`perm_${mod.key}_edit`];
     const p = !!body[`perm_${mod.key}_print`];
+    if (mod.key === 'events_all_sitios' && body.perm_scan_all_sitios) {
+      matrix[mod.key] = { view: true, edit: true, print: true };
+      continue;
+    }
     if (v || e || p) {
       matrix[mod.key] = {
         view: v || e || p, // edit/print implies view

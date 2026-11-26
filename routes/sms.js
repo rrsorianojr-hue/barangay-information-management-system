@@ -232,7 +232,7 @@ router.post('/contact/email', async (req, res) => {
 });
 
 /* ---------- Inbox: replies by text and email, read and answered by admins ---------- */
-router.get('/inbox', u.requireAdmin, async (req, res) => {
+router.get('/inbox', u.requireModule('inbox', 'view'), async (req, res) => {
   const inbox = require('../lib/inbox');
   const channel = ['sms', 'email'].includes(req.query.channel) ? req.query.channel : '';
   const contact = String(req.query.contact || '');
@@ -250,6 +250,17 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
     current.sharedBy = await inbox.peopleWith(channel, contact);
     await inbox.markRead(channel, contact);
     res.locals.inboxUnread = await inbox.unreadCount();
+  } else if (conv.length && req.query.stay_unread !== '1') {
+    current = conv[0];
+    messages = await inbox.thread(current.channel, current.contact);
+    current.sharedBy = await inbox.peopleWith(current.channel, current.contact);
+    if (current.unread) {
+      await inbox.markRead(current.channel, current.contact);
+      current.unread = 0;
+      const rowInList = conv.find((c) => c.channel === current.channel && c.contact === current.contact);
+      if (rowInList) rowInList.unread = 0;
+      res.locals.inboxUnread = await inbox.unreadCount();
+    }
   } else if (conv.length) {
     current = conv[0];
     messages = await inbox.thread(current.channel, current.contact);
@@ -268,7 +279,7 @@ router.get('/inbox', u.requireAdmin, async (req, res) => {
   });
 });
 
-router.post('/inbox/message/:id/delete', u.requireAdmin, async (req, res) => {
+router.post('/inbox/message/:id/delete', u.requireModule('inbox', 'edit'), async (req, res) => {
   const m = await db.one('SELECT channel, contact FROM inbox_messages WHERE id=$1', [u.toInt(req.params.id)]);
   if (m) {
     await db.q('DELETE FROM inbox_messages WHERE id=$1', [u.toInt(req.params.id)]);
@@ -279,7 +290,31 @@ router.post('/inbox/message/:id/delete', u.requireAdmin, async (req, res) => {
   res.redirect(m && left ? `/inbox?tab=${m.channel}&channel=${m.channel}&contact=${encodeURIComponent(m.contact)}` : `/inbox?tab=${m ? m.channel : 'sms'}`);
 });
 
-router.post('/inbox/conversation/delete', u.requireAdmin, async (req, res) => {
+
+router.post('/inbox/conversation/read', u.requireModule('inbox', 'edit'), async (req, res) => {
+  const channel = req.body.channel === 'email' ? 'email' : 'sms';
+  const contact = String(req.body.contact || '');
+  await require('../lib/inbox').markRead(channel, contact);
+  u.flash(req, 'success', 'Marked as read.');
+  res.redirect(`/inbox?tab=${channel}&channel=${channel}&contact=${encodeURIComponent(contact)}`);
+});
+
+router.post('/inbox/conversation/unread', u.requireModule('inbox', 'edit'), async (req, res) => {
+  const channel = req.body.channel === 'email' ? 'email' : 'sms';
+  const contact = String(req.body.contact || '');
+  await require('../lib/inbox').markUnread(channel, contact);
+  u.flash(req, 'info', 'Marked as unread.');
+  res.redirect(`/inbox?tab=${channel}&stay_unread=1`);
+});
+
+router.post('/inbox/mark-all-read', u.requireModule('inbox', 'edit'), async (req, res) => {
+  const tab = ['sms', 'email'].includes(req.body.tab) ? req.body.tab : null;
+  await require('../lib/inbox').markAllRead(tab);
+  u.flash(req, 'success', 'All messages marked as read.');
+  res.redirect(`/inbox${tab ? "?tab=" + tab : ""}`);
+});
+
+router.post('/inbox/conversation/delete', u.requireModule('inbox', 'edit'), async (req, res) => {
   const channel = req.body.channel === 'email' ? 'email' : 'sms';
   const contact = String(req.body.contact || '');
   const n = (await db.one('SELECT count(*)::int n FROM inbox_messages WHERE channel=$1 AND contact=$2', [channel, contact])).n;
@@ -289,11 +324,11 @@ router.post('/inbox/conversation/delete', u.requireAdmin, async (req, res) => {
   res.redirect(`/inbox?tab=${channel}`);
 });
 
-router.get('/inbox/status', u.requireAdmin, async (req, res) => {
+router.get('/inbox/status', u.requireModule('inbox', 'view'), async (req, res) => {
   res.json({ ok: true, ...(await require('../lib/inbox').status()) });
 });
 
-router.post('/inbox/reply', u.requireAdmin, async (req, res) => {
+router.post('/inbox/reply', u.requireModule('inbox', 'edit'), async (req, res) => {
   const channel = req.body.channel === 'email' ? 'email' : 'sms';
   const contact = String(req.body.contact || '');
   const back = `/inbox?tab=${channel}&channel=${channel}&contact=${encodeURIComponent(contact)}`;
@@ -307,7 +342,7 @@ router.post('/inbox/reply', u.requireAdmin, async (req, res) => {
   res.redirect(back);
 });
 
-router.post('/inbox/check', u.requireAdmin, async (req, res) => {
+router.post('/inbox/check', u.requireModule('inbox', 'edit'), async (req, res) => {
   const inbox = require('../lib/inbox');
   const notes = [];
   if (await sms.config(res.locals.settings)) {

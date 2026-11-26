@@ -105,6 +105,10 @@
           </div>
           <%- boxes('new_', []) %>
         </div>
+        <div class="form-check mt-1">
+          <input class="form-check-input" type="checkbox" name="perm_scan_all_sitios" value="1" id="new_scan_all_sitios">
+          <label class="form-check-label small fw-semibold text-primary" for="new_scan_all_sitios"><i class="fa-solid fa-qrcode me-1"></i>Allow scanning & recording event attendance across ANY sitio (even if restricted above)</label>
+        </div>
       </div>
 
       <div class="col-12 mt-2 staff-only-perm">
@@ -165,6 +169,10 @@
                           <label class="form-check-label fw-semibold" for="allm<%= r.id %>">Full access to all sub-sections</label>
                         </div>
                         <%- renderMatrix('u' + r.id + '_', modAccess(r) || {}) %>
+                      </div>
+                      <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" name="perm_scan_all_sitios" value="1" id="scan_all_<%= r.id %>" <%= (modAccess(r) === null || hasPerm(modAccess(r), 'events_all_sitios', 'view')) ? 'checked' : '' %>>
+                        <label class="form-check-label small fw-semibold text-primary" for="scan_all_<%= r.id %>"><i class="fa-solid fa-qrcode me-1"></i>Allow scanning & recording event attendance across ANY sitio</label>
                       </div>
                     </div>
                     <button class="btn btn-sm btn-primary">Save permissions</button>

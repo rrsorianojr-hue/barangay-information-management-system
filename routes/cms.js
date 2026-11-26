@@ -319,6 +319,26 @@ router.get('/website/:type/:id/edit', async (req, res, next) => {
 async function saveItem(req, res, id) {
   const type = req.params.type;
   const d = COLLECTIONS[type];
+  const bulkUploads = !id && type === 'photo' ? (req.files || []).filter((x) => x.fieldname === 'image' || x.fieldname === 'photo') : [];
+  if (bulkUploads.length > 1) {
+    let savedCount = 0;
+    const baseTitle = u.clean(req.body.title);
+    for (let i = 0; i < bulkUploads.length; i++) {
+      const up = bulkUploads[i];
+      const fallbackName = String(up.originalname || `Photo ${i + 1}`).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      const rowBody = {
+        ...req.body,
+        title: baseTitle ? `${baseTitle} (${i + 1})` : (fallbackName || `Photo ${i + 1}`),
+      };
+      const { item, errors } = await content.save(type, null, rowBody, [up]);
+      if (!errors.length && item) {
+        savedCount++;
+        await u.audit(req, 'added', 'website ' + d.singular, item.id, item.title || '');
+      }
+    }
+    u.flash(req, 'success', `${savedCount} photo(s) uploaded to the gallery.`);
+    return res.redirect(req.body.after === 'new' ? `/website/${type}/new` : `/website/${type}`);
+  }
   const { item, errors } = await content.save(type, id, req.body, req.files);
   if (errors.length) {
     return res.status(400).render('admin/content-form', {

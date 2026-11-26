@@ -157,7 +157,7 @@ router.get('/events/:id', async (req, res, next) => {
     `SELECT coalesce(s.name, 'No sitio') AS sitio, count(*)::int n FROM event_attendance a JOIN residents r ON r.id=a.resident_id
      LEFT JOIN sitios s ON s.id=r.sitio_id WHERE a.event_id=$1 GROUP BY 1 ORDER BY 2 DESC`, [ev.id]);
   // Text reminders: staff limited to certain sitios only see (and can only text) those sitios.
-  const scope = u.getUserSitioIds(req.user);
+  const scope = u.canScanAllSitios(req.user) ? null : u.getUserSitioIds(req.user);
   const sitios = (await db.q('SELECT id, name FROM sitios ORDER BY name')).filter((s) => scope === null || scope.includes(s.id));
   res.render('events/show', { title: ev.title, ev, rows, bySitio, sitios, audienceOrgs: await require('../lib/audience').orgNames(), print: req.query.print === '1' });
 });
@@ -212,7 +212,7 @@ router.get('/events/:id/attendees-state', async (req, res) => {
 router.post('/events/:id/attend', express.json(), async (req, res) => {
   const out = await events.record({
     eventId: u.toInt(req.params.id), code: req.body.code, residentId: req.body.resident_id,
-    scannedAt: req.body.scanned_at, userId: req.user.id, method: req.body.method,
+    scannedAt: req.body.scanned_at, userId: req.user.id, user: req.user, method: req.body.method,
   });
   if (!out.ok) return res.status(400).json(out);
   res.json({ ok: true, duplicate: out.duplicate, name: u.fullName(out.resident) });
