@@ -1,129 +1,89 @@
 # Barangay Information Management System
 
-Live site: https://mandaug.onrender.com (Render service "mandaug", database on Neon project "barangay-bims"). Sitios are managed by administrators on the Sitios page.
+**Live Deployment:** [https://mandaug.onrender.com](https://mandaug.onrender.com)
 
-An online system for a barangay office, with a portal for residents.
+A full-stack web and mobile-ready management platform designed for Philippine barangay governance, community engagement, and digital public service delivery. Built with **Node.js**, **Express 5**, **EJS**, and **PostgreSQL**, the system unifies a public-facing barangay website, an administrative and staff operations dashboard, an offline-capable field/QR attendance app, and a resident self-service portal.
 
-**Public website:** Home, About Us, Officials, Services, News, Transparency (PDF downloads),
-Programs and Projects, Emergency Information, Community (concerns with tracking numbers, events,
-gallery) and Contact, all edited by staff under **Website** in the dashboard. Uploaded photos and PDFs
-are stored in the database, so they survive redeploys.
+---
 
-| Feature | What it does |
+## Core Modules & Capabilities
+
+| Module | Key Capabilities |
 | --- | --- |
-| Sitios, households and families | Residents grouped per sitio; each household can hold several families, each with its own head and relationships; printable name lists ordered by household number |
-| Resident Management | Searchable list of residents with detailed records, sector tags and a history of changes |
-| Household Management | Households with members, household head and relationships |
-| Document Issuance | Barangay Clearance, Indigency, Residency, Good Moral and more, with control numbers and a print / PDF view |
-| Permit Management | Business, construction, fencing and event permits with an approval log, validity dates and renewals |
-| Template Editor | Administrators design the wording of every certificate and permit using fill-in fields |
-| Incident Logging | Complaints and disputes with status, resolution and an audit trail; open cases flag the respondent when a clearance is requested |
-| Resident portal | Residents register, request documents, apply for permits and get notified of the result |
-| Administration | Staff accounts, barangay details and logos, full audit log |
+| **Public Barangay Website** | Dynamic Home, About Us, Barangay Officials, Organizational Charts & Committees, Services Directory, News & Announcements, Transparency Disclosures (PDF), Programs & Projects, Emergency Hotlines & Evacuation Maps, Community Feedback & Tracking, Photo Gallery (with bulk multi-photo uploads), and Contact pages—all managed via the built-in CMS. |
+| **Sitios, Households & Families** | Hierarchical resident registry organized by Sitio, Household, and multi-family units with distinct family heads, relationships, permanent sitio numbering, and automated duplicate detection. |
+| **Resident Registry & Profiling** | Searchable masterlist with custom dynamic fields, sectoral classifications (Senior Citizens, PWD, 4Ps, Solo Parent, OSY, etc.), organization memberships, transfer flagging, and full change history. |
+| **Certificates, Permits & IDs** | End-to-end issuance of Barangay Clearances, Indigency, Residency, Good Moral, Business/Construction/Event Permits, and National ID-style PVC Barangay IDs with HMAC-SHA256 tamper-evident QR verification codes. |
+| **Katarungang Pambarangay & Blotter** | Incident and dispute logging with respondent clearance flagging, automated KP summons/notices, hearing schedules, resolution tracking, and printable KP forms. |
+| **Events & Offline QR Attendance** | Event creation with real-time camera QR scanning, manual name lookup, offline IndexedDB queuing with automatic background sync, cross-sitio scanning permissions, and automated multi-language thank-you SMS notifications. |
+| **Communications, Inbox & Alerts** | Two-way SMS (Android SMS Gateway integration) and Gmail relay inbox with read/unread management, scheduled & recurring broadcasts, targeted resident audience filters, and automated urgent/emergency concern routing. |
+| **Centralized Printing & Reports** | Custom letterhead builder, printable masterlists, Excel (`.xlsx`) exports with embedded logos, household door stickers, QR attendance cards, and smart form auto-fill for uploaded `.docx`, `.xlsx`, and `.csv` templates. |
+| **Resident Self-Service Portal** | Online registration with staff verification workflow, document & permit requests, real-time status notifications, and concern submission with tracking numbers. |
+| **Security & Granular RBAC** | Role-based access control (Administrator, Custom Staff Roles, Resident) with per-subsection View/Edit/Print permission matrices, sitio-level data scoping, session protection, and a complete system audit trail. |
 
-## Run it on your PC
+---
 
-Needs [Node.js](https://nodejs.org) 18 or newer.
+## Tech Stack
 
-```bash
-npm install
-```
+- **Backend:** Node.js (>= 18), Express 5, EJS templating
+- **Database:** PostgreSQL (Neon cloud Postgres in production; embedded PGlite for zero-config local development)
+- **Document & Data Processing:** ExcelJS, SheetJS (`xlsx`), `pdfjs-dist`, `qrcode`, Multer, Nodemailer
+- **Mobile & Offline Support:** Service Workers, IndexedDB offline sync queue, Capacitor Android wrapper (`app/`)
 
-```bash
-npm start
-```
+---
 
-Open http://localhost:3000 and sign in with username `admin`. On your own PC the
-first password is `admin123` (or whatever `ADMIN_PASSWORD` is set to in `.env`).
-Change it right away under **My account**, then fill in **Settings** with your
-barangay's name, officials and logos.
+## Local Development
 
-With no `DATABASE_URL` set, data is kept in the `data` folder next to the app.
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+2. **Configure environment (optional):**
+   Copy `.env.example` to `.env` if you want to connect an external PostgreSQL database or set a custom initial admin password. When `DATABASE_URL` is omitted, the application automatically initializes a local PostgreSQL instance inside `data/pglite`.
+3. **Start the server:**
+   ```bash
+   npm start
+   ```
+   Open `http://localhost:3000` and sign in using the administrator credentials configured on first setup (or `admin` / `admin123` in local test mode).
 
-## Put it online
+---
 
-The app needs two things: a Postgres database and a place to run Node.js. Both have free tiers.
+## Production Deployment
 
-1. **Database** – create a free Postgres database at [Neon](https://neon.tech) or
-   [Supabase](https://supabase.com) and copy its connection string
-   (it starts with `postgresql://`).
-2. **Code** – put this folder in a GitHub repository (private is fine).
-3. **Hosting** – at [Render](https://render.com) choose *New → Web Service*, pick the
-   repository, and use:
-   - Build command: `npm install`
-   - Start command: `npm start`
-4. **Environment variables** – add these in the hosting dashboard:
+1. **Database:** Provision a PostgreSQL database (e.g., [Neon](https://neon.tech) or [Supabase](https://supabase.com)) and copy its `postgresql://` connection string.
+2. **Web Service:** Deploy this repository to [Render](https://render.com) (or any Node.js host) with:
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+3. **Environment Variables:**
 
-   | Name | Value |
+   | Variable | Description |
    | --- | --- |
-   | `NODE_ENV` | `production` |
-   | `DATABASE_URL` | the connection string from step 1 (required) |
-   | `SESSION_SECRET` | optional; when empty the app generates one and keeps it in the database |
-   | `ADMIN_PASSWORD` | optional; when empty you create the administrator on the setup page |
-   | `SITIOS` | optional; the barangay's sitios separated by commas, created on the first start |
+   | `NODE_ENV` | Set to `production` |
+   | `DATABASE_URL` | PostgreSQL connection string (required) |
+   | `SESSION_SECRET` | Secret key for signing cookies (auto-generated and persisted if omitted) |
+   | `ADMIN_PASSWORD` | Optional initial administrator password (if omitted, a one-time setup screen appears on first launch) |
+   | `SITIOS` | Optional comma-separated list of initial sitios to seed on first boot |
 
-5. Deploy. Tables and the starting templates are created automatically on first start.
-6. Open the site right away. With no `ADMIN_PASSWORD` set it shows a one-time
-   **First-time setup** page where you create the administrator account. Do this
-   immediately, because the first person to open the page gets to create that account.
+---
 
-Any other Node.js host (Railway, Fly.io, a VPS) works the same way. Always serve the
-site over HTTPS, which these hosts do by default.
+## Data Privacy & Compliance
 
-## Set it up for another barangay
+This system processes personal and sensitive resident information governed by the **Data Privacy Act of 2012 (Republic Act No. 10173)**. Access should be restricted strictly to authorized barangay personnel using least-privilege role permissions, strong passwords, HTTPS transport, and scheduled database backups.
 
-Each barangay gets its own copy: the same GitHub repository, but its own database and
-its own web address, so their records never mix.
+---
 
-1. In Neon, create a **new project** for the barangay and copy its connection string.
-2. In Render, create a **new Web Service** from this same repository, named after the
-   barangay (the name becomes the address, e.g. `banilad` → `banilad.onrender.com`).
-   Region Singapore, build `npm install`, start `npm start`.
-3. Add `NODE_ENV=production`, the new `DATABASE_URL`, and optionally `SITIOS`.
-4. Deploy, open the site, and create the barangay's administrator on the setup page.
-5. That administrator fills in **Settings** (name, logos, officials, contact details),
-   the **Sitios**, **Templates** and **Website content**.
+## About the Developer
 
-Publishing an update to GitHub redeploys every barangay's copy automatically.
+**Mario Jr Soriano**  
+Full-Stack Developer & Systems Builder · Bohol, Philippines
 
-## Own domain (e.g. mandaug.gov.ph)
+Mario Jr Soriano is a full-stack web developer, Electrical Technology student, and operations specialist based in Bohol, Philippines. He designs and builds practical, community-focused software systems—bridging local government digital transformation, full-stack Node.js/PostgreSQL web applications, offline-first field tools, and automated communication workflows.
 
-1. Register the domain. Philippine government domains (`.gov.ph`) are requested by the
-   LGU from DICT; other domains can be bought from any registrar.
-2. In Render, open the service → **Settings → Custom Domains → Add** and enter the domain
-   (and `www.` version if wanted).
-3. At the domain's DNS provider, add the records Render shows (usually a `CNAME` to the
-   `onrender.com` address, or an `A` record for the bare domain), then click **Verify**.
-   Render issues the HTTPS certificate automatically.
+- **GitHub:** [@rrsorianojr-hue](https://github.com/rrsorianojr-hue)
+- **Focus Areas:** Civic Tech & Barangay Information Systems, Full-Stack JavaScript/Node.js, PostgreSQL Architecture, Offline-Capable Field Applications, and Workflow Automation
 
-## Roles
+---
 
-- **Administrator** – everything, including templates, users, settings and the audit log.
-- **Staff** – residents, households, documents, online requests, permits and incidents.
-- **Resident** – own portal only. A self-registered resident must be verified by staff
-  (Residents → *Awaiting verification*) before requests are accepted.
+## License
 
-## Data privacy
-
-The system stores personal information covered by the Data Privacy Act of 2012
-(RA 10173). Give accounts only to authorized personnel, use strong passwords, and back
-up the database regularly (Neon and Supabase both offer backups).
-
-## Project layout
-
-```
-server.js        app start-up, sessions, security headers
-db.js            database connection, table creation, first admin account
-schema.sql       all tables
-lib/             helpers, default templates, document generation
-routes/          public pages, resident portal, records, services, admin
-views/           pages (EJS templates)
-public/          stylesheet and browser script
-```
-
-## Credits
-
-The module list and certificate layout were informed by two open-source projects:
-[rhalp10/BMIS](https://github.com/rhalp10/BMIS) (MIT) and
-[KarmaBlackshaw/barangay-management-system](https://github.com/KarmaBlackshaw/barangay-management-system).
-All code and certificate wording here were written new for this project.
+This project is licensed under the **MIT License**.

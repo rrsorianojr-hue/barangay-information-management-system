@@ -351,7 +351,7 @@ EXCEPTION WHEN undefined_table THEN NULL;
 END $$;
 
 
--- Auto-verified column upgrades for live production Neon Postgres
+-- Schema column upgrades for production PostgreSQL
 DO $$ BEGIN
   ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT;
