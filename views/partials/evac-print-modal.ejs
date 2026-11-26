@@ -1,0 +1,29 @@
+<div class="modal fade" id="evacPrintModal" tabindex="-1"><div class="modal-dialog modal-lg"><form class="modal-content" method="get" action="/bdrrmc/evacuation/print" target="_blank">
+  <div class="modal-header"><h5 class="modal-title"><i class="fa-solid fa-print me-2 text-primary"></i>Customize Evacuee List Print Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body row g-3">
+    <div class="col-md-7"><label class="form-label small fw-semibold mb-1">Report Title</label><input type="text" name="title" class="form-control form-control-sm" value="BDRRMC EVACUATION CENTER MASTER LOG"></div>
+    <div class="col-md-5"><label class="form-label small fw-semibold mb-1">Subtitle / Remarks (Optional)</label><input type="text" name="subtitle" class="form-control form-control-sm" placeholder="e.g. Shift 1 Relief Distribution"></div>
+    <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Who to Include (Scope)</label><select name="scope" class="form-select form-select-sm"><option value="all">All Evacuees (Full Roster)</option><option value="hh_heads">Household Heads Only (with Evacuated Pax &amp; Family Summary)</option><option value="fam_heads">Family Heads Only (with Evacuated Members &amp; Pax)</option><option value="vulnerable">Priority Vulnerable Only</option><option value="residents">Residents Only</option><option value="visitors">Visitors Only</option></select></div>
+    <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Group / Sort Order</label><select name="sort" class="form-select form-select-sm"><option value="household">Group by Household / Family</option><option value="sitio">Group by Sitio (A–Z)</option><option value="vulnerable">Priority Vulnerable First</option><option value="checkin">Chronological Order</option></select></div>
+    <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Filter by Sitio</label><select name="sitio" class="form-select form-select-sm"><option value="">All Sitios</option><% (locals.sitios||[]).forEach(s=>{ %><option value="<%= s.name %>"><%= s.name %></option><% }) %></select></div>
+    <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Filter by Household</label><select name="hh" class="form-select form-select-sm"><option value="">All Households</option><% (locals.hhRows||[]).forEach(h=>{ %><option value="<%= h.household_no %>">HH #<%= h.household_no %> — <%= h.head_name || 'Head' %></option><% }) %></select></div>
+    <div class="col-md-3"><label class="form-label small fw-semibold mb-1">Paper Size</label><select name="paper" class="form-select form-select-sm"><option value="letter">Letter (8.5 × 11 in)</option><option value="a4">A4 (8.27 × 11.69 in)</option><option value="legal">Legal (8.5 × 14 in)</option></select></div>
+    <div class="col-md-3"><label class="form-label small fw-semibold mb-1">Orientation</label><select name="orient" class="form-select form-select-sm"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+    <div class="col-md-2"><label class="form-label small fw-semibold mb-1">Font Size</label><select name="font" class="form-select form-select-sm"><option value="10pt">10 pt</option><option value="9pt">9 pt</option><option value="11pt">11 pt</option><option value="12pt">12 pt</option></select></div>
+    <div class="col-12 d-flex flex-wrap gap-3"><label class="small fw-semibold"><input type="checkbox" name="sitio_page_break" value="1"> Start each Sitio on next page (with official header)</label><label class="small fw-semibold"><input type="checkbox" name="show_signatories" value="1" checked> Include official signatories</label></div>
+    <div class="col-12"><label class="form-label small fw-semibold mb-1">Columns to Include</label><div class="d-flex flex-wrap gap-3 small">
+      <label><input type="checkbox" name="cols" value="hh" checked> HH / Family #</label>
+      <label><input type="checkbox" name="cols" value="type" checked> Role / Head Status</label>
+      <label><input type="checkbox" name="cols" value="sitio" checked> Sitio</label>
+      <label><input type="checkbox" name="cols" value="contact"> ID / Phone</label>
+      <label><input type="checkbox" name="cols" value="tags" checked> Tags</label>
+      <label><input type="checkbox" name="cols" value="count" checked> Evacuated Pax &amp; Breakdown</label>
+      <label><input type="checkbox" name="cols" value="members" checked> Evacuated Members List</label>
+      <label><input type="checkbox" name="cols" value="time"> Check-In Time</label>
+      <label><input type="checkbox" name="cols" value="center"> Center</label>
+      <label><input type="checkbox" name="cols" value="relief" checked> Relief Pack</label>
+      <label><input type="checkbox" name="cols" value="sign" checked> Signature</label>
+    </div></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-print me-1"></i>Open Print Sheet</button></div>
+</form></div></div>

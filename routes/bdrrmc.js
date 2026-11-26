@@ -147,27 +147,7 @@ router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
 router.post('/bdrrmc/evacuation/:id/checkout', async (req, res) => { await db.q('UPDATE disaster_evacuations SET checked_out_at = NOW() WHERE id=$1', [u.toInt(req.params.id)]); u.flash(req, 'success', 'Evacuee checked out.'); res.redirect('/bdrrmc/evacuation'); });
 router.get('/bdrrmc/evacuation/print', async (req, res) => {
   await db.q(EVAC_COLS);
-  const activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
-  let evacuees = activeDisaster ? await db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relationship_to_head, h.head_name FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id LEFT JOIN households h ON h.id=e.household_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id ASC', [activeDisaster.id]) : [];
-  const scope = u.clean(req.query.scope, 30) || 'all', sitioFilter = u.clean(req.query.sitio, 80), hhFilter = u.clean(req.query.hh, 40), sortBy = u.clean(req.query.sort, 30) || 'household';
-  const customTitle = u.clean(req.query.title, 140) || 'BDRRMC EVACUATION CENTER MASTER LOG';
-  const subtitle = u.clean(req.query.subtitle, 160) || '';
-  const landscape = req.query.orient === 'landscape'; const sitioPageBreak = req.query.sitio_page_break === '1' && sortBy === 'sitio';
-  const fontSize = ['11px', '12px', '14px'].includes(req.query.font) ? req.query.font : '12px';
-  if (scope === 'vulnerable') evacuees = evacuees.filter((e) => Boolean(e.vulnerability_tags)); else if (scope === 'residents') evacuees = evacuees.filter((e) => Boolean(e.resident_id)); else if (scope === 'visitors') evacuees = evacuees.filter((e) => !e.resident_id);
-  if (sitioFilter) evacuees = evacuees.filter((e) => (e.sitio_name || '') === sitioFilter);
-  if (hhFilter) evacuees = evacuees.filter((e) => (e.household_no || '') === hhFilter || (e.family_hh_no || '') === hhFilter);
-  if (sortBy === 'household') evacuees.sort((a, b) => (a.household_no || 'ZZZ').localeCompare(b.household_no || 'ZZZ') || (a.resident_id ? 0 : 1) - (b.resident_id ? 0 : 1) || a.full_name.localeCompare(b.full_name));
-  else if (sortBy === 'sitio') evacuees.sort((a, b) => (a.sitio_name || '').localeCompare(b.sitio_name || '') || (a.household_no || 'ZZZ').localeCompare(b.household_no || 'ZZZ'));
-  else if (sortBy === 'vulnerable') evacuees.sort((a, b) => (b.vulnerability_tags ? 1 : 0) - (a.vulnerability_tags ? 1 : 0) || (a.sitio_name || '').localeCompare(b.sitio_name || ''));
-  const hhIds = [...new Set(evacuees.map((e) => Number(e.household_id)).filter(Boolean))], missingByHh = {};
-  if (hhIds.length) {
-    const evacResIds = new Set(evacuees.map((e) => Number(e.resident_id)).filter(Boolean));
-    const allMembers = await db.q("SELECT id, household_id, first_name, middle_name, last_name, suffix FROM residents WHERE status='active' AND household_id = ANY($1::int[])", [hhIds]);
-    for (const m of allMembers) { if (!evacResIds.has(Number(m.id))) (missingByHh[m.household_id] = missingByHh[m.household_id] || []).push(u.fullName(m)); }
-  }
-  const cols = [].concat(req.query.cols || ['hh', 'type', 'sitio', 'tags', 'count', 'relief', 'sign']);
-  const totalHeadcount = evacuees.reduce((sum, e) => sum + Number(e.headcount || 1), 0);
-  res.render('bdrrmc/evacuation-print', { title: customTitle, customTitle, subtitle, landscape, sitioPageBreak, fontSize, activeDisaster, evacuees, missingByHh, scope, sitioFilter, hhFilter, sortBy, cols, totalHeadcount, today: u.today() });
+  const data = await require('../lib/evac-print-helper').buildEvacPrintData(req, res);
+  res.render('bdrrmc/evacuation-print', data);
 });
 module.exports = router;
