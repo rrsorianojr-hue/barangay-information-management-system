@@ -1281,7 +1281,7 @@ router.post('/website/ai/generate-faqs', async (req, res) => {
     const settings = res.locals.settings || {};
     let servicesContext = '';
     try {
-      const svc = await db.query("SELECT title, fee, requirements FROM cms_items WHERE type = 'service' AND active = true LIMIT 15");
+      const svc = await db.q("SELECT title, fee, requirements FROM cms_items WHERE type = 'service' AND active = true LIMIT 15");
       if (svc.rows.length) {
         servicesContext = svc.rows.map((s) => `- ${s.title} (Fee: ${s.fee || 'Free'})`).join('\n');
       }
@@ -1296,12 +1296,12 @@ router.post('/website/ai/generate-faqs', async (req, res) => {
 
     if (autoSave && faqs.length) {
       for (let i = 0; i < faqs.length; i++) {
-        await db.query(
+        await db.q(
           `INSERT INTO cms_items (type, title, body, published, sort_order, created_at, updated_at)
            VALUES ('faq', $1, $2, true, $3, NOW(), NOW())`,
           [faqs[i].question, `<p>${faqs[i].answer}</p>`, (i + 1) * 10]
         ).catch(async () => {
-          await db.query(
+          await db.q(
             `INSERT INTO cms_items (type, data, published, sort_order, created_at, updated_at)
              VALUES ('faq', $1::jsonb, true, $2, NOW(), NOW())`,
             [JSON.stringify({ question: faqs[i].question, answer: faqs[i].answer, title: faqs[i].question }), (i + 1) * 10]
