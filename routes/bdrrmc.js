@@ -151,6 +151,9 @@ router.get('/bdrrmc/evacuation/print', async (req, res) => {
   let evacuees = activeDisaster ? await db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relationship_to_head, h.head_name FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id LEFT JOIN households h ON h.id=e.household_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id ASC', [activeDisaster.id]) : [];
   const scope = u.clean(req.query.scope, 30) || 'all', sitioFilter = u.clean(req.query.sitio, 80), hhFilter = u.clean(req.query.hh, 40), sortBy = u.clean(req.query.sort, 30) || 'household';
   const customTitle = u.clean(req.query.title, 140) || 'BDRRMC EVACUATION CENTER MASTER LOG';
+  const subtitle = u.clean(req.query.subtitle, 160) || '';
+  const landscape = req.query.orient === 'landscape';
+  const fontSize = ['11px', '12px', '14px'].includes(req.query.font) ? req.query.font : '12px';
   if (scope === 'vulnerable') evacuees = evacuees.filter((e) => Boolean(e.vulnerability_tags)); else if (scope === 'residents') evacuees = evacuees.filter((e) => Boolean(e.resident_id)); else if (scope === 'visitors') evacuees = evacuees.filter((e) => !e.resident_id);
   if (sitioFilter) evacuees = evacuees.filter((e) => (e.sitio_name || '') === sitioFilter);
   if (hhFilter) evacuees = evacuees.filter((e) => (e.household_no || '') === hhFilter || (e.family_hh_no || '') === hhFilter);
@@ -165,6 +168,6 @@ router.get('/bdrrmc/evacuation/print', async (req, res) => {
   }
   const cols = [].concat(req.query.cols || ['hh', 'type', 'sitio', 'tags', 'count', 'relief', 'sign']);
   const totalHeadcount = evacuees.reduce((sum, e) => sum + Number(e.headcount || 1), 0);
-  res.render('bdrrmc/evacuation-print', { title: customTitle, customTitle, activeDisaster, evacuees, missingByHh, scope, sitioFilter, hhFilter, sortBy, cols, totalHeadcount, today: u.today() });
+  res.render('bdrrmc/evacuation-print', { title: customTitle, customTitle, subtitle, landscape, fontSize, activeDisaster, evacuees, missingByHh, scope, sitioFilter, hhFilter, sortBy, cols, totalHeadcount, today: u.today() });
 });
 module.exports = router;
