@@ -213,7 +213,7 @@ router.get('/population', async (req, res) => {
     return { label: f.label, group_name: f.group_name, counts };
   });
 
-  const orgStats = await organizationStats(res.locals.settings, activeSitioId);
+  const orgStats = await organizationStats(res.locals.settings, activeSitioId); const sexBreakdown = await require('../lib/stats').sexBreakdown(res.locals.settings, activeSitioId); const incidentCats = await db.q("SELECT COALESCE(NULLIF(trim(type),''),'Unspecified') AS type, COUNT(*)::int AS count FROM incidents GROUP BY 1 ORDER BY 2 DESC LIMIT 8").catch(()=>[]);
 
   if (orgStats.length) {
     sectoralStats.push({
@@ -230,9 +230,7 @@ router.get('/population', async (req, res) => {
     summary: { ...summary, households: hhCount, families: famCount },
     civilRows,
     sitioBreakdown,
-    sectoralStats,
-    orgStats,
-  });
+    sectoralStats, orgStats, sexBreakdown, incidentCats });
 });
 
 router.get('/officials', async (req, res) => {
