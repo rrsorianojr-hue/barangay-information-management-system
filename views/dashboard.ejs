@@ -53,6 +53,7 @@
   const visibleCards = allCards.filter(c => canView(c.key));
 %>
 <% if (visibleCards.length) { %><div class="row g-3 mb-3"><% visibleCards.forEach(c => { %><div class="col-6 col-lg-3"><a href="<%= c.href %>" class="card stat stat-<%= c.tone %> d-block h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%- c.num %></div><span class="stat-icon"><i class="fa-solid <%= c.icon %>"></i></span></div><div class="lbl"><%= c.label %></div></a></div><% }) %></div><% } %>
+<%- include('partials/demographic-explorer', { prefix: 'dash' }) %>
 <div class="row g-3 mb-3">
   <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div><div style="position:relative; height:175px;"><canvas id="ageChart"></canvas></div></div></div>
   <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Population by sex</h3></div><div style="position:relative; height:175px;"><canvas id="sexChart"></canvas></div></div></div>
@@ -61,16 +62,6 @@
 <div class="row g-3 mb-3">
   <div class="col-lg-5"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-layer-group me-2"></i>Community sectors</h3></div><div class="row g-2"><% [['fa-check-to-slot', 'Registered Voters', stats.voters], ['fa-person-cane', 'Senior Citizens (60+)', stats.seniors], ['fa-wheelchair', 'PWD', stats.pwd], ['fa-hand-holding-heart', '4Ps Beneficiaries', stats.fourPs]].forEach(([icon, label, n]) => { %><div class="col-6"><div class="sector-chip"><i class="fa-solid <%= icon %>"></i><span><b><%= Number(n || 0).toLocaleString() %></b><%= label %></span></div></div><% }) %></div></div></div>
   <div class="col-lg-7"><div class="chart-card h-100"><div class="chart-card-head d-flex justify-content-between align-items-center"><h3 class="mb-0"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>Top incident categories</h3><a class="small" href="/incidents">View blotter</a></div><div style="position:relative; height:165px;"><canvas id="incidentCatChart"></canvas></div></div></div>
-</div>
-<div class="chart-card mb-3">
-  <div class="chart-card-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <h3 class="mb-0"><i class="fa-solid fa-venus-mars me-2 text-primary"></i>Male &amp; Female Demographic Breakdown</h3>
-    <select id="dashSexDim" class="form-select form-select-sm w-auto"><option value="sectors">By Community Sector</option><option value="ageGroups">By Age Group</option><option value="orgs">By Organization &amp; Association</option><option value="sitios">By Sitio / Purok</option><option value="civil">By Civil Status</option></select>
-  </div>
-  <div class="row g-3 align-items-center mt-1">
-    <div class="col-lg-7"><div style="position:relative; height:185px;"><canvas id="dashSexBreakdownChart"></canvas></div></div>
-    <div class="col-lg-5"><div class="table-responsive" style="max-height:185px;"><table class="table table-sm align-middle mb-0"><thead><tr><th>Category</th><th class="text-end text-primary">Male</th><th class="text-end" style="color:#be185d">Female</th><th class="text-end">Total</th></tr></thead><tbody id="dashSexBreakdownBody"></tbody></table></div></div>
-  </div>
 </div>
 <%- include('partials/dashboard-exec') %>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

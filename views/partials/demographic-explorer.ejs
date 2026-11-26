@@ -1,0 +1,85 @@
+<% const pfx = locals.prefix || 'dash'; %>
+<div class="card border-primary shadow-sm mb-3 overflow-hidden">
+  <div class="card-header bg-primary text-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="fw-semibold"><i class="fa-solid fa-venus-mars me-2"></i>Male &amp; Female Demographic Breakdown</div>
+    <span class="badge bg-white text-primary" id="<%= pfx %>MatchBadge">0 matching residents</span>
+  </div>
+  <div class="card-body p-3">
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Min Age</label><input type="number" min="0" max="120" id="<%= pfx %>MinAge" class="form-control form-control-sm" placeholder="e.g. 1"></div>
+      <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Max Age</label><input type="number" min="0" max="120" id="<%= pfx %>MaxAge" class="form-control form-control-sm" placeholder="e.g. 4"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Filter by Sector / Group</label><select id="<%= pfx %>SecFilter" class="form-select form-select-sm"><option value="all">All Active Residents</option><option value="voters">Registered Voters Only</option><option value="fourPs">4Ps Beneficiaries Only</option><option value="pwd">PWD Only</option><option value="seniors">Senior Citizens (60+)</option></select></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Group Results By</label><select id="<%= pfx %>Dim" class="form-select form-select-sm"><option value="sectors">Community Sector</option><option value="exactAge">Exact Age (1, 2, 3, 4...)</option><option value="ageGroups">Age Group</option><option value="orgs">Organization &amp; Association</option><option value="sitios">Sitio / Purok</option><option value="civil">Civil Status</option></select></div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-3 small">
+      <span class="text-muted me-1">Quick ages:</span>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-age-preset="<%= pfx %>:1:2">1–2 yrs</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-age-preset="<%= pfx %>:2:3">2–3 yrs</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-age-preset="<%= pfx %>:4:4">4 yrs only</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-age-preset="<%= pfx %>:18:30">18–30 yrs</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-age-preset="<%= pfx %>:60:">60+ yrs</button>
+      <button type="button" class="btn btn-link btn-sm py-0 px-1 text-decoration-none" data-age-preset="<%= pfx %>::">Clear</button>
+    </div>
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-7"><div style="position:relative; height:190px;"><canvas id="<%= pfx %>BreakChart"></canvas></div></div>
+      <div class="col-lg-5"><div class="table-responsive" style="max-height:190px;"><table class="table table-sm align-middle mb-0"><thead><tr><th>Category</th><th class="text-end text-primary">Male</th><th class="text-end" style="color:#be185d">Female</th><th class="text-end">Total</th></tr></thead><tbody id="<%= pfx %>BreakBody"></tbody></table></div></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const pfx = "<%= pfx %>";
+  const sb = <%- JSON.stringify(locals.sexBreakdown || { records: [] }) %>;
+  const recs = sb.records || [];
+  let chart = null;
+  function getFiltered() {
+    const minV = document.getElementById(pfx + "MinAge").value;
+    const maxV = document.getElementById(pfx + "MaxAge").value;
+    const sec = document.getElementById(pfx + "SecFilter").value;
+    const minA = minV !== "" ? Number(minV) : null;
+    const maxA = maxV !== "" ? Number(maxV) : null;
+    return recs.filter(r => {
+      if (minA !== null && (r.a === null || r.a < minA)) return false;
+      if (maxA !== null && (r.a === null || r.a > maxA)) return false;
+      if (sec === "voters" && !r.v) return false;
+      if (sec === "fourPs" && !r.f) return false;
+      if (sec === "pwd" && !r.p) return false;
+      if (sec === "seniors" && (r.a === null || r.a < 60)) return false;
+      return true;
+    });
+  }
+  function groupRows(list, dim) {
+    const m = new Map();
+    const add = (k, s) => { if (!k) return; if (!m.has(k)) m.set(k, { label: k, male: 0, female: 0, total: 0 }); const o = m.get(k); if (s === "M") o.male++; else if (s === "F") o.female++; o.total++; };
+    for (const r of list) {
+      if (dim === "sectors") { if (r.v) add("Registered Voters", r.s); if (r.a !== null && r.a >= 60) add("Senior Citizens (60+)", r.s); if (r.p) add("PWD", r.s); if (r.f) add("4Ps Beneficiaries", r.s); }
+      else if (dim === "exactAge") { add(r.a !== null ? "Age " + r.a : "Unspecified", r.s); }
+      else if (dim === "ageGroups") { const g = r.a === null ? "Unspecified" : r.a <= 14 ? "Children (0-14)" : r.a <= 29 ? "Youth (15-29)" : r.a <= 59 ? "Adults (30-59)" : "Seniors (60+)"; add(g, r.s); }
+      else if (dim === "orgs") { (r.o || []).forEach(x => add(x, r.s)); }
+      else if (dim === "sitios") { add(r.st || "Unassigned", r.s); }
+      else if (dim === "civil") { add(r.c || "Unspecified", r.s); }
+    }
+    const arr = [...m.values()];
+    if (dim === "exactAge") arr.sort((a, b) => (parseInt(a.label.replace(/\D/g, "")) || 999) - (parseInt(b.label.replace(/\D/g, "")) || 999));
+    return arr;
+  }
+  function update() {
+    const filtered = getFiltered();
+    const badge = document.getElementById(pfx + "MatchBadge");
+    if (badge) badge.textContent = filtered.length.toLocaleString() + " matching resident" + (filtered.length === 1 ? "" : "s");
+    const dim = document.getElementById(pfx + "Dim").value;
+    const rows = groupRows(filtered, dim);
+    const body = document.getElementById(pfx + "BreakBody");
+    if (body) body.innerHTML = rows.length ? rows.map(r => `<tr><td class="small fw-semibold">${r.label}</td><td class="text-end small">${r.male}</td><td class="text-end small">${r.female}</td><td class="text-end small fw-bold">${r.total}</td></tr>`).join("") : '<tr><td colspan="4" class="text-center text-muted small py-3">No matching residents.</td></tr>';
+    const ctx = document.getElementById(pfx + "BreakChart");
+    if (!ctx || typeof Chart === "undefined") return;
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, { type: "bar", data: { labels: rows.map(r => r.label), datasets: [{ label: "Male", data: rows.map(r => r.male), backgroundColor: "#1d4ed8", borderRadius: 4, maxBarThickness: 16 }, { label: "Female", data: rows.map(r => r.female), backgroundColor: "#ec4899", borderRadius: 4, maxBarThickness: 16 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+  }
+  ["MinAge", "MaxAge", "SecFilter", "Dim"].forEach(id => { const el = document.getElementById(pfx + id); if (el) el.addEventListener("input", update); if (el) el.addEventListener("change", update); });
+  document.querySelectorAll(`[data-age-preset^="${pfx}:"]`).forEach(btn => btn.addEventListener("click", () => { const [, mn, mx] = btn.dataset.agePreset.split(":"); document.getElementById(pfx + "MinAge").value = mn; document.getElementById(pfx + "MaxAge").value = mx; update(); }));
+  window.addEventListener("load", update);
+})();
+</script>
+})();
+</script>
