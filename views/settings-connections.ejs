@@ -280,43 +280,6 @@
         </form>
       </div>
     </div>
-
-    <div class="card mt-3" id="callRelay">
-      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-        <span><i class="fa-solid fa-phone-volume me-1 text-success"></i> Barangay Phone Call Relay (Zero-Cost Unlimited SIM Promo)</span>
-        <span class="badge text-bg-success">Ready</span>
-      </div>
-      <div class="card-body small">
-        <p class="text-muted mb-2">
-          When staff click <b>Call Resident &rarr; Dial via Official Barangay Phone</b> from any phone, tablet, or laptop, BIMS queues the number here so the <b>Barangay Hall Android Phone</b> dials it automatically using your official SIM's unlimited call promo.
-        </p>
-        <label class="form-label fw-semibold mb-1">Auto-Dial Poll URL (for MacroDroid / Automate on Barangay Android Phone)</label>
-        <div class="input-group input-group-sm mb-2">
-          <input type="text" class="form-control font-monospace" id="callRelayUrl" readonly value="https://mandaug.onrender.com/api/call-queue/next?token=<%= locals.callRelayToken || '' %>">
-          <button type="button" class="btn btn-outline-secondary copy-script" data-target="callRelayUrl">copy</button>
-        </div>
-        <details class="mb-2">
-          <summary class="fw-semibold text-navy" style="cursor:pointer;">How to set up auto-dial on the Barangay Android Phone (2 minutes, free)</summary>
-          <ol class="mt-2 mb-0">
-            <li>Install <b>MacroDroid</b> (free on Google Play) on the Barangay Hall Android phone.</li>
-            <li>Create a macro with Trigger: <b>Regular Interval &rarr; Every 5 seconds</b> (or 10 seconds).</li>
-            <li>Add Action 1: <b>HTTP Request (GET)</b> to the Poll URL above, saving the JSON response to a local variable <code>resp</code>.</li>
-            <li>Add Action 2 (If <code>resp</code> contains <code>"has_call":true</code>): Extract <code>phone</code> and run <b>Make Call</b> (auto-dial) using the official Barangay SIM.</li>
-          </ol>
-        </details>
-        <% if (locals.pendingCalls && pendingCalls.length) { %>
-          <div class="alert alert-warning py-2 mb-0">
-            <b>Pending Calls in Queue (<%= pendingCalls.length %>):</b>
-            <ul class="mb-0 mt-1">
-              <% pendingCalls.forEach((c) => { %>
-                <li><b><%= c.resident_name %></b> (<%= c.phone %>) — requested by <%= c.requested_by %></li>
-              <% }) %>
-            </ul>
-          </div>
-        <% } %>
-      </div>
-    </div>
-
     <div class="card">
       <div class="card-header fw-semibold d-flex justify-content-between">
         <span><i class="fa-brands fa-facebook me-1"></i> Facebook Page</span>

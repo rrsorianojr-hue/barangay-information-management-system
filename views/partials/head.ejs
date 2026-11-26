@@ -49,9 +49,7 @@
 <% const staff = user && user.role !== 'resident'; %>
 <nav class="navbar navbar-expand navbar-dark topbar px-3">
   <div class="d-flex align-items-center gap-2">
-    <button type="button" id="appGlobalBackBtn" class="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1" title="Go back to previous page" aria-label="Go back" style="display:none;">
-      <i class="fa-solid fa-arrow-left"></i><span class="d-none d-sm-inline">Back</span>
-    </button>
+    
     <a class="navbar-brand d-flex align-items-center gap-2 mb-0" href="<%= staff ? '/dashboard' : '/' %>">
       <span class="mini-seal"><% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } else { %><i class="fa-solid fa-landmark"></i><% } %></span>
       <span><small>Barangay</small><%= settings.barangay %></span>

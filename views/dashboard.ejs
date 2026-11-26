@@ -59,11 +59,6 @@
             <% } else { %>
               <span class="badge text-bg-light text-muted border">No phone/email</span>
             <% } %>
-            <% if (b.phone) { %>
-              <button type="button" class="btn btn-xs btn-outline-success py-0 px-1" data-call-resident data-id="<%= b.id %>" data-name="<%= fullName(b) %>" data-phone="<%= b.phone %>" title="Call celebrant">
-                <i class="fa-solid fa-phone"></i>
-              </button>
-            <% } %>
           </div>
         <% }) %>
       </div>
