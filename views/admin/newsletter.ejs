@@ -93,7 +93,7 @@
             </div>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_email" value="1" <%= smtpReady ? 'checked' : 'disabled' %>>
-              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect it in Settings &rsaquo; Connections)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Gmail: as many as Google allows today, about 100 for a free Gmail; the rest go out automatically the next day)</span><% } %></span>
+              <span class="form-check-label">Email to residents <% if (!smtpReady) { %><span class="text-danger small">(connect it in Settings &rsaquo; Connections)</span><% } else if (mailProvider === 'gmail') { %><span class="text-muted small">(Sent via connected Gmail)</span><% } %></span>
             </label>
             <label class="form-check">
               <input class="form-check-input" type="checkbox" name="send_facebook" value="1" <%= fbReady ? '' : 'disabled' %>>

@@ -23,7 +23,7 @@
 <div class="page-head">
   <div>
     <h1 class="mb-0">Barangay settings</h1>
-    <span class="text-muted small">Choose a group below. Changes in the first five groups are saved with "Save settings".</span>
+    <span class="text-muted small"></span>
   </div>
 </div>
 
@@ -44,7 +44,7 @@
 <form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
   <div class="row g-3">
     <div class="col-12 settings-panel" data-panel="general"><div class="row g-3">
-    <div class="col-12"><p class="text-muted mb-0">These details appear on the website and on every printed certificate, clearance, permit, and report.</p></div>
+    <div class="col-12"><p class="text-muted mb-0"></p></div>
     <div class="col-md-4"><label class="form-label">Barangay name</label><input class="form-control" name="barangay" value="<%= settings.barangay %>" required></div>
     <div class="col-md-4"><label class="form-label">City / municipality</label><input class="form-control" name="municipality" value="<%= settings.municipality %>" required></div>
     <div class="col-md-4"><label class="form-label">Province</label><input class="form-control" name="province" value="<%= settings.province %>" required></div>
@@ -136,7 +136,7 @@
 
     </div></div>
     <div class="col-12 settings-panel" data-panel="website"><div class="row g-3">
-    <div class="col-12"><h2 class="h6 mt-0 mb-0">Public website &amp; Data Privacy Officer (DPO)</h2><p class="text-muted small mb-0">Shown on the landing page and privacy notices. Empty fields are hidden.</p></div>
+    <div class="col-12"><h2 class="h6 mt-0 mb-0">Public website &amp; Data Privacy Officer (DPO)</h2><p class="text-muted small mb-0">Shown on public pages and privacy notices.</p></div>
     <div class="col-12"><label class="form-label">Motto / tagline</label><input class="form-control" name="tagline" value="<%= settings.tagline %>"></div>
     <div class="col-md-8"><label class="form-label">Barangay hall address</label><input class="form-control" name="address" value="<%= settings.address %>"></div>
     <div class="col-md-4"><label class="form-label">Office hours</label><input class="form-control" name="office_hours" value="<%= settings.office_hours %>"></div>
@@ -179,7 +179,7 @@
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
           <h2 class="h6 mt-1 mb-0">Auto Document Header (Global Default)</h2>
-          <p class="text-muted small mb-0">Automatically placed at the top of every printed document, clearance, certificate, and report. You can still change or delete it when printing.</p>
+          <p class="text-muted small mb-0">Default letterhead for printed documents and reports.</p>
         </div>
         <button type="button" class="btn btn-sm btn-outline-primary" id="addHeaderLineBtn">+ Add Header Line</button>
       </div>

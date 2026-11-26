@@ -7,7 +7,7 @@
   <div>
     <a class="small" href="/settings">&larr; Settings</a>
     <h1 class="mb-0">Connections: email, text messages &amp; Facebook</h1>
-    <span class="text-muted small">Set these up once. Writing and sending is done on the Newsletter page and on events and KP cases.</span>
+    <span class="text-muted small">Configure SMS and email gateways.</span>
   </div>
   <a class="btn btn-outline-primary" href="/newsletter"><i class="fa-solid fa-envelope-open-text me-1"></i>Go to Newsletter</a>
 </div>
@@ -19,7 +19,7 @@
 </ul>
 
 <h2 class="h5 mt-2" id="sms"><i class="fa-solid fa-comment-sms me-1"></i>Text messages (SMS) <span class="badge <%= connected ? 'text-bg-success' : 'text-bg-secondary' %> align-middle"><%= connected ? 'Connected' : 'Not connected' %></span></h2>
-<p class="text-muted small">Send texts through the barangay's own Android phone and SIM (using your unli-text promo, any network) or an optional Philippine/cloud SMS gateway. <%= withPhone %> active resident(s) have a mobile number.</p>
+<p class="text-muted small">Send SMS via the barangay Android gateway or a cloud SMS provider. <%= withPhone %> active resident(s) have a mobile number.</p>
 <div class="row g-4">
   <div class="col-lg-6">
     <div class="card mb-4" id="smsPhoneGuideCard" style="<%= activeProvider === 'smsgate' ? '' : 'display:none;' %>">
@@ -79,7 +79,7 @@
                 <label class="form-check"><input class="form-check-input" type="radio" name="sms_sim" value="<%= val %>" <%= simChoice === val ? 'checked' : '' %>> <%= label %></label>
               <% }) %>
             </div>
-            <div class="form-text">Leave it on the phone's default to let the phone decide; or pick the slot with the unli-text promo. Any network works.</div>
+            <div class="form-text">Select SIM slot or keep device default.</div>
           </div>
 
           <div class="col-12"><label class="form-label small mb-0">Start every text with</label>
@@ -217,7 +217,7 @@
                   <li>Paste the Web app link here and click Save.</li>
                 </ol>
                 <textarea class="form-control form-control-sm font-monospace mb-1" id="script<%= x.id %>" rows="3" readonly><%= x.script %></textarea>
-                <div class="text-muted">This script has its own private code, different from the barangay Gmail's. Don't share it.</div>
+                <div class="text-muted">Keep this script secret private.</div>
               </details>
               <input name="url" class="form-control form-control-sm mb-2" placeholder="<%= x.url ? 'Connected. Paste a new link to replace it.' : 'https://script.google.com/macros/s/.../exec' %>">
               <div class="d-flex gap-2">
