@@ -112,7 +112,7 @@ staffRouter.post('/calls/:id/update', express.json(), async (req, res) => {
     const outcome = String(req.body.outcome || '').trim();
     const notes = String(req.body.notes || '').trim();
     await db.q(
-      'UPDATE call_logs SET outcome=COALESCE(NULLIF($1, ''), outcome), notes=$2 WHERE id=$3',
+      'UPDATE call_logs SET outcome=COALESCE(NULLIF($1, ""), outcome), notes=$2 WHERE id=$3',
       [outcome, notes || null, id]
     );
     res.json({ ok: true });
