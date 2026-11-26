@@ -358,7 +358,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           if (!u.canViewModule(req.user, 'events')) throw new Error('No permission to record attendance.');
           const out = await require('../lib/events').record({
             eventId: payload.event_id, code: payload.code, residentId: payload.resident_id,
-            scannedAt: payload.scanned_at, userId: req.user.id, method: payload.method,
+            scannedAt: payload.scanned_at, userId: req.user.id, user: req.user, method: payload.method,
           });
           if (!out.ok) throw new Error(out.error);
           await db.ins('offline_sync_receipts', { client_uuid: uuid, entity_type: type, server_id: out.event.id, username: req.user.username });

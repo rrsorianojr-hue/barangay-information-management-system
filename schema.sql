@@ -349,3 +349,31 @@ DO $$ BEGIN
   ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT;
 EXCEPTION WHEN undefined_table THEN NULL;
 END $$;
+
+
+-- Auto-verified column upgrades for live production Neon Postgres
+DO $$ BEGIN
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT;
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT;
+EXCEPTION WHEN undefined_table THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_category TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_priority TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_committee TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_summary TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_suggested_reply TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_notified_officials TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_auto_replied BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT false;
+EXCEPTION WHEN undefined_table THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_kind TEXT DEFAULT 'certificate';
+EXCEPTION WHEN undefined_table THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS role_label TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT;
+EXCEPTION WHEN undefined_table THEN NULL; END $$;
