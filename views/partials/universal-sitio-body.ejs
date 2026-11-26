@@ -1,0 +1,45 @@
+<%
+  const sections = [];
+  if (sitioPageBreak && rows.length) {
+    const map = new Map();
+    rows.forEach((r) => { const k = r.sitio_name || r.sitio || 'Unassigned Sitio'; if (!map.has(k)) map.set(k, []); map.get(k).push(r); });
+    map.forEach((items, label) => sections.push({ label, items }));
+  } else {
+    sections.push({ label: null, items: rows });
+  }
+  let gIdxCounter = 0;
+%>
+<% sections.forEach((sec, sIdx) => { %>
+  <div style="<%= sitioPageBreak && sIdx > 0 ? 'page-break-before: always; break-before: page;' : '' %>">
+    <% if (sitioPageBreak && sIdx > 0) { %>
+      <div class="mb-2 border-bottom border-2 border-dark pb-2 text-center" style="font-family:'Times New Roman',serif;">
+        <div style="font-size:10.5pt;">Republic of the Philippines</div>
+        <div style="font-size:10.5pt;"><%= [settings?.province ? 'Province of ' + settings.province : '', settings?.municipality ? 'Municipality of ' + settings.municipality : ''].filter(Boolean).join(' · ') %></div>
+        <div class="fw-bold text-uppercase" style="font-size:12.5pt;"><%= settings?.barangay ? 'BARANGAY ' + String(settings.barangay).toUpperCase() : '' %></div>
+      </div>
+    <% } %>
+    <div class="u-report-header">
+      <div class="u-report-title"><%= title %><%= sec.label ? ' — SITIO ' + sec.label.toUpperCase() : '' %></div>
+      <% if (subtitle) { %><div><%= subtitle %></div><% } %>
+      <div class="small">Date Printed: <%= printDate %> · Records: <b><%= sec.items.length %></b></div>
+    </div>
+    <table class="report-table">
+      <thead><tr><% cols.forEach(k => { %><th><%= labels[k] %></th><% }) %></tr></thead>
+      <tbody>
+        <% let lastS = null; sec.items.forEach((r) => { gIdxCounter++; const curS = r.sitio_name || r.sitio || 'Unassigned Sitio'; if (!sitioPageBreak && groupSitio && curS !== lastS) { lastS = curS; %>
+          <tr><td colspan="<%= cols.length %>" class="fw-bold bg-light text-uppercase">SITIO: <%= curS %></td></tr>
+        <% } %>
+          <tr><% cols.forEach(k => { %><td><%= k === 'no' ? gIdxCounter : (k.startsWith('cc_') ? '' : (r[k] ?? '')) %></td><% }) %></tr>
+        <% }) %>
+        <% if (!sec.items.length) { %><tr><td colspan="<%= cols.length %>" class="text-center py-3">No matching records found.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+<% }) %>
+          <tr><% cols.forEach(k => { %><td><%= k === 'no' ? gIdxCounter : (k.startsWith('cc_') ? '' : (r[k] ?? '')) %></td><% }) %></tr>
+        <% }) %>
+        <% if (!sec.items.length) { %><tr><td colspan="<%= cols.length %>" class="text-center py-3">No matching records found.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+<% }) %>

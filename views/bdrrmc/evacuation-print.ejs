@@ -1,74 +1,83 @@
 <%- include('../partials/print-head') %>
-<div class="no-print container-fluid mb-3">
+<style>
+  @media print {
+    .sitio-sheet { break-before: page; page-break-before: always; }
+    .sitio-sheet:first-of-type { break-before: auto; page-break-before: auto; }
+  }
+</style>
+<div class="no-print mb-3">
   <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 mb-0">
-    <div class="small"><strong>Layout:</strong> <%= landscape ? 'Landscape' : 'Portrait' %> · <strong>Group:</strong> <%= sortBy.toUpperCase() %><% if (hhFilter) { %> · <strong>HH #<%= hhFilter %></strong><% } %><% if (sitioFilter) { %> · <strong><%= sitioFilter %></strong><% } %></div>
-    <%- include('../partials/print-tools', { sheet: '.paper', defaults: [0.5, 0.5, 0.5, 0.5], docName: customTitle }) %>
+    <div class="small"><strong>Layout:</strong> <%= landscape ? 'Landscape' : 'Portrait' %> · <strong>Group:</strong> <%= sortBy.toUpperCase() %><%= sitioPageBreak ? ' (New Page / Sitio)' : '' %><% if (hhFilter) { %> · <strong>HH #<%= hhFilter %></strong><% } %><% if (sitioFilter) { %> · <strong><%= sitioFilter %></strong><% } %></div>
+    <%- include('../partials/print-tools', { sheet: '.report', defaults: [0.5, 0.5, 0.5, 0.5], docName: customTitle }) %>
   </div>
 </div>
-<div class="paper" style="font-size:<%= fontSize %>">
-  <div class="text-center mb-3">
-    <h3 class="mb-0 fw-bold"><%= customTitle %></h3>
-    <% if (subtitle) { %><div class="small fw-semibold text-secondary"><%= subtitle %></div><% } %>
-    <div class="fw-semibold"><%= activeDisaster ? activeDisaster.title : 'BDRRMC Operations' %> — Center: <%= activeDisaster ? activeDisaster.evacuation_center : 'Mandaug Elementary School' %></div>
-    <div class="small text-muted">Generated: <%= today %> · Entries: <%= evacuees.length %> · Total Persons: <%= totalHeadcount %><%= hhFilter ? ' · HH #' + hhFilter : '' %><%= sitioFilter ? ' · Sitio: ' + sitioFilter : '' %></div>
+<%
+  const groups = [];
+  if (sitioPageBreak && evacuees.length) {
+    const map = new Map();
+    evacuees.forEach((e) => { const k = e.sitio_name || 'Unassigned Sitio'; if (!map.has(k)) map.set(k, []); map.get(k).push(e); });
+    map.forEach((items, label) => groups.push({ label, items }));
+  } else {
+    groups.push({ label: null, items: evacuees });
+  }
+%>
+<div style="font-size:<%= fontSize %>">
+  <% groups.forEach((grp, gIdx) => { const grpPax = grp.items.reduce((a, b) => a + Number(b.headcount || 1), 0); %>
+  <div class="<%= sitioPageBreak ? 'sitio-sheet' : '' %>">
+    <% if (sitioPageBreak && gIdx > 0) { %>
+      <div class="mb-2 border-bottom border-2 border-dark pb-2 text-center" style="font-family:'Times New Roman',serif;">
+        <div style="font-size:10.5pt;">Republic of the Philippines</div>
+        <div style="font-size:10.5pt;"><%= [locals.settings?.province ? 'Province of ' + locals.settings.province : '', locals.settings?.municipality ? 'Municipality of ' + locals.settings.municipality : ''].filter(Boolean).join(' · ') %></div>
+        <div class="fw-bold text-uppercase" style="font-size:12.5pt;"><%= locals.settings?.barangay ? 'BARANGAY ' + String(locals.settings.barangay).toUpperCase() : '' %></div>
+      </div>
+    <% } %>
+    <div class="text-center mb-3">
+      <h3 class="mb-0 fw-bold custom-print-title"><%= customTitle %><%= grp.label ? ' — SITIO ' + grp.label.toUpperCase() : '' %></h3>
+      <% if (subtitle) { %><div class="small fw-semibold text-secondary custom-print-subtitle"><%= subtitle %></div><% } %>
+      <div class="fw-semibold"><%= activeDisaster ? activeDisaster.title : 'BDRRMC Operations' %> — Center: <%= activeDisaster ? activeDisaster.evacuation_center : 'Mandaug Elementary School' %></div>
+      <div class="small text-muted custom-print-date">Generated: <%= today %> · Entries: <%= grp.items.length %> · Total Persons: <%= grpPax %><%= hhFilter ? ' · HH #' + hhFilter : '' %></div>
+    </div>
+    <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
+      <thead><tr>
+        <th>#</th><th>Evacuee Full Name</th>
+        <% if (cols.includes('hh')) { %><th>HH #</th><% } %>
+        <% if (cols.includes('type')) { %><th>Role / Type</th><% } %>
+        <% if (cols.includes('sitio')) { %><th>Sitio</th><% } %>
+        <% if (cols.includes('contact')) { %><th>ID / Contact</th><% } %>
+        <% if (cols.includes('tags')) { %><th>Priority Tags</th><% } %>
+        <% if (cols.includes('count')) { %><th class="text-center">Pax</th><% } %>
+        <% if (cols.includes('time')) { %><th>Checked In</th><% } %>
+        <% if (cols.includes('center')) { %><th>Center</th><% } %>
+        <% if (cols.includes('relief')) { %><th class="text-center">Relief Pack</th><% } %>
+        <% if (cols.includes('sign')) { %><th>Signature</th><% } %>
+      </tr></thead>
+      <tbody>
+        <% let lastHh = null, lastSitio = null; grp.items.forEach((e, idx) => { const curHh = e.household_no || 'WALKIN'; const curSitio = e.sitio_name || 'Unassigned Sitio'; if (!sitioPageBreak && sortBy === 'sitio' && curSitio !== lastSitio) { lastSitio = curSitio; %>
+          <tr class="table-secondary"><td colspan="12" class="fw-bold small text-uppercase">SITIO: <%= curSitio %></td></tr>
+        <% } else if (sortBy === 'household' && curHh !== lastHh) { lastHh = curHh; const miss = e.household_id ? (missingByHh[e.household_id] || []) : []; %>
+          <tr class="table-secondary"><td colspan="12" class="fw-bold small">
+            <%= e.household_no ? 'HOUSEHOLD #' + e.household_no + (e.head_name ? ' — Head: ' + e.head_name : '') + ' (' + (e.sitio_name || '') + ')' : 'UNLINKED WALK-IN / VISITOR EVACUEES' %>
+            <% if (miss.length) { %> · <span class="text-danger">Not Yet Evacuated: <%= miss.join(', ') %></span><% } %>
+          </td></tr>
+        <% } %>
+          <tr>
+            <td><%= idx + 1 %></td><td><strong><%= e.full_name %></strong></td>
+            <% if (cols.includes('hh')) { %><td><%= e.household_no ? '#' + e.household_no : '—' %></td><% } %>
+            <% if (cols.includes('type')) { %><td><%= e.resident_id ? (e.relationship_to_head || 'Resident') : 'Visitor (Hosted)' %></td><% } %>
+            <% if (cols.includes('sitio')) { %><td><%= e.sitio_name || '—' %></td><% } %>
+            <% if (cols.includes('contact')) { %><td><%= [e.barangay_id_no, e.phone].filter(Boolean).join(' / ') || '—' %></td><% } %>
+            <% if (cols.includes('tags')) { %><td><%= e.vulnerability_tags || '—' %></td><% } %>
+            <% if (cols.includes('count')) { %><td class="text-center"><%= e.headcount %></td><% } %>
+            <% if (cols.includes('time')) { %><td><%= e.checked_in_at ? new Date(e.checked_in_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '—' %></td><% } %>
+            <% if (cols.includes('center')) { %><td><%= e.evacuation_center %></td><% } %>
+            <% if (cols.includes('relief')) { %><td class="text-center">[ ] Issued</td><% } %>
+            <% if (cols.includes('sign')) { %><td style="min-width:95px"></td><% } %>
+          </tr>
+        <% }) %>
+        <% if (!grp.items.length) { %><tr><td colspan="12" class="text-center text-muted py-3">No evacuees match the selected print filters.</td></tr><% } %>
+      </tbody>
+    </table>
   </div>
-  <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
-    <thead><tr>
-      <th>#</th><th>Evacuee Full Name</th>
-      <% if (cols.includes('hh')) { %><th>HH #</th><% } %>
-      <% if (cols.includes('type')) { %><th>Role / Type</th><% } %>
-      <% if (cols.includes('sitio')) { %><th>Sitio</th><% } %>
-      <% if (cols.includes('contact')) { %><th>ID / Contact</th><% } %>
-      <% if (cols.includes('tags')) { %><th>Priority Tags</th><% } %>
-      <% if (cols.includes('count')) { %><th class="text-center">Pax</th><% } %>
-      <% if (cols.includes('time')) { %><th>Checked In</th><% } %>
-      <% if (cols.includes('center')) { %><th>Center</th><% } %>
-      <% if (cols.includes('relief')) { %><th class="text-center">Relief Pack</th><% } %>
-      <% if (cols.includes('sign')) { %><th>Signature</th><% } %>
-    </tr></thead>
-    <tbody>
-  <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
-    <thead><tr>
-      <th>#</th><th>Evacuee Full Name</th>
-      <% if (cols.includes('hh')) { %><th>HH #</th><% } %>
-      <% if (cols.includes('type')) { %><th>Role / Type</th><% } %>
-      <% if (cols.includes('sitio')) { %><th>Sitio</th><% } %>
-      <% if (cols.includes('contact')) { %><th>ID / Contact</th><% } %>
-      <% if (cols.includes('tags')) { %><th>Priority Tags</th><% } %>
-      <% if (cols.includes('count')) { %><th class="text-center">Pax</th><% } %>
-      <% if (cols.includes('time')) { %><th>Checked In</th><% } %>
-      <% if (cols.includes('center')) { %><th>Center</th><% } %>
-      <% if (cols.includes('relief')) { %><th class="text-center">Relief Pack</th><% } %>
-      <% if (cols.includes('sign')) { %><th>Signature</th><% } %>
-    </tr></thead>
-    <tbody>
-      <% let lastHh = null; evacuees.forEach((e, idx) => { const curHh = e.household_no || 'WALKIN'; if (sortBy === 'household' && curHh !== lastHh) { lastHh = curHh; const miss = e.household_id ? (missingByHh[e.household_id] || []) : []; %>
-        <tr class="table-secondary"><td colspan="12" class="fw-bold small">
-          <%= e.household_no ? 'HOUSEHOLD #' + e.household_no + (e.head_name ? ' — Head: ' + e.head_name : '') + ' (' + (e.sitio_name || '') + ')' : 'UNLINKED WALK-IN / VISITOR EVACUEES' %>
-          <% if (miss.length) { %> · <span class="text-danger">Not Yet Evacuated: <%= miss.join(', ') %></span><% } %>
-        </td></tr>
-      <% } %>
-        <tr>
-          <td><%= idx + 1 %></td><td><strong><%= e.full_name %></strong></td>
-          <% if (cols.includes('hh')) { %><td><%= e.household_no ? '#' + e.household_no : '—' %></td><% } %>
-          <% if (cols.includes('type')) { %><td><%= e.resident_id ? (e.relationship_to_head || 'Resident') : 'Visitor (Hosted)' %></td><% } %>
-          <% if (cols.includes('sitio')) { %><td><%= e.sitio_name || '—' %></td><% } %>
-          <% if (cols.includes('contact')) { %><td><%= [e.barangay_id_no, e.phone].filter(Boolean).join(' / ') || '—' %></td><% } %>
-          <% if (cols.includes('tags')) { %><td><%= e.vulnerability_tags || '—' %></td><% } %>
-          <% if (cols.includes('count')) { %><td class="text-center"><%= e.headcount %></td><% } %>
-          <% if (cols.includes('time')) { %><td><%= e.checked_in_at ? new Date(e.checked_in_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '—' %></td><% } %>
-          <% if (cols.includes('center')) { %><td><%= e.evacuation_center %></td><% } %>
-          <% if (cols.includes('relief')) { %><td class="text-center">[ ] Issued</td><% } %>
-          <% if (cols.includes('sign')) { %><td style="min-width:95px"></td><% } %>
-        </tr>
-      <% }) %>
-      <% if (!evacuees.length) { %><tr><td colspan="12" class="text-center text-muted py-3">No evacuees match the selected print filters.</td></tr><% } %>
-    </tbody>
-  </table>
-  <%- include('../partials/print-foot') %>
-</div>
-      <% if (!evacuees.length) { %><tr><td colspan="12" class="text-center text-muted py-3">No evacuees match the selected print filters.</td></tr><% } %>
-    </tbody>
-  </table>
+  <% }) %>
   <%- include('../partials/print-foot') %>
 </div>

@@ -375,6 +375,7 @@ function choicesFrom(q, extraFields, globalRaw = {}, s = {}, allowedSitios = nul
     repeat_hh: arr(q.repeat_hh).includes('1'),
     always_fam_letter: arr(q.always_fam_letter).includes('1'),
     show_group_banners: arr(q.show_group_banners).includes('1'),
+    sitio_page_break: arr(q.sitio_page_break).includes('1'),
     space_household: ['0', '16', '24', '32', '48', 'page'].includes(String(q.space_household)) ? String(q.space_household) : '0',
     space_family: ['0', '10', '14', '20', '32'].includes(String(q.space_family)) ? String(q.space_family) : '0',
     space_after_head: ['0', '8', '16', '24'].includes(String(q.space_after_head)) ? String(q.space_after_head) : '0',

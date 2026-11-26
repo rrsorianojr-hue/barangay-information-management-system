@@ -361,6 +361,8 @@
         </tbody>
       </table>
 
+    <% } else if (c.sitio_page_break) { %>
+      <%- include('../partials/sitio-print-sheets', { groups, dataCols, labels, value, c, title, subtitle, printDate, settings: locals.settings }) %>
     <% } else { %>
       <table class="report-table">
         <thead>

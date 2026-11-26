@@ -1,0 +1,44 @@
+<%
+  const sitioMap = new Map();
+  (groups || []).forEach((hh) => {
+    const key = hh.sitio || 'Unassigned Sitio';
+    if (!sitioMap.has(key)) sitioMap.set(key, []);
+    sitioMap.get(key).push(hh);
+  });
+  const sitioList = Array.from(sitioMap.entries());
+  let rowNum = 0;
+%>
+<% sitioList.forEach(([sitioName, sitioGroups], sIdx) => { %>
+  <div style="<%= sIdx > 0 ? 'page-break-before: always; break-before: page;' : '' %>">
+    <% if (sIdx > 0) { %>
+      <div class="mb-2 border-bottom border-2 border-dark pb-2 text-center" style="font-family:'Times New Roman',serif;">
+        <div style="font-size:10.5pt;">Republic of the Philippines</div>
+        <div style="font-size:10.5pt;"><%= [settings?.province ? 'Province of ' + settings.province : '', settings?.municipality ? 'Municipality of ' + settings.municipality : ''].filter(Boolean).join(' · ') %></div>
+        <div class="fw-bold text-uppercase" style="font-size:12.5pt;"><%= settings?.barangay ? 'BARANGAY ' + String(settings.barangay).toUpperCase() : '' %></div>
+      </div>
+      <% if (title || subtitle || printDate) { %>
+        <div class="doc-header-block">
+          <% if (title) { %><div class="custom-print-title"><%= title %></div><% } %>
+          <% if (subtitle) { %><div class="custom-print-subtitle"><%= subtitle %></div><% } %>
+          <% if (printDate) { %><div class="custom-print-date"><%= printDate %></div><% } %>
+        </div>
+      <% } %>
+    <% } %>
+    <div class="fw-bold text-uppercase mb-1" style="font-size:105%;">SITIO: <%= sitioName %></div>
+    <table class="report-table">
+      <thead><tr><% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %></tr></thead>
+      <tbody>
+        <% sitioGroups.forEach((hh) => { %>
+          <% if (c.show_group_banners && hh.household_no) { %>
+            <tr><td colspan="<%= dataCols.length %>" class="fw-bold bg-light"><%= hh.household_no %></td></tr>
+          <% } %>
+          <% hh.families.forEach((fam) => { %>
+            <% fam.members.forEach((r, mIdx) => { rowNum++; const isHead = (r.id === r.hh_head || r.id === r.fam_head); const ctx = { rowNum, isFirstInUnit: mIdx === 0, unitCode: fam.displayCode }; %>
+              <tr><% dataCols.forEach(k => { %><td class="<%= isHead && (k === 'full_name' || k === 'last_name') ? 'fw-bold' : '' %>"><%= value(k, r, ctx) %></td><% }) %></tr>
+            <% }) %>
+          <% }) %>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% }) %>

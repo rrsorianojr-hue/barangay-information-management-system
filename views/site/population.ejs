@@ -2,8 +2,8 @@
 <%
   const total = Number(summary.total || 0);
   const pct = (n) => total > 0 ? ((Number(n || 0) / total) * 100).toFixed(1) + '%' : '0%';
+  const extraSectors = (sectoralStats || []).filter((st) => st.label !== 'Community Organizations & Associations');
 %>
-
 <div class="page-head">
   <div>
     <nav aria-label="breadcrumb" class="small mb-1">
@@ -13,12 +13,9 @@
         <li class="breadcrumb-item active" aria-current="page">Population Profile</li>
       </ol>
     </nav>
-    <h1><%= title %></h1>
-    <p class="text-muted small mb-0">
-      Aggregated demographic summary of active residents<%= selectedSitio ? ' in Sitio ' + selectedSitio.name : ' across Barangay ' + settings.barangay %>. No personal or identifying details are disclosed.
-    </p>
+    <h1 class="mb-0"><%= title %></h1>
+    <span class="text-muted small">Aggregated demographic summary<%= selectedSitio ? ' in Sitio ' + selectedSitio.name : ' across Barangay ' + settings.barangay %> · No personal details disclosed</span>
   </div>
-
   <div class="d-flex flex-wrap gap-2 align-items-center">
     <form method="get" action="/population" class="d-flex gap-2 align-items-center">
       <select class="form-select form-select-sm" name="sitio" onchange="this.form.submit()" aria-label="Filter by Sitio">
@@ -27,230 +24,87 @@
           <option value="<%= s.id %>" <%= selectedSitio && selectedSitio.id === s.id ? 'selected' : '' %>>Sitio <%= s.name %></option>
         <% }) %>
       </select>
-      <% if (selectedSitio) { %>
-        <a class="btn btn-sm btn-outline-secondary" href="/population">Reset</a>
-      <% } %>
+      <% if (selectedSitio) { %><a class="btn btn-sm btn-outline-secondary" href="/population">Reset</a><% } %>
     </form>
-    <% if (user && user.role === 'resident') { %>
-      <a class="btn btn-sm btn-outline-primary" href="/portal"><i class="fa-solid fa-arrow-left me-1"></i>Resident Portal</a>
-    <% } %>
+    <% if (user && user.role === 'resident') { %><a class="btn btn-sm btn-outline-primary" href="/portal"><i class="fa-solid fa-arrow-left me-1"></i>Portal</a><% } %>
   </div>
 </div>
-
-<!-- TOP SUMMARY CARDS -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100 border-primary">
-      <div class="small text-muted">Total Residents</div>
-      <div class="h3 mb-0 text-primary fw-bold"><%= total.toLocaleString() %></div>
-      <div class="small text-muted mt-1">Active registry</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100">
-      <div class="small text-muted">Households</div>
-      <div class="h3 mb-0 fw-bold"><%= Number(summary.households || 0).toLocaleString() %></div>
-      <div class="small text-muted mt-1"><%= Number(summary.families || 0).toLocaleString() %> families</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100">
-      <div class="small text-muted">Male</div>
-      <div class="h3 mb-0 fw-bold"><%= Number(summary.male || 0).toLocaleString() %></div>
-      <div class="small text-muted mt-1"><%= pct(summary.male) %></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100">
-      <div class="small text-muted">Female</div>
-      <div class="h3 mb-0 fw-bold"><%= Number(summary.female || 0).toLocaleString() %></div>
-      <div class="small text-muted mt-1"><%= pct(summary.female) %></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100">
-      <div class="small text-muted">Registered Voters</div>
-      <div class="h3 mb-0 fw-bold"><%= Number(summary.voters || 0).toLocaleString() %></div>
-      <div class="small text-muted mt-1"><%= pct(summary.voters) %></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-lg-2">
-    <div class="card p-3 h-100">
-      <div class="small text-muted">Senior Citizens (60+)</div>
-      <div class="h3 mb-0 fw-bold"><%= Number(summary.seniors || 0).toLocaleString() %></div>
-      <div class="small text-muted mt-1"><%= pct(summary.seniors) %></div>
-    </div>
-  </div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card stat stat-primary h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%= total.toLocaleString() %></div><span class="stat-icon"><i class="fa-solid fa-users"></i></span></div><div class="lbl">Active residents</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card stat stat-primary h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%= Number(summary.households || 0).toLocaleString() %> <span class="fs-6 fw-normal text-muted">/ <%= Number(summary.families || 0).toLocaleString() %> fam</span></div><span class="stat-icon"><i class="fa-solid fa-house-user"></i></span></div><div class="lbl">Households &amp; Families</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card stat stat-info h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%= Number(summary.voters || 0).toLocaleString() %></div><span class="stat-icon"><i class="fa-solid fa-check-to-slot"></i></span></div><div class="lbl">Registered voters (<%= pct(summary.voters) %>)</div></div></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div><div style="position:relative; height:180px;"><canvas id="pubAgeChart"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Population by sex</h3></div><div style="position:relative; height:180px;"><canvas id="pubSexChart"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-people-group me-2"></i>Organizations</h3></div><% if (orgStats && orgStats.length) { %><div style="position:relative; height:180px;"><canvas id="pubOrgChart"></canvas></div><% } else { %><p class="text-muted small mt-2 mb-0">No organizations recorded yet.</p><% } %></div></div>
 </div>
-
-<div class="row g-3 mb-4">
-  <!-- AGE GROUP BREAKDOWN -->
-  <div class="col-lg-6">
-    <div class="card p-3 h-100">
-      <h2 class="h6 text-navy mb-3"><i class="fa-solid fa-users me-2"></i>Age Group Distribution</h2>
-      <%
-        const ageGroups = [
-          { label: 'Children (0–14 yrs)', count: summary.children, color: 'bg-info' },
-          { label: 'Youth (15–30 yrs)', count: summary.youth, color: 'bg-primary' },
-          { label: 'Adults (31–59 yrs)', count: summary.adults, color: 'bg-success' },
-          { label: 'Senior Citizens (60+ yrs)', count: summary.seniors, color: 'bg-warning' },
-        ];
-      %>
-      <% ageGroups.forEach(g => {
-        const w = total > 0 ? Math.round((Number(g.count || 0) / total) * 100) : 0;
-      %>
-        <div class="mb-3">
-          <div class="d-flex justify-content-between small mb-1">
-            <span><%= g.label %></span>
-            <span><b><%= Number(g.count || 0).toLocaleString() %></b> (<%= pct(g.count) %>)</span>
-          </div>
-          <div class="progress" style="height: 8px;">
-            <div class="progress-bar <%= g.color %>" role="progressbar" style="width: <%= w %>%"></div>
-          </div>
-        </div>
-      <% }) %>
-
-      <hr class="my-3">
-      <h3 class="h6 text-navy mb-2">Social Welfare & Special Sectors</h3>
-      <div class="row g-2">
-        <div class="col-6">
-          <div class="border rounded p-2 bg-light d-flex justify-content-between align-items-center">
-            <span class="small">Persons with Disability (PWD)</span>
-            <span class="badge text-bg-secondary"><%= Number(summary.pwd || 0).toLocaleString() %></span>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="border rounded p-2 bg-light d-flex justify-content-between align-items-center">
-            <span class="small">4Ps Beneficiaries</span>
-            <span class="badge text-bg-secondary"><%= Number(summary.four_ps || 0).toLocaleString() %></span>
-          </div>
-        </div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="chart-card h-100">
+      <div class="chart-card-head"><h3><i class="fa-solid fa-layer-group me-2"></i>Community sectors &amp; civil status</h3></div>
+      <div class="row g-2 mb-3">
+        <% [['fa-check-to-slot', 'Registered Voters', summary.voters], ['fa-person-cane', 'Senior Citizens (60+)', summary.seniors], ['fa-wheelchair', 'PWD', summary.pwd], ['fa-hand-holding-heart', '4Ps Beneficiaries', summary.four_ps]].forEach(([icon, label, n]) => { %>
+          <div class="col-6"><div class="sector-chip"><i class="fa-solid <%= icon %>"></i><span><b><%= Number(n || 0).toLocaleString() %></b><%= label %></span></div></div>
+        <% }) %>
       </div>
-    </div>
-  </div>
-
-  <!-- CIVIL STATUS BREAKDOWN -->
-  <div class="col-lg-6">
-    <div class="card p-3 h-100">
-      <h2 class="h6 text-navy mb-3"><i class="fa-solid fa-ring me-2"></i>Civil Status Breakdown</h2>
-      <% if (civilRows.length) { %>
-        <div class="table-responsive">
+      <% if (civilRows && civilRows.length) { %>
+        <div class="table-responsive border-top pt-2">
           <table class="table table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th>Civil Status</th>
-                <th class="text-end">Residents</th>
-                <th class="text-end">Share</th>
-              </tr>
-            </thead>
+            <thead><tr><th class="small text-muted">Civil Status</th><th class="text-end small text-muted">Residents</th><th class="text-end small text-muted">Share</th></tr></thead>
+            <tbody><% civilRows.forEach(c => { %><tr><td class="small"><%= c.label %></td><td class="text-end small fw-semibold"><%= Number(c.count || 0).toLocaleString() %></td><td class="text-end text-muted small"><%= pct(c.count) %></td></tr><% }) %></tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="chart-card h-100">
+      <div class="chart-card-head d-flex justify-content-between align-items-center"><h3 class="mb-0"><i class="fa-solid fa-map-location-dot me-2"></i>Population by Sitio / Purok</h3><span class="small text-muted">Click a sitio to filter</span></div>
+      <% if (sitioBreakdown && sitioBreakdown.length) { %>
+        <div class="table-responsive">
+          <table class="table table-hover table-sm align-middle mb-0">
+            <thead><tr><th>Sitio / Purok</th><th class="text-end">HH</th><th class="text-end">Fam</th><th class="text-end">Male</th><th class="text-end">Female</th><th class="text-end">Total</th></tr></thead>
             <tbody>
-              <% civilRows.forEach(c => { %>
-                <tr>
-                  <td><%= c.label %></td>
-                  <td class="text-end fw-semibold"><%= Number(c.count || 0).toLocaleString() %></td>
-                  <td class="text-end text-muted small"><%= pct(c.count) %></td>
+              <% sitioBreakdown.forEach(s => { %>
+                <tr class="<%= selectedSitio && selectedSitio.id === s.id ? 'table-primary' : '' %>">
+                  <td><a href="/population?sitio=<%= s.id %>" class="text-decoration-none fw-semibold"><%= s.name %></a></td>
+                  <td class="text-end"><%= Number(s.households || 0).toLocaleString() %></td>
+                  <td class="text-end"><%= Number(s.families || 0).toLocaleString() %></td>
+                  <td class="text-end"><%= Number(s.male || 0).toLocaleString() %></td>
+                  <td class="text-end"><%= Number(s.female || 0).toLocaleString() %></td>
+                  <td class="text-end fw-bold"><%= Number(s.population || 0).toLocaleString() %></td>
                 </tr>
               <% }) %>
             </tbody>
           </table>
         </div>
-      <% } else { %>
-        <p class="text-muted small mb-0">No civil status data recorded yet.</p>
-      <% } %>
+      <% } else { %><p class="text-muted small mb-0">No sitios configured yet.</p><% } %>
     </div>
   </div>
 </div>
-
-<!-- SITIO / PUROK POPULATION BREAKDOWN -->
-<% if (sitioBreakdown.length) { %>
-  <div class="card p-3 mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <h2 class="h6 text-navy mb-0"><i class="fa-solid fa-map-location-dot me-2"></i>Population by Sitio / Purok</h2>
-      <% if (selectedSitio) { %>
-        <span class="small text-muted">Click a row to filter by sitio</span>
-      <% } %>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-hover table-sm align-middle mb-0">
-        <thead>
-          <tr>
-            <th>Sitio / Purok</th>
-            <th class="text-end">Households</th>
-            <th class="text-end">Families</th>
-            <th class="text-end">Male</th>
-            <th class="text-end">Female</th>
-            <th class="text-end">Total Residents</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% sitioBreakdown.forEach(s => { %>
-            <tr class="<%= selectedSitio && selectedSitio.id === s.id ? 'table-primary' : '' %>">
-              <td>
-                <a href="/population?sitio=<%= s.id %>" class="text-decoration-none fw-semibold"><%= s.name %></a>
-              </td>
-              <td class="text-end"><%= Number(s.households || 0).toLocaleString() %></td>
-              <td class="text-end"><%= Number(s.families || 0).toLocaleString() %></td>
-              <td class="text-end"><%= Number(s.male || 0).toLocaleString() %></td>
-              <td class="text-end"><%= Number(s.female || 0).toLocaleString() %></td>
-              <td class="text-end fw-bold"><%= Number(s.population || 0).toLocaleString() %></td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
-    </div>
-  </div>
-<% } %>
-
-<!-- ORGANIZATIONS: every organization added in Resident fields, members counted automatically -->
-<div class="card p-3 mb-3">
-  <h3 class="h6 text-navy mb-2"><i class="fa-solid fa-people-group me-1"></i>Organizations and associations<%= selectedSitio ? ' in Sitio ' + selectedSitio.name : '' %></h3>
-  <% if (orgStats && orgStats.length) { %>
-    <div style="position:relative; height:<%= Math.max(180, orgStats.length * 32 + 40) %>px;"><canvas id="popOrgChart" aria-label="Members per organization"></canvas></div>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <script>
-      (function () {
-        if (typeof Chart === 'undefined') return;
-        const orgs = <%- JSON.stringify(orgStats) %>;
-        new Chart(document.getElementById('popOrgChart'), {
-          type: 'bar',
-          data: { labels: orgs.map((o) => o.name), datasets: [{ label: 'Members', data: orgs.map((o) => o.count), backgroundColor: '#0e7490', borderRadius: 6, maxBarThickness: 18 }] },
-          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-            scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e8edf5' } }, y: { grid: { display: false }, ticks: { font: { weight: '600' } } } } },
-        });
-      })();
-    </script>
-  <% } else { %>
-    <p class="text-muted small mb-0">No organizations added yet. Add them in Administration &rsaquo; Resident fields.</p>
-  <% } %>
-</div>
-
-<!-- CUSTOM SECTORAL & AFFILIATION FIELDS (IF CONFIGURED) -->
-<% if (sectoralStats && sectoralStats.length) { %>
+<% if (extraSectors.length) { %>
   <div class="row g-3 mb-3">
-    <% sectoralStats.forEach(st => { %>
-      <div class="col-md-6">
-        <div class="card p-3 h-100">
-          <h3 class="h6 text-navy mb-2"><%= st.label %></h3>
-          <table class="table table-sm mb-0">
-            <tbody>
-              <% Object.entries(st.counts).forEach(([opt, cnt]) => { %>
-                <tr>
-                  <td><%= opt %></td>
-                  <td class="text-end fw-semibold"><%= Number(cnt || 0).toLocaleString() %></td>
-                </tr>
-              <% }) %>
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <% extraSectors.forEach(st => { %>
+      <div class="col-md-6"><div class="chart-card h-100"><div class="chart-card-head"><h3><%= st.label %></h3></div>
+        <table class="table table-sm mb-0"><tbody><% Object.entries(st.counts).forEach(([opt, cnt]) => { %><tr><td class="small"><%= opt %></td><td class="text-end small fw-semibold"><%= Number(cnt || 0).toLocaleString() %></td></tr><% }) %></tbody></table>
+      </div></div>
     <% }) %>
   </div>
 <% } %>
-
-<%- include('../partials/demographic-explorer', { prefix: 'pub' }) %>
-<div class="row g-3 mb-3">
-  <div class="col-lg-4"><div class="card p-3 h-100"><h3 class="h6 text-navy mb-2"><i class="fa-solid fa-chart-pie me-1"></i>Age Groups</h3><div style="position:relative;height:185px;"><canvas id="pubAgeChart"></canvas></div></div></div>
-  <div class="col-lg-4"><div class="card p-3 h-100"><h3 class="h6 text-navy mb-2"><i class="fa-solid fa-venus-mars me-1"></i>Population by Sex</h3><div style="position:relative;height:185px;"><canvas id="pubSexChart"></canvas></div></div></div>
-  <div class="col-lg-4"><div class="card p-3 h-100"><h3 class="h6 text-navy mb-2"><i class="fa-solid fa-scale-balanced me-1 text-danger"></i>Top Incident Categories</h3><div style="position:relative;height:185px;"><canvas id="pubIncChart"></canvas></div></div></div>
-</div><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script><script>(function(){if(typeof Chart==="undefined")return;new Chart(document.getElementById("pubAgeChart"),{type:"doughnut",data:{labels:["Children (0-14)","Youth (15-29)","Adults (30-59)","Seniors (60+)"],datasets:[{data:<%- JSON.stringify([summary.children||0,summary.youth||0,summary.adults||0,summary.seniors||0]) %>,backgroundColor:["#38bdf8","#22c55e","#0b2a5b","#d4a017"]}]},options:{responsive:true,maintainAspectRatio:false,cutout:"62%",plugins:{legend:{position:"bottom",labels:{boxWidth:10,font:{size:11}}}}}});new Chart(document.getElementById("pubSexChart"),{type:"doughnut",data:{labels:["Male","Female"],datasets:[{data:[<%= Number(summary.male||0) %>,<%= Number(summary.female||0) %>],backgroundColor:["#1d4ed8","#ec4899"]}]},options:{responsive:true,maintainAspectRatio:false,cutout:"62%",plugins:{legend:{position:"bottom",labels:{boxWidth:10,font:{size:11}}}}}});const ic=<%- JSON.stringify(locals.incidentCats||[]) %>;if(ic.length)new Chart(document.getElementById("pubIncChart"),{type:"bar",data:{labels:ic.map(r=>r.type),datasets:[{data:ic.map(r=>r.count),backgroundColor:"#b91c1c",borderRadius:4,maxBarThickness:14}]},options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}}}});const sb=<%- JSON.stringify(locals.sexBreakdown||{sectors:[],ageGroups:[],orgs:[],sitios:[],civil:[]}) %>;let ch=null;function draw(k){const list=sb[k]||[],b=document.getElementById("pubSexBreakBody");if(b)b.innerHTML=list.length?list.map(r=>`<tr><td class="small fw-semibold">${r.label}</td><td class="text-end small">${r.male}</td><td class="text-end small">${r.female}</td><td class="text-end small fw-bold">${r.total}</td></tr>`).join(""):'<tr><td colspan="4" class="text-center text-muted small py-3">No data yet.</td></tr>';if(ch)ch.destroy();ch=new Chart(document.getElementById("pubSexBreakChart"),{type:"bar",data:{labels:list.map(r=>r.label),datasets:[{label:"Male",data:list.map(r=>r.male),backgroundColor:"#1d4ed8",borderRadius:4,maxBarThickness:16},{label:"Female",data:list.map(r=>r.female),backgroundColor:"#ec4899",borderRadius:4,maxBarThickness:16}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}});}const sel=document.getElementById("pubSexDim");if(sel){sel.addEventListener("change",()=>draw(sel.value));draw(sel.value);}})();</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    if (typeof Chart === 'undefined') return;
+    const NAVY = '#0b2a5b', GOLD = '#d4a017', INK = '#475569', GRID = '#e8edf5';
+    Chart.defaults.color = INK;
+    const ages = <%- JSON.stringify([summary.children || 0, summary.youth || 0, summary.adults || 0, summary.seniors || 0]) %>;
+    const ageEl = document.getElementById('pubAgeChart');
+    if (ageEl) new Chart(ageEl, { type: 'doughnut', data: { labels: ['Children (0-14)', 'Youth (15-29)', 'Adults (30-59)', 'Seniors (60+)'], datasets: [{ data: ages, backgroundColor: ['#38bdf8', '#22c55e', NAVY, GOLD], borderWidth: 2, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '64%' } });
+    const sexEl = document.getElementById('pubSexChart');
+    if (sexEl) new Chart(sexEl, { type: 'doughnut', data: { labels: ['Male', 'Female'], datasets: [{ data: [<%= Number(summary.male || 0) %>, <%= Number(summary.female || 0) %>], backgroundColor: ['#1d4ed8', '#ec4899'], borderWidth: 2, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '64%' } });
+    const orgs = <%- JSON.stringify((orgStats || []).slice(0, 10)) %>;
+    const orgEl = document.getElementById('pubOrgChart');
+    if (orgEl && orgs.length) new Chart(orgEl, { type: 'bar', data: { labels: orgs.map(o => o.name), datasets: [{ data: orgs.map(o => o.count), backgroundColor: '#0e7490', borderRadius: 4, maxBarThickness: 13 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } });
+  })();
+</script>
 <%- include('../partials/foot') %>

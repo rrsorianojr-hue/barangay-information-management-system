@@ -154,6 +154,18 @@
               <option value="1.0">Normal (1.0 in)</option>
             </select>
           </div>
+          <% if (mod.columns.some(c => c[0] === "sitio_name" || c[0] === "sitio")) { %>
+          <div class="col-12 mt-2">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="group_sitio" value="1" id="uGroupSitio">
+              <label class="form-check-label small fw-semibold" for="uGroupSitio">Group per Sitio</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="sitio_page_break" value="1" id="uSitioPageBreak">
+              <label class="form-check-label small fw-semibold" for="uSitioPageBreak">Start each Sitio on next page (with official header)</label>
+            </div>
+          </div>
+          <% } %>
         </div>
       </div>
 

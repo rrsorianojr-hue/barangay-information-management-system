@@ -407,7 +407,11 @@ router.post('/print-report/:module', async (req, res, next) => {
 
   await u.audit(req, 'printed', `${mod.key} report`, null, `${rows.length} record(s) printed`);
 
+  const groupSitio = b.group_sitio === "1" || b.sitio_page_break === "1";
+  const sitioPageBreak = b.sitio_page_break === "1";
+  if (groupSitio) rows.sort((a, b2) => String(a.sitio_name || a.sitio || "ZZZ").localeCompare(String(b2.sitio_name || b2.sitio || "ZZZ")));
   res.render('printing/universal-report', {
+    groupSitio, sitioPageBreak,
     title: u.clean(b.title) || mod.defaultTitle,
     subtitle: u.clean(b.subtitle) || '',
     printDate: u.clean(b.print_date) || u.fmtDate(u.today()),

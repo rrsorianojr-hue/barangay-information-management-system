@@ -40,33 +40,7 @@
   }
 </style>
 
-<div class="u-report-header">
-  <div class="u-report-title"><%= title %></div>
-  <% if (subtitle) { %><div><%= subtitle %></div><% } %>
-  <div class="small">Date Printed: <%= printDate %> · Total Records: <b><%= rows.length %></b></div>
-</div>
-
-<table class="report-table">
-  <thead>
-    <tr>
-      <% cols.forEach(k => { %>
-        <th><%= labels[k] %></th>
-      <% }) %>
-    </tr>
-  </thead>
-  <tbody>
-    <% rows.forEach((r, idx) => { %>
-      <tr>
-        <% cols.forEach(k => { %>
-          <td><%= k === 'no' ? (idx + 1) : (k.startsWith('cc_') ? '' : (r[k] ?? '')) %></td>
-        <% }) %>
-      </tr>
-    <% }) %>
-    <% if (!rows.length) { %>
-      <tr><td colspan="<%= cols.length %>" class="text-center py-3">No matching records found.</td></tr>
-    <% } %>
-  </tbody>
-</table>
+<%- include('../partials/universal-sitio-body', { title, subtitle, printDate, rows, cols, labels, groupSitio: locals.groupSitio, sitioPageBreak: locals.sitioPageBreak, settings: locals.settings }) %>
 
 <% if (disclosure || signatories.length) { %>
   <div class="mt-3" style="break-inside: avoid;">
