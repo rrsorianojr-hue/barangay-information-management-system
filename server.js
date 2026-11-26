@@ -19,6 +19,7 @@ async function main() {
 
   app.set('trust proxy', 1);
   app.set('view engine', 'ejs');
+app.locals.buildNavSections = require('./lib/nav-sections');
   app.set('views', path.join(__dirname, 'views'));
   app.disable('x-powered-by');
 
