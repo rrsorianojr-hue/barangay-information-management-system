@@ -138,7 +138,7 @@
 <div class="app-shell">
   <aside class="sidebar">
     <% sections.filter(([, items]) => items.length).forEach(([label, items], idx) => { const hasActive = items.some(([h]) => h === activeHref); %>
-      <details class="side-grp" <%= hasActive || idx === 0 ? 'open' : '' %>><summary class="side-label d-flex justify-content-between align-items-center" style="cursor:pointer;list-style:none;"><span><%= label %></span><i class="fa-solid fa-chevron-down small opacity-50"></i></summary>
+      <details class="side-grp" open><summary class="side-label d-flex justify-content-between align-items-center" style="cursor:pointer;list-style:none;"><span><%= label %></span><i class="fa-solid fa-chevron-down small opacity-50"></i></summary>
       <% items.forEach(([href, icon, text, count]) => { %><a href="<%= href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a><% }) %>
       </details>
     <% }) %>
