@@ -1,7 +1,7 @@
 <% const pfx = locals.prefix || 'dash'; %>
 <div class="card border-primary shadow-sm mb-3 overflow-hidden">
-  <div class="card-header bg-primary text-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <div class="fw-semibold"><i class="fa-solid fa-venus-mars me-2"></i>Male &amp; Female Demographic Breakdown</div>
+  <div class="card-header bg-primary text-white py-2 px-3 d-flex justify-content-between align-items-center">
+    <span class="fw-semibold"><i class="fa-solid fa-venus-mars me-2"></i>Male &amp; Female Demographic Breakdown</span>
     <span class="badge bg-white text-primary" id="<%= pfx %>MatchBadge">0 matching residents</span>
   </div>
   <div class="card-body p-3">
@@ -10,7 +10,7 @@
         <label class="form-label small fw-semibold mb-1">Area / Sitios</label>
         <div class="dropdown">
           <button class="btn btn-outline-secondary btn-sm dropdown-toggle w-100 text-start text-truncate" type="button" id="<%= pfx %>SitioBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside">Whole Barangay (All)</button>
-          <div class="dropdown-menu p-2 shadow-sm" style="min-width:220px; max-height:240px; overflow-y:auto;" id="<%= pfx %>SitioMenu">
+          <div class="dropdown-menu p-2 shadow-sm" style="min-width:220px;max-height:240px;overflow-y:auto" id="<%= pfx %>SitioMenu">
             <div class="form-check border-bottom pb-1 mb-1"><input class="form-check-input" type="checkbox" id="<%= pfx %>SitioAll" checked><label class="form-check-label small fw-bold" for="<%= pfx %>SitioAll">Whole Barangay (All)</label></div>
           </div>
         </div>
@@ -20,57 +20,48 @@
       <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Organization</label><select id="<%= pfx %>Org" class="form-select form-select-sm"><option value="all">All Orgs</option></select></div>
       <div class="col-12 col-md-2"><label class="form-label small fw-semibold mb-1">Civil Status</label><select id="<%= pfx %>Civ" class="form-select form-select-sm"><option value="all">All Statuses</option></select></div>
     </div>
+    <div class="row g-2 align-items-end mb-3 pb-2 border-bottom">
+      <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Group Results By</label><select id="<%= pfx %>GroupBy" class="form-select form-select-sm"><option value="ageGroups">Standard Age Group (0–14, 15–29, 30–59, 60+)</option><option value="exactAge">Exact Age</option><option value="custom">User-Defined Ranges</option></select></div>
+      <div class="col-md-4" id="<%= pfx %>ExactWrap" style="display:none"><label class="form-label small fw-semibold mb-1">Exact Age Mode</label><div class="input-group input-group-sm"><select id="<%= pfx %>ExactMode" class="form-select" style="max-width:130px"><option value="all">All Ages</option><option value="specific">Specific Ages</option></select><input type="text" id="<%= pfx %>ExactInput" class="form-control" placeholder="e.g. 1, 2, 4 or 18-25" style="display:none"></div></div>
+      <div class="col-md-5" id="<%= pfx %>CustomWrap" style="display:none"><label class="form-label small fw-semibold mb-1">Define Age Ranges</label><input type="text" id="<%= pfx %>CustomInput" class="form-control form-control-sm" placeholder="e.g. 1-2, 3-4, 5-12, 18-59, 60+"></div>
+      <div class="col-md-3 d-flex align-items-center justify-content-between gap-2 ms-auto"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="<%= pfx %>PerSitio"><label class="form-check-label small fw-semibold" for="<%= pfx %>PerSitio">Per Sitio</label></div><button type="button" id="<%= pfx %>ResetBtn" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-rotate-left"></i></button></div>
+    </div>
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-7"><div style="position:relative;height:195px"><canvas id="<%= pfx %>BreakChart"></canvas></div></div>
+      <div class="col-lg-5"><div class="table-responsive" style="max-height:195px"><table class="table table-sm align-middle mb-0"><thead><tr><th>Group / Category</th><th class="text-end text-primary">Male</th><th class="text-end" style="color:#be185d">Female</th><th class="text-end">Total</th></tr></thead><tbody id="<%= pfx %>BreakBody"></tbody></table></div></div>
+    </div>
   </div>
 </div>
 <script>
 (function(){
-  const pfx = "<%= pfx %>", recs = (<%- JSON.stringify(locals.sexBreakdown || { records: [] }) %>).records || [];
-  let chart = null;
-  const uniq = (a) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y));
-  const fillSel = (id, vals) => { const el = document.getElementById(pfx + id); if (el) vals.forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; el.appendChild(o); }); };
-  fillSel("Org", uniq(recs.flatMap(r => r.o || [])));
-  fillSel("Civ", uniq(recs.map(r => r.c)));
-  const menu = document.getElementById(pfx + "SitioMenu"), allCb = document.getElementById(pfx + "SitioAll");
-  uniq(recs.map(r => r.st)).forEach((st, i) => { const d = document.createElement("div"); d.className = "form-check"; d.innerHTML = `<input class="form-check-input ${pfx}-st-cb" type="checkbox" value="${st}" id="${pfx}St${i}"><label class="form-check-label small" for="${pfx}St${i}">${st}</label>`; menu.appendChild(d); });
-  function selectedSitios() { return allCb.checked ? null : [...document.querySelectorAll("." + pfx + "-st-cb:checked")].map(c => c.value); }
-  function syncSitioLabel() { const sel = selectedSitios(); document.getElementById(pfx + "SitioBtn").textContent = !sel ? "Whole Barangay (All)" : sel.length === 1 ? "Sitio " + sel[0] : sel.length + " Sitios Selected"; }
-  allCb.addEventListener("change", () => { if (allCb.checked) document.querySelectorAll("." + pfx + "-st-cb").forEach(c => c.checked = false); syncSitioLabel(); run(); });
-  menu.addEventListener("change", (e) => { if (!e.target.classList.contains(pfx + "-st-cb")) return; allCb.checked = ![...document.querySelectorAll("." + pfx + "-st-cb")].some(c => c.checked); syncSitioLabel(); run(); });
-  function parseRanges(raw) { return String(raw || "").split(",").map(s => s.trim()).filter(Boolean).map(t => { if (/^\d+\+$/.test(t)) return { label: t + " yrs", min: parseInt(t), max: 200 }; const m = t.match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) return { label: `Age ${m[1]}–${m[2]}`, min: +m[1], max: +m[2] }; if (/^\d+$/.test(t)) return { label: `Age ${+t}`, min: +t, max: +t }; return null; }).filter(Boolean); }
-  function syncControls() {
-    const gb = document.getElementById(pfx + "GroupBy").value, em = document.getElementById(pfx + "ExactMode").value;
-    document.getElementById(pfx + "ExactWrap").style.display = gb === "exactAge" ? "" : "none";
-    document.getElementById(pfx + "ExactInput").style.display = (gb === "exactAge" && em === "specific") ? "" : "none";
-    document.getElementById(pfx + "CustomWrap").style.display = gb === "custom" ? "" : "none";
+  const pfx="<%= pfx %>", recs=(<%- JSON.stringify(locals.sexBreakdown||{records:[]}) %>).records||[]; let chart=null;
+  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+  const fill=(id,v)=>{const el=document.getElementById(pfx+id);if(el)v.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;el.appendChild(o)})};
+  fill("Org",uniq(recs.flatMap(r=>r.o||[]))); fill("Civ",uniq(recs.map(r=>r.c)));
+  const menu=document.getElementById(pfx+"SitioMenu"), allCb=document.getElementById(pfx+"SitioAll");
+  uniq(recs.map(r=>r.st)).forEach((st,i)=>{const d=document.createElement("div");d.className="form-check";d.innerHTML=`<input class="form-check-input ${pfx}-st-cb" type="checkbox" value="${st}" id="${pfx}St${i}"><label class="form-check-label small" for="${pfx}St${i}">${st}</label>`;menu.appendChild(d)});
+  const selSt=()=>allCb.checked?null:[...document.querySelectorAll("."+pfx+"-st-cb:checked")].map(c=>c.value);
+  const syncSt=()=>{const s=selSt();document.getElementById(pfx+"SitioBtn").textContent=!s?"Whole Barangay (All)":s.length===1?"Sitio "+s[0]:s.length+" Sitios Selected"};
+  allCb.addEventListener("change",()=>{if(allCb.checked)document.querySelectorAll("."+pfx+"-st-cb").forEach(c=>c.checked=false);syncSt();run()});
+  menu.addEventListener("change",e=>{if(!e.target.classList.contains(pfx+"-st-cb"))return;allCb.checked=![...document.querySelectorAll("."+pfx+"-st-cb")].some(c=>c.checked);syncSt();run()});
+  const parseR=raw=>String(raw||"").split(",").map(s=>s.trim()).filter(Boolean).map(t=>{if(/^\d+\+$/.test(t))return{label:t+" yrs",min:parseInt(t),max:200};const m=t.match(/^(\d+)\s*[-–]\s*(\d+)$/);if(m)return{label:`Age ${m[1]}–${m[2]}`,min:+m[1],max:+m[2]};if(/^\d+$/.test(t))return{label:`Age ${+t}`,min:+t,max:+t};return null}).filter(Boolean);
+  const syncUI=()=>{const gb=document.getElementById(pfx+"GroupBy").value,em=document.getElementById(pfx+"ExactMode").value;document.getElementById(pfx+"ExactWrap").style.display=gb==="exactAge"?"":"none";document.getElementById(pfx+"ExactInput").style.display=(gb==="exactAge"&&em==="specific")?"":"none";document.getElementById(pfx+"CustomWrap").style.display=gb==="custom"?"":"none"};
+  function run(){
+    syncUI();
+    const sts=selSt(),hd=document.getElementById(pfx+"Head").value,sc=document.getElementById(pfx+"Sec").value,og=document.getElementById(pfx+"Org").value,cv=document.getElementById(pfx+"Civ").value,gb=document.getElementById(pfx+"GroupBy").value,em=document.getElementById(pfx+"ExactMode").value,perSt=document.getElementById(pfx+"PerSitio").checked;
+    const spR=gb==="exactAge"&&em==="specific"?parseR(document.getElementById(pfx+"ExactInput").value):[], cuR=gb==="custom"?parseR(document.getElementById(pfx+"CustomInput").value):[];
+    const flt=recs.filter(r=>(!sts||sts.includes(r.st))&&(hd!=="hh"||r.hh)&&(hd!=="fam"||r.fam)&&(sc!=="voters"||r.v)&&(sc!=="seniors"||(r.a!==null&&r.a>=60))&&(sc!=="pwd"||r.p)&&(sc!=="fourPs"||r.f)&&(og==="all"||(r.o||[]).includes(og))&&(cv==="all"||r.c===cv)&&(!spR.length||(r.a!==null&&spR.some(b=>r.a>=b.min&&r.a<=b.max)))&&(!cuR.length||(r.a!==null&&cuR.some(b=>r.a>=b.min&&r.a<=b.max))));
+    document.getElementById(pfx+"MatchBadge").textContent=flt.length.toLocaleString()+" matching resident"+(flt.length===1?"":"s");
+    const map=new Map(), add=(k,s)=>{if(!map.has(k))map.set(k,{label:k,male:0,female:0,total:0});const o=map.get(k);if(s==="M")o.male++;else if(s==="F")o.female++;o.total++};
+    const bkt=r=>gb==="exactAge"?(r.a!==null?["Age "+r.a]:["Unspecified"]):(gb==="custom"&&cuR.length)?cuR.filter(b=>r.a!==null&&r.a>=b.min&&r.a<=b.max).map(b=>b.label):[r.a===null?"Unspecified":r.a<=14?"Children (0-14)":r.a<=29?"Youth (15-29)":r.a<=59?"Adults (30-59)":"Seniors (60+)"];
+    for(const r of flt)for(const b of bkt(r))add(perSt?`${r.st||"Unassigned"} · ${b}`:b,r.s);
+    const rows=[...map.values()]; if(gb==="exactAge"&&!perSt)rows.sort((a,b)=>(parseInt(a.label.replace(/\D/g,""))||999)-(parseInt(b.label.replace(/\D/g,""))||999));
+    document.getElementById(pfx+"BreakBody").innerHTML=rows.length?rows.map(r=>`<tr><td class="small fw-semibold">${r.label}</td><td class="text-end small">${r.male}</td><td class="text-end small">${r.female}</td><td class="text-end small fw-bold">${r.total}</td></tr>`).join(""):'<tr><td colspan="4" class="text-center text-muted small py-3">No matching residents.</td></tr>';
+    const ctx=document.getElementById(pfx+"BreakChart"); if(!ctx||typeof Chart==="undefined")return; if(chart)chart.destroy();
+    chart=new Chart(ctx,{type:"bar",data:{labels:rows.map(r=>r.label),datasets:[{label:"Male",data:rows.map(r=>r.male),backgroundColor:"#1d4ed8",borderRadius:4,maxBarThickness:18},{label:"Female",data:rows.map(r=>r.female),backgroundColor:"#ec4899",borderRadius:4,maxBarThickness:18}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}});
   }
-  function run() {
-    syncControls();
-    const selSt = selectedSitios(), hd = document.getElementById(pfx + "Head").value, sc = document.getElementById(pfx + "Sec").value, og = document.getElementById(pfx + "Org").value, cv = document.getElementById(pfx + "Civ").value;
-    const gb = document.getElementById(pfx + "GroupBy").value, em = document.getElementById(pfx + "ExactMode").value, perSt = document.getElementById(pfx + "PerSitio").checked;
-    const specRanges = gb === "exactAge" && em === "specific" ? parseRanges(document.getElementById(pfx + "ExactInput").value) : [];
-    const customRanges = gb === "custom" ? parseRanges(document.getElementById(pfx + "CustomInput").value) : [];
-    const filtered = recs.filter(r => {
-      if (selSt && !selSt.includes(r.st)) return false;
-      if (hd === "hh" && !r.hh) return false; if (hd === "fam" && !r.fam) return false;
-      if (sc === "voters" && !r.v) return false; if (sc === "seniors" && (r.a === null || r.a < 60)) return false;
-      if (sc === "pwd" && !r.p) return false; if (sc === "fourPs" && !r.f) return false;
-      if (og !== "all" && !(r.o || []).includes(og)) return false; if (cv !== "all" && r.c !== cv) return false;
-      if (specRanges.length && (r.a === null || !specRanges.some(b => r.a >= b.min && r.a <= b.max))) return false;
-      if (customRanges.length && (r.a === null || !customRanges.some(b => r.a >= b.min && r.a <= b.max))) return false;
-      return true;
-    });
-    document.getElementById(pfx + "MatchBadge").textContent = filtered.length.toLocaleString() + " matching resident" + (filtered.length === 1 ? "" : "s");
-    const map = new Map(), add = (k, s) => { if (!map.has(k)) map.set(k, { label: k, male: 0, female: 0, total: 0 }); const o = map.get(k); if (s === "M") o.male++; else if (s === "F") o.female++; o.total++; };
-    const bucket = (r) => gb === "exactAge" ? (r.a !== null ? ["Age " + r.a] : ["Unspecified"]) : (gb === "custom" && customRanges.length) ? customRanges.filter(b => r.a !== null && r.a >= b.min && r.a <= b.max).map(b => b.label) : [r.a === null ? "Unspecified" : r.a <= 14 ? "Children (0-14)" : r.a <= 29 ? "Youth (15-29)" : r.a <= 59 ? "Adults (30-59)" : "Seniors (60+)"];
-    for (const r of filtered) { for (const b of bucket(r)) add(perSt ? `${r.st || "Unassigned"} · ${b}` : b, r.s); }
-    const rows = [...map.values()];
-    if (gb === "exactAge" && !perSt) rows.sort((a, b) => (parseInt(a.label.replace(/\D/g, "")) || 999) - (parseInt(b.label.replace(/\D/g, "")) || 999));
-    document.getElementById(pfx + "BreakBody").innerHTML = rows.length ? rows.map(r => `<tr><td class="small fw-semibold">${r.label}</td><td class="text-end small">${r.male}</td><td class="text-end small">${r.female}</td><td class="text-end small fw-bold">${r.total}</td></tr>`).join("") : '<tr><td colspan="4" class="text-center text-muted small py-3">No matching residents.</td></tr>';
-    const ctx = document.getElementById(pfx + "BreakChart"); if (!ctx || typeof Chart === "undefined") return; if (chart) chart.destroy();
-    chart = new Chart(ctx, { type: "bar", data: { labels: rows.map(r => r.label), datasets: [{ label: "Male", data: rows.map(r => r.male), backgroundColor: "#1d4ed8", borderRadius: 4, maxBarThickness: 18 }, { label: "Female", data: rows.map(r => r.female), backgroundColor: "#ec4899", borderRadius: 4, maxBarThickness: 18 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } } });
-  }
-  ["Head", "Sec", "Org", "Civ", "GroupBy", "ExactMode", "ExactInput", "CustomInput", "PerSitio"].forEach(id => { const el = document.getElementById(pfx + id); if (el) { el.addEventListener("change", run); el.addEventListener("input", run); } });
-  document.getElementById(pfx + "ResetBtn").addEventListener("click", () => { allCb.checked = true; document.querySelectorAll("." + pfx + "-st-cb").forEach(c => c.checked = false); syncSitioLabel(); ["Head", "Sec", "Org", "Civ"].forEach(k => document.getElementById(pfx + k).value = "all"); document.getElementById(pfx + "GroupBy").value = "ageGroups"; document.getElementById(pfx + "ExactMode").value = "all"; document.getElementById(pfx + "ExactInput").value = ""; document.getElementById(pfx + "CustomInput").value = ""; document.getElementById(pfx + "PerSitio").checked = false; run(); });
-  window.addEventListener("load", run);
+  ["Head","Sec","Org","Civ","GroupBy","ExactMode","ExactInput","CustomInput","PerSitio"].forEach(id=>{const el=document.getElementById(pfx+id);if(el){el.addEventListener("change",run);el.addEventListener("input",run)}});
+  document.getElementById(pfx+"ResetBtn").addEventListener("click",()=>{allCb.checked=true;document.querySelectorAll("."+pfx+"-st-cb").forEach(c=>c.checked=false);syncSt();["Head","Sec","Org","Civ"].forEach(k=>document.getElementById(pfx+k).value="all");document.getElementById(pfx+"GroupBy").value="ageGroups";document.getElementById(pfx+"ExactMode").value="all";document.getElementById(pfx+"ExactInput").value="";document.getElementById(pfx+"CustomInput").value="";document.getElementById(pfx+"PerSitio").checked=false;run()});
+  window.addEventListener("load",run);
 })();
 </script>
