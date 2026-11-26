@@ -134,7 +134,7 @@
   const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'documents', '/templates': 'documents', '/forms-library': 'documents', '/print-report/periodic': 'printing', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
   const navOk = (href) => !NAV_MODULE[href] || canViewModule(NAV_MODULE[href]);
   const sections = [
-    ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents'], ['/sitios/all?view=heads', 'fa-house-user', 'Household heads']]],
+    ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents & Households']]],
     ['Events', [['/events', 'fa-calendar-check', 'Events & Attendance'], ['/events/scan', 'fa-qrcode', 'Scan attendance']]],
     ['Services', [['/documents', 'fa-file-lines', 'Issued documents'], ['/forms-library', 'fa-folder-tree', 'Forms & Templates'], ['/requests', 'fa-inbox', 'Online requests']]],
     ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],

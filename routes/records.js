@@ -159,7 +159,7 @@ router.get('/sitios/:id', async (req, res, next) => {
   let rows;
   if (view === 'heads') {
     rows = await db.q(`SELECT h.*, s.name AS sitio, s.sitio_no, r.id AS rid, r.first_name, r.middle_name, r.last_name, r.suffix, r.birthdate, r.sex,
-        (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families,
+        (SELECT count(*)::int FROM families f WHERE f.household_id=h.id) AS families, (SELECT count(*)::int FROM residents m WHERE m.household_id=h.id AND m.status='active') AS members, h.address,
         (SELECT count(*)::int FROM residents m WHERE m.household_id=h.id AND m.status IN ${LIVING}) AS members
       FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=h.head_resident_id
       WHERE ($1=0 OR h.sitio_id=$1) AND ($2='' OR h.household_no ILIKE '%'||$2||'%' OR ${nameMatch('r')})
@@ -337,7 +337,7 @@ async function placementOptions(user) {
 
   const families = (await db.q(`SELECT f.id, f.head_resident_id, h.id AS hid, h.household_no, h.sitio_id,
       s.name AS sitio, s.sitio_no, ${FAMILY_LETTER} AS letter,
-      r.first_name, r.middle_name, r.last_name, r.suffix
+      r.first_name, r.middle_name, r.last_name, r.suffix, (SELECT count(*)::int FROM residents m WHERE m.family_id=f.id AND m.status='active') AS members
     FROM families f JOIN households h ON h.id=f.household_id LEFT JOIN sitios s ON s.id=h.sitio_id LEFT JOIN residents r ON r.id=f.head_resident_id
     ORDER BY ${SITIO_ORDER} NULLS LAST, ${HH_ORDER}, f.id`))
     .filter((f) => u.canEditSitio(user, f.sitio_id));
@@ -674,7 +674,7 @@ router.get('/residents', async (req, res) => {
     : await sitioOptions();
 
   res.render('residents/list', {
-    title: 'Residents',
+    title: 'Residents & Households', tab: ['heads','families','residents'].includes(req.query.tab) ? req.query.tab : 'residents',
     rows,
     search,
     status,

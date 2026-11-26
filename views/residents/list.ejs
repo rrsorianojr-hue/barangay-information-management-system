@@ -5,9 +5,9 @@
   const canPrintId = canPrintModule('printing') || canPrintModule('residents');
 %>
 <div class="page-head">
-  <h1>Residents <small class="text-muted fs-6">(<%= total.toLocaleString('en-PH') %>)</small></h1>
+  <h1>Residents &amp; Households <small class="text-muted fs-6">(<%= total.toLocaleString('en-PH') %>)</small></h1>
   <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-outline-primary" href="/sitios/all?view=heads"><i class="fa-solid fa-house-user me-1"></i>Household heads</a>
+    
     <% if (canPrintId) { %>
       <a class="btn btn-outline-primary" href="/residents/print<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-print me-1"></i>Print</a>
     <% } %>
@@ -19,6 +19,8 @@
   </div>
 </div>
 
+<%- include('../partials/residents-hh-tabs') %>
+<% if (tab === 'residents') { %>
 <!-- Status & Duplicate Tabs -->
 <ul class="nav nav-tabs mb-3">
   <% statuses.forEach(s => { %>
@@ -539,4 +541,5 @@
   };
 })();
 </script>
+<% } %>
 <%- include('../partials/foot') %>

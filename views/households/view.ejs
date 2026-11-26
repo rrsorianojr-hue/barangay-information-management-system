@@ -5,7 +5,7 @@
    const options = candidates.map(c => `<option value="${c.id}">${escapeHtml(c.last_name)}, ${escapeHtml(c.first_name)} ${escapeHtml(c.middle_name || '')}</option>`).join(''); %>
 <div class="page-head">
   <div>
-    <a class="small" href="/sitios/<%= h.sitio_id || 'all' %>?view=heads">← <%= h.sitio ? 'Sitio ' + h.sitio : 'All sitios' %></a>
+    <a class="small" href="/residents?tab=heads">← <%= h.sitio ? 'Sitio ' + h.sitio : 'All sitios' %></a>
     <h1>Household <%= h.household_no %></h1>
     <div class="text-muted"><%= h.address || 'No address' %></div>
   </div>
