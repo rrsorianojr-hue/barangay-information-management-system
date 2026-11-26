@@ -54,4 +54,7 @@
   <% } %>
 </div>
 <script>window.ROLE_LEVEL = <%- JSON.stringify(roleLevel) %>;</script>
+<div class="d-flex justify-content-end mt-2 mb-3 no-print"><button type="button" class="btn btn-sm btn-outline-primary" onclick="exportCommitteeHdPng(this)"><i class="fa-solid fa-image me-1"></i>Save Committee Chart HD PNG</button></div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>async function exportCommitteeHdPng(btn){const el=document.querySelector(".card.mb-3, .table-responsive, .card");if(!el||!window.html2canvas)return;const orig=btn.innerHTML;btn.disabled=true;btn.innerHTML="Rendering HD...";try{const c=await html2canvas(el,{scale:3,backgroundColor:"#ffffff",useCORS:true});const a=document.createElement("a");a.download="<%= c.name.replace(/[^a-z0-9]+/gi,"-") %>-committee-HD.png";a.href=c.toDataURL("image/png",1.0);a.click();}finally{btn.disabled=false;btn.innerHTML=orig;}}</script>
 <%- include('../partials/foot') %>

@@ -300,4 +300,20 @@
       </div>
     <% }) %>
   </div>
-<% } %>
+<% } %><div class="d-flex justify-content-end mt-2 no-print">
+  <button type="button" class="btn btn-sm btn-outline-primary" onclick="exportElementHdPng(this.closest('.card, .chart-sheet, body').querySelector('.bims-tree-wrap, .org-chart'), '<%= (chart && chart.title ? chart.title : "org-chart").replace(/[^a-z0-9]+/gi, "-") %>-HD.png', this)">
+    <i class="fa-solid fa-image me-1"></i>Save HD PNG
+  </button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+  window.exportElementHdPng = window.exportElementHdPng || async function(el, filename, btn) {
+    if (!el || !window.html2canvas) return;
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Rendering HD...'; }
+    try {
+      const canvas = await html2canvas(el, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      const a = document.createElement('a'); a.download = filename; a.href = canvas.toDataURL('image/png', 1.0); a.click();
+    } finally { if (btn) { btn.disabled = false; btn.innerHTML = orig; } }
+  };
+</script>
