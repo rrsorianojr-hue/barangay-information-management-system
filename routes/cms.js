@@ -730,9 +730,8 @@ router.post('/org-charts/:id/nodes/:nid/delete', async (req, res) => {
 // AI Auto-Categorization & Triage for Resident Concerns / Feedback
 router.post(["/concerns/:id/ai-triage", "/website/feedback/:id/ai-triage"], u.requireAdmin, async (req, res) => {
   try {
-    const { rows } = await db.q("SELECT * FROM feedback WHERE id = $1", [req.params.id]);
-    if (!rows.length) return res.status(404).json({ ok: false, error: "Concern not found" });
-    const msg = rows[0];
+    const msg = await db.one("SELECT * FROM feedback WHERE id = $1", [req.params.id]);
+    if (!msg) return res.status(404).json({ ok: false, error: "Concern not found" });
     const triage = await ai.triageCommunityConcern({
       subject: msg.subject,
       message: (msg.location ? "[Location: " + msg.location + "] " : "") + (msg.message || ""),
