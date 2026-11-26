@@ -731,7 +731,7 @@ router.post('/org-charts/:id/nodes/:nid/delete', async (req, res) => {
 router.post('/website/feedback/:id/ai-triage', async (req, res) => {
   try {
     if (!req.session || !req.session.user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-    const { rows } = await db.query('SELECT * FROM feedback_messages WHERE id = $1', [req.params.id]);
+    const { rows } = await db.query('SELECT * FROM feedback WHERE id = $1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ ok: false, error: 'Message not found' });
     const msg = rows[0];
     const settings = res.locals.settings || {};
@@ -742,7 +742,7 @@ router.post('/website/feedback/:id/ai-triage', async (req, res) => {
       barangayName: settings.barangay,
     });
     await db.query(
-      `UPDATE feedback_messages
+      `UPDATE feedback
           SET ai_category = $1, ai_priority = $2, ai_committee = $3, ai_summary = $4, ai_suggested_reply = $5
         WHERE id = $6`,
       [triage.category, triage.priority, triage.assigned_committee, triage.summary, triage.suggested_reply, msg.id]

@@ -327,8 +327,12 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
 CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
 
 
-ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS ai_category TEXT;
-ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS ai_priority TEXT DEFAULT 'Normal';
-ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS ai_committee TEXT;
-ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS ai_summary TEXT;
-ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS ai_suggested_reply TEXT;
+
+DO $$ BEGIN
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_category TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_priority TEXT DEFAULT 'Normal';
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_committee TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_summary TEXT;
+  ALTER TABLE feedback ADD COLUMN IF NOT EXISTS ai_suggested_reply TEXT;
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
