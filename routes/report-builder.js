@@ -297,7 +297,7 @@ router.post('/print-report/periodic/generate', express.json(), async (req, res) 
     res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });
   }
 });
-EOFcat << 'EOF' >> _rb.tmp
+
 router.get('/print-report/periodic', async (req, res) => {
   const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
   const range = computePeriodRange(period, req.query.ref_date);
