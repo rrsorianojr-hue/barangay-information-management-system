@@ -80,6 +80,8 @@
           <td class="text-nowrap"><span class="badge text-bg-light text-dark border"><%= f.type %></span></td>
           <td>
             <a href="/concerns/<%= f.id %>" class="text-decoration-none text-dark"><%= preview || '(No subject)' %></a>
+            <% if (f.ai_priority === "Urgent") { %><span class="badge text-bg-danger ms-1">Urgent</span><% } else if (f.ai_priority === "High") { %><span class="badge text-bg-warning ms-1">High</span><% } %>
+            <% if (f.ai_category) { %><span class="badge text-bg-light text-primary border ms-1"><%= f.ai_category %></span><% } %>
             <% if (f.response) { %>
               <span class="badge text-bg-success ms-1" title="Staff reply sent"><i class="fa-solid fa-reply me-1"></i>Replied</span>
             <% } %>

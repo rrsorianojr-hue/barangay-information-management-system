@@ -42,6 +42,35 @@
       </dl>
     </div>
 
+    <div class="card p-3 mb-3 border-primary-subtle" id="aiTriageCard" style="background:#f8fafc;">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <div class="fw-semibold text-primary"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Triage &amp; Suggested Reply</div>
+        <button type="button" class="btn btn-sm btn-primary" id="runAiTriageBtn">
+          <i class="fa-solid fa-bolt me-1"></i><%= f.ai_category ? "Re-analyze" : "Analyze & Draft Reply" %>
+        </button>
+      </div>
+      <div id="aiTriageBody" class="<%= f.ai_category ? "" : "d-none" %>">
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <span class="badge text-bg-dark" id="aiCatBadge"><%= f.ai_category || "" %></span>
+          <span class="badge <%= f.ai_priority === "Urgent" ? "text-bg-danger" : f.ai_priority === "High" ? "text-bg-warning" : "text-bg-secondary" %>" id="aiPriBadge">Priority: <%= f.ai_priority || "Normal" %></span>
+          <span class="badge text-bg-info text-dark" id="aiComBadge"><i class="fa-solid fa-people-group me-1"></i><%= f.ai_committee || "" %></span>
+        </div>
+        <div class="small mb-2"><strong>AI Summary:</strong> <span id="aiSumText"><%= f.ai_summary || "" %></span></div>
+        <div class="small mb-1 fw-semibold">Suggested Resident Reply:</div>
+        <div class="border rounded bg-white p-2 small mb-2" id="aiReplyText" style="white-space:pre-wrap"><%= f.ai_suggested_reply || "" %></div>
+        <% if (canEditConcerns) { %>
+          <button type="button" class="btn btn-sm btn-outline-success" id="useAiReplyBtn">
+            <i class="fa-solid fa-arrow-down me-1"></i>Insert into Reply Box
+          </button>
+        <% } %>
+      </div>
+      <div id="aiTriageEmpty" class="small text-muted <%= f.ai_category ? "d-none" : "" %>">
+        Click <b>Analyze &amp; Draft Reply</b> to automatically classify this concern, set priority, route to the proper Barangay Committee, and draft a resident reply.
+      </div>
+      <div id="aiTriageStatus" class="small mt-1"></div>
+    </div>
+
+
     <% if (canEditConcerns) { %>
       <div class="card p-3">
         <h2 class="h6">Update</h2>
@@ -85,4 +114,59 @@
     </div>
   </div>
 </div>
+
+<script>
+(function () {
+  const btn = document.getElementById("runAiTriageBtn");
+  const statusEl = document.getElementById("aiTriageStatus");
+  const useBtn = document.getElementById("useAiReplyBtn");
+
+  if (btn) {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      statusEl.className = "small text-primary mt-1";
+      statusEl.innerHTML = "<i class=\"fa-solid fa-spinner fa-spin me-1\"></i>Analyzing concern and drafting reply...";
+      try {
+        const res = await fetch("/concerns/<%= f.id %>/ai-triage", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "AI triage failed.");
+        const t = data.triage;
+        document.getElementById("aiCatBadge").textContent = t.category;
+        const priEl = document.getElementById("aiPriBadge");
+        priEl.textContent = "Priority: " + t.priority;
+        priEl.className = "badge " + (t.priority === "Urgent" ? "text-bg-danger" : t.priority === "High" ? "text-bg-warning" : "text-bg-secondary");
+        document.getElementById("aiComBadge").innerHTML = "<i class=\"fa-solid fa-people-group me-1\"></i>" + t.assigned_committee;
+        document.getElementById("aiSumText").textContent = t.summary;
+        document.getElementById("aiReplyText").textContent = t.suggested_reply;
+        document.getElementById("aiTriageBody").classList.remove("d-none");
+        document.getElementById("aiTriageEmpty").classList.add("d-none");
+        btn.innerHTML = "<i class=\"fa-solid fa-bolt me-1\"></i>Re-analyze";
+        statusEl.className = "small text-success mt-1";
+        statusEl.textContent = "AI triage saved!";
+      } catch (err) {
+        statusEl.className = "small text-danger mt-1";
+        statusEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if (useBtn) {
+    useBtn.addEventListener("click", () => {
+      const replyText = document.getElementById("aiReplyText")?.textContent || "";
+      const ta = document.querySelector("textarea[name=\"response\"]");
+      if (ta && replyText) {
+        ta.value = replyText;
+        ta.focus();
+      }
+    });
+  }
+})();
+</script>
+
 <%- include('../partials/foot') %>
