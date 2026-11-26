@@ -36,7 +36,7 @@ router.post('/events', async (req, res) => {
     u.flash(req, 'danger', 'Please enter the event title.');
     return res.redirect('/events/new');
   }
-  const ev = await db.ins('events', { ...data, created_by: req.user.id });
+  const ev = await ensureEventScanColumns(); await db.ins('events', { ...data, created_by: req.user.id });
   await u.audit(req, 'added', 'event', ev.id, ev.title);
   u.flash(req, 'success', 'Event created. You can now scan attendance.');
   res.redirect('/events/' + ev.id);
@@ -165,7 +165,7 @@ router.post('/events/:id', async (req, res, next) => {
     u.flash(req, 'danger', 'Please enter the event title.');
     return res.redirect(`/events/${id}/edit`);
   }
-  await db.upd('events', id, { ...data, active: !!req.body.active });
+  await ensureEventScanColumns(); await db.upd('events', id, { ...data, active: !!req.body.active });
   await u.audit(req, 'updated', 'event', id, data.title);
   u.flash(req, 'success', 'Event saved.');
   res.redirect('/events/' + id);
