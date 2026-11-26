@@ -144,4 +144,23 @@ router.post('/bdrrmc/evacuation/:id/checkout', async (req, res) => {
   await db.q('UPDATE disaster_evacuations SET checked_out_at = NOW() WHERE id=$1', [u.toInt(req.params.id)]);
   u.flash(req, 'success', 'Evacuee checked out.'); res.redirect('/bdrrmc/evacuation');
 });
+router.get('/bdrrmc/evacuation/print', async (req, res) => {
+  const activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
+  let evacuees = activeDisaster
+    ? await db.q('SELECT e.*, r.barangay_id_no, r.phone FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id ASC', [activeDisaster.id])
+    : [];
+  const scope = u.clean(req.query.scope, 30) || 'all';
+  const sitioFilter = u.clean(req.query.sitio, 80);
+  const sortBy = u.clean(req.query.sort, 30) || 'sitio';
+  const customTitle = u.clean(req.query.title, 140) || 'BDRRMC EVACUATION CENTER MASTER LOG';
+  if (scope === 'vulnerable') evacuees = evacuees.filter((e) => Boolean(e.vulnerability_tags));
+  else if (scope === 'residents') evacuees = evacuees.filter((e) => Boolean(e.resident_id));
+  else if (scope === 'visitors') evacuees = evacuees.filter((e) => !e.resident_id);
+  if (sitioFilter) evacuees = evacuees.filter((e) => (e.sitio_name || '') === sitioFilter);
+  if (sortBy === 'sitio') evacuees.sort((a, b) => (a.sitio_name || '').localeCompare(b.sitio_name || '') || a.full_name.localeCompare(b.full_name));
+  else if (sortBy === 'vulnerable') evacuees.sort((a, b) => (b.vulnerability_tags ? 1 : 0) - (a.vulnerability_tags ? 1 : 0) || (a.sitio_name || '').localeCompare(b.sitio_name || ''));
+  const cols = [].concat(req.query.cols || ['sitio', 'type', 'tags', 'count', 'center', 'relief', 'sign']);
+  const totalHeadcount = evacuees.reduce((sum, e) => sum + Number(e.headcount || 1), 0);
+  res.render('bdrrmc/evacuation-print', { title: customTitle, customTitle, activeDisaster, evacuees, scope, sitioFilter, sortBy, cols, totalHeadcount, today: u.today() });
+});
 module.exports = router;

@@ -443,6 +443,14 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           await u.audit(req, 'synced offline certificate', 'document', row.id, `${payload.doc_type} — ${payload.resident_name}`);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
+        } else if (type === "evacuation_checkin") {
+          let active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
+          if (!active) active = await db.ins("disaster_events", { title: "BDRRMC Evacuation Operations", alert_level: "Active Monitoring", evacuation_center: u.clean(payload.evacuation_center, 140) || "Mandaug Elementary School", status: "active", created_by: req.user.id });
+          const resId = u.toInt(payload.resident_id) || null;
+          const dup = resId ? await db.one("SELECT id FROM disaster_evacuations WHERE disaster_id=$1 AND resident_id=$2 AND checked_out_at IS NULL", [active.id, resId]) : null;
+          const row = dup || await db.ins("disaster_evacuations", { disaster_id: active.id, resident_id: resId, full_name: u.clean(payload.full_name, 160) || "Evacuee", sitio_name: u.clean(payload.sitio_name, 80) || "Unassigned", household_no: u.clean(payload.household_no, 40) || null, vulnerability_tags: u.clean(payload.vulnerability_tags, 120) || null, headcount: Math.max(1, Math.min(30, u.toInt(payload.headcount) || 1)), evacuation_center: u.clean(payload.evacuation_center, 140) || active.evacuation_center || "Mandaug Elementary School", checked_in_by: req.user.id });
+          await db.ins("offline_sync_receipts", { client_uuid: uuid, entity_type: type, server_id: row.id, username: req.user.username });
+          results.push({ client_uuid: uuid, ok: true, server_id: row.id });
         } else {
           results.push({ client_uuid: uuid, ok: false, error: `Unknown sync type: ${type}` });
         }
