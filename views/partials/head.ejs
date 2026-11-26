@@ -131,38 +131,16 @@
 </script>
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
-  const NAV_MODULE = { '/residents': 'residents', '/sitios/all?view=heads': 'households', '/documents': 'documents', '/barangay-forms': 'incidents', '/requests': 'requests', '/permits': 'documents', '/templates': 'documents', '/forms-library': 'documents', '/print-report/periodic': 'printing', '/incidents': 'incidents', '/concerns': 'concerns', '/health': 'health', '/inventory': 'inventory', '/events': 'events', '/events/scan': 'events', '/website': 'cms', '/committees': 'cms' };
-  const navOk = (href) => !NAV_MODULE[href] || canViewModule(NAV_MODULE[href]);
-  const sections = [
-    ['Records', [['/dashboard', 'fa-gauge', 'Dashboard'], ['/sitios', 'fa-map-pin', 'Sitios'], ['/residents', 'fa-users', 'Residents & Households']]],
-    ['Events', [['/events', 'fa-calendar-check', 'Events & Attendance'], ['/events/scan', 'fa-qrcode', 'Scan attendance']]],
-    ['Services', [['/documents', 'fa-file-lines', 'Issued documents'], ['/forms-library', 'fa-folder-tree', 'Forms & Templates'], ['/requests', 'fa-inbox', 'Online requests']]],
-    ['Peace and order', [['/incidents', 'fa-scale-balanced', 'Katarungang Pambarangay'], ['/concerns', 'fa-comments', 'Community concerns']]],
-    ['Operations', [
-      ['/bdrrmc', 'fa-kit-medical', 'BDRRMC & Evacuation'], ['/bdrrmc/evacuation', 'fa-house-flood-water', 'Evacuation QR Check-In'], ['/print-report/periodic', 'fa-chart-column', 'Periodic Reports'],
-      ['/offline-app', 'fa-mobile-screen-button', 'Offline Field App'],
-      ...(canMessage() ? [['/messages/scheduled', 'fa-clock', 'Scheduled messages']] : []),
-      ...(canAccessSensitiveModule('health') ? [['/health', 'fa-heart-pulse', 'Health & disease cases']] : []),
-      ['/inventory', 'fa-boxes-stacked', 'Supplies & equipment'],
-    ]],
-    ['Public website', [['/website', 'fa-globe', 'Website content'], ['/committees', 'fa-people-group', 'Committees']]],
-  ];
-  sections.forEach((sec) => { sec[1] = sec[1].filter(([href]) => navOk(href)); });
-  // Highlight only the most specific matching link (so "Scan attendance" doesn't also light up "Events").
-  const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h))
-    .filter((h) => path === h || path.startsWith(h + '/'))
-    .sort((a, b) => b.length - a.length)[0];
-  sections.push(['Help', [['/help', 'fa-circle-question', 'Help & user guide']]]);
-  if (user.role === 'admin') sections.push(['Administration', [['/users', 'fa-user-gear', 'Users'], ['/resident-fields', 'fa-list-check', 'Resident fields'], ['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread], ['/newsletter', 'fa-envelope-open-text', 'Newsletter'], ['/settings', 'fa-gear', 'Settings'], ['/audit', 'fa-clock-rotate-left', 'Audit log']]]);
+  const sections = require('../../lib/nav-sections')({ user, canViewModule, canMessage, canAccessSensitiveModule, inboxUnread: locals.inboxUnread });
+  const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h)).filter((h) => path === h || path.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
 %>
 <%- include('app-nav', { sections, activeHref, staff: true }) %>
 <div class="app-shell">
   <aside class="sidebar">
-    <% sections.filter(([, items]) => items.length).forEach(([label, items]) => { %>
-      <div class="side-label"><%= label %></div>
-      <% items.forEach(([href, icon, text, count]) => { %>
-        <a href="<%= href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a>
-      <% }) %>
+    <% sections.filter(([, items]) => items.length).forEach(([label, items], idx) => { const hasActive = items.some(([h]) => h === activeHref); %>
+      <details class="side-grp" <%= hasActive || idx === 0 ? 'open' : '' %>><summary class="side-label d-flex justify-content-between align-items-center" style="cursor:pointer;list-style:none;"><span><%= label %></span><i class="fa-solid fa-chevron-down small opacity-50"></i></summary>
+      <% items.forEach(([href, icon, text, count]) => { %><a href="<%= href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a><% }) %>
+      </details>
     <% }) %>
   </aside>
   <main class="content">
