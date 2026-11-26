@@ -212,7 +212,7 @@
     <div class="card p-3 h-100">
       <h2 class="h6">Documents issued</h2>
       <table class="table table-sm mb-0">
-        <% documents.forEach(d => { %><tr><td><a href="/documents/<%= d.id %>/print"><%= d.control_no %></a></td><td><%= d.template_name %></td><td><%= d.purpose %></td><td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td></tr><% }) %>
+        <% documents.forEach(d => { %><tr><td><a href="/documents/<%= d.id %>/print"><%= d.control_no %></a></td><td><%= d.template_name %></td><td><%= d.purpose %></td><td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td><td><form method="post" action="/documents/<%= d.id %>/renew" class="d-inline"><button class="btn btn-sm btn-outline-primary py-0 px-2">Renew</button></form></td></tr><% }) %>
         <% if (!documents.length) { %><tr><td class="text-muted">None yet.</td></tr><% } %>
       </table>
     </div>
@@ -221,7 +221,7 @@
     <div class="card p-3 h-100">
       <h2 class="h6">Permits and incidents</h2>
       <table class="table table-sm mb-0">
-        <% permits.forEach(p => { %><tr><td><a href="/permits/<%= p.id %>"><%= p.permit_no || 'Application #' + p.id %></a></td><td><%= p.type %></td><td><%- badge(p.status) %></td></tr><% }) %>
+        <% permits.forEach(p => { %><tr><td><a href="/permits/<%= p.id %>"><%= p.permit_no || 'Application #' + p.id %></a></td><td><%= p.type %></td><td><%- badge(p.status) %></td><td><form method="post" action="/permits/<%= p.id %>/renew" class="d-inline"><button class="btn btn-sm btn-outline-primary py-0 px-2">Renew</button></form></td></tr><% }) %>
         <% incidents.forEach(i => { %><tr><td><a href="/incidents/<%= i.id %>"><%= i.case_no %></a></td><td>Respondent — <%= i.type %></td><td><%- badge(i.status) %></td></tr><% }) %>
         <% if (!permits.length && !incidents.length) { %><tr><td class="text-muted">None.</td></tr><% } %>
       </table>

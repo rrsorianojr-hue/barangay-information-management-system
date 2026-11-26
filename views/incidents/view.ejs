@@ -50,6 +50,9 @@
   ];
   const activeChannel = i.notify_channel || 'both';
 %>
+<% const dlRaw = i.mediation_deadline ? new Date(i.mediation_deadline).toISOString().slice(0,10) : ""; const dLeft = dlRaw ? Math.ceil((new Date(dlRaw+"T00:00:00") - new Date(today+"T00:00:00"))/86400000) : null; const nhVal = i.next_hearing_at ? new Date(new Date(i.next_hearing_at).getTime() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : ""; %>
+<div class="card p-3 mb-3 border-primary"><div class="d-flex justify-content-between mb-2"><strong>RA 7160 KP 15-Day Tracker <% if (dLeft !== null) { %><span class="badge <%= dLeft < 0 ? "text-bg-danger" : dLeft <= 3 ? "text-bg-warning" : "text-bg-success" %> ms-1"><%= dLeft < 0 ? Math.abs(dLeft)+"d overdue" : dLeft+"d left" %></span><% } %></strong><span class="small text-muted">24h SMS alerts armed</span></div>
+<form method="post" action="/incidents/<%= i.id %>/kp-schedule" class="row g-2 align-items-end"><div class="col-md-4"><label class="form-label small mb-1">Next Hearing</label><input type="datetime-local" name="next_hearing_at" class="form-control form-control-sm" value="<%= nhVal %>"></div><div class="col-md-4"><label class="form-label small mb-1">15-Day Deadline</label><input type="date" name="mediation_deadline" class="form-control form-control-sm" value="<%= dlRaw %>"></div><div class="col-md-4"><button class="btn btn-sm btn-primary">Save Schedule</button></div></form></div>
 <div class="page-head">
   <div>
     <h1><%= i.case_no %> · <%= i.type %></h1>

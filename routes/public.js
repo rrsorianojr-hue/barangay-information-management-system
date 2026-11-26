@@ -19,6 +19,11 @@ const failed = (ip) => {
 /* ---------- Public verification: anyone can check IDs, documents, permits and attendance ---------- */
 /* The number alone only confirms that a record exists; details need the secret code (in the QR / printed beside it). */
 
+router.get("/verify/:code", async (req, res) => {
+  const code = u.clean(req.params.code, 120), secret = u.clean(req.query.sig || req.query.secret || "", 64);
+  const result = code ? await require("../lib/verify").check(code, secret) : null;
+  res.render("site/verify", { title: "Verify a barangay record", code, secret: u.fmtSecret(u.normSecret(secret)), result });
+});
 router.get('/verify', async (req, res) => {
   const code = String(req.query.no || req.query.code || req.query.id || '').trim().toUpperCase();
   const secret = String(req.query.sig || req.query.secret || '').trim();

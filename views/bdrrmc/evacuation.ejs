@@ -1,0 +1,37 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1><i class="fa-solid fa-house-flood-water text-danger me-2"></i>Evacuation Center QR Check-In</h1>
+    <div class="text-muted small"><%= activeDisaster.title %> · Center: <strong><%= activeDisaster.evacuation_center %></strong></div>
+  </div>
+  <a class="btn btn-outline-secondary" href="/bdrrmc"><i class="fa-solid fa-arrow-left me-1"></i>Vulnerability Roster</a>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card p-3 text-center border-danger"><div class="fs-2 fw-bold text-danger"><%= totals.evacuees %></div><div class="small text-muted">Total Evacuees</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 text-center border-primary"><div class="fs-2 fw-bold text-primary"><%= totals.families %></div><div class="small text-muted">Families Sheltered</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 text-center border-warning"><div class="fs-2 fw-bold text-warning"><%= totals.vulnerable %></div><div class="small text-muted">Vulnerable Persons</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 text-center border-success"><div class="fs-2 fw-bold text-success"><%= totals.reliefPacks %></div><div class="small text-muted">Relief Packs Needed</div></div></div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-lg-6"><div class="card p-3 h-100 border-primary"><h2 class="h6 fw-semibold mb-2">Scan Barangay ID QR or Search Evacuee</h2>
+    <form method="post" action="/bdrrmc/evacuation/checkin" class="row g-2">
+      <div class="col-md-8"><input type="text" name="code" class="form-control" placeholder="Scan QR or type ID / Name..." autofocus required></div>
+      <div class="col-md-4"><input type="number" name="headcount" class="form-control" value="1" min="1" max="30"></div>
+      <div class="col-md-8"><input type="text" name="evacuation_center" class="form-control" value="<%= activeDisaster.evacuation_center %>"></div>
+      <div class="col-md-4"><button type="submit" class="btn btn-primary w-100">Check In</button></div>
+    </form>
+  </div></div>
+  <div class="col-lg-6"><div class="card p-3 h-100"><h2 class="h6 fw-semibold mb-2">Relief Packs Needed per Sitio</h2>
+    <table class="table table-sm mb-0"><thead><tr><th>Sitio</th><th class="text-end">Evacuees</th><th class="text-end">Families</th><th class="text-end">Packs</th></tr></thead>
+    <tbody><% sitioStats.forEach(s => { %><tr><td><%= s.sitio %></td><td class="text-end"><%= s.evacuees %></td><td class="text-end"><%= s.families %></td><td class="text-end fw-bold text-success"><%= s.reliefPacks %></td></tr><% }) %>
+    <% if (!sitioStats.length) { %><tr><td colspan="4" class="text-muted text-center">No evacuees yet.</td></tr><% } %></tbody></table>
+  </div></div>
+</div>
+<div class="card"><div class="card-header fw-semibold">Checked-In Evacuees (<%= evacuees.length %>)</div>
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Evacuee</th><th>Sitio / HH</th><th>Tags</th><th>Count</th><th>Center</th><th></th></tr></thead>
+    <tbody><% evacuees.forEach(e => { %><tr><td class="fw-semibold"><%= e.full_name %></td><td><%= e.sitio_name || '—' %> <%= e.household_no ? '(#' + e.household_no + ')' : '' %></td><td><%= e.vulnerability_tags || '—' %></td><td><%= e.headcount %></td><td><%= e.evacuation_center %></td><td class="text-end"><form method="post" action="/bdrrmc/evacuation/<%= e.id %>/checkout" class="d-inline"><button class="btn btn-sm btn-outline-secondary">Check Out</button></form></td></tr><% }) %>
+    <% if (!evacuees.length) { %><tr><td colspan="6" class="text-center text-muted py-3">No active evacuees.</td></tr><% } %></tbody>
+  </table></div>
+</div>
+<%- include('../partials/foot') %>

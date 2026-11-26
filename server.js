@@ -194,6 +194,7 @@ async function main() {
   app.use(u.requireStaff, require('./routes/calls').staffRouter);
   app.use(u.requireStaff, require('./routes/report-builder'));
   app.use(u.requireStaff, require('./routes/kp'));
+  app.use(u.requireStaff, require('./routes/bdrrmc'));
   app.use(u.requireStaff, require('./routes/offline-sync'));
   app.use(u.requireStaff, require('./routes/records'));
   app.use(u.requireStaff, require('./routes/services'));
@@ -235,7 +236,8 @@ async function main() {
   require('./lib/sms').start(); // sends waiting text messages
   require('./lib/schedule').start(); // scheduled and recurring texts / emails (checked every minute)
   require('./lib/inbox').start();
-  require('./lib/birthdays').start(); // sends automatic daily birthday greetings via SMS and/or Email // checks the barangay Gmail for email replies every 5 minutes
+  require('./lib/birthdays').start();
+  require('./lib/governance-alerts').start(); // sends automatic daily birthday greetings via SMS and/or Email // checks the barangay Gmail for email replies every 5 minutes
   app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
 }
 

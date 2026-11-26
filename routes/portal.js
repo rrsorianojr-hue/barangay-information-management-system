@@ -363,6 +363,13 @@ router.post('/complaints', async (req, res) => {
 });
 
 // Formal Barangay Blotter incident reports (requires verified resident complainant; never anonymous)
+router.post("/renew-document/:id", async (req, res) => {
+  const resObj = await myResident(req); if (!resObj) return res.redirect("/portal");
+  const doc = await db.one("SELECT * FROM documents WHERE id=$1 AND resident_id=$2", [u.toInt(req.params.id), resObj.id]);
+  if (!doc || !doc.template_id) { u.flash(req, "warning", "Cannot auto-renew."); return res.redirect("/portal?tab=record"); }
+  const r = await db.ins("requests", { resident_id: resObj.id, template_id: doc.template_id, purpose: "Renewal of " + (doc.control_no || doc.template_name), status: "pending" });
+  u.flash(req, "success", "Renewal request #" + r.id + " submitted."); res.redirect("/portal?tab=requests");
+});
 router.post('/incidents', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
   if (!portalConfig.allow_incidents) {

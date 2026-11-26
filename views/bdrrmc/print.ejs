@@ -1,0 +1,19 @@
+<%- include('../partials/print-head') %>
+<div class="text-center mb-3">
+  <h2 class="mb-0">BDRRMC PRIORITY RESCUE &amp; EVACUATION ROSTER</h2>
+  <div class="fw-semibold"><%= sitio ? 'Sitio: ' + sitio.name : 'All Sitios — Barangay Mandaug' %></div>
+  <div class="small text-muted">Generated: <%= today %> · Total Priority Persons: <%= roster.length %></div>
+</div>
+<table class="table table-bordered table-sm align-middle">
+  <thead><tr><th>#</th><th>Sitio</th><th>HH #</th><th>Full Name</th><th>Age/Sex</th><th>Vulnerability</th><th>Contact</th><th>Evacuated</th></tr></thead>
+  <tbody>
+    <% roster.forEach((r, idx) => { %>
+      <tr>
+        <td><%= idx + 1 %></td><td><%= r.sitio_name %></td><td><%= r.household_no || '—' %></td>
+        <td><strong><%= r.name %></strong></td><td><%= r.age !== null ? r.age : '—' %> / <%= r.sex || '—' %></td>
+        <td><%= r.tags.join(', ') %></td><td><%= r.phone || '—' %></td><td>[ ] Yes [ ] No</td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('../partials/print-foot') %>
