@@ -1,0 +1,10 @@
+<% if (user && user.role === 'admin') { %>
+<div class="modal fade" id="evacCentersModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">Saved Evacuation Centers &amp; Buildings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+<div class="modal-body">
+<form method="post" action="/bdrrmc/evacuation/centers" class="input-group mb-3"><input type="hidden" name="action" value="add"><input type="text" name="center_name" class="form-control" placeholder="Center, building, or room name..." required><button class="btn btn-primary">Add</button></form>
+<ul class="list-group"><% (locals.evacCenters||[]).forEach(c=>{ %><li class="list-group-item d-flex justify-content-between align-items-center gap-2"><span><%= c %> <% if (c === activeDisaster.evacuation_center) { %><span class="badge text-bg-success ms-1">Active</span><% } %></span>
+<div class="d-flex gap-1"><form method="post" action="/bdrrmc/evacuation/centers"><input type="hidden" name="action" value="set_active"><input type="hidden" name="center_name" value="<%= c %>"><button class="btn btn-sm btn-outline-primary">Set Active</button></form>
+<form method="post" action="/bdrrmc/evacuation/centers"><input type="hidden" name="action" value="remove"><input type="hidden" name="center_name" value="<%= c %>"><button class="btn btn-sm btn-outline-danger">&times;</button></form></div></li><% }) %></ul>
+</div></div></div></div>
+<% } %>

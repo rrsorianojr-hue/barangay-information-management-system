@@ -80,10 +80,18 @@ router.post('/bdrrmc/sms-alert', async (req, res) => {
 const EVAC_COLS = 'ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false; ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT;';
 const EVAC_RES = "SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, h.head_name, COALESCE(f.family_hh_no,h.household_no) AS fam_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id";
 function getTags(r) { const t = []; if (r.age !== null && r.age >= 60) t.push('Senior'); if (r.is_pwd) t.push('PWD'); if (r.is_pregnant) t.push('Pregnant'); if (r.age !== null && r.age <= 2) t.push('Infant'); return t; }
+async function getEvacCenters(ac) {
+  const st = await u.getSettings();
+  let l = []; try { l = JSON.parse(st.evacuation_centers || "[]"); } catch (_) {}
+  if (!Array.isArray(l) || !l.length) l = ["Mandaug Elementary School", "Barangay Hall", "Barangay Covered Court"];
+  if (ac && !l.includes(ac)) l.unshift(ac);
+  return [...new Set(l.filter(Boolean))];
+}
 router.get('/bdrrmc/evacuation', async (req, res) => {
   await db.q(EVAC_COLS);
   let activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
   if (!activeDisaster) activeDisaster = await db.ins('disaster_events', { title: 'BDRRMC Evacuation Operations', alert_level: 'Active Monitoring', evacuation_center: 'Mandaug Elementary School', status: 'active', created_by: req.user.id });
+  const evacCenters = await getEvacCenters(activeDisaster.evacuation_center);
   const [evacuees, sitios, rosterList, hhRows] = await Promise.all([
     db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relationship_to_head FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC', [activeDisaster.id]),
     db.q('SELECT id, name FROM sitios ORDER BY name'),
@@ -105,7 +113,19 @@ router.get('/bdrrmc/evacuation', async (req, res) => {
   }
   const householdStats = [...hhTracker.values()].filter((h) => h.evacuatedMembers.length > 0 || h.visitors.length > 0).sort((a, b) => (a.hhNo || '').localeCompare(b.hhNo || ''));
   const sitioStats = [...bySitioMap.values()].map((s) => ({ sitio: s.sitio, evacuees: s.evacuees, families: s.families.size, vulnerable: s.vulnerable, reliefPacks: s.families.size })).sort((a, b) => b.evacuees - a.evacuees);
-  res.render('bdrrmc/evacuation', { title: 'Evacuation Center QR Check-In', sitios, hhRows, householdStats, residentsJson, activeDisaster, evacuees, sitioStats, totals: { evacuees: totalHeadcount, families: familiesSet.size, vulnerable: vulnerableCount, reliefPacks: familiesSet.size } });
+  res.render('bdrrmc/evacuation', { title: 'Evacuation Center QR Check-In', evacCenters, sitios, hhRows, householdStats, residentsJson, activeDisaster, evacuees, sitioStats, totals: { evacuees: totalHeadcount, families: familiesSet.size, vulnerable: vulnerableCount, reliefPacks: familiesSet.size } });
+});
+router.post('/bdrrmc/evacuation/centers', u.requireAdmin, async (req, res) => {
+  const act = req.body.action || 'add', name = u.clean(req.body.center_name, 140);
+  const active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
+  let l = await getEvacCenters(active && active.evacuation_center);
+  if (act === 'remove' && name) l = l.filter((c) => c !== name);
+  else if (name && !l.includes(name)) l.push(name);
+  await db.q("INSERT INTO settings (key, value) VALUES ('evacuation_centers', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(l)]);
+  if (u.clearSettingsCache) u.clearSettingsCache();
+  if (act === 'set_active' && name && active) await db.q("UPDATE disaster_events SET evacuation_center=$1 WHERE id=$2", [name, active.id]);
+  u.flash(req, 'success', 'Evacuation centers updated.');
+  res.redirect('/bdrrmc/evacuation');
 });
 router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
   await db.q(EVAC_COLS);
