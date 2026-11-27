@@ -98,7 +98,7 @@
             <td class="text-nowrap small"><%= p.valid_until ? fmtDate(p.valid_until) : '—' %></td>
             <td><%- badge(p.status) %></td>
             <td class="text-end text-nowrap">
-              <a class="btn btn-sm btn-outline-primary" href="/permits/<%= p.id %>">Open</a>
+              <a class="btn btn-sm btn-outline-primary" href="/permits/<%= p.id %>">Open</a> <a class="btn btn-sm btn-outline-secondary" href="/permits/<%= p.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a> <form method="post" action="/permits/<%= p.id %>/delete" class="d-inline" data-confirm="Delete this permit?"><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
               <% if (p.status === 'approved') { %>
                 <a class="btn btn-sm btn-outline-secondary" href="/permits/<%= p.id %>/print"><i class="fa-solid fa-print"></i> Print</a>
               <% } %>

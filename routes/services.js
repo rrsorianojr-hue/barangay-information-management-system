@@ -837,6 +837,9 @@ router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) =
   res.redirect('/permits/' + id);
 });
 
+router.get('/permits/:id/edit',requireServicesEdit,async(req,res,next)=>{const p=await db.one('SELECT * FROM permits WHERE id=$1',[u.toInt(req.params.id)]);if(!p)return next();res.render('permits/form',{title:'Edit permit — '+p.type,p,residents:await residentOptions(),templates:await db.q("SELECT id, name, fee FROM templates WHERE active AND lower(category)='permit' ORDER BY name")});});
+router.post('/permits/:id',requireServicesEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();const b=req.body,tpl=await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(category)='permit'",[u.toInt(b.template_id)]),resd=u.toInt(b.resident_id)?await db.one('SELECT * FROM residents WHERE id=$1',[u.toInt(b.resident_id)]):null,app=u.clean(b.applicant_name)||(resd?u.fullName(resd):p.applicant_name);if(!tpl||!app){u.flash(req,'danger','Permit type and applicant are required.');return res.redirect('/permits/'+id+'/edit');}const vu=/^\d{4}-\d{2}-\d{2}$/.test(b.valid_until||'')?b.valid_until:null;await db.upd('permits',id,{template_id:tpl.id,type:tpl.name,applicant_name:app,resident_id:resd?resd.id:null,business_name:u.clean(b.business_name),address:u.clean(b.address),details:u.clean(b.details),fee:b.fee!==undefined&&b.fee!==''?Number(b.fee):tpl.fee,or_no:u.clean(b.or_no),valid_until:vu});await db.ins('permit_logs',{permit_id:id,action:'edited',note:'Permit details updated by staff',username:req.user.username});await u.audit(req,'edited','permit',id,`${tpl.name} for ${app}`);u.flash(req,'success','Permit updated.');res.redirect('/permits/'+id);});
+router.post('/permits/:id/delete',requireServicesEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();await db.q('DELETE FROM permit_logs WHERE permit_id=$1',[id]);await db.q('DELETE FROM permits WHERE id=$1',[id]);await u.audit(req,'deleted','permit',id,`${p.type} for ${p.applicant_name}`);u.flash(req,'success','Permit deleted.');res.redirect('/documents?tab=permits');});
 router.get('/permits/:id/print', async (req, res, next) => {
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [u.toInt(req.params.id)]);
   if (!p) return next();
@@ -847,7 +850,7 @@ router.get('/permits/:id/print', async (req, res, next) => {
   }
   const r = p.resident_id ? await db.one('SELECT id, photo_id FROM residents WHERE id=$1', [p.resident_id]) : null;
   await renderPrint(req, res, {
-    template, title: p.type, body: await docs.permitBody(p, template), back: '/permits/' + p.id,
+    template, title: template ? template.name : p.type, body: await docs.permitBody({ ...p, type: template ? template.name : p.type }, template), back: '/permits/' + p.id,
     photoId: r && r.photo_id,
     residentId: r && r.id,
     values: { control_no: p.permit_no, or_no: p.or_no, amount: p.fee, date: u.fmtDate(p.applied_at), extra: [['Valid until', u.fmtDate(p.valid_until)]] },
