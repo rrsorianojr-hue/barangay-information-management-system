@@ -298,37 +298,6 @@ router.post('/print-report/periodic/generate', express.json(), async (req, res) 
   }
 });
 
-router.get('/print-report/periodic', async (req, res) => {
-  const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
-  const range = computePeriodRange(period, req.query.ref_date);
-  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_from || '') ? req.query.date_from : range.dateFrom;
-  const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
-  const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
-  res.render('printing/periodic-report', {
-    title: 'Periodic AI Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
-    metrics, settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
-  });
-});
-
-router.post('/print-report/periodic/generate', express.json(), async (req, res) => {
-  try {
-    const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.body.period) ? req.body.period : 'monthly';
-    const range = computePeriodRange(period, req.body.ref_date);
-    const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_from || '') ? req.body.date_from : range.dateFrom;
-    const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date_to || '') ? req.body.date_to : range.dateTo;
-    const focusArea = u.clean(req.body.focus_area, 200) || '';
-    const customNotes = u.clean(req.body.custom_notes, 600) || '';
-    const tone = u.clean(req.body.tone, 40) || 'formal_dilg';
-    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
-    const report = await ai.generatePeriodicReport({ period, periodLabel: range.label, dateFrom, dateTo, metrics, focusArea, customNotes, tone });
-    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
-    res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
-  } catch (err) {
-    res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });
-  }
-});
-
-
 router.post('/print-report/ai-heading', express.json(), async (req, res) => {
   try {
     const result = await ai.suggestPrintTitle(req.body || {});

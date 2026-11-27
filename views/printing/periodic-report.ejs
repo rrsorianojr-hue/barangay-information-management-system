@@ -197,13 +197,13 @@
   <div class="sig-row">
     <div class="sig-box">
       <div style="text-align:left; margin-bottom:28px;">Prepared by:</div>
-      <div class="sig-line"><%= settings.secretary || 'BARANGAY SECRETARY' %></div>
-      <div>Barangay Secretary</div>
+      <div class="sig-line" contenteditable="true" id="sigPrepName"><%= settings.secretary || 'BARANGAY SECRETARY' %></div>
+      <div contenteditable="true" id="sigPrepTitle">Barangay Secretary</div>
     </div>
     <div class="sig-box">
       <div style="text-align:left; margin-bottom:28px;">Noted &amp; Approved by:</div>
-      <div class="sig-line"><%= settings.captain || 'PUNONG BARANGAY' %></div>
-      <div>Punong Barangay</div>
+      <div class="sig-line" contenteditable="true" id="sigApprName"><%= settings.captain || 'PUNONG BARANGAY' %></div>
+      <div contenteditable="true" id="sigApprTitle">Punong Barangay</div>
     </div>
   </div>
 </div>
@@ -268,5 +268,6 @@
     });
   }
 </script>
+<script>function applyFocusFilter(){const f=(document.getElementById("focusArea")?.value||"").toLowerCase();const cards=document.querySelectorAll(".kpi-grid .kpi-card");const healthBox=document.querySelector("[style*="#fefce8"]");if(!f){cards.forEach(c=>c.style.display="");if(healthBox)healthBox.style.display="";return;}const isPeace=f.includes("peace")||f.includes("kp")||f.includes("lupon");const isDocs=f.includes("clearance")||f.includes("permit")||f.includes("frontline");const isWelfare=f.includes("welfare")||f.includes("demograph")||f.includes("senior")||f.includes("pwd")||f.includes("4ps");const isHealth=f.includes("health")||f.includes("sanitation");const isBdrrmc=f.includes("bdrrmc")||f.includes("evac")||f.includes("disaster");const isConcern=f.includes("concern")||f.includes("feedback")||f.includes("event");cards.forEach((c,i)=>{const show=(i===0&&(isWelfare||isHealth||isBdrrmc))||(i===1&&isDocs)||(i===2&&isPeace)||(i===3&&(isConcern||isWelfare));c.style.display=show?"":"none";});if(healthBox)healthBox.style.display=isHealth?"":"none";}document.getElementById("focusArea")?.addEventListener("input",applyFocusFilter);document.querySelectorAll(".focus-chip").forEach(b=>b.addEventListener("click",()=>setTimeout(applyFocusFilter,0)));</script>
 </body>
 </html>
