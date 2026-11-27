@@ -124,8 +124,8 @@
       margin-top: 2px;
     }
     .id-sig-line { border-top: 1px solid #334155; font-size: 5pt; color: #475569; padding-top: 1px; }
-    .id-esig { display: block; max-height: 0.2in; max-width: 100%; margin: 0 auto -3px; }
-    .id-cap-esig { display: block; max-height: 0.24in; max-width: 1.3in; margin: 0 auto -5px; position: relative; z-index: 1; }
+    .id-esig { display: block; max-height: 0.2in; max-width: 100%; margin: 0 auto -6px; }
+    .id-cap-esig { display: block; max-height: 0.24in; max-width: 1.3in; margin: 0 auto -9px; position: relative; z-index: 1; }
     .id-fields {
       flex: 1;
       display: flex;
@@ -334,21 +334,13 @@
         <div>
           <div class="id-flag-bar"></div>
           <div class="id-header">
-            <div class="id-seal">
-              <% if (settings.logo_id || settings.logo) { %>
-                <img src="<%= settings.logo_id ? '/files/' + settings.logo_id : settings.logo %>" alt="Seal">
-              <% } else { %>
-                <i class="fa-solid fa-landmark text-primary" style="font-size:13px;"></i>
-              <% } %>
-            </div>
+            <div class="id-seal"><% if (settings.logo_barangay || settings.logo_id || settings.logo) { %><img src="<%= settings.logo_barangay || (settings.logo_id ? '/files/' + settings.logo_id : settings.logo) %>" alt="Barangay Logo"><% } else { %><i class="fa-solid fa-landmark text-primary" style="font-size:13px;"></i><% } %></div>
             <div class="id-header-text">
               <div class="rep">Republic of the Philippines</div>
               <div class="brgy">BARANGAY <%= (settings.barangay || 'BARANGAY').toUpperCase() %></div>
               <div class="sub"><%= [settings.municipality, settings.province].filter(Boolean).join(', ') %></div>
             </div>
-            <div class="id-seal" style="background:#1e3a8a; border-color:#fde047; color:#fde047; font-size:7pt; font-weight:800;">
-              PHL
-            </div>
+            <% if (settings.logo_municipal) { %><div class="id-seal"><img src="<%= settings.logo_municipal %>" alt="Municipal Logo"></div><% } else { %><div class="id-seal" style="background:#1e3a8a;border-color:#fde047;color:#fde047;font-size:7pt;font-weight:800;">PHL</div><% } %>
           </div>
           <div class="id-subbanner">BARANGAY IDENTIFICATION CARD</div>
         </div>

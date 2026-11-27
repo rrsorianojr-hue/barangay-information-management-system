@@ -36,7 +36,7 @@
   </div>
   <% if (s.note) { %><p class="mt-2">Remarks: <%= s.note %></p><% } %>
   <div class="d-flex justify-content-between">
-    <div class="sign"><% const k = String(s.served_by || '').replace(/[^a-z0-9ñ]+/gi, ' ').trim().toLowerCase(); if (esigs[k]) { %><img src="<%= esigs[k] %>" alt=""><% } %><div class="nm"><%= s.served_by || '' %></div>Serving Officer</div>
+    <div class="sign" style="line-height:1.15;"><% const k = String(s.served_by || '').replace(/[^a-z0-9ñ]+/gi, ' ').trim().toLowerCase(); if (esigs[k]) { %><img src="<%= esigs[k] %>" alt=""><% } %><div class="nm"><%= s.served_by || '' %></div>Serving Officer</div>
     <div class="sign"><div style="height:46px"></div><div class="nm"><%= s.how === 'personal' || s.how === 'substituted' ? (s.received_by || '') : '' %></div>Received by (signature over printed name) / Date</div>
   </div>
 </div>
