@@ -32,19 +32,19 @@
     </div>
     <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
       <thead class="text-center"><tr>
-        <th>#</th>
-        <th><%= scope === 'hh_heads' ? 'Household Head / Representative' : (scope === 'fam_heads' ? 'Family Head / Representative' : 'Evacuee Full Name') %></th>
-        <% if (cols.includes('hh')) { %><th><%= scope === 'fam_heads' ? 'HH / Fam #' : 'HH #' %></th><% } %>
-        <% if (cols.includes('type')) { %><th>Role / Status</th><% } %>
-        <% if (cols.includes('sitio')) { %><th>Sitio</th><% } %>
-        <% if (cols.includes('contact')) { %><th>ID / Contact</th><% } %>
-        <% if (cols.includes('tags')) { %><th>Priority Tags</th><% } %>
-        <% if (cols.includes('count')) { %><th class="text-center"><%= isHeadMode ? 'Evacuated / Total' : 'Pax' %></th><% } %>
-        <% if (isHeadMode && cols.includes('members')) { %><th>Evacuated Members &amp; Status</th><% } %>
-        <% if (cols.includes('time')) { %><th>Checked In</th><% } %>
-        <% if (cols.includes('center')) { %><th>Center</th><% } %>
-        <% if (cols.includes('relief')) { %><th class="text-center">Relief Pack</th><% } %>
-        <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><th><%= (locals.customColLabels&&customColLabels[c])||'Notes' %></th><% } }); %><% if (cols.includes('sign')) { %><% cols.forEach(c=>{ if(c.startsWith('fld_')){ %><th><%= (locals.customColLabels&&customColLabels[c])||c.slice(4) %></th><% } }); %><th>Signature</th><% } %>
+        <th text-center style="text-align:center;">#</th>
+        <th text-center style="text-align:center;"><%= scope === 'hh_heads' ? 'Household Head / Representative' : (scope === 'fam_heads' ? 'Family Head / Representative' : 'Evacuee Full Name') %></th>
+        <% if (cols.includes('hh')) { %><th text-center style="text-align:center;"><%= scope === 'fam_heads' ? 'HH / Fam #' : 'HH #' %></th><% } %>
+        <% if (cols.includes('type')) { %><th text-center style="text-align:center;">Role / Status</th><% } %>
+        <% if (cols.includes('sitio')) { %><th text-center style="text-align:center;">Sitio</th><% } %>
+        <% if (cols.includes('contact')) { %><th text-center style="text-align:center;">ID / Contact</th><% } %>
+        <% if (cols.includes('tags')) { %><th text-center style="text-align:center;">Priority Tags</th><% } %>
+        <% if (cols.includes('count')) { %><th class="text-center" style="text-align:center;"><%= isHeadMode ? 'Evacuated / Total' : 'Pax' %></th><% } %>
+        <% if (isHeadMode && cols.includes('members')) { %><th text-center style="text-align:center;">Evacuated Members &amp; Status</th><% } %>
+        <% if (cols.includes('time')) { %><th text-center style="text-align:center;">Checked In</th><% } %>
+        <% if (cols.includes('center')) { %><th text-center style="text-align:center;">Center</th><% } %>
+        <% if (cols.includes('relief')) { %><th class="text-center" style="text-align:center;">Relief Pack</th><% } %>
+        <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><th text-center style="text-align:center;"><%= (locals.customColLabels&&customColLabels[c])||'Notes' %></th><% } }); %><% if (cols.includes('sign')) { %><% cols.forEach(c=>{ if(c.startsWith('fld_')){ %><th text-center style="text-align:center;"><%= (locals.customColLabels&&customColLabels[c])||c.slice(4) %></th><% } }); %><th text-center style="text-align:center;">Signature</th><% } %>
       </tr></thead>
       <tbody>
         <% let lastHh = null, lastSitio = null; grp.items.forEach((e, idx) => { const curHh = e.household_no || 'WALKIN'; const curSitio = e.sitio_name || 'Unassigned Sitio'; if (!sitioPageBreak && sortBy === 'sitio' && curSitio !== lastSitio) { lastSitio = curSitio; %>

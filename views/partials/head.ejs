@@ -44,6 +44,7 @@
     })();
   </script>
 <script>window.AI=window.AI||{suggestEdits:async(body)=>{const r=await fetch("/templates/ai-suggest-edits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});const d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.error||"AI Suggest Edits failed");return d;},simplify:async(body)=>{const r=await fetch("/templates/ai-simplify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});const d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.error||"Document Simplifier failed");return d;}};</script>
+<style id="bims-global-print">@media print{@page{margin:12mm 10mm;}html,body{background:#fff!important;color:#000!important;font-size:10pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact;}.no-print,.navbar,.sidebar,.modal,.modal-backdrop,.btn,.alert{display:none!important;}main,.container,.container-fluid,.page-wrap,.content{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;}.card,.border{box-shadow:none!important;}table{width:100%!important;border-collapse:collapse!important;table-layout:auto!important;}th,td{padding:5px 7px!important;vertical-align:middle!important;word-break:break-word;overflow-wrap:anywhere;}th{text-align:center!important;}tr,img,.sig-box,.u-sig-box,.kp-sig-box{break-inside:avoid;page-break-inside:avoid;}thead{display:table-header-group;}}</style>
 </head>
 <body class="app<%= locals.inApp ? ' in-app' : '' %>">
 <script src="/js/app-bridge.js"></script>
