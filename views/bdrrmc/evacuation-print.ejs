@@ -49,8 +49,7 @@
       <tbody>
         <% let lastHh = null, lastSitio = null; grp.items.forEach((e, idx) => { const curHh = e.household_no || 'WALKIN'; const curSitio = e.sitio_name || 'Unassigned Sitio'; if (!sitioPageBreak && sortBy === 'sitio' && curSitio !== lastSitio) { lastSitio = curSitio; %>
           <tr class="table-secondary"><td colspan="13" class="fw-bold small text-uppercase">SITIO: <%= curSitio %></td></tr>
-        <% } else if (!isHeadMode && sortBy === 'household' && curHh !== lastHh) { lastHh = curHh; const miss = e.household_id ? (missingByHh[e.household_id] || []) : []; %>
-          <tr class="table-secondary"><td colspan="13" class="fw-bold small"><%= e.household_no ? 'HOUSEHOLD #' + e.household_no + (e.head_name ? ' — Head: ' + e.head_name : '') + ' (' + (e.sitio_name || '') + ')' : 'UNLINKED WALK-IN / VISITOR EVACUEES' %><% if (miss.length) { %> · <span class="text-danger">Not Yet Evacuated: <%= miss.join(', ') %></span><% } %></td></tr>
+        </td></tr>
         <% } %>
           <tr>
             <td><%= idx + 1 %></td>
@@ -75,7 +74,6 @@
   </div>
   <% }) %>
   <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
-  <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
-  <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold border-top border-dark d-inline-block px-4 pt-1"><%= sig.name %></div><div class="small text-muted"><%= sig.title %></div></div><% }) %></div><% } %>
+  <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold border-top border-dark pt-1 mx-auto" style="min-width:220px;max-width:300px;"><%= sig.name %></div><div class="small text-muted"><%= sig.title %></div></div><% }) %></div><% } %>
   <%- include('../partials/print-foot') %>
 </div>
