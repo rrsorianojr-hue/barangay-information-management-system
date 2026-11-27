@@ -18,7 +18,8 @@
       <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Family / HH Role</label><select id="<%= pfx %>Head" class="form-select form-select-sm"><option value="all">All Residents</option><option value="hh">Household Heads</option><option value="fam">Family Heads</option></select></div>
       <div class="col-6 col-md-3"><label class="form-label small fw-semibold mb-1">Sector</label><select id="<%= pfx %>Sec" class="form-select form-select-sm"><option value="all">All Sectors</option><option value="voters">Registered Voters</option><option value="seniors">Senior Citizens (60+)</option><option value="pwd">PWD</option><option value="fourPs">4Ps Beneficiaries</option></select></div>
       <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Organization</label><select id="<%= pfx %>Org" class="form-select form-select-sm"><option value="all">All Orgs</option></select></div>
-      <div class="col-12 col-md-2"><label class="form-label small fw-semibold mb-1">Civil Status</label><select id="<%= pfx %>Civ" class="form-select form-select-sm"><option value="all">All Statuses</option></select></div>
+      <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Civil Status</label><select id="<%= pfx %>Civ" class="form-select form-select-sm"><option value="all">All Statuses</option></select></div>
+      <div class="col-6 col-md-2"><label class="form-label small fw-semibold mb-1">Occupation</label><select id="<%= pfx %>Occ" class="form-select form-select-sm"><option value="all">All Occupations</option></select></div>
     </div>
     <div class="row g-2 align-items-end mb-3 pb-2 border-bottom">
       <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Group Results By</label><select id="<%= pfx %>GroupBy" class="form-select form-select-sm"><option value="ageGroups">Standard Age Group (0–14, 15–29, 30–59, 60+)</option><option value="exactAge">Exact Age</option><option value="custom">User-Defined Ranges</option></select></div>
@@ -37,7 +38,7 @@
   const pfx="<%= pfx %>", recs=(<%- JSON.stringify(locals.sexBreakdown||{records:[]}) %>).records||[]; let chart=null;
   const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
   const fill=(id,v)=>{const el=document.getElementById(pfx+id);if(el)v.forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;el.appendChild(o)})};
-  fill("Org",uniq(recs.flatMap(r=>r.o||[]))); fill("Civ",uniq(recs.map(r=>r.c)));
+  fill("Org",uniq(recs.flatMap(r=>r.o||[]))); fill("Civ",uniq(recs.map(r=>r.c))); fill("Occ",uniq(recs.map(r=>r.occ)));
   const menu=document.getElementById(pfx+"SitioMenu"), allCb=document.getElementById(pfx+"SitioAll");
   uniq(recs.map(r=>r.st)).forEach((st,i)=>{const d=document.createElement("div");d.className="form-check";d.innerHTML=`<input class="form-check-input ${pfx}-st-cb" type="checkbox" value="${st}" id="${pfx}St${i}"><label class="form-check-label small" for="${pfx}St${i}">${st}</label>`;menu.appendChild(d)});
   const selSt=()=>allCb.checked?null:[...document.querySelectorAll("."+pfx+"-st-cb:checked")].map(c=>c.value);
@@ -48,9 +49,9 @@
   const syncUI=()=>{const gb=document.getElementById(pfx+"GroupBy").value,em=document.getElementById(pfx+"ExactMode").value;document.getElementById(pfx+"ExactWrap").style.display=gb==="exactAge"?"":"none";document.getElementById(pfx+"ExactInput").style.display=(gb==="exactAge"&&em==="specific")?"":"none";document.getElementById(pfx+"CustomWrap").style.display=gb==="custom"?"":"none"};
   function run(){
     syncUI();
-    const sts=selSt(),hd=document.getElementById(pfx+"Head").value,sc=document.getElementById(pfx+"Sec").value,og=document.getElementById(pfx+"Org").value,cv=document.getElementById(pfx+"Civ").value,gb=document.getElementById(pfx+"GroupBy").value,em=document.getElementById(pfx+"ExactMode").value,perSt=document.getElementById(pfx+"PerSitio").checked;
+    const sts=selSt(),hd=document.getElementById(pfx+"Head").value,sc=document.getElementById(pfx+"Sec").value,og=document.getElementById(pfx+"Org").value,cv=document.getElementById(pfx+"Civ").value,oc=document.getElementById(pfx+"Occ").value,gb=document.getElementById(pfx+"GroupBy").value,em=document.getElementById(pfx+"ExactMode").value,perSt=document.getElementById(pfx+"PerSitio").checked;
     const spR=gb==="exactAge"&&em==="specific"?parseR(document.getElementById(pfx+"ExactInput").value):[], cuR=gb==="custom"?parseR(document.getElementById(pfx+"CustomInput").value):[];
-    const flt=recs.filter(r=>(!sts||sts.includes(r.st))&&(hd!=="hh"||r.hh)&&(hd!=="fam"||r.fam)&&(sc!=="voters"||r.v)&&(sc!=="seniors"||(r.a!==null&&r.a>=60))&&(sc!=="pwd"||r.p)&&(sc!=="fourPs"||r.f)&&(og==="all"||(r.o||[]).includes(og))&&(cv==="all"||r.c===cv)&&(!spR.length||(r.a!==null&&spR.some(b=>r.a>=b.min&&r.a<=b.max)))&&(!cuR.length||(r.a!==null&&cuR.some(b=>r.a>=b.min&&r.a<=b.max))));
+    const flt=recs.filter(r=>(!sts||sts.includes(r.st))&&(hd!=="hh"||r.hh)&&(hd!=="fam"||r.fam)&&(sc!=="voters"||r.v)&&(sc!=="seniors"||(r.a!==null&&r.a>=60))&&(sc!=="pwd"||r.p)&&(sc!=="fourPs"||r.f)&&(og==="all"||(r.o||[]).includes(og))&&(cv==="all"||r.c===cv)&&(oc==="all"||r.occ===oc)&&(!spR.length||(r.a!==null&&spR.some(b=>r.a>=b.min&&r.a<=b.max)))&&(!cuR.length||(r.a!==null&&cuR.some(b=>r.a>=b.min&&r.a<=b.max))));
     document.getElementById(pfx+"MatchBadge").textContent=flt.length.toLocaleString()+" matching resident"+(flt.length===1?"":"s");
     const map=new Map(), add=(k,s)=>{if(!map.has(k))map.set(k,{label:k,male:0,female:0,total:0});const o=map.get(k);if(s==="M")o.male++;else if(s==="F")o.female++;o.total++};
     const bkt=r=>gb==="exactAge"?(r.a!==null?["Age "+r.a]:["Unspecified"]):(gb==="custom"&&cuR.length)?cuR.filter(b=>r.a!==null&&r.a>=b.min&&r.a<=b.max).map(b=>b.label):[r.a===null?"Unspecified":r.a<=14?"Children (0-14)":r.a<=29?"Youth (15-29)":r.a<=59?"Adults (30-59)":"Seniors (60+)"];
@@ -60,8 +61,8 @@
     const ctx=document.getElementById(pfx+"BreakChart"); if(!ctx||typeof Chart==="undefined")return; if(chart)chart.destroy();
     chart=new Chart(ctx,{type:"bar",data:{labels:rows.map(r=>r.label),datasets:[{label:"Male",data:rows.map(r=>r.male),backgroundColor:"#1d4ed8",borderRadius:4,maxBarThickness:18},{label:"Female",data:rows.map(r=>r.female),backgroundColor:"#ec4899",borderRadius:4,maxBarThickness:18}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}});
   }
-  ["Head","Sec","Org","Civ","GroupBy","ExactMode","ExactInput","CustomInput","PerSitio"].forEach(id=>{const el=document.getElementById(pfx+id);if(el){el.addEventListener("change",run);el.addEventListener("input",run)}});
-  document.getElementById(pfx+"ResetBtn").addEventListener("click",()=>{allCb.checked=true;document.querySelectorAll("."+pfx+"-st-cb").forEach(c=>c.checked=false);syncSt();["Head","Sec","Org","Civ"].forEach(k=>document.getElementById(pfx+k).value="all");document.getElementById(pfx+"GroupBy").value="ageGroups";document.getElementById(pfx+"ExactMode").value="all";document.getElementById(pfx+"ExactInput").value="";document.getElementById(pfx+"CustomInput").value="";document.getElementById(pfx+"PerSitio").checked=false;run()});
+  ["Head","Sec","Org","Civ","Occ","GroupBy","ExactMode","ExactInput","CustomInput","PerSitio"].forEach(id=>{const el=document.getElementById(pfx+id);if(el){el.addEventListener("change",run);el.addEventListener("input",run)}});
+  document.getElementById(pfx+"ResetBtn").addEventListener("click",()=>{allCb.checked=true;document.querySelectorAll("."+pfx+"-st-cb").forEach(c=>c.checked=false);syncSt();["Head","Sec","Org","Civ","Occ"].forEach(k=>document.getElementById(pfx+k).value="all");document.getElementById(pfx+"GroupBy").value="ageGroups";document.getElementById(pfx+"ExactMode").value="all";document.getElementById(pfx+"ExactInput").value="";document.getElementById(pfx+"CustomInput").value="";document.getElementById(pfx+"PerSitio").checked=false;run()});
   window.addEventListener("load",run);
 })();
 </script>
