@@ -89,7 +89,7 @@
   <div class="card p-4 mb-3">
     <h2 class="h5 mb-3"><i class="fa-solid fa-table-columns me-2 text-primary"></i>Layout &amp; Officials</h2>
     <div class="row g-3">
-      <div class="col-12"><%- include('../partials/doc-options', { layout, choices }) %><div class="form-text">These are the defaults. Staff can change them for each document when issuing it.</div></div>
+      <div class="col-12"><%- include('../partials/doc-options', { layout, choices }) %></div>
       <div class="col-md-7"><label class="form-label">Printed title <span class="text-muted">(leave empty to use the template name)</span></label><input class="form-control" name="layout_title" value="<%= layout.title %>"></div>
       <div class="col-md-6"><label class="form-label">Office line under the barangay name</label><input class="form-control" name="office_line" value="<%= layout.office_line %>"></div>
       <div class="col-md-6"><label class="form-label">Footer note</label><input class="form-control" name="footer_note" value="<%= layout.footer_note %>"></div>
@@ -149,7 +149,7 @@
 <div class="col-xl-5">
   <div class="card position-sticky" style="top:1rem">
     <div class="card-header d-flex justify-content-between align-items-center py-2">
-      <span class="fw-semibold"><i class="fa-solid fa-eye me-1"></i>Live preview <span class="small text-muted fw-normal">(sample resident)</span></span>
+      <span class="fw-semibold"><i class="fa-solid fa-eye me-1"></i>Live preview</span>
       <span class="small text-muted" id="livePreviewState"></span>
     </div>
     <iframe id="livePreview" title="Template preview" style="width:100%;height:78vh;border:0;background:#e9ecef"></iframe>

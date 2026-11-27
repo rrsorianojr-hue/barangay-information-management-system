@@ -326,10 +326,6 @@
           <label class="btn btn-sm btn-outline-danger" for="lhModeDelete">Delete Header</label>
         </div>
 
-        <div id="lhAutoSummary" class="small text-muted border rounded p-2 bg-light" style="<%= c.lh.mode === 'auto' ? '' : 'display:none;' %>">
-          Using your saved <b>Auto Document Header</b> from Barangay Settings (logos &amp; header lines are automatically embedded in both Print/PDF and Excel exports).
-        </div>
-
         <div id="lhDeletedSummary" class="small text-danger border rounded p-2 bg-light" style="<%= c.lh.mode === 'delete' ? '' : 'display:none;' %>">
           Header removed — this printout will start directly with your document title or table.
         </div>
@@ -902,7 +898,7 @@
             </div>
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="sitio_page_break" value="1" id="sitioPageBreakCheck" <%= checked(c.sitio_page_break) %>>
-              <label class="form-check-label small fw-semibold" for="sitioPageBreakCheck">Start each Sitio on next page (with official header when grouped/sorted by Sitio)</label>
+              <label class="form-check-label small fw-semibold" for="sitioPageBreakCheck">Start each Sitio on next page</label>
             </div>
           </div>
         </div>
@@ -913,8 +909,7 @@
   <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
     <button class="btn btn-primary btn-lg" type="submit" formaction="/residents/print/report"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
     <button class="btn btn-success btn-lg" type="submit" formaction="/residents/print/excel"><i class="fa-solid fa-file-excel me-1"></i>Export Styled Excel (.xlsx)</button>
-    <span class="small text-muted ms-1">Excel export preserves your letterhead logos, fonts, borders, and signatory blocks.</span>
-  </div>
+    </div>
 </form>
 
 <script>
@@ -1129,7 +1124,6 @@
 
     function syncLhModeUI() {
       const mode = document.querySelector('input[name="lh_mode"]:checked')?.value || 'auto';
-      document.getElementById('lhAutoSummary').style.display = mode === 'auto' ? '' : 'none';
       document.getElementById('lhDeletedSummary').style.display = mode === 'delete' ? '' : 'none';
       document.getElementById('lhOverrideEditor').style.display = mode === 'change' ? '' : 'none';
     }

@@ -522,10 +522,6 @@
 </div>
 <div class="card p-4 mt-3 settings-panel" data-panel="connections" style="max-width:940px" id="ai-keys">
   <h2 class="h6"><i class="fa-solid fa-wand-magic-sparkles text-primary me-1"></i>AI keys (free) <span class="text-muted fw-normal small">add as many as you like</span></h2>
-  <p class="small text-muted mb-2">The AI tries the keys from top to bottom. When one fails or its free daily allowance runs out, the next one is used automatically. Keys are stored privately and never shown again (only the last 4 characters). Nothing needs to be set on Render.</p>
-  <ul class="small text-muted mb-3">
-    <% Object.entries(aiProviders).forEach(([k, p]) => { %><li><b><%= p.name %></b>: <%= p.help %></li><% }) %>
-  </ul>
   <div class="table-responsive mb-3">
     <table class="table table-sm align-middle mb-0">
       <thead><tr><th>#</th><th>Service</th><th>Label</th><th>Key</th><th>Model</th><th class="text-end"></th></tr></thead>

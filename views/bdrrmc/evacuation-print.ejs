@@ -28,7 +28,7 @@
       <h3 class="mb-0 fw-bold custom-print-title"><%= customTitle %><%= grp.label ? ' — SITIO ' + grp.label.toUpperCase() : '' %></h3>
       <% if (subtitle || scopeLabel) { %><div class="small fw-semibold text-secondary custom-print-subtitle"><%= [scopeLabel, subtitle].filter(Boolean).join(' · ') %></div><% } %>
       <div class="fw-semibold"><%= activeDisaster ? activeDisaster.title : 'BDRRMC Operations' %> — Center: <%= activeDisaster ? activeDisaster.evacuation_center : 'Evacuation Center' %></div>
-      <div class="small text-muted custom-print-date">Generated: <%= today %> · <%= isHeadMode ? (scope === 'hh_heads' ? 'Households: ' : 'Families: ') : 'Entries: ' %><%= grp.items.length %> · Total Evacuated Pax: <%= grpPax %><%= hhFilter ? ' · HH #' + hhFilter : '' %></div>
+      <div class="small text-muted custom-print-date"><%= isHeadMode ? (scope === 'hh_heads' ? 'Households: ' : 'Families: ') : 'Entries: ' %><%= grp.items.length %> · Total Evacuated Pax: <%= grpPax %><%= hhFilter ? ' · HH #' + hhFilter : '' %></div>
     </div>
     <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
       <thead class="text-center"><tr>
