@@ -2126,12 +2126,12 @@ router.get('/residents/:id', async (req, res, next) => {
 });
 
 // Lost card: let the resident request another printed Barangay ID.
-router.post('/residents/:id/allow-id-request', u.requireAdmin, async (req, res, next) => {
+router.post('/residents/:id/allow-id-request', u.requireAdmin, files.upload, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
   if (!r) return next();
   const ex = rf.extraOf(r);
-  const aff=u.clean(req.body.affidavit_no||req.body.note);if(!aff){u.flash(req,"danger","Affidavit of Loss control number or details is required before allowing ID re-issuance.");return res.redirect("/residents/"+id);}ex._id_reissue_allowed=true;ex._id_affidavit_note=aff;await db.q("UPDATE documents SET status='revoked',revoked_reason=$1 WHERE resident_id=$2 AND doc_kind='barangay_id' AND status='valid'",["Lost ID — Affidavit of Loss: "+aff,id]);
+  const aff=u.clean(req.body.affidavit_no||req.body.note),up=(req.files||[]).find(f=>f.fieldname==="affidavit_file");if(!aff||!up){u.flash(req,"danger","Both Affidavit of Loss reference # and an uploaded photo/scan of the Affidavit of Loss are required.");return res.redirect("/residents/"+id);}const fid=await files.save(up,{kind:"any"});ex._id_reissue_allowed=true;ex._id_affidavit_note=aff;ex._id_affidavit_file_id=fid;await db.q("UPDATE documents SET status='revoked',revoked_reason=$1 WHERE resident_id=$2 AND doc_kind='barangay_id' AND status='valid'",["Lost ID — Affidavit of Loss: "+aff,id]);
   await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), id]);
   await u.audit(req, 'allowed new ID card request', 'resident', id, u.fullName(r));
   u.flash(req, 'success', 'The resident can now request a new printed ID card.');
