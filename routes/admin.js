@@ -6,6 +6,7 @@ const u = require('../lib/util');
 const files = require('../lib/files');
 const content = require('../lib/content');
 const letterhead = require('../lib/letterhead');
+const ai = require('../lib/ai');
 
 router.use(['/users', '/settings', '/newsletter'], u.requireAdmin);
 router.use('/audit', u.requireModule('audit', 'view'));
@@ -579,7 +580,6 @@ router.post('/settings/ai-test', async (req, res) => {
 // AI Suggest Document Edits & AI FAQ Generator endpoints
 router.post('/ai/suggest-edits', async (req, res) => {
   try {
-    const ai = require('../lib/ai');
     const out = await ai.suggestDocumentEdits({
       title: req.body.title,
       body: req.body.body,
