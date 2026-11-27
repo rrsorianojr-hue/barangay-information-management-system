@@ -51,8 +51,7 @@
 <ul class="nav nav-pills mb-3 gap-1" id="fieldAppTabs" role="tablist">
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-new-resident" type="button"><i class="fa-solid fa-user-plus me-1"></i>Encode Resident</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-search-residents" type="button"><i class="fa-solid fa-magnifying-glass me-1"></i>Offline Residents (<span id="localResCount">0</span>)</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-household" type="button"><i class="fa-solid fa-house-chimney me-1"></i>Encode Household</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-incident" type="button"><i class="fa-solid fa-scale-balanced me-1"></i>Field Incident / Blotter</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-new-incident" type="button"><i class="fa-solid fa-scale-balanced me-1"></i>Field Incident / Blotter</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-print-export" id="tabPrintExportBtn" type="button"><i class="fa-solid fa-print me-1"></i>Print Certificates &amp; Export</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-text" type="button"><i class="fa-solid fa-paper-plane me-1"></i>Text / Email</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-outbox" type="button"><i class="fa-solid fa-list-check me-1"></i>Sync Queue (<span id="tabOutboxCount">0</span>)</button></li>
@@ -94,7 +93,7 @@
           </select>
         </div>
         <div class="col-md-3">
-          <label class="form-label small mb-0">Civil Status</label>
+          <label class="form-label small mb-0">Citizenship</label><input class="form-control" name="citizenship" value="Filipino"></div><div class="col-md-3"><label class="form-label small mb-0">Civil Status</label>
           <select class="form-select" name="civil_status">
             <option value="Single">Single</option>
             <option value="Married">Married</option>
@@ -122,7 +121,8 @@
           <select class="form-select" name="hh_role" id="resHhRole">
             <option value="none">Not in a household yet</option>
             <option value="new_head">Head of a new household (number given when synced)</option>
-            <option value="member">Member of a household</option>
+            <option value="family_head">Head of another family (connects to existing household)</option>
+            <option value="member">Family member</option>
           </select>
         </div>
         <div class="col-md-4" id="resHhPickWrap" style="display:none">
@@ -171,6 +171,13 @@
             <input class="form-check-input" type="checkbox" name="is_4ps" id="chk4ps">
             <label class="form-check-label" for="chk4ps">4Ps Beneficiary</label>
           </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_osy" id="chkOsy">
+            <label class="form-check-label" for="chkOsy">Out of School Youth (OSY)</label>
+          </div>
+          <div id="offPwdIdWrap" style="display:none;"><input class="form-control form-control-sm" name="pwd_id_no" placeholder="PWD ID No."></div>
+          <div id="off4psIdWrap" style="display:none;"><input class="form-control form-control-sm" name="four_ps_hh_no" placeholder="4Ps Household No."></div>
+          <div id="offSeniorIdWrap" style="display:none;"><input class="form-control form-control-sm" name="senior_id_no" placeholder="Senior Citizen ID No. (60+)"></div>
         </div>
 
         <div class="col-12">
@@ -312,7 +319,7 @@
     <div class="row g-3">
       <!-- Issue & Print Barangay Certificate Offline -->
       <div class="col-lg-7">
-        <form class="card p-3 h-100" id="offlineCertPrintForm">
+        <% if (user && user.role === 'admin') { %><form class="card p-3 h-100" id="offlineCertPrintForm">
           <h2 class="h6 mb-1"><i class="fa-solid fa-file-signature me-1 text-primary"></i>Issue &amp; Print Certificate (100% Offline)</h2>
           <div class="small text-muted mb-3">Uses your Barangay letterhead &amp; templates cached on this device. Automatically logs to sync queue.</div>
           <div class="row g-2">
@@ -345,7 +352,7 @@
               <i class="fa-solid fa-print me-1"></i>Generate &amp; Print Certificate
             </button>
           </div>
-        </form>
+        </form><% } else { %><div class="card p-3 h-100"><h2 class="h6 mb-1">Offline Certificate Printing</h2><div class="alert alert-warning small mb-0">Only administrators can issue and print certificates offline.</div></div><% } %>
       </div>
 
       <!-- Offline Reports & CSV/Excel Exports -->
@@ -608,8 +615,7 @@
     const allSitioOpts = '<option value="">All Sitios</option>' + cachedSitios.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
 
     document.getElementById('resSitioSelect').innerHTML = sitioOpts;
-    document.getElementById('hhSitioSelect').innerHTML = sitioOpts;
-    document.getElementById('offlineResSitioFilter').innerHTML = allSitioOpts;
+        document.getElementById('offlineResSitioFilter').innerHTML = allSitioOpts;
     document.getElementById('exportSitioSelect').innerHTML = allSitioOpts;
 
     // Households from the server, plus new households encoded on this device (number to follow).
@@ -657,9 +663,7 @@
         <td class="small">${sitioMap[String(r.sitio_id)] || '—'}<br><span class="text-muted">${r.address || ''}</span></td>
         <td>${r._pending_sync ? '<span class="badge text-bg-warning">Pending Sync</span>' : '<span class="badge text-bg-success">Synced</span>'}</td>
         <td class="text-end text-nowrap">
-          <button type="button" class="btn btn-sm btn-outline-secondary print-local-cert-btn me-1" data-id="${r.id}" title="Print Certificate">
-            <i class="fa-solid fa-print"></i>
-          </button>
+          <% if (user && user.role === 'admin') { %><button type="button" class="btn btn-sm btn-outline-secondary print-local-cert-btn me-1" data-id="${r.id}" title="Print Certificate"><i class="fa-solid fa-print"></i></button><% } %>
           ${canEditServer ? `<button type="button" class="btn btn-sm btn-outline-primary edit-local-res-btn" data-id="${r.id}">Edit</button>` : ''}
         </td>
       </tr>`;
@@ -727,7 +731,7 @@
       blood_type: fd.get('blood_type'),
       sitio_id: fd.get('sitio_id'),
       hh_role: fd.get('hh_role') || 'none',
-      household_id: fd.get('hh_role') === 'member' && !String(fd.get('household_id') || '').startsWith('ref:') ? fd.get('household_id') : '',
+      household_id: ['member','family_head'].includes(fd.get('hh_role')) && !String(fd.get('household_id') || '').startsWith('ref:') ? fd.get('household_id') : '',
       household_ref: fd.get('hh_role') === 'member' && String(fd.get('household_id') || '').startsWith('ref:') ? String(fd.get('household_id')).slice(4) : '',
       relation_to_head: fd.get('hh_role') === 'member' ? fd.get('relation_to_head') : '',
       phone: fd.get('phone'),
@@ -740,10 +744,16 @@
       voter: !!fd.get('voter'),
       is_pwd: !!fd.get('is_pwd'),
       is_4ps: !!fd.get('is_4ps'),
+      is_osy: !!fd.get('is_osy'),
+      citizenship: fd.get('citizenship') || 'Filipino',
+      pwd_id_no: fd.get('pwd_id_no'),
+      four_ps_hh_no: fd.get('four_ps_hh_no'),
+      senior_id_no: fd.get('senior_id_no'),
+      org_other: fd.get('org_other'),
       remarks: fd.get('remarks'),
     };
     if (!payload.sitio_id) { showAlert('warning', 'Please choose the sitio.'); return; }
-    if (payload.hh_role === 'member' && !payload.household_id && !payload.household_ref) { showAlert('warning', 'Choose which household this resident belongs to.'); return; }
+    if (['member','family_head'].includes(payload.hh_role) && !payload.household_id && !payload.household_ref) { showAlert('warning', 'Choose which household this resident belongs to.'); return; }
     await BimsOffline.enqueue('resident_create', `${payload.last_name}, ${payload.first_name}`, payload);
     e.target.reset();
     document.getElementById('resHhRole').dispatchEvent(new Event('change'));
@@ -754,21 +764,12 @@
   });
 
   document.getElementById('resHhRole').addEventListener('change', (e) => {
-    const member = e.target.value === 'member';
+    const role=e.target.value,member=role==='member',pick=member||role==='family_head';document.getElementById('resHhPickWrap').style.display=pick?'':'none';document.getElementById('resRelWrap').style.display=member?'':'none';});document.getElementById('chkPwd')?.addEventListener('change',e=>document.getElementById('offPwdIdWrap').style.display=e.target.checked?'':'none');document.getElementById('chk4ps')?.addEventListener('change',e=>document.getElementById('off4psIdWrap').style.display=e.target.checked?'':'none');document.querySelector('#offlineResidentForm [name=birthdate]')?.addEventListener('change',e=>{const v=e.target.value;let a=0;if(/^\d{4}-\d{2}-\d{2}$/.test(v)){const [y,m,d]=v.split('-').map(Number),t=new Date();a=t.getFullYear()-y-((t.getMonth()+1<m||(t.getMonth()+1===m&&t.getDate()<d))?1:0);}document.getElementById('offSeniorIdWrap').style.display=a>=60?'':'none';});document.addEventListener('change',e=>{if(e.target.matches('.offline-org-other-chk')){const tx=e.target.closest('label')?.querySelector('.offline-org-other-txt');if(tx){tx.style.display=e.target.checked?'':'none';if(e.target.checked)tx.focus();}}});if(false
     document.getElementById('resHhPickWrap').style.display = member ? '' : 'none';
     document.getElementById('resRelWrap').style.display = member ? '' : 'none';
   });
 
-  document.getElementById('offlineHouseholdForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const payload = Object.fromEntries(fd.entries());
-    await BimsOffline.enqueue('household_create', 'New household (number to follow)', payload);
-    e.target.reset();
-    showAlert('success', 'Household saved to sync queue.');
-  });
-
-  document.getElementById('offlineIncidentForm').addEventListener('submit', async (e) => {
+    document.getElementById('offlineIncidentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
@@ -935,9 +936,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const orgs = info.org_categories || [];
     document.querySelectorAll('.offline-orgs').forEach((box) => {
       const keep = new Set(Array.from(box.querySelectorAll('input:checked')).map((c) => c.value));
-      box.innerHTML = orgs.length
+      box.innerHTML = (orgs.length
         ? orgs.map((o, i) => `<label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="${box.dataset.name}" value="${o.replace(/"/g, '&quot;')}" ${keep.has(o) ? 'checked' : ''}> ${o.replace(/</g, '&lt;')}</label>`).join('')
-        : '<span class="text-muted">No organizations added yet (Administration > Resident fields).</span>';
+        : '<span class="text-muted">No organizations added yet.</span>') + `<label class="form-check mb-0 d-inline-flex align-items-center gap-1"><input class="form-check-input offline-org-other-chk" type="checkbox" name="${box.dataset.name}" value="Other"> Other <input class="form-control form-control-sm offline-org-other-txt" name="org_other" placeholder="Specify organization" style="display:none;width:180px;"></label>`;
     });
     // Texting lists
     residents = (await B.getResidents()) || [];

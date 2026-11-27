@@ -191,6 +191,8 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
     const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
     if (!items.length) return res.json({ ok: true, results: [] });
 
+    const stg = await u.getSettings();
+    const orgCats = require('../lib/stats').orgCategories(stg.org_categories);
     const results = [];
 
     for (const item of items) {
@@ -211,12 +213,13 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
 
       try {
         // Organizations and emergency contact typed in the field app go into the resident's extra data.
-        const withFieldExtras = (extra, p) => {
+        const withFieldExtras = async (extra, p, cats = []) => {
           let out = { ...(extra || {}) };
-          if (Array.isArray(p.org_memberships)) {
-            const orgs = [...new Set(p.org_memberships.map((x) => u.clean(x)).filter(Boolean))];
-            if (orgs.length) out._orgs = orgs; else delete out._orgs;
-          }
+          if (p.is_osy !== undefined) { if (p.is_osy) out._is_osy = true; else delete out._is_osy; }
+          if (p.pwd_id_no !== undefined) { const v = u.clean(p.pwd_id_no); if (v) out._pwd_id_no = v; else delete out._pwd_id_no; }
+          if (p.four_ps_hh_no !== undefined) { const v = u.clean(p.four_ps_hh_no); if (v) out._four_ps_hh_no = v; else delete out._four_ps_hh_no; }
+          if (p.senior_id_no !== undefined) { const v = u.clean(p.senior_id_no); if (v) out._senior_id_no = v; else delete out._senior_id_no; }
+          
           if (p.ec_name !== undefined || p.ec_phone !== undefined) {
             out = require('../lib/emergency').setContact(out, { name: p.ec_name, relationship: p.ec_relationship, phone: p.ec_phone });
           }
@@ -231,7 +234,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           const lastName = u.clean(payload.last_name);
           if (!firstName || !lastName) throw new Error('First name and last name are required.');
 
-          const extraObj = withFieldExtras(payload.extra && typeof payload.extra === 'object' ? payload.extra : {}, payload);
+          const extraObj = await withFieldExtras(payload.extra && typeof payload.extra === 'object' ? payload.extra : {}, payload, orgCats);
           const row = await db.ins('residents', {
             first_name: firstName,
             middle_name: u.clean(payload.middle_name),
@@ -266,6 +269,14 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             const fam = await db.ins('families', { household_id: h.id, head_resident_id: row.id });
             await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL WHERE id=$3', [h.id, fam.id, row.id]);
             await households.syncLabels(h.id);
+          } else if (role === 'family_head') {
+            const hid = u.toInt(payload.household_id) || null;
+            const h = hid ? await db.one('SELECT id, sitio_id FROM households WHERE id=$1', [hid]) : null;
+            if (h) {
+              const fam = await db.ins('families', { household_id: h.id, head_resident_id: row.id });
+              await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL, sitio_id=coalesce($3, sitio_id) WHERE id=$4', [h.id, fam.id, h.sitio_id, row.id]);
+              await households.syncLabels(h.id);
+            }
           } else if (role === 'member') {
             let hid = u.toInt(payload.household_id) || null;
             if (!hid && payload.household_ref) {
@@ -320,7 +331,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           {
             let ex = {};
             try { ex = existing.extra ? JSON.parse(existing.extra) : {}; } catch (e) { ex = {}; }
-            const merged = withFieldExtras(ex, payload);
+            const merged = await withFieldExtras(ex, payload, orgCats);
             if (JSON.stringify(merged) !== JSON.stringify(ex)) updates.extra = JSON.stringify(merged);
           }
           await db.upd('residents', resId, updates);
@@ -423,15 +434,19 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'document_log') {
-          if (!u.canEditModule(req.user, 'services')) throw new Error('No permission to issue documents.');
+          if (!req.user || req.user.role !== 'admin') throw new Error('Only administrators can issue and sync offline certificates.');
+          const docType = u.clean(payload.doc_type) || 'Barangay Certificate (Offline)';
           const row = await db.ins('documents', {
             resident_id: u.toInt(payload.resident_id) || null,
-            type: u.clean(payload.doc_type) || 'Barangay Certificate (Offline)',
+            template_name: docType,
+            doc_kind: 'certificate',
             purpose: u.clean(payload.purpose),
             control_no: u.clean(payload.control_no),
             or_no: u.clean(payload.or_no),
-            fee: parseFloat(payload.fee) || 0,
-            status: 'released',
+            amount: parseFloat(payload.fee) || 0,
+            status: 'valid',
+            stage: 'released',
+            stage_at: new Date(),
             issued_by: req.user.id,
           });
           await db.ins('offline_sync_receipts', {
@@ -440,7 +455,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             server_id: row.id,
             username: req.user.username,
           });
-          await u.audit(req, 'synced offline certificate', 'document', row.id, `${payload.doc_type} — ${payload.resident_name}`);
+          await u.audit(req, 'synced offline certificate', 'document', row.id, `${docType} — ${payload.resident_name}`);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === "evacuation_checkin") {

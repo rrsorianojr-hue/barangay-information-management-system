@@ -467,6 +467,7 @@
     // OFFLINE CERTIFICATE GENERATOR & PRINT WINDOW
     async printOfflineCertificate({ residentId, templateId, purpose, orNo, fee, controlNo }) {
       const info = (await this.getBootstrapInfo()) || {};
+      if (!info.user || info.user.role !== 'admin') throw new Error('Only administrators can issue and print certificates offline.');
       const residents = await this.getResidents();
       const sitios = await this.getSitios();
       const templates = await this.getTemplates();
