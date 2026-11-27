@@ -32,7 +32,7 @@
     </div>
     <div data-s="paneUpload" hidden>
       <div class="small text-muted mb-1">Sign on plain white paper with a dark pen, then take a clear photo or scan. The background is removed automatically.</div>
-      <input type="file" accept="image/*" capture="environment" class="form-control form-control-sm mb-2" data-s="file">
+      <div class="d-flex gap-2 mb-2"><input type="file" accept="image/*" capture="environment" class="form-control form-control-sm" data-s="file"><button type="button" class="btn btn-sm btn-outline-warning text-nowrap" data-s="cancelUpload" hidden>Cancel upload</button><button type="button" class="btn btn-sm btn-primary text-nowrap" data-s="uploadNow" hidden>Upload</button></div>
       <div class="row g-2 align-items-center small mb-2" data-s="tools" hidden>
         <div class="col-sm-7"><label class="form-label mb-0">Remove background: <span data-s="levelText"></span></label><input type="range" class="form-range" min="-60" max="60" value="0" data-s="level"></div>
         <div class="col-sm-5"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" data-s="darken" checked> Make the ink solid dark</label></div>
@@ -105,12 +105,13 @@
       if (!f) return;
       if (!/^image\//.test(f.type)) { els.err.textContent = 'Choose a photo (JPG or PNG).'; return; }
       const img = new Image();
-      img.onload = () => { state.img = img; els.tools.hidden = false; processUpload(); URL.revokeObjectURL(img.src); };
+      img.onload = () => { state.img = img; els.tools.hidden = false; if(els.cancelUpload) els.cancelUpload.hidden = false; if(els.uploadNow) els.uploadNow.hidden = false; processUpload(); URL.revokeObjectURL(img.src); };
       img.onerror = () => { els.err.textContent = 'That picture could not be opened.'; };
       img.src = URL.createObjectURL(f);
     });
     els.level.addEventListener('input', processUpload);
     els.darken.addEventListener('change', processUpload);
+    if(els.cancelUpload)els.cancelUpload.addEventListener("click",()=>{state.img=null;state.uploadUrl=null;els.file.value="";els.preview.hidden=true;els.noPreview.hidden=false;els.tools.hidden=true;els.cancelUpload.hidden=true;if(els.uploadNow)els.uploadNow.hidden=true;els.err.textContent="";});if(els.uploadNow)els.uploadNow.addEventListener("click",()=>finish());
   }
 
   // Otsu's method: the brightness that best separates ink from paper.
@@ -223,7 +224,7 @@
     if (!modal) build();
     state.onDone = onDone; state.img = null; state.uploadUrl = null;
     els.title.textContent = title || 'Signature';
-    els.file.value = ''; els.preview.hidden = true; els.noPreview.hidden = false; els.tools.hidden = true; els.level.value = 0;
+    els.file.value = ''; els.preview.hidden = true; els.noPreview.hidden = false; els.tools.hidden = true; els.level.value = 0; if(els.cancelUpload)els.cancelUpload.hidden=true; if(els.uploadNow)els.uploadNow.hidden=true;
     state.resetPad();
     tab('draw');
     modal.show();

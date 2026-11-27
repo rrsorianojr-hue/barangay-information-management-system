@@ -74,6 +74,6 @@
   </div>
   <% }) %>
   <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
-  <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold border-top border-dark pt-1 mx-auto" style="min-width:220px;max-width:300px;"><%= sig.name %></div><div class="small text-muted"><%= sig.title %></div></div><% }) %></div><% } %>
+  <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold mx-auto" style="min-width:220px;max-width:300px;"><%= sig.name %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="min-width:220px;max-width:300px;"><%= sig.title %></div></div><% }) %></div><% } %>
   <%- include('../partials/print-foot') %>
 </div>

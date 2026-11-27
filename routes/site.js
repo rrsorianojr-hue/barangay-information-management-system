@@ -235,7 +235,7 @@ router.get('/population', async (req, res) => {
 
 router.get('/officials', async (req, res) => {
   const officials = await content.list('official');
-  const groups = content.OFFICIAL_GROUPS.map((g) => [g, officials.filter((o) => o.group === g)]).filter(([, list]) => list.length);
+  const groups = content.allOfficialGroups(officials).map((g) => [g, officials.filter((o) => o.group === g)]).filter(([, list]) => list.length);
   res.render('site/officials', { title: 'Barangay Officials', groups, officials, roles: await committees.byOfficial(), committeeList: await committees.list() });
 });
 
@@ -269,7 +269,7 @@ router.get('/officials/structure', async (req, res) => {
   }
 
   const officials = await content.list('official');
-  const groups = content.OFFICIAL_GROUPS.filter((g) => officials.some((o) => o.group === g));
+  const groups = content.allOfficialGroups(officials).filter((g) => officials.some((o) => o.group === g));
   res.render('site/structure', {
     title: 'Organizational Structure',
     chart,

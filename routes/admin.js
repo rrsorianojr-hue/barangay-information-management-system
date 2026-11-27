@@ -1306,7 +1306,7 @@ router.get('/settings/reset', async (req, res) => {
 // What "Wipe data" can delete (everything is ticked by default). Administrator accounts and
 // Settings (barangay name, logos, officials, letterhead, AI/Gmail/SMS/Facebook connections) are always kept.
 const WIPE_GROUPS = {
-  records: ['event_attendance', 'events', 'inventory_logs', 'inventory_items', 'notifications', 'portal_alerts', 'feedback_logs', 'feedback',
+  records: ['disaster_evacuations', 'disaster_relief', 'disaster_events', 'event_attendance', 'events', 'inventory_logs', 'inventory_items', 'notifications', 'portal_alerts', 'feedback_logs', 'feedback',
     'incident_logs', 'incidents', 'permit_logs', 'permits', 'requests', 'documents', 'health_cases', 'offline_sync_receipts',
     'email_queue', 'sms_queue', 'sms_usage', 'audit_log'],
   residents: ['residents', 'families', 'households'],
@@ -1329,7 +1329,7 @@ router.post('/settings/reset', async (req, res) => {
     return res.redirect('/settings/reset');
   }
   const pick = (k) => !!req.body['include_' + k];
-  const chosen = { records: true, residents: true, staff: pick('staff'), website: pick('website'), templates: pick('templates'), sitios: pick('sitios'), lists: pick('lists') };
+  const chosen = { records: true, residents: true, staff: pick('staff'), website: pick('website'), templates: false, sitios: pick('sitios'), lists: pick('lists') };
   const exists = async (t) => !!(await db.one('SELECT to_regclass($1) AS t', [t])).t;
 
   const tables = [];

@@ -43,6 +43,7 @@
       return { get: get, set: set, control: control, NAMES: NAMES };
     })();
   </script>
+<script>window.AI=window.AI||{suggestEdits:async(body)=>{const r=await fetch("/templates/ai-suggest-edits",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});const d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.error||"AI Suggest Edits failed");return d;},simplify:async(body)=>{const r=await fetch("/templates/ai-simplify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});const d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.error||"Document Simplifier failed");return d;}};</script>
 </head>
 <body class="app<%= locals.inApp ? ' in-app' : '' %>">
 <script src="/js/app-bridge.js"></script>
