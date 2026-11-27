@@ -2063,7 +2063,7 @@ router.get('/residents/:id', async (req, res, next) => {
   if (!r) return next();
 
   const [documents, permits, incidents, history, account, duplicates, orderedIds] = await Promise.all([
-    db.q('SELECT id, control_no, template_name, purpose, issued_at FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
+    db.q('SELECT id, control_no, template_name, purpose, issued_at, status, stage, doc_kind FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
     db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
@@ -2131,7 +2131,7 @@ router.post('/residents/:id/allow-id-request', u.requireAdmin, async (req, res, 
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [id]);
   if (!r) return next();
   const ex = rf.extraOf(r);
-  ex._id_reissue_allowed = true;
+  const aff=u.clean(req.body.affidavit_no||req.body.note);if(!aff){u.flash(req,"danger","Affidavit of Loss control number or details is required before allowing ID re-issuance.");return res.redirect("/residents/"+id);}ex._id_reissue_allowed=true;ex._id_affidavit_note=aff;await db.q("UPDATE documents SET status='revoked',revoked_reason=$1 WHERE resident_id=$2 AND doc_kind='barangay_id' AND status='valid'",["Lost ID — Affidavit of Loss: "+aff,id]);
   await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), id]);
   await u.audit(req, 'allowed new ID card request', 'resident', id, u.fullName(r));
   u.flash(req, 'success', 'The resident can now request a new printed ID card.');

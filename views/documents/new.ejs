@@ -19,6 +19,7 @@
     <div class="col-md-6"><label class="form-label">Valid until <span class="text-muted small" id="validHint"></span></label>
       <div class="input-group"><input class="form-control" type="date" name="valid_until" id="validUntil" data-quick-valid>
         <span class="input-group-text"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="no_expiry" value="1" id="noExpiry"> No expiry</label></span></div></div>
+    <% if (locals.showDupConfirm) { %><div class="col-12"><div class="form-check border border-warning rounded p-2 ps-4 bg-warning-subtle"><input class="form-check-input" type="checkbox" id="confirmDup" name="confirm_duplicate" value="1" required><label class="form-check-label fw-semibold" for="confirmDup">Confirm re-issuance (resident already has a valid/released copy of this document)</label></div></div><% } %>
     <div class="col-12">
       <div class="form-check"><input class="form-check-input" type="checkbox" id="override" name="override" value="1"><label class="form-check-label" for="override">Issue despite unsettled case <span class="text-muted">(only needed when the resident is a respondent in an open incident)</span></label></div>
     </div>

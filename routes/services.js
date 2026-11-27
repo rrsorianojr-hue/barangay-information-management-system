@@ -417,7 +417,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
       return { id: t.id, name: t.name, fee: t.fee, validity: require('../lib/validity').templateValidity(t), options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
     selected: u.toInt(req.query.resident),
-    selectedTemplate: u.toInt(req.query.template),
+    selectedTemplate: u.toInt(req.query.template), showDupConfirm: req.query.dup === "1",
   });
 });
 
@@ -435,7 +435,9 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
     u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick "Issue despite unsettled case" to continue.`);
     return res.redirect('/documents/new?resident=' + resident.id);
   }
+  const dup=await db.one("SELECT control_no,issued_at,stage FROM documents WHERE resident_id=$1 AND (template_id=$2 OR lower(template_name)=lower($3)) AND status='valid' AND (valid_until IS NULL OR valid_until>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[resident.id,template.id,template.name]);if(dup&&!b.confirm_duplicate){u.flash(req,"warning",`${u.fullName(resident)} already has a ${dup.stage==="released"?"released":"valid"} ${template.name} (${dup.control_no}, issued ${u.fmtDate(dup.issued_at)}). Tick "Confirm re-issuance" to issue another copy.`);return res.redirect(`/documents/new?resident=${resident.id}&template=${template.id}&dup=1`);}
   const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
+  await u.audit(req,"issued document","resident",resident.id,`${template.name} (${doc.control_no}) — ${u.clean(b.purpose)}`);
   res.redirect(`/documents/${doc.id}/print`);
 });
 

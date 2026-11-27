@@ -210,7 +210,7 @@
   </div>
   <div class="col-lg-6">
     <div class="card p-3 h-100">
-      <h2 class="h6">Documents issued</h2>
+      <h2 class="h6">Documents &amp; IDs issued</h2><% const activeIdDoc=(documents||[]).find(x=>x.doc_kind==="barangay_id"&&x.status==="valid"); %><% if (activeIdDoc) { %><div class="alert alert-info py-2 px-3 small mb-2"><strong>Barangay ID Issued:</strong> <%= activeIdDoc.control_no %> (<%= activeIdDoc.stage || "released" %>). Re-issuance is locked unless an Affidavit of Loss is provided.<% if (editable) { %><form method="post" action="/residents/<%= r.id %>/allow-id-request" class="d-flex gap-1 mt-1"><input class="form-control form-control-sm" name="affidavit_no" placeholder="Affidavit of Loss Ref / OR #" required><button class="btn btn-sm btn-warning text-nowrap">Unlock ID Re-issue</button></form><% } %></div><% } %>
       <table class="table table-sm mb-0">
         <% documents.forEach(d => { %><tr><td><a href="/documents/<%= d.id %>/print"><%= d.control_no %></a></td><td><%= d.template_name %></td><td><%= d.purpose %></td><td class="text-nowrap"><%= fmtDate(d.issued_at, true) %></td><td><form method="post" action="/documents/<%= d.id %>/renew" class="d-inline"><button class="btn btn-sm btn-outline-primary py-0 px-2">Renew</button></form></td></tr><% }) %>
         <% if (!documents.length) { %><tr><td class="text-muted">None yet.</td></tr><% } %>

@@ -906,6 +906,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   // changed above), so verification shows the same dates as the printed card.
   await ensureDocKind();
   const savedValidDates = [];
+  if(targetRows.length===1){const r0=targetRows[0],ex0=rf.extraOf(r0),hasId=await db.one("SELECT id,control_no,valid_until FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid' AND (valid_until IS NULL OR valid_until>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[r0.id]);if(hasId&&!ex0._id_reissue_allowed&&req.query.view!=="1"){u.flash(req,"danger",`Barangay ID (${hasId.control_no}) is already issued/released for ${u.fullName(r0)}. Re-issuing is blocked unless an Affidavit of Loss is recorded.`);return res.redirect("/residents/"+r0.id);}}
   const cards = await Promise.all(targetRows.map(async (r) => {
     const issued = pickedIssued || r.id_issued_on || u.today();
     const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
@@ -936,6 +937,8 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
           stage: 'released',
           stage_at: new Date(),
         });
+        const exR=rf.extraOf(r);if(exR._id_reissue_allowed){delete exR._id_reissue_allowed;await db.q("UPDATE residents SET extra=$1 WHERE id=$2",[JSON.stringify(exR),r.id]);}
+        await u.audit(req,"issued Barangay ID","resident",r.id,`${card.idCode}${exR._id_affidavit_note?" (Affidavit of Loss: "+exR._id_affidavit_note+")":""}`);
       } else if (pickedValid || pickedIssued) {
         await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2', [valid, existingDoc.id]);
       }
