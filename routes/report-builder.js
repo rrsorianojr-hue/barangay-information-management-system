@@ -275,7 +275,7 @@ router.get('/print-report/periodic', async (req, res) => {
   const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
   const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
   res.render('printing/periodic-report', {
-    title: 'Periodic AI Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
+    title: 'Periodic Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
     metrics, settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
   });
 });
@@ -289,9 +289,18 @@ router.post('/print-report/periodic/generate', express.json(), async (req, res) 
     const focusArea = u.clean(req.body.focus_area, 200) || '';
     const customNotes = u.clean(req.body.custom_notes, 600) || '';
     const tone = u.clean(req.body.tone, 40) || 'formal_dilg';
-    const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+    const rawM = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+    const fl = focusArea.toLowerCase(), metrics = { coverage: rawM.coverage };
+    if (!fl || /welfare|demograph|senior|pwd|4ps/.test(fl)) metrics.demographics = rawM.demographics;
+    if (!fl || /clearance|permit|frontline/.test(fl)) { metrics.clearances_issued = rawM.clearances_issued; metrics.document_breakdown = rawM.document_breakdown; metrics.permits_processed = rawM.permits_processed; }
+    if (!fl || /peace|kp|lupon/.test(fl)) metrics.katarungang_pambarangay = rawM.katarungang_pambarangay;
+    if ((!fl || /health|sanitation/.test(fl)) && rawM.health_surveillance) metrics.health_surveillance = rawM.health_surveillance;
+    if (!fl || /concern|feedback/.test(fl)) metrics.community_concerns = rawM.community_concerns;
+    if (!fl || /event/.test(fl)) metrics.community_events = rawM.community_events;
+    if (!fl || /bdrrmc|evac|disaster/.test(fl)) metrics.bdrrmc_evacuation = rawM.bdrrmc_evacuation;
+    if (!fl || /asset|inventory|relief/.test(fl)) metrics.inventory = rawM.inventory;
     const report = await ai.generatePeriodicReport({ period, periodLabel: range.label, dateFrom, dateTo, metrics, focusArea, customNotes, tone });
-    await u.audit(req, 'generated AI report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
+    await u.audit(req, 'generated periodic report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
     res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
   } catch (err) {
     res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });

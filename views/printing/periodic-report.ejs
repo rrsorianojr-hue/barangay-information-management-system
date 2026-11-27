@@ -63,7 +63,7 @@
 <div class="top-bar no-print d-flex flex-wrap align-items-center justify-content-between gap-2">
   <div class="d-flex align-items-center gap-2">
     <a href="/dashboard" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Dashboard</a>
-    <span class="fw-semibold"><i class="fa-solid fa-chart-line me-1 text-info"></i>Periodic Accomplishment &amp; AI Executive Reports</span>
+    <span class="fw-semibold"><i class="fa-solid fa-chart-line me-1 text-info"></i>Periodic Accomplishment &amp; Executive Reports</span>
   </div>
   <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Official Report</button>
 </div>
@@ -115,7 +115,7 @@
         </div>
               <div class="col-12 mt-2">
           <div class="d-flex flex-wrap align-items-center gap-1" id="focusPresetChips">
-            <span class="small text-muted fw-semibold me-1"><i class="fa-solid fa-bullseye text-primary me-1"></i>Data Presets:</span>
+            <span class="small text-muted fw-semibold me-1"><i class="fa-solid fa-bullseye text-primary me-1"></i>Committee &amp; Focus Areas (multi-select):</span>
             <% (metrics.presets || []).forEach((p, idx) => { %>
               <button type="button" class="btn btn-xs btn-sm py-0 px-2 <%= idx === 0 ? 'btn-primary' : 'btn-outline-secondary' %> focus-chip" data-focus="<%= p.value %>">
                 <%= p.label %> <span class="badge text-bg-light text-dark ms-1"><%= p.badge %></span>
@@ -146,7 +146,7 @@
   </div>
 
   <div class="text-center mb-3">
-    <div id="repTitle" style="font-size:13.5pt; font-weight:bold; text-transform:uppercase;"><%= periodLabel %></div>
+    <div id="repTitle" contenteditable="true" style="font-size:13.5pt; font-weight:bold; text-transform:uppercase;"><%= periodLabel %></div>
     <div style="font-size:10.5pt; font-style:italic;">Coverage Period: <%= dateFrom %> to <%= dateTo %></div>
   </div>
 
@@ -184,16 +184,16 @@
   <% } %>
 
   <!-- Narrative Section (Populated by AI or Default Summary) -->
-  <div id="narrativeContainer">
-    <h4>I. Executive Summary</h4>
+  <div id="narrativeContainer" contenteditable="true">
+    <div data-sec="welfare"><h4>I. Executive Summary</h4>
     <p>
       During the reporting period from <strong><%= dateFrom %></strong> to <strong><%= dateTo %></strong>, Barangay <%= settings.barangay || '' %> maintained active demographic records for <strong><%= metrics.demographics.active_residents %></strong> residents (including <strong><%= metrics.demographics.voters %></strong> registered voters, <strong><%= metrics.demographics.pwd %></strong> persons with disability, and <strong><%= metrics.demographics.four_ps %></strong> 4Ps beneficiaries). Frontline administrative services processed <strong><%= metrics.clearances_issued %></strong> barangay certifications/clearances and <strong><%= metrics.permits_processed %></strong> permits.
     </p>
-    <h4>II. Peace, Order &amp; Community Services</h4>
+    </div><div data-sec="peace"><h4>II. Peace, Order &amp; Community Services</h4>
     <p>
       Under the Lupong Tagapamayapa, <strong><%= metrics.katarungang_pambarangay.total_cases %></strong> dispute(s) were logged during the period, with <strong><%= metrics.katarungang_pambarangay.settled_cases %></strong> amicably settled/resolved and <strong><%= metrics.katarungang_pambarangay.ongoing_cases %></strong> undergoing mediation or conciliation. Additionally, <strong><%= metrics.community_concerns.resolved %></strong> out of <strong><%= metrics.community_concerns.received %></strong> resident feedback/concern submissions were addressed.
     </p>
-  </div>
+  </div></div>
 
   <div class="sig-disclosure fst-italic mt-3 mb-1">I hereby certify that the above periodic report and figures are true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.</div>
   <div class="sig-row">
@@ -221,7 +221,23 @@
       b.classList.toggle('btn-outline-secondary', !active);
     });
   }
-  chips.forEach((b) => b.addEventListener('click', () => { focusInput.value = b.dataset.focus || ''; syncChips(); }));
+  const selSet = new Set();
+  function syncMulti() {
+    const arr = Array.from(selSet);
+    focusInput.value = arr.join(", ");
+    chips.forEach((b) => {
+      const f = b.dataset.focus || "";
+      const on = f ? selSet.has(f) : selSet.size === 0;
+      b.classList.toggle("btn-primary", on);
+      b.classList.toggle("btn-outline-secondary", !on);
+    });
+    if (typeof applyFocusFilter === "function") applyFocusFilter();
+  }
+  chips.forEach((b) => b.addEventListener("click", () => {
+    const f = b.dataset.focus || "";
+    if (!f) selSet.clear(); else if (selSet.has(f)) selSet.delete(f); else selSet.add(f);
+    syncMulti();
+  }));
   focusInput.addEventListener('input', syncChips);
 
   const aiBtn = document.getElementById('aiGenBtn');
@@ -270,6 +286,6 @@
     });
   }
 </script>
-<script>function applyFocusFilter(){const f=(document.getElementById("focusArea")?.value||"").toLowerCase();const cards=document.querySelectorAll(".kpi-grid .kpi-card");const healthBox=document.querySelector("[style*="#fefce8"]");if(!f){cards.forEach(c=>c.style.display="");if(healthBox)healthBox.style.display="";return;}const isPeace=f.includes("peace")||f.includes("kp")||f.includes("lupon");const isDocs=f.includes("clearance")||f.includes("permit")||f.includes("frontline");const isWelfare=f.includes("welfare")||f.includes("demograph")||f.includes("senior")||f.includes("pwd")||f.includes("4ps");const isHealth=f.includes("health")||f.includes("sanitation");const isBdrrmc=f.includes("bdrrmc")||f.includes("evac")||f.includes("disaster");const isConcern=f.includes("concern")||f.includes("feedback")||f.includes("event");cards.forEach((c,i)=>{const show=(i===0&&(isWelfare||isHealth||isBdrrmc))||(i===1&&isDocs)||(i===2&&isPeace)||(i===3&&(isConcern||isWelfare));c.style.display=show?"":"none";});if(healthBox)healthBox.style.display=isHealth?"":"none";}document.getElementById("focusArea")?.addEventListener("input",applyFocusFilter);document.querySelectorAll(".focus-chip").forEach(b=>b.addEventListener("click",()=>setTimeout(applyFocusFilter,0)));</script>
+<script>function applyFocusFilter(){const f=(document.getElementById("focusArea")?.value||"").toLowerCase();const cards=document.querySelectorAll(".kpi-grid .kpi-card");const healthBox=document.querySelector("[style*="#fefce8"]");if(!f){cards.forEach(c=>c.style.display="");if(healthBox)healthBox.style.display="";return;}const isPeace=f.includes("peace")||f.includes("kp")||f.includes("lupon");const isDocs=f.includes("clearance")||f.includes("permit")||f.includes("frontline");const isWelfare=f.includes("welfare")||f.includes("demograph")||f.includes("senior")||f.includes("pwd")||f.includes("4ps");const isHealth=f.includes("health")||f.includes("sanitation");const isBdrrmc=f.includes("bdrrmc")||f.includes("evac")||f.includes("disaster");const isConcern=f.includes("concern")||f.includes("feedback")||f.includes("event");cards.forEach((c,i)=>{const show=(i===0&&(isWelfare||isHealth||isBdrrmc))||(i===1&&isDocs)||(i===2&&isPeace)||(i===3&&(isConcern||isWelfare));c.style.display=show?"":"none";});if(healthBox)healthBox.style.display=isHealth?"":"none";const wSec=document.querySelector("[data-sec=welfare]"),pSec=document.querySelector("[data-sec=peace]");if(wSec)wSec.style.display=(isWelfare||isDocs)?"":"none";if(pSec)pSec.style.display=(isPeace||isConcern)?"":"none";}document.getElementById("focusArea")?.addEventListener("input",applyFocusFilter);document.querySelectorAll(".focus-chip").forEach(b=>b.addEventListener("click",()=>setTimeout(applyFocusFilter,0)));</script>
 </body>
 </html>
