@@ -31,7 +31,7 @@
       <div class="small text-muted custom-print-date">Generated: <%= today %> · <%= isHeadMode ? (scope === 'hh_heads' ? 'Households: ' : 'Families: ') : 'Entries: ' %><%= grp.items.length %> · Total Evacuated Pax: <%= grpPax %><%= hhFilter ? ' · HH #' + hhFilter : '' %></div>
     </div>
     <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
-      <thead><tr>
+      <thead class="text-center"><tr>
         <th>#</th>
         <th><%= scope === 'hh_heads' ? 'Household Head / Representative' : (scope === 'fam_heads' ? 'Family Head / Representative' : 'Evacuee Full Name') %></th>
         <% if (cols.includes('hh')) { %><th><%= scope === 'fam_heads' ? 'HH / Fam #' : 'HH #' %></th><% } %>

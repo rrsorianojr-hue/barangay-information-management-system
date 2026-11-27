@@ -379,6 +379,15 @@ router.post('/print-report/:module', async (req, res, next) => {
   const groupSitio = b.group_sitio === "1" || b.sitio_page_break === "1";
   const sitioPageBreak = b.sitio_page_break === "1";
   if (groupSitio) rows.sort((a, b2) => String(a.sitio_name || a.sitio || "ZZZ").localeCompare(String(b2.sitio_name || b2.sitio || "ZZZ")));
+  const nameCase = u.clean(b.name_case, 20) || "default";
+  const toSent = (v) => String(v||"").toLowerCase().replace(/(^|[\s,\-\.])([a-z])/g, (_,p,c) => p + c.toUpperCase());
+  if (nameCase === "upper" || nameCase === "sentence") {
+    rows.forEach((row) => {
+      ["full_name","resident_name","complainant","respondent","patient_name","reported_by","head_name","name"].forEach((nk) => {
+        if (typeof row[nk] === "string" && row[nk]) row[nk] = nameCase === "upper" ? row[nk].toUpperCase() : toSent(row[nk]);
+      });
+    });
+  }
   res.render('printing/universal-report', {
     groupSitio, sitioPageBreak,
     title: u.clean(b.title) || mod.defaultTitle,
