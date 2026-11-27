@@ -40,7 +40,7 @@
   }
 </style>
 
-<%- include('../partials/universal-sitio-body', { title, subtitle, printDate, rows, cols, labels, groupSitio: locals.groupSitio, sitioPageBreak: locals.sitioPageBreak, settings: locals.settings }) %>
+<%- include('../partials/universal-sitio-body', { title, subtitle, printDate, rows, cols, labels, groupSitio: locals.groupSitio, sitioPageBreak: locals.sitioPageBreak, settings: locals.settings, lh: locals.lh }) %>
 
 <% if (disclosure || signatories.length) { %>
   <div class="mt-3" style="break-inside: avoid;">
