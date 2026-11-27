@@ -30,8 +30,9 @@
   </style>
 <script src="/js/esign-toggle.js"></script>
 <script src="/js/app-bridge.js"></script>
+<script src="/js/print-inline-edit.js"></script>
 </head>
-<body class="print-page">
+<body class="print-page" data-report-mode="1" data-barangay="<%= settings.barangay || "" %>">
 <div class="no-print text-center py-3">
   <a class="btn btn-outline-secondary" href="javascript:history.back()">Back</a>
   <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print / Save as PDF</button>

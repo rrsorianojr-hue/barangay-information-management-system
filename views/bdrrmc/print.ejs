@@ -16,4 +16,7 @@
     <% }) %>
   </tbody>
 </table>
+<div class="sig-disclosure fst-italic mt-3 mb-2">I hereby certify that the above priority rescue roster is true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.</div>
+<div class="row g-4 mt-4 pt-2"><div class="col text-center"><div class="small text-muted mb-4">Prepared by:</div><div class="fw-bold"><%= (user && user.full_name) || settings.secretary || "" %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="max-width:260px">BDRRMC / Barangay Staff</div></div>
+<div class="col text-center"><div class="small text-muted mb-4">Noted / Approved by:</div><div class="fw-bold"><%= settings.captain || "" %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="max-width:260px">Punong Barangay</div></div></div>
 <%- include('../partials/print-foot') %>

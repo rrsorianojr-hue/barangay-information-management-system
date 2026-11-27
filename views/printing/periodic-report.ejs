@@ -56,8 +56,9 @@
       .report-paper { margin: 0; box-shadow: none; width: 100%; padding: 0; }
     }
   </style>
+<script src="/js/print-inline-edit.js"></script>
 </head>
-<body>
+<body data-report-mode="1" data-barangay="<%= settings.barangay || "" %>">
 
 <div class="top-bar no-print d-flex flex-wrap align-items-center justify-content-between gap-2">
   <div class="d-flex align-items-center gap-2">
@@ -194,6 +195,7 @@
     </p>
   </div>
 
+  <div class="sig-disclosure fst-italic mt-3 mb-1">I hereby certify that the above periodic report and figures are true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.</div>
   <div class="sig-row">
     <div class="sig-box">
       <div style="text-align:left; margin-bottom:28px;">Prepared by:</div>

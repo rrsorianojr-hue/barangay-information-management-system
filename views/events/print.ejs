@@ -53,8 +53,9 @@
       table.att th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
+<script src="/js/print-inline-edit.js"></script>
 </head>
-<body>
+<body data-report-mode="1" data-barangay="<%= settings.barangay || "" %>">
 <div class="opts no-print card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <div><a href="/events/<%= ev.id %>" class="small">← Back to the event</a> <b class="ms-2">Customize the attendance sheet</b></div>
@@ -123,6 +124,7 @@
     </tbody>
   </table>
 
+  <div class="sig-disclosure fst-italic mt-3 mb-1"><%= opts.disclosure || "" %></div>
   <% if (opts.prepared_name || opts.noted_name) { %>
     <div class="signs">
       <div><% if (opts.prepared_name) { %>Prepared by:<div class="line"><%= opts.prepared_name %></div><%= opts.prepared_pos %><% } %></div>

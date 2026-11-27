@@ -170,7 +170,7 @@
       </div>
 
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">3</span>Signatories & Certification <small class="text-muted fw-normal">(optional)</small></h2>
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Signatories & Certification <button type="button" class="btn btn-sm btn-link p-0 ms-2" onclick="const t=this.closest('.card,div').querySelector('[name=disclosure]');if(t)t.value='I hereby certify that the above report and official records are true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.';">Insert sample certification</button></h2>
         <textarea class="form-control form-control-sm mb-2" name="disclosure" rows="2" placeholder="Optional certification statement above signatories..."></textarea>
         <div class="row g-1 mb-1">
           <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="Prepared by:" placeholder="Label"></div>
