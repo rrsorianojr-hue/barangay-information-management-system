@@ -253,5 +253,6 @@
   }, { passive: true });
 })();
 </script>
+<script>document.addEventListener("click",function(e){const b=e.target.closest("[data-smart-back],a.btn[href]");if(!b)return;const txt=(b.textContent||"").trim();if(!b.hasAttribute("data-smart-back")&&!/^(←\s*)?Back(\b|$)/i.test(txt))return;if(window.history.length>1&&document.referrer){e.preventDefault();history.back();}else if(b.dataset.smartBack){location.href=b.dataset.smartBack;}});</script>
 </body>
 </html>

@@ -273,9 +273,7 @@
 
 <div class="toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
   <div class="d-flex align-items-center gap-2">
-    <a href="<%= isSingle && cards[0] ? '/residents/' + cards[0].id : '/residents' %>" class="btn btn-sm btn-outline-light">
-      <i class="fa-solid fa-arrow-left me-1"></i><%= isSingle ? 'Resident Profile' : 'Residents' %>
-    </a>
+    <button type="button" class="btn btn-sm btn-outline-light" data-smart-back="/residents"><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <span class="fw-semibold"><%= title %></span>
     <% if (isSingle) { %>
       <span class="badge text-bg-info text-dark">Single Resident · <%= isIdSized ? '3.375" × 2.125" ID Paper' : 'Letter Sheet' %></span>
@@ -576,5 +574,6 @@
 <script src="/js/quick-valid.js"></script>
 <script src="/js/esign-toggle.js"></script>
 <script src="/js/app-bridge.js"></script>
+<script>document.addEventListener("click",function(e){const b=e.target.closest("[data-smart-back]");if(!b)return;if(window.history.length>1&&document.referrer){e.preventDefault();history.back();}else if(b.dataset.smartBack){location.href=b.dataset.smartBack;}});</script>
 </body>
 </html>
