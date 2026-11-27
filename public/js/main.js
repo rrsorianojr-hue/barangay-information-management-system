@@ -384,3 +384,27 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
     addSearch(box, function () { return Array.prototype.slice.call(box.querySelectorAll(sel)); }, box.getAttribute('data-search-label'));
   });
 })();
+
+document.addEventListener('change', function (e) {
+  var el = e.target;
+  if (!el || el.tagName !== 'SELECT' || el.id === 'itemPresetSelect' || el.hasAttribute('data-role-select') || el.id === 'svcTo') return;
+  var opt = el.options[el.selectedIndex];
+  if (!opt) return;
+  var txt = (opt.textContent || '').replace(/[\s\u00A0›]+/g, ' ').trim();
+  var val = String(opt.value || '').trim();
+  var subMatch = val.match(/^([^|]+)\|Others?$/i);
+  if (!/^(others?|other relative|other\s*\(specify\))$/i.test(txt) && !/^(others?|other relative)$/i.test(val) && !subMatch) return;
+  var typed = (window.prompt('Please specify what "' + txt + '" is:') || '').trim();
+  if (!typed) { el.selectedIndex = 0; return; }
+  var nv = subMatch ? (subMatch[1] + '|' + typed) : typed;
+  var nt = subMatch ? ('\u00A0\u00A0› ' + typed) : typed;
+  var o = Array.prototype.find.call(el.options, function (x) { return x.value === nv; });
+  if (!o) {
+    o = document.createElement('option');
+    o.value = nv;
+    o.textContent = nt;
+    el.insertBefore(o, opt);
+  }
+  el.value = nv;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+});
