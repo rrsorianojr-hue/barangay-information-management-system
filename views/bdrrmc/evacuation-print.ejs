@@ -44,7 +44,7 @@
         <% if (cols.includes('time')) { %><th>Checked In</th><% } %>
         <% if (cols.includes('center')) { %><th>Center</th><% } %>
         <% if (cols.includes('relief')) { %><th class="text-center">Relief Pack</th><% } %>
-        <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><th><%= (locals.customColLabels&&customColLabels[c])||'Notes' %></th><% } }); %><% if (cols.includes('sign')) { %><th>Signature</th><% } %>
+        <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><th><%= (locals.customColLabels&&customColLabels[c])||'Notes' %></th><% } }); %><% if (cols.includes('sign')) { %><% cols.forEach(c=>{ if(c.startsWith('fld_')){ %><th><%= (locals.customColLabels&&customColLabels[c])||c.slice(4) %></th><% } }); %><th>Signature</th><% } %>
       </tr></thead>
       <tbody>
         <% let lastHh = null, lastSitio = null; grp.items.forEach((e, idx) => { const curHh = e.household_no || 'WALKIN'; const curSitio = e.sitio_name || 'Unassigned Sitio'; if (!sitioPageBreak && sortBy === 'sitio' && curSitio !== lastSitio) { lastSitio = curSitio; %>
@@ -54,7 +54,7 @@
         <% } %>
           <tr>
             <td><%= idx + 1 %></td>
-            <td><strong><%= e.full_name %></strong><% if (isHeadMode && e.is_group_rep) { %><div class="small text-muted">Representative (Head: <%= e.head_name || 'Unregistered' %>)</div><% } %></td>
+            <td><strong><%= e.formatted_name || e.full_name %></strong><% if (isHeadMode && e.is_group_rep) { %><div class="small text-muted">Representative (Head: <%= e.head_name || 'Unregistered' %>)</div><% } %></td>
             <% if (cols.includes('hh')) { %><td><%= scope === 'fam_heads' ? (e.family_hh_no || (e.household_no ? '#' + e.household_no : '—')) : (e.household_no ? '#' + e.household_no : '—') %></td><% } %>
             <% if (cols.includes('type')) { %><td><%= isHeadMode ? (e.is_group_rep ? 'Family Rep.' : (scope === 'hh_heads' ? 'Household Head' : 'Family Head')) : (e.resident_id ? (e.relationship_to_head || 'Resident') : 'Visitor (Hosted)') %></td><% } %>
             <% if (cols.includes('sitio')) { %><td><%= e.sitio_name || '—' %></td><% } %>
@@ -65,7 +65,7 @@
             <% if (cols.includes('time')) { %><td><%= e.checked_in_at ? new Date(e.checked_in_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '—' %></td><% } %>
             <% if (cols.includes('center')) { %><td><%= e.evacuation_center %></td><% } %>
             <% if (cols.includes('relief')) { %><td class="text-center">[ ] Issued</td><% } %>
-            <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><td></td><% } }); %><% if (cols.includes('sign')) { %><td style="min-width:95px"></td><% } %>
+            <% cols.forEach(c=>{ if(c.startsWith('cc_')){ %><td></td><% } }); %><% if (cols.includes('sign')) { %><% cols.forEach(c=>{ if(c.startsWith('fld_')){ %><td><%= typeof e._extraFieldFn==='function'?e._extraFieldFn(c.slice(4)):'' %></td><% } }); %><td style="min-width:95px"></td><% } %>
           </tr>
         <% }) %>
         <% if (!grp.items.length) { %><tr><td colspan="13" class="text-center text-muted py-3">No evacuees match the selected print filters.</td></tr><% } %>
