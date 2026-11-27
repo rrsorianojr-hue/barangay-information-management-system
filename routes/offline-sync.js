@@ -95,7 +95,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
 
     const residents = allowedSitios === null
       ? await db.q(`
-          SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
+          SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                  citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                  relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
                  EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
@@ -104,7 +104,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
         `)
       : (allowedSitios.length
           ? await db.q(`
-              SELECT id, first_name, middle_name, last_name, suffix, birthdate, sex, civil_status,
+              SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                      citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
                      relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
                      EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
@@ -241,6 +241,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             last_name: lastName,
             suffix: u.clean(payload.suffix),
             birthdate: u.checkBirthdate(payload.birthdate),
+            place_of_birth: u.clean(payload.place_of_birth),
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : null,
             civil_status: u.clean(payload.civil_status),
             citizenship: u.clean(payload.citizenship) || 'Filipino',
@@ -314,6 +315,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             last_name: u.clean(payload.last_name) || existing.last_name,
             suffix: payload.suffix !== undefined ? u.clean(payload.suffix) : existing.suffix,
             birthdate: u.checkBirthdate(payload.birthdate) || existing.birthdate,
+            place_of_birth: payload.place_of_birth !== undefined ? u.clean(payload.place_of_birth) : existing.place_of_birth,
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : existing.sex,
             civil_status: payload.civil_status !== undefined ? u.clean(payload.civil_status) : existing.civil_status,
             occupation: payload.occupation !== undefined ? u.clean(payload.occupation) : existing.occupation,

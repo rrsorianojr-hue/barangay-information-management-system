@@ -84,6 +84,10 @@
           <label class="form-label small mb-0">Birthdate</label>
           <input class="form-control" type="date" name="birthdate" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>">
         </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label">Place of birth <span class="text-muted small">(optional)</span></label>
+          <input class="form-control" name="place_of_birth" placeholder="City/Municipality, Province">
+        </div>
         <div class="col-md-3">
           <label class="form-label small mb-0">Sex</label>
           <select class="form-select" name="sex">
@@ -725,6 +729,7 @@
       last_name: fd.get('last_name'),
       suffix: fd.get('suffix'),
       birthdate: fd.get('birthdate'),
+      place_of_birth: fd.get('place_of_birth'),
       sex: fd.get('sex'),
       civil_status: fd.get('civil_status'),
       occupation: fd.get('occupation'),

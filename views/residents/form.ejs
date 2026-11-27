@@ -43,6 +43,7 @@
     <div class="col-md-4"><label class="form-label">Last name *</label><input class="form-control" name="last_name" value="<%= v('last_name') %>" required></div>
     <div class="col-md-2"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<%= v('suffix') %>" placeholder="Jr., III"></div>
     <div class="col-md-3"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" min="1900-01-01" max="<%= new Date().toISOString().slice(0, 10) %>" id="birthdateInput" value="<%= v('birthdate') %>"></div>
+    <div class="col-md-3"><label class="form-label">Place of birth <span class="text-muted small">(optional)</span></label><input class="form-control" name="place_of_birth" value="<%= v('place_of_birth') %>" placeholder="City/Municipality, Province"></div>
     <div class="col-md-3"><label class="form-label">Sex</label><select class="form-select" name="sex"><%- opts('sex', ['', 'Male', 'Female']) %></select></div>
     <div class="col-md-3"><label class="form-label">Civil status</label><select class="form-select" name="civil_status"><%- opts('civil_status', ['', 'Single', 'Married', 'Widowed', 'Separated', 'Live-in']) %></select></div>
     <div class="col-md-3"><label class="form-label">Citizenship</label><input class="form-control" name="citizenship" value="<%= v('citizenship') %>"></div>

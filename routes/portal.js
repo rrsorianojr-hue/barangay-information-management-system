@@ -22,7 +22,7 @@ const DEFAULT_PORTAL_CONFIG = {
   allow_eid_request: true,
   allowed_template_ids: null,
   visible_fields: [
-    'birthdate', 'sex', 'civil_status', 'citizenship', 'occupation',
+    'birthdate', 'place_of_birth', 'sex', 'civil_status', 'citizenship', 'occupation',
     'sitio', 'address', 'household_no', 'family_head', 'phone', 'email',
   ],
   show_custom_fields: true,

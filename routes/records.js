@@ -311,6 +311,7 @@ function residentFromBody(b) {
     last_name: u.clean(b.last_name),
     suffix: u.clean(b.suffix),
     birthdate: u.checkBirthdate(b.birthdate, true),
+    place_of_birth: u.clean(b.place_of_birth),
     sex: u.clean(b.sex),
     civil_status: u.clean(b.civil_status),
     citizenship: u.clean(b.citizenship),
@@ -551,6 +552,7 @@ async function placementOf(r) {
   };
 }
 
+db.q("ALTER TABLE residents ADD COLUMN IF NOT EXISTS place_of_birth TEXT").catch(()=>{});
 router.get('/residents', async (req, res) => {
   const search = String(req.query.q || '').trim();
   const status = RESIDENT_STATUSES.includes(req.query.status) ? req.query.status : 'active';
@@ -1033,6 +1035,7 @@ router.get('/residents/export/template.xlsx', async (req, res) => {
     { header: 'Last Name *', key: 'last_name', width: 18 },
     { header: 'Suffix', key: 'suffix', width: 10 },
     { header: 'Birthdate (YYYY-MM-DD)', key: 'birthdate', width: 22 },
+    { header: 'Place of Birth', key: 'place_of_birth', width: 24 },
     { header: 'Sex (Male/Female)', key: 'sex', width: 18 },
     { header: 'Civil Status', key: 'civil_status', width: 16 },
     { header: 'Citizenship', key: 'citizenship', width: 15 },
@@ -1156,6 +1159,7 @@ router.get('/residents/export.xlsx', async (req, res) => {
     { header: 'Middle Name', key: 'middle_name', width: 16 },
     { header: 'Suffix', key: 'suffix', width: 10 },
     { header: 'Birthdate', key: 'birthdate', width: 14 },
+    { header: 'Place of Birth', key: 'place_of_birth', width: 22 },
     { header: 'Age', key: 'age', width: 8 },
     { header: 'Sex', key: 'sex', width: 10 },
     { header: 'Civil Status', key: 'civil_status', width: 14 },
@@ -1200,6 +1204,7 @@ router.get('/residents/export.xlsx', async (req, res) => {
       middle_name: r.middle_name || '',
       suffix: r.suffix || '',
       birthdate: r.birthdate || '',
+      place_of_birth: r.place_of_birth || '',
       age: r.birthdate ? u.age(r.birthdate) : '',
       sex: r.sex || '',
       civil_status: r.civil_status || '',
@@ -1317,6 +1322,7 @@ const CORE_IMPORT_FIELDS = [
   { key: 'suffix', label: 'Suffix (Jr., Sr., III)' },
   { key: 'full_name', label: 'Full Name (Auto-splits First, Middle, Last)' },
   { key: 'birthdate', label: 'Birthdate (YYYY-MM-DD or MM/DD/YYYY)' },
+  { key: 'place_of_birth', label: 'Place of Birth' },
   { key: 'sex', label: 'Sex (Male / Female)' },
   { key: 'civil_status', label: 'Civil Status' },
   { key: 'citizenship', label: 'Citizenship' },
@@ -1342,7 +1348,7 @@ const HEADER_ALIASES = {
   lastname: 'last_name', lname: 'last_name', surname: 'last_name', familyname: 'last_name',
   suffix: 'suffix', ext: 'suffix', nameextension: 'suffix',
   fullname: 'full_name', name: 'full_name', residentname: 'full_name',
-  birthdate: 'birthdate', birthday: 'birthdate', dob: 'birthdate', dateofbirth: 'birthdate',
+  birthdate: 'birthdate', placeofbirth: 'place_of_birth', birthplace: 'place_of_birth', birthday: 'birthdate', dob: 'birthdate', dateofbirth: 'birthdate',
   sex: 'sex', gender: 'sex',
   civilstatus: 'civil_status', maritalstatus: 'civil_status', status: 'civil_status',
   citizenship: 'citizenship', nationality: 'citizenship',
@@ -1632,6 +1638,7 @@ async function buildImportQueue(req, entry, mappings, defaultSitioId, defaultSta
       last_name: lastName,
       suffix: u.clean(mapped.suffix),
       birthdate,
+      place_of_birth: u.clean(mapped.place_of_birth),
       sex: normalizeSex(mapped.sex),
       civil_status: u.clean(mapped.civil_status),
       citizenship: u.clean(mapped.citizenship) || 'Filipino',

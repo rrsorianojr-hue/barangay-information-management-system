@@ -135,6 +135,7 @@
       <dl class="info">
         <dt>Barangay ID No.</dt><dd><code><%= r.barangay_id_no || ('BRGY-ID-' + String(r.id).padStart(6, '0')) %></code></dd>
         <dt>Birthdate</dt><dd><%= fmtDate(r.birthdate) %><% if (r.birthdate) { %> (<%= age(r.birthdate) %> years old)<% } %></dd>
+        <% if (r.place_of_birth) { %><dt>Place of birth</dt><dd><%= r.place_of_birth %></dd><% } %>
         <dt>Sex</dt><dd><%= r.sex %></dd>
         <dt>Civil status</dt><dd><%= r.civil_status %></dd>
         <dt>Citizenship</dt><dd><%= r.citizenship %></dd>

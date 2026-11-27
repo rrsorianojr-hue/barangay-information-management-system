@@ -384,8 +384,8 @@
 
             <div class="fld-grid-3">
               <div>
-                <div class="fld-lbl">Date of Birth / Petsa ng Kapanganakan</div>
-                <div class="fld-val"><%= card.birthdate %></div>
+                <div class="fld-lbl">Date &amp; Place of Birth / Kapanganakan</div>
+                <div class="fld-val"><%= card.birthdate %><% if (card.placeOfBirth && card.placeOfBirth !== 'N/A') { %> · <%= card.placeOfBirth %><% } %></div>
               </div>
               <div>
                 <div class="fld-lbl">Sex / Kasarian</div>

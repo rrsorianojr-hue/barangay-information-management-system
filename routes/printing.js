@@ -840,6 +840,7 @@ async function buildBarangayIdCard(r, s, baseUrl, issuedDate, validUntil) {
     suffix: (r.suffix || '').toUpperCase(),
     fullName: u.fullName(r).toUpperCase(),
     birthdate: formatBirthdate(r.birthdate, 'full').toUpperCase(),
+    placeOfBirth: (r.place_of_birth || 'N/A').toUpperCase(),
     sex: (r.sex || 'N/A').toUpperCase(),
     civilStatus: (r.civil_status || 'N/A').toUpperCase(),
     citizenship: (r.citizenship || 'FILIPINO').toUpperCase(),
