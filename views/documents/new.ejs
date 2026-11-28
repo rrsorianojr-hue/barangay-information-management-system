@@ -10,8 +10,10 @@
       </select></div>
     <div class="col-md-6"><label class="form-label">Document *</label>
       <select class="form-select" name="template_id" required data-layout-source>
-        <% templates.forEach(t => { %><option value="<%= t.id %>" data-cat="<%= t.category %>" data-name="<%= t.name %>" data-options="<%= JSON.stringify(t.options) %>" data-validity="<%= JSON.stringify(t.validity) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+        <% templates.forEach(t => { %><option value="<%= t.id %>" data-cat="<%= t.category %>" data-name="<%= t.name %>" data-cat="<%= t.category %>" data-name="<%= t.name %>" data-options="<%= JSON.stringify(t.options) %>" data-validity="<%= JSON.stringify(t.validity) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
       </select></div>
+    <div class="col-md-6" id="bizNameWrap" style="display:none"><label class="form-label">Business / Establishment Name</label><input class="form-control" name="business_name" placeholder="e.g. Dela Cruz Sari-sari Store"></div>
+    <div class="col-md-6" id="bizAddrWrap" style="display:none"><label class="form-label">Business / Property Address &amp; Sitio <span class="text-muted small">(if different from residential)</span></label><input class="form-control" name="business_address" placeholder="Street / Sitio"></div>
     <div class="col-md-6" id="bizNameWrap" style="display:none"><label class="form-label">Business / Establishment Name</label><input class="form-control" name="business_name" placeholder="e.g. Dela Cruz Sari-sari Store"></div>
     <div class="col-md-6" id="bizAddrWrap" style="display:none"><label class="form-label">Business / Property Address &amp; Sitio <span class="text-muted small">(if different from residential)</span></label><input class="form-control" name="business_address" placeholder="Street / Sitio"></div>
     <div class="col-md-6"><label class="form-label">Purpose *</label><input class="form-control" name="purpose" placeholder="e.g. employment, scholarship" required></div>
@@ -32,7 +34,7 @@
     <%- include('../partials/doc-options', { layout: templates[0] ? templates[0].options : {}, choices }) %>
   </details>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-file-circle-check me-1"></i>Generate document</button> <a class="btn btn-link" href="/documents">Cancel</a></div>
-</form></div><aside class="col-lg-5"><div class="card p-3 sticky-top" style="top:1rem"><div class="d-flex justify-content-between align-items-center mb-2"><strong id="docPrevTitle">Live Document Preview</strong><span class="badge text-bg-light border">Exact Title &amp; Layout</span></div><div class="border rounded bg-light" style="height:620px"><iframe id="docPrevFrame" class="w-100 h-100 border-0 rounded"></iframe></div></div></aside></div>
+</form></div><aside class="col-lg-5"><div class="card p-3 sticky-top" style="top:1rem"><div class="d-flex justify-content-between align-items-center mb-2"><strong id="docPrevTitle">Live Document Preview</strong><span class="badge text-bg-light border">Exact Title &amp; Layout</span></div><div class="border rounded bg-light" style="height:620px"><iframe id="docPrevFrame" class="w-100 h-100 border-0 rounded"></iframe></div></div></aside></div></div><aside class="col-lg-5"><div class="card p-3 sticky-top" style="top:1rem"><div class="d-flex justify-content-between align-items-center mb-2"><strong id="docPrevTitle">Live Document Preview</strong><span class="badge text-bg-light border">Exact Title &amp; Layout</span></div><div class="border rounded bg-light" style="height:620px"><iframe id="docPrevFrame" class="w-100 h-100 border-0 rounded"></iframe></div></div></aside></div>
 <script>
 // "Valid until" follows the chosen document's validity period (counted from today); it can be changed.
 (function () {
