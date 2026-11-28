@@ -1,16 +1,15 @@
-<% const { SOCIAL_PLATFORMS, getSocialLinks } = require('../../lib/socials');
-   const currentLinks = getSocialLinks(settings); %>
+<% const currentLinks = locals.socialLinks || []; const PLAT_LIST = locals.SOCIAL_PLATFORMS || []; %>
 <div id="socialLinksBox" class="vstack gap-2"></div>
 <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
   <input class="form-control form-control-sm" id="socialSearchInput" list="socialPlatformList" placeholder="Search platform (e.g. Facebook, Instagram, Viber, YouTube...)" style="max-width:340px">
   <datalist id="socialPlatformList">
-    <% SOCIAL_PLATFORMS.forEach(p => { %><option value="<%= p.name %>"><% }) %>
+    <% PLAT_LIST.forEach(p => { %><option value="<%= p.name %>"><% }) %>
   </datalist>
   <button type="button" class="btn btn-sm btn-outline-primary" id="addSocialLinkBtn"><i class="fa-solid fa-plus me-1"></i>Add Social Media Link</button>
 </div>
 <script>
 (function(){
-  const PLATS = <%- JSON.stringify(SOCIAL_PLATFORMS) %>;
+  const PLATS = <%- JSON.stringify(PLAT_LIST) %>;
   const INIT = <%- JSON.stringify(currentLinks) %>;
   const box = document.getElementById('socialLinksBox');
   const srch = document.getElementById('socialSearchInput');

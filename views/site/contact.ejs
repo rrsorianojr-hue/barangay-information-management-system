@@ -1,6 +1,6 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: 'Contact Us', sub: 'Visit, call or message the barangay hall' }) %>
-<% const socials = require('../../lib/socials').getSocialLinks(settings); %>
+<% const socials = locals.socialLinks || []; %>
 <div class="container py-5">
   <div class="row g-4 g-lg-5">
     <div class="col-lg-5">

@@ -78,6 +78,9 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     }
     res.locals.user = req.user;
     res.locals.settings = await u.getSettings();
+    const socLib = require('./lib/socials');
+    res.locals.SOCIAL_PLATFORMS = socLib.SOCIAL_PLATFORMS;
+    res.locals.socialLinks = socLib.getSocialLinks(res.locals.settings);
     res.locals.path = req.path;
     res.locals.query = req.query;
     res.locals.flash = req.session && req.session.flash;
@@ -224,7 +227,7 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     // The error page uses the normal layout; make sure it has what it needs even when
     // the error happened before the usual page setup ran.
     res.locals.user = res.locals.user !== undefined ? res.locals.user : (req.user || null);
-    res.locals.settings = res.locals.settings || {};
+    res.locals.settings = res.locals.settings || {}; res.locals.SOCIAL_PLATFORMS = res.locals.SOCIAL_PLATFORMS || []; res.locals.socialLinks = res.locals.socialLinks || [];
     res.locals.path = res.locals.path || req.path;
     const detail = (req.user && req.user.role === 'admin')
       ? `${err.message}\n\n${err.stack || ''}`
