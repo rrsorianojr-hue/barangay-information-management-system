@@ -2920,7 +2920,7 @@ router.post("/incidents/:id/kp-schedule", requireIncidentsEdit, async (req, res,
   const id = u.toInt(req.params.id), inc = await db.one("SELECT * FROM incidents WHERE id=$1", [id]); if (!inc) return next();
   const nh = u.clean(req.body.next_hearing_at), dl = /^\d{4}-\d{2}-\d{2}$/.test(req.body.mediation_deadline || "") ? req.body.mediation_deadline : null;
   await db.q("UPDATE incidents SET next_hearing_at=$1, mediation_deadline=COALESCE($2::date, mediation_deadline) WHERE id=$3", [nh ? new Date(nh) : null, dl, id]);
-  await db.ins("incident_logs", { incident_id: id, note: "KP Schedule updated" + (nh ? " · Hearing: " + nh.replace("T", " ") : "") + (dl ? " · Deadline: " + dl : ""), by_user: req.user.id });
+  await db.ins("incident_logs", { incident_id: id, note: "KP Schedule updated" + (nh ? " · Hearing: " + nh.replace("T", " ") : "") + (dl ? " · Deadline: " + dl : ""), action: "updated KP schedule", username: req.user.username });
   u.flash(req, "success", "KP hearing & 15-day deadline saved."); res.redirect("/incidents/" + id);
 });
 router.get('/incidents/:id/edit', requireIncidentsEdit, async (req, res, next) => {
