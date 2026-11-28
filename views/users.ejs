@@ -222,7 +222,15 @@
     </div>
   </div>
 
-  <div class="card table-responsive">
+  <div class="card p-3 mb-3 bg-light border-primary-subtle">
+  <form class="row g-2 align-items-end" method="post" action="/users/bulk-resident-accounts" data-confirm="Generate one-time portal accounts and printable login slips for all active residents without an account in this scope?">
+    <div class="col-md-5"><div class="fw-semibold small"><i class="fa-solid fa-users-gear me-1 text-primary"></i>Bulk / One-Time Resident Account Setup</div><div class="small text-muted">Creates usernames &amp; one-time passwords for active residents who do not have an account yet, then opens printable login slips.</div></div>
+EOF
+    <div class="col-md-4"><label class="form-label small mb-0">Sitio Scope</label><select class="form-select form-select-sm" name="sitio_id"><option value="">All Sitios (Entire Barangay)</option><% sitios.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></div>
+    <div class="col-md-3"><button class="btn btn-sm btn-primary w-100"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Generate Accounts &amp; Slips</button></div>
+  </form>
+</div>
+<div class="card table-responsive">
     <table class="table align-middle mb-0">
       <thead><tr><th>Username</th><th>Resident Profile</th><th>Sitio</th><th>Account Status</th><th>Reset Forgotten Password</th><th class="text-end">Action</th></tr></thead>
       <tbody>

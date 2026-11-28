@@ -399,6 +399,30 @@ router.post('/users', async (req, res) => {
   res.redirect('/users?tab=staff');
 });
 
+router.post('/users/bulk-resident-accounts', async (req, res) => {
+  const accounts = require('../lib/accounts');
+  const sid = u.toInt(req.body.sitio_id) || null;
+  const rows = await db.q(`SELECT r.* FROM residents r WHERE r.status='active' AND ($1::int IS NULL OR r.sitio_id=$1)
+EOF
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.resident_id=r.id AND u.role='resident')
+    ORDER BY r.last_name, r.first_name`, [sid]);
+  const people = [];
+  for (const r of rows) {
+    const creds = await accounts.create(r);
+    people.push({ name: u.fullName(r), idNo: r.barangay_id_no, ...creds, sent: '' });
+  }
+EOF
+  if (!people.length) {
+    u.flash(req, 'warning', 'All active residents in the selected scope already have online accounts.');
+    return res.redirect('/users?tab=residents');
+  }
+  await u.audit(req, 'bulk created portal accounts', 'user', null, `${people.length} resident account(s)`);
+  const settings = await u.getSettings();
+EOF
+  const base = `${req.protocol}://${req.get('host')}`;
+  const qr = await u.qrDataUrl(base + '/login', { width: 220, margin: 1 }).catch(() => null);
+  res.render('residents/login-slips', { title: 'Portal login slips', people, back: '/users?tab=residents', loginUrl: base + '/login', appUrl: base + '/download-app', qr, settings, bare: true });
+});
 router.post('/users/:id/toggle', async (req, res) => {
   const id = u.toInt(req.params.id);
   const tab = req.body.tab === 'residents' ? 'residents' : 'staff';
