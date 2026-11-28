@@ -118,7 +118,7 @@
             <input class="form-check-input access-all" type="checkbox" name="all_modules" value="1" id="new_all_mod" checked>
             <label class="form-check-label fw-semibold" for="new_all_mod">Full access to all sub-sections</label>
           </div>
-          <%- renderMatrix('new_', {}) %>
+          <%- include("partials/perm-matrix", { prefix: 'new_', matrix: {} }) %>
         </div>
         <div class="form-text">Unchecked sub-sections are hidden from the staff member's dashboard and print modules.</div>
       </div>
@@ -301,4 +301,5 @@
   })();
 </script>
 
+<script>document.addEventListener("change",e=>{if(!e.target.classList.contains("mod-grp-all"))return;const{grp,act}=e.target.dataset;document.querySelectorAll("."+grp+"-"+act).forEach(cb=>{cb.checked=e.target.checked;});});</script>
 <%- include('partials/foot') %>
