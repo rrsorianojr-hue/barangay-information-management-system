@@ -147,7 +147,7 @@
     .fld-lbl { font-size: 4.6pt; color: #64748b; text-transform: uppercase; letter-spacing: .03em; line-height: 1; }
     .fld-val { font-size: 6.8pt; font-weight: 700; color: #0f172a; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .fld-val.addr { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 6pt; line-height: 1.12; }
-    .fld-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+    .fld-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 2px 6px; }
     .fld-grid-3 { display: grid; grid-template-columns: 1.2fr 0.7fr 0.9fr; gap: 3px 4px; }
 
     /* Back side */
@@ -366,38 +366,11 @@
               <span class="id-no-val"><%= card.idCode %></span>
             </div>
 
-            <div>
-              <div class="fld-lbl">Last Name / Apelyido</div>
-              <div class="fld-val"><%= card.lastName %><%= card.suffix ? ' ' + card.suffix : '' %></div>
-            </div>
-
-            <div class="fld-grid">
-              <div>
-                <div class="fld-lbl">Given Name / Pangalan</div>
-                <div class="fld-val"><%= card.firstName %></div>
-              </div>
-              <div>
-                <div class="fld-lbl">Middle Name / Gitnang Apelyido</div>
-                <div class="fld-val"><%= card.middleName || '—' %></div>
-              </div>
-            </div>
-
-            <div class="fld-grid-3">
-              <div>
-                <div class="fld-lbl">Date &amp; Place of Birth / Kapanganakan</div>
-                <div class="fld-val"><%= card.birthdate %><% if (card.placeOfBirth && card.placeOfBirth !== 'N/A') { %> · <%= card.placeOfBirth %><% } %></div>
-              </div>
-              <div>
-                <div class="fld-lbl">Sex / Kasarian</div>
-                <div class="fld-val"><%= card.sex %></div>
-              </div>
-              <div>
-                <div class="fld-lbl">Civil Status / Katayuang Sibil</div>
-                <div class="fld-val"><%= card.civilStatus %></div>
-              </div>
-            </div>
-
-            <div>
+            <div class="fld-grid"><div><div class="fld-lbl">Last Name / Apelyido</div><div class="fld-val"><%= card.lastName %><%= card.suffix ? ' ' + card.suffix : '' %></div></div><div><div class="fld-lbl">Middle Name / Gitnang Apelyido</div><div class="fld-val"><%= card.middleName || '—' %></div></div></div>
+<div class="fld-grid"><div><div class="fld-lbl">Given Name / Pangalan</div><div class="fld-val"><%= card.firstName %></div></div><div><div class="fld-lbl">Sex / Kasarian</div><div class="fld-val"><%= card.sex %></div></div></div>
+<div class="fld-grid"><div><div class="fld-lbl">Date of Birth / Kapanganakan</div><div class="fld-val"><%= card.birthdate %></div></div><div><div class="fld-lbl">Civil Status / Katayuang Sibil</div><div class="fld-val"><%= card.civilStatus %></div></div></div>
+<div><div class="fld-lbl">Place of Birth / Lugar ng Kapanganakan</div><div class="fld-val"><%= card.placeOfBirth || 'N/A' %></div></div>
+<div>
               <div class="fld-lbl">Address / Tirahan</div>
               <div class="fld-val addr"><%= card.address %></div>
             </div>
