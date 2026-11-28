@@ -89,7 +89,7 @@ router.get('/forms-library', async (req, res) => {
       kind: original ? 'Word form' : (String(t.category).toLowerCase() === 'permit' ? 'Permit template' : 'Certificate template'),
       type: original ? 'uploaded' : (String(t.category).toLowerCase() === 'permit' ? 'permit' : 'certificate'),
       ref: 'template:' + t.id, name: t.name, category: templateCategory(t, cats), subcategory: t.subcategory || '',
-      open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: original ? `/documents/new?template=${t.id}` : `/documents/new?template=${t.id}&category=${String(t.category).toLowerCase()}`,
+      open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: String(t.category).toLowerCase() === 'permit' ? `/permits/new?template=${t.id}` : `/documents/new?template=${t.id}`,
       active: t.active !== false,
     });
   }

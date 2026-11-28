@@ -770,6 +770,7 @@ router.get('/permits/new', requireServicesEdit, async (req, res) => {
     title: 'New permit application',
     residents: await residentOptions(),
     templates: await db.q("SELECT id, name, fee FROM templates WHERE active AND lower(category)='permit' ORDER BY name"),
+    selectedTemplate: u.toInt(req.query.template),
   });
 });
 

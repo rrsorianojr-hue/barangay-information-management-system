@@ -12,7 +12,7 @@
 </div>
 
 <div class="row g-3">
-  <section class="col-12">
+  <section class="col-lg-7">
     <ul class="nav nav-pills mb-2 flex-wrap gap-1 small">
       <% [['', 'All'], ['certificate', 'Certificates & clearances'], ['permit', 'Permits'], ['uploaded', 'Uploaded forms'], ['kp', 'KP / Barangay forms']].forEach(([t, label]) => { const n = t ? items.filter((i) => i.type === t).length : items.length; %>
         <li class="nav-item"><button type="button" class="nav-link py-1 lib-type <%= t === '' ? 'active' : '' %>" data-type="<%= t %>"><%= label %> <span class="badge text-bg-light"><%= n %></span></button></li>
@@ -63,6 +63,22 @@
       </div>
     </div>
   </section>
+  <aside class="col-lg-5">
+    <div class="card p-3 sticky-top" style="top:1rem">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <div class="text-truncate"><div class="small text-muted" id="libPrevKind">Live Document Preview</div><strong id="libPrevTitle">Click any form or template</strong></div>
+        <div class="d-flex gap-1 flex-shrink-0" id="libPrevActions" style="display:none">
+          <a class="btn btn-sm btn-outline-secondary" id="libPrevOpen" href="#" target="_blank" title="Open full"><i class="fa-solid fa-up-right-from-square"></i></a>
+          <a class="btn btn-sm btn-outline-secondary" id="libPrevEdit" href="#" title="Edit"><i class="fa-solid fa-pen"></i></a>
+          <a class="btn btn-sm btn-primary" id="libPrevUse" href="#">Use</a>
+        </div>
+      </div>
+      <div class="border rounded bg-light position-relative" style="height:640px">
+        <div id="libPrevEmpty" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted small p-4 text-center"><i class="fa-regular fa-file-lines fa-2x mb-2"></i>Click any row on the left to preview the document side-by-side and check its title and layout.</div>
+        <iframe id="libPrevFrame" class="w-100 h-100 border-0 rounded" style="display:none"></iframe>
+      </div>
+    </div>
+  </aside>
 </div>
 
 <style>
@@ -128,6 +144,7 @@
     document.getElementById('libRefs').value = refs.join(',');
     return confirm('Move ' + refs.length + ' item(s) to the Recycle bin? You can restore them within 30 days.');
   };
+  document.querySelectorAll('.lib-row').forEach((r)=>{r.style.cursor='pointer';r.addEventListener('click',(e)=>{if(e.target.closest('a,button,input,select,label'))return;document.querySelectorAll('.lib-row').forEach(x=>x.classList.remove('table-active'));r.classList.add('table-active');const cells=r.querySelectorAll('td');const titleCell=cells[cells.length-4]||cells[0];document.getElementById('libPrevTitle').textContent=titleCell.innerText.trim();document.getElementById('libPrevKind').textContent=(cells[cells.length-3]||{}).innerText||'Live Preview';const openA=r.querySelector('a[title="Open / preview"]'),editA=r.querySelector('a[title="Edit"]'),useA=r.querySelector('a.btn-primary');document.getElementById('libPrevOpen').href=openA?openA.href:'#';document.getElementById('libPrevUse').href=useA?useA.href:'#';const ed=document.getElementById('libPrevEdit');if(editA){ed.href=editA.href;ed.style.display='';}else{ed.style.display='none';}document.getElementById('libPrevActions').style.display='flex';document.getElementById('libPrevEmpty').style.display='none';const fr=document.getElementById('libPrevFrame');fr.style.display='block';fr.src=openA?openA.href:'';});});
   document.querySelectorAll('.lib-move').forEach((s) => s.addEventListener('change', async () => {
     const [category, subcategory] = s.value.split('|');
     await fetch('/forms-library/move', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ref: s.dataset.ref, category, subcategory }) });
