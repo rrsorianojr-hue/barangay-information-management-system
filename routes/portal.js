@@ -300,7 +300,7 @@ router.post('/requests', async (req, res) => {
       resident_id: resident.id,
       template_id: template.id,
       kind: 'document',
-      purpose: u.clean(req.body.purpose),
+      purpose: await require('../lib/ai').cleanPurposeGrammar(u.clean(req.body.purpose)),
     });
     await u.audit(req, 'requested', 'request', r.id, template.name);
     await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);

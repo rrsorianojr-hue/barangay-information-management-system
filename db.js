@@ -414,6 +414,10 @@ async function init() {
   if (!(await one('SELECT id FROM templates LIMIT 1'))) {
     for (const t of defaults.templates || []) await ins('templates', t);
   }
+  const { CERT_LIBRARY } = require('./lib/cert-library');
+  for (const t of CERT_LIBRARY) {
+    if (!(await one('SELECT id FROM templates WHERE lower(name)=lower($1)', [t.name]))) await ins('templates', t);
+  }
   await q("INSERT INTO settings (key, value) SELECT 'control_next', (coalesce(max(id),0)+1)::text FROM documents ON CONFLICT (key) DO NOTHING");
   if (!(await one("SELECT value FROM settings WHERE key='_content_seeded'"))) {
     const tpl = {};

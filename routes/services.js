@@ -160,6 +160,15 @@ router.get('/templates', async (req, res) => {
   });
 });
 
+router.post('/templates/seed-library', u.requireAdmin, async (req, res) => {
+  const { CERT_LIBRARY } = require('../lib/cert-library');
+  let added = 0;
+  for (const t of CERT_LIBRARY) {
+    if (!(await db.one('SELECT id FROM templates WHERE lower(name)=lower($1)', [t.name]))) { await db.ins('templates', t); added++; }
+  }
+  u.flash(req, 'success', added ? `Added ${added} Philippine Barangay certificate template(s).` : 'All standard Barangay certificate templates are already present.');
+  res.redirect('/templates');
+});
 router.get('/templates/new', u.requireAdmin, async (req, res) => {
   const t = {
     category: 'Certificate',
@@ -436,8 +445,9 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
     return res.redirect('/documents/new?resident=' + resident.id);
   }
   const dup=await db.one("SELECT control_no,issued_at,stage FROM documents WHERE resident_id=$1 AND (template_id=$2 OR lower(template_name)=lower($3)) AND status='valid' AND (valid_until IS NULL OR valid_until>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[resident.id,template.id,template.name]);if(dup&&!b.confirm_duplicate){u.flash(req,"warning",`${u.fullName(resident)} already has a ${dup.stage==="released"?"released":"valid"} ${template.name} (${dup.control_no}, issued ${u.fmtDate(dup.issued_at)}). Tick "Confirm re-issuance" to issue another copy.`);return res.redirect(`/documents/new?resident=${resident.id}&template=${template.id}&dup=1`);}
-  const doc = await docs.issueDocument(req, { resident, template, purpose: u.clean(b.purpose), or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
-  await u.audit(req,"issued document","resident",resident.id,`${template.name} (${doc.control_no}) — ${u.clean(b.purpose)}`);
+  const cleanPurp = await require("../lib/ai").cleanPurposeGrammar(u.clean(b.purpose));
+  const doc = await docs.issueDocument(req, { resident, template, purpose: cleanPurp, or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
+  await u.audit(req,"issued document","resident",resident.id,`${template.name} (${doc.control_no}) — ${cleanPurp}`);
   res.redirect(`/documents/${doc.id}/print`);
 });
 
@@ -721,7 +731,8 @@ router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next)
       u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`);
       return res.redirect('/requests');
     }
-    const doc = await docs.issueDocument(req, { resident, template, purpose: r.purpose, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
+    const cleanReqPurp = await require("../lib/ai").cleanPurposeGrammar(r.purpose);
+    const doc = await docs.issueDocument(req, { resident, template, purpose: cleanReqPurp, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
     await db.upd('requests', id, { status: 'approved', document_id: doc.id, stage: 'ready', stage_at: new Date(), ...handled });
     await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
     u.flash(req, 'success', 'Request approved and document prepared.');

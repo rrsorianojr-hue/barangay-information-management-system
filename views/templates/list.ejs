@@ -3,6 +3,7 @@
   <h1>Document &amp; Permit Templates</h1>
   <% if (user.role === 'admin') { %>
     <div class="d-flex flex-wrap gap-2">
+      <form method="post" action="/templates/seed-library" class="d-inline"><button class="btn btn-outline-success"><i class="fa-solid fa-layer-group me-1"></i>Sync Barangay Certificate Library</button></form>
       <a class="btn btn-outline-primary" href="/templates/new#import-existing"><i class="fa-solid fa-file-arrow-up me-1"></i>Upload existing template</a>
       <a class="btn btn-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
     </div>

@@ -442,7 +442,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             resident_id: u.toInt(payload.resident_id) || null,
             template_name: docType,
             doc_kind: 'certificate',
-            purpose: u.clean(payload.purpose),
+            purpose: await require('../lib/ai').cleanPurposeGrammar(u.clean(payload.purpose)),
             control_no: u.clean(payload.control_no),
             or_no: u.clean(payload.or_no),
             amount: parseFloat(payload.fee) || 0,
