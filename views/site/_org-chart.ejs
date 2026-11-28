@@ -235,8 +235,8 @@
   <% if (!chart.tree || !chart.tree.length) { %>
     <p class="text-muted text-center py-4">No units or officials have been added to this chart yet.</p>
   <% } else { %>
-    <% function renderNode(n) { %>
-      <li>
+    <% function renderNode(n, isPeer) { %>
+      <% if (n.peers && n.peers.length && !isPeer) { %><li class="bims-peer-group"><div class="d-flex flex-wrap justify-content-center align-items-start gap-3"><% } else { %><li><% } %>
         <div class="bims-node-card <%= n.badge ? 'has-badge' : '' %>">
           <% if (n.badge) { %><span class="bims-node-badge"><%= n.badge %></span><% } %>
           <% if (n.photo) { %>
@@ -269,6 +269,7 @@
           </div>
         <% } %>
 
+        <% if (n.peers && n.peers.length && !isPeer) { %></div><div class="d-flex flex-wrap justify-content-center align-items-start gap-3 mt-2"><% n.peers.forEach(p => { renderNode(p, true); }); %></div><% } %>
         <% if (hasLine) { %>
           <ul class="layout-<%= n.child_layout || 'horizontal' %>">
             <% n.children.forEach(c => { renderNode(c); }) %>

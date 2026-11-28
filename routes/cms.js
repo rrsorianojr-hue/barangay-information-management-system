@@ -670,6 +670,24 @@ router.post('/org-charts/:id/seed', async (req, res) => {
   res.redirect('/org-charts/' + id);
 });
 
+router.post('/org-charts/:id/save-all', async (req, res) => {
+  const cid = u.toInt(req.params.id);
+  const ids = [].concat(req.body.node_id || []);
+  for (let i = 0; i < ids.length; i++) {
+    const nid = u.toInt(ids[i]);
+    if (!nid) continue;
+    const pid = u.toInt([].concat(req.body.parent_id || [])[i]) || null;
+    const role = orgCharts.BRANCH_ROLES[[].concat(req.body.branch_role || [])[i]] ? [].concat(req.body.branch_role || [])[i] : 'line';
+    const lay = orgCharts.LAYOUTS[[].concat(req.body.child_layout || [])[i]] ? [].concat(req.body.child_layout || [])[i] : 'horizontal';
+    const nm = u.clean([].concat(req.body.custom_name || [])[i]) || null;
+    const tt = u.clean([].concat(req.body.custom_title || [])[i]) || null;
+    const bg = u.clean([].concat(req.body.org_badge || [])[i]) || null;
+    const st = u.toInt([].concat(req.body.sort || [])[i]) || 0;
+    await db.q('UPDATE org_chart_nodes SET parent_id=$1,custom_name=$2,custom_title=$3,org_badge=$4,branch_role=$5,child_layout=$6,sort=$7 WHERE id=$8 AND chart_id=$9', [pid===nid?null:pid, nm, tt, bg, role, lay, st, nid, cid]);
+  }
+  u.flash(req, 'success', 'All organizational chart changes saved.');
+  res.redirect('/org-charts/' + cid);
+});
 router.post('/org-charts/:id/nodes', async (req, res) => {
   const chartId = u.toInt(req.params.id);
   const nodeType = ['official', 'custom', 'ngo'].includes(req.body.node_type) ? req.body.node_type : 'official';

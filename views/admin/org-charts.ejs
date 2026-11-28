@@ -1,135 +1,77 @@
 <%- include('../partials/head') %>
-
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h1 class="h3 mb-0">Organizational Chart Builder</h1>
-    <p class="text-muted small mb-0">Combine existing barangay officials, direct staff wings (Secretary/Treasurer), custom units, or NGO partners.</p>
+    <p class="text-muted small mb-0">Follow the 3 guided steps below to build, position, and save your chart.</p>
   </div>
   <div class="d-flex gap-2">
-    <a href="/officials/structure?chart=<%= chart.id %>" target="_blank" class="btn btn-outline-primary btn-sm">
-      <i class="fa-solid fa-up-right-from-square me-1"></i>View Public / Print Page
-    </a>
+    <a href="/officials/structure?chart=<%= chart.id %>" target="_blank" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-up-right-from-square me-1"></i>View Public / Print Page</a>
   </div>
 </div>
-
 <div class="row g-4">
-  <!-- LEFT COLUMN: Chart Selector + Add Box Form -->
   <div class="col-lg-4">
-    <!-- 1. Select or Create Chart -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold">1. Select or Create Chart</div>
+      <div class="card-header fw-semibold bg-light"><span class="badge bg-primary me-1">Step 1</span> Select or Create Chart</div>
       <div class="card-body">
-        <div class="list-group list-group-flush mb-3 border rounded">
+        <div class="list-group list-group-flush mb-2 border rounded">
           <% charts.forEach(c => { %>
-            <a href="/org-charts/<%= c.id %>" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center <%= c.id === chart.id ? 'active' : '' %>">
-              <div>
-                <div class="fw-semibold"><%= c.title %></div>
-                <small class="<%= c.id === chart.id ? 'text-white-50' : 'text-muted' %>">
-                  <%= c.node_count %> box(es) <%= c.is_default ? '· Default Whole Barangay' : '' %>
-                </small>
-              </div>
+            <a href="/org-charts/<%= c.id %>" class="list-group-item list-group-item-action <%= c.id === chart.id ? 'active' : '' %>">
+              <div class="fw-semibold"><%= c.title %></div>
+              <small class="<%= c.id === chart.id ? 'text-white-50' : 'text-muted' %>"><%= c.node_count %> box(es)</small>
             </a>
           <% }) %>
         </div>
-
+        <form method="post" action="/org-charts/<%= chart.id %>/seed" class="mb-2" onsubmit="return confirm('Replace boxes with existing Barangay Officials?')">
+          <button type="submit" class="btn btn-outline-dark btn-sm w-100"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Auto-Generate from Officials</button>
+        </form>
         <details>
-          <summary class="btn btn-sm btn-outline-secondary w-100">+ Create New Chart</summary>
+          <summary class="btn btn-sm btn-outline-secondary w-100">+ New Chart</summary>
           <form method="post" action="/org-charts" class="mt-2 pt-2 border-top">
-            <div class="mb-2">
-              <input type="text" name="title" class="form-control form-control-sm" placeholder="e.g., BDRRMC & NGO Partners" required>
-            </div>
-            <div class="mb-2">
-              <input type="text" name="subtitle" class="form-control form-control-sm" placeholder="Optional subtitle">
-            </div>
-            <div class="form-check mb-2">
-              <input class="form-check-input" type="checkbox" name="is_default" value="1" id="newDefault">
-              <label class="form-check-label small" for="newDefault">Set as default "Whole Barangay" chart</label>
-            </div>
+            <input type="text" name="title" class="form-control form-control-sm mb-2" placeholder="Chart Title (e.g. BDRRMC)" required>
+            <input type="text" name="subtitle" class="form-control form-control-sm mb-2" placeholder="Optional subtitle">
             <button type="submit" class="btn btn-primary btn-sm w-100">Create Chart</button>
           </form>
         </details>
       </div>
     </div>
-
-    <!-- 2. Auto-Import Officials -->
-    <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold">2. Quick Automation</div>
-      <div class="card-body">
-        <form method="post" action="/org-charts/<%= chart.id %>/seed" onsubmit="return confirm('This will replace the current boxes in this chart with your existing Barangay Officials. Continue?')">
-          <button type="submit" class="btn btn-outline-dark btn-sm w-100">
-            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Auto-Generate from Existing Officials
-          </button>
-        </form>
-        <small class="text-muted d-block mt-1">Automatically places the Punong Barangay at top, Secretary &amp; Treasurer as side-wings, and Kagawads below.</small>
-      </div>
-    </div>
-
-    <!-- 3. Add Box / Node -->
     <div class="card shadow-sm">
-      <div class="card-header fw-semibold">3. Add Box to Chart</div>
+      <div class="card-header fw-semibold bg-light"><span class="badge bg-primary me-1">Step 2</span> Add &amp; Position Box</div>
       <div class="card-body">
         <form method="post" action="/org-charts/<%= chart.id %>/nodes">
           <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1">Source Type</label>
+            <label class="form-label small fw-semibold mb-1">2A. Choose Box Type</label>
             <select name="node_type" id="addNodeType" class="form-select form-select-sm">
               <option value="official">Existing Official (Auto-synced)</option>
               <option value="ngo">NGO / Partner Organization</option>
               <option value="custom">Custom Office / Unit / Committee</option>
             </select>
           </div>
-
           <div id="officialPickerBox" class="mb-2">
-            <label class="form-label small fw-semibold mb-1">Select Official</label>
             <select name="official_id" class="form-select form-select-sm">
-              <option value="">-- Choose Official --</option>
-              <% officials.forEach(o => { %>
-                <option value="<%= o.id %>"><%= o.name %> (<%= o.position || o.title || o.group || 'Official' %>)</option>
-              <% }) %>
+              <option value="">-- Select Official --</option>
+              <% officials.forEach(o => { %><option value="<%= o.id %>"><%= o.name %> (<%= o.position || o.title || o.group || 'Official' %>)</option><% }) %>
             </select>
           </div>
-
           <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1" id="customNameLabel">Display Name Override (Optional)</label>
-            <input type="text" name="custom_name" class="form-control form-control-sm" placeholder="Person, representative, or unit head">
+            <input type="text" name="custom_name" class="form-control form-control-sm mb-1" id="customNameInput" placeholder="Display Name Override (Optional)">
+            <input type="text" name="custom_title" class="form-control form-control-sm mb-1" id="customTitleInput" placeholder="Role / Unit Title Override (Optional)">
+            <input type="text" name="org_badge" class="form-control form-control-sm" placeholder="Badge / Tag (e.g. NGO, BDRRMC, Secretariat)">
           </div>
-
           <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1" id="customTitleLabel">Role / Unit Title Override (Optional)</label>
-            <input type="text" name="custom_title" class="form-control form-control-sm" placeholder="e.g., Barangay Secretary / Red Cross Rep">
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1">Tag / Badge (Optional)</label>
-            <input type="text" name="org_badge" class="form-control form-control-sm" placeholder="e.g., NGO, Secretariat, BDRRMC">
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1">Reports Under (Parent Box)</label>
-            <select name="parent_id" class="form-select form-select-sm">
-              <option value="">-- Top Level (Root Box) --</option>
-              <% chart.flatNodes.forEach(n => { %>
-                <option value="<%= n.id %>"><%= n.name %><%= n.title ? ' — ' + n.title : '' %></option>
-              <% }) %>
+            <label class="form-label small fw-semibold mb-1">2B. Reporting &amp; Placement Level</label>
+            <select name="branch_role" id="addBranchRole" class="form-select form-select-sm mb-1">
+              <% Object.entries(branchRoles).forEach(([val, label]) => { %><option value="<%= val %>"><%= label %></option><% }) %>
+            </select>
+            <select name="parent_id" id="addParentId" class="form-select form-select-sm">
+              <option value="">-- Top Level / Root (No Superior) --</option>
+              <% chart.flatNodes.forEach(n => { %><option value="<%= n.id %>"><%= n.name %><%= n.title ? ' — ' + n.title : '' %></option><% }) %>
             </select>
           </div>
-
-          <div class="mb-2">
-            <label class="form-label small fw-semibold mb-1">Connection Type (Branch Position)</label>
-            <select name="branch_role" class="form-select form-select-sm">
-              <% Object.entries(branchRoles).forEach(([val, label]) => { %>
-                <option value="<%= val %>"><%= label %></option>
-              <% }) %>
-            </select>
-            <small class="text-muted" style="font-size: 11px;">Use <strong>Direct Staff (Left/Right Side)</strong> for Secretary, Treasurer, or assistants working directly for the head above main subordinates.</small>
-          </div>
-
           <div class="row g-2 mb-3">
             <div class="col-8">
-              <label class="form-label small fw-semibold mb-1">Sub-Branch Layout</label>
+              <label class="form-label small fw-semibold mb-1">2C. Sub-Units Layout</label>
               <select name="child_layout" class="form-select form-select-sm">
-                <% Object.entries(layouts).forEach(([val, label]) => { %>
-                  <option value="<%= val %>"><%= label %></option>
-                <% }) %>
+                <% Object.entries(layouts).forEach(([val, label]) => { %><option value="<%= val %>"><%= label %></option><% }) %>
               </select>
             </div>
             <div class="col-4">
@@ -137,146 +79,82 @@
               <input type="number" name="sort" class="form-control form-control-sm" value="0">
             </div>
           </div>
-
-          <button type="submit" class="btn btn-primary btn-sm w-100">
-            <i class="fa-solid fa-plus me-1"></i>Add Box to Chart
-          </button>
+          <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fa-solid fa-plus me-1"></i>Add Box to Chart</button>
         </form>
       </div>
     </div>
   </div>
-
-  <!-- RIGHT COLUMN: Chart Settings + Live Preview + Edit Nodes -->
   <div class="col-lg-8">
-    <!-- Chart Title & Default Toggle -->
     <div class="card shadow-sm mb-3">
       <div class="card-body">
         <form method="post" action="/org-charts/<%= chart.id %>" class="row g-2 align-items-end">
-          <div class="col-md-5">
-            <label class="form-label small fw-semibold mb-1">Chart Title</label>
-            <input type="text" name="title" class="form-control form-control-sm" value="<%= chart.title %>" required>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Subtitle</label>
-            <input type="text" name="subtitle" class="form-control form-control-sm" value="<%= chart.subtitle %>">
-          </div>
+          <div class="col-md-5"><label class="form-label small fw-semibold mb-1">Chart Title</label><input type="text" name="title" class="form-control form-control-sm" value="<%= chart.title %>" required></div>
+          <div class="col-md-4"><label class="form-label small fw-semibold mb-1">Subtitle</label><input type="text" name="subtitle" class="form-control form-control-sm" value="<%= chart.subtitle %>"></div>
           <div class="col-md-3 d-flex flex-column gap-1">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" name="is_default" value="1" id="editDefault" <%= chart.is_default ? 'checked' : '' %>>
-              <label class="form-check-label small" for="editDefault">Default Main Chart</label>
-            </div>
-            <div class="d-flex gap-1">
-              <button type="submit" class="btn btn-success btn-sm flex-grow-1">Save Info</button>
-              <% if (charts.length > 1) { %>
-                <button type="submit" formaction="/org-charts/<%= chart.id %>/delete" class="btn btn-outline-danger btn-sm" title="Delete Chart" onclick="return confirm('Delete this entire chart?')">
-                  <i class="fa-solid fa-trash"></i>
-                </button>
-              <% } %>
-            </div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="is_default" value="1" id="editDefault" <%= chart.is_default ? 'checked' : '' %>><label class="form-check-label small" for="editDefault">Default Main Chart</label></div>
+            <div class="d-flex gap-1"><button type="submit" class="btn btn-outline-success btn-sm flex-grow-1">Save Title</button><% if (charts.length > 1) { %><button type="submit" formaction="/org-charts/<%= chart.id %>/delete" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete chart?')"><i class="fa-solid fa-trash"></i></button><% } %></div>
           </div>
         </form>
       </div>
     </div>
-
-    <!-- Live Visual Preview -->
     <div class="card shadow-sm mb-3">
-      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-        <span>Live Hierarchical Preview</span>
+      <div class="card-header fw-semibold bg-light d-flex justify-content-between align-items-center">
+        <span><span class="badge bg-success me-1">Step 3</span> Live Preview &amp; Save Chart</span>
         <span class="badge bg-secondary"><%= chart.flatNodes.length %> Box(es)</span>
       </div>
-      <div class="card-body bg-white overflow-auto">
-        <%- include('../site/_org-chart', { chart }) %>
-      </div>
+      <div class="card-body bg-white overflow-auto"><%- include('../site/_org-chart', { chart }) %></div>
     </div>
-
-    <!-- Manage / Re-parent Existing Boxes -->
     <div class="card shadow-sm">
-      <div class="card-header fw-semibold">Edit Boxes &amp; Hierarchy Connections</div>
-      <div class="card-body p-0">
-        <% if (!chart.flatNodes.length) { %>
-          <p class="text-muted text-center py-4 mb-0">No boxes yet. Use <strong>Auto-Generate from Existing Officials</strong> or add your first box on the left.</p>
-        <% } else { %>
-          <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-              <thead class="table-light">
-                <tr>
-                  <th>Box / Unit</th>
-                  <th>Reports Under &amp; Position</th>
-                  <th>Children Layout</th>
-                  <th style="width: 65px;">Order</th>
-                  <th class="text-end">Actions</th>
-                </tr>
-              </thead>
+      <form method="post" action="/org-charts/<%= chart.id %>/save-all">
+        <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+          <span>Adjust Hierarchy, Same-Level Peers &amp; Order</span>
+          <% if (chart.flatNodes.length) { %><button type="submit" class="btn btn-success btn-sm"><i class="fa-solid fa-floppy-disk me-1"></i>Save Organizational Chart</button><% } %>
+        </div>
+        <div class="card-body p-0">
+          <% if (!chart.flatNodes.length) { %>
+            <p class="text-muted text-center py-4 mb-0">No boxes yet. Use <strong>Auto-Generate from Officials</strong> or <strong>Step 2</strong> on the left.</p>
+          <% } else { %>
+            <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
+              <thead class="table-light"><tr><th>Box / Unit</th><th>Placement &amp; Superior / Peer</th><th>Sub-Layout</th><th style="width:65px">Order</th><th></th></tr></thead>
               <tbody>
                 <% chart.flatNodes.forEach(n => { %>
                   <tr>
                     <td>
-                      <input type="hidden" form="edit-node-<%= n.id %>" name="node_type" value="<%= n.node_type %>">
-                      <input type="hidden" form="edit-node-<%= n.id %>" name="official_id" value="<%= n.official_id || '' %>">
-                      <input type="text" form="edit-node-<%= n.id %>" name="custom_name" class="form-control form-control-sm mb-1" value="<%= n.name %>" placeholder="Name">
-                      <div class="d-flex gap-1">
-                        <input type="text" form="edit-node-<%= n.id %>" name="custom_title" class="form-control form-control-sm" value="<%= n.title %>" placeholder="Title / Role">
-                        <input type="text" form="edit-node-<%= n.id %>" name="org_badge" class="form-control form-control-sm" style="max-width: 85px;" value="<%= n.badge %>" placeholder="Badge">
-                      </div>
+                      <input type="hidden" name="node_id" value="<%= n.id %>">
+                      <input type="text" name="custom_name" class="form-control form-control-sm mb-1" value="<%= n.name %>">
+                      <div class="d-flex gap-1"><input type="text" name="custom_title" class="form-control form-control-sm" value="<%= n.title %>"><input type="text" name="org_badge" class="form-control form-control-sm" style="max-width:80px" value="<%= n.badge %>" placeholder="Badge"></div>
                     </td>
                     <td>
-                      <select form="edit-node-<%= n.id %>" name="parent_id" class="form-select form-select-sm mb-1">
-                        <option value="">-- Top Level --</option>
-                        <% chart.flatNodes.forEach(p => { if (p.id !== n.id) { %>
-                          <option value="<%= p.id %>" <%= n.parent_id === p.id ? 'selected' : '' %>><%= p.name %></option>
-                        <% } }) %>
+                      <select name="branch_role" class="form-select form-select-sm mb-1">
+                        <% Object.entries(branchRoles).forEach(([val, label]) => { %><option value="<%= val %>" <%= n.branch_role === val ? 'selected' : '' %>><%= label %></option><% }) %>
                       </select>
-                      <select form="edit-node-<%= n.id %>" name="branch_role" class="form-select form-select-sm">
-                        <% Object.entries(branchRoles).forEach(([val, label]) => { %>
-                          <option value="<%= val %>" <%= n.branch_role === val ? 'selected' : '' %>><%= label %></option>
-                        <% }) %>
+                      <select name="parent_id" class="form-select form-select-sm">
+                        <option value="">-- Top Level (Root) --</option>
+                        <% chart.flatNodes.forEach(p => { if (p.id !== n.id) { %><option value="<%= p.id %>" <%= n.parent_id === p.id ? 'selected' : '' %>><%= p.name %></option><% } }) %>
                       </select>
                     </td>
                     <td>
-                      <select form="edit-node-<%= n.id %>" name="child_layout" class="form-select form-select-sm">
-                        <% Object.entries(layouts).forEach(([val, label]) => { %>
-                          <option value="<%= val %>" <%= n.child_layout === val ? 'selected' : '' %>><%= val %></option>
-                        <% }) %>
+                      <select name="child_layout" class="form-select form-select-sm">
+                        <% Object.entries(layouts).forEach(([val, label]) => { %><option value="<%= val %>" <%= n.child_layout === val ? 'selected' : '' %>><%= val %></option><% }) %>
                       </select>
                     </td>
-                    <td>
-                      <input type="number" form="edit-node-<%= n.id %>" name="sort" class="form-control form-control-sm" value="<%= n.sort %>">
-                    </td>
-                    <td class="text-end text-nowrap">
-                      <form id="edit-node-<%= n.id %>" method="post" action="/org-charts/<%= chart.id %>/nodes/<%= n.id %>" class="d-inline">
-                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Save"><i class="fa-solid fa-check"></i></button>
-                      </form>
-                      <form method="post" action="/org-charts/<%= chart.id %>/nodes/<%= n.id %>/delete" class="d-inline" onsubmit="return confirm('Remove this box and any sub-boxes attached under it?')">
-                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button>
-                      </form>
-                    </td>
+                    <td><input type="number" name="sort" class="form-control form-control-sm" value="<%= n.sort %>"></td>
+                    <td class="text-end"><button type="submit" formaction="/org-charts/<%= chart.id %>/nodes/<%= n.id %>/delete" class="btn btn-sm btn-outline-danger" onclick="return confirm('Remove this box?')"><i class="fa-solid fa-trash"></i></button></td>
                   </tr>
                 <% }) %>
               </tbody>
-            </table>
-          </div>
-        <% } %>
-      </div>
+            </table></div>
+          <% } %>
+        </div>
+      </form>
     </div>
   </div>
 </div>
-
 <script>
-  (function () {
-    const typeSelect = document.getElementById('addNodeType');
-    const pickerBox = document.getElementById('officialPickerBox');
-    const nameLabel = document.getElementById('customNameLabel');
-    const titleLabel = document.getElementById('customTitleLabel');
-
-    function syncFields() {
-      const isOff = typeSelect.value === 'official';
-      pickerBox.style.display = isOff ? 'block' : 'none';
-      nameLabel.textContent = isOff ? 'Display Name Override (Optional)' : 'Person / Representative / Unit Name *';
-      titleLabel.textContent = isOff ? 'Role / Title Override (Optional)' : 'Organization / NGO / Unit Title *';
-    }
-    typeSelect.addEventListener('change', syncFields);
-    syncFields();
-  })();
+(function(){
+  const ts = document.getElementById('addNodeType'), pb = document.getElementById('officialPickerBox'), ni = document.getElementById('customNameInput'), ti = document.getElementById('customTitleInput');
+  function sync(){ const o = ts.value === 'official'; pb.style.display = o ? 'block' : 'none'; ni.placeholder = o ? 'Display Name Override (Optional)' : 'Person / Unit Name *'; ti.placeholder = o ? 'Role Override (Optional)' : 'Organization / NGO / Unit Title *'; }
+  ts.addEventListener('change', sync); sync();
+})();
 </script>
-
 <%- include('../partials/foot') %>
