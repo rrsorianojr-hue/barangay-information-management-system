@@ -48,7 +48,7 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   app.use(require('./lib/ai').languageMiddleware);
 
   app.use((req, res, next) => {
-    res.set('X-Frame-Options', 'DENY');
+    res.set('X-Frame-Options', 'SAMEORIGIN');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
