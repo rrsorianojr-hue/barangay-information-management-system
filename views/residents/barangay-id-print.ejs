@@ -314,10 +314,9 @@
     <label class="small mb-0">Valid Until:</label>
     <input type="date" name="valid_until" value="<%= validUntil %>" class="form-control form-control-sm" style="width:auto;" data-quick-valid data-from="#idIssued">
     <button type="submit" class="btn btn-sm btn-secondary">Apply</button>
-    <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="window.print()">
-      <i class="fa-solid fa-print me-1"></i>Print <%= sideMode === 'front' ? 'Front' : (sideMode === 'back' ? 'Back' : 'ID') %>
-    </button>
+    <% if (locals.isReleased) { %><span class="badge text-bg-success py-2 px-2"><i class="fa-solid fa-lock me-1"></i>Released · View Only</span><% } else { %><button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print <%= sideMode === 'front' ? 'Front' : (sideMode === 'back' ? 'Back' : 'ID') %></button><% } %>
   </form>
+  <% if (isSingle && !locals.isReleased) { %><form method="post" action="/residents/<%= selectedId %>/mark-id-released" class="d-inline" onsubmit="return confirm('Mark this ID as released? Once released, printing will be disabled and only viewing will be allowed.')"><input type="hidden" name="side" value="<%= sideMode %>"><input type="hidden" name="page_mode" value="<%= activePageMode %>"><button type="submit" class="btn btn-sm btn-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Mark as Released</button></form><% } %>
 </div>
 
 <div class="sheet">

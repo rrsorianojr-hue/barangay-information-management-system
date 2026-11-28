@@ -953,7 +953,8 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   const defaultSide = isSingle ? 'front' : 'both';
   const sideMode = ['front', 'back', 'both'].includes(req.query.side) ? req.query.side : defaultSide;
   const pageMode = ['id', 'letter'].includes(req.query.page_mode) ? req.query.page_mode : (isSingle ? 'id' : 'letter');
-  const autoPrint = req.query.autoprint === '1';
+  const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
+  const autoPrint = !isReleased && req.query.autoprint === '1';
 
   await u.audit(
     req,
@@ -977,6 +978,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     validUntil: shownValid,
     sideMode,
     autoPrint,
+    isReleased,
     relationships: require('../lib/emergency').RELATIONSHIPS,
   });
 }
@@ -998,6 +1000,7 @@ router.post('/residents/:id/emergency-contact', express.json(), async (req, res)
 });
 
 router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
+router.post('/residents/:id/mark-id-released', async (req, res, next) => { const id = u.toInt(req.params.id), r = await db.one('SELECT * FROM residents WHERE id=$1', [id]); if (!r) return next(); const ex = { ...rf.extraOf(r), _id_released: true, _id_released_at: u.today() }; await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), id]); await db.q("UPDATE documents SET stage='released', stage_at=now() WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid'", [id]); await u.audit(req, 'marked Barangay ID as released', 'resident', id, u.fullName(r)); u.flash(req, 'success', 'Barangay ID marked as released (now view-only).'); res.redirect('/residents/' + id + '/barangay-id?side=' + (req.body.side || 'front') + '&page_mode=' + (req.body.page_mode || 'id')); });
 router.get('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
 
 /* ---------- Household Door / Wall Stickers Generator (Offline QR Code) ---------- */
