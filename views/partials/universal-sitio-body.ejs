@@ -18,7 +18,7 @@
       <div class="small">Date Printed: <%= printDate %> · Records: <b><%= sec.items.length %></b></div>
     </div>
     <table class="report-table">
-      <thead><tr><% cols.forEach(k => { %><th class="text-center" style="text-align:center" style=""><%= labels[k] %></th><% }) %></tr></thead>
+      <thead><tr><% cols.forEach(k => { %><th class="text-center" style="text-align:center"><%= labels[k] %></th><% }) %></tr></thead>
       <tbody>
         <% let lastS = null; sec.items.forEach((r) => { gIdxCounter++; const curS = r.sitio_name || r.sitio || 'Unassigned Sitio'; if (!sitioPageBreak && groupSitio && curS !== lastS) { lastS = curS; %>
           <tr><td colspan="<%= cols.length %>" class="fw-bold bg-light text-uppercase">SITIO: <%= curS %></td></tr>

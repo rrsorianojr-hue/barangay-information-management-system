@@ -17,13 +17,7 @@
 <div class="evac-report-body">
   <% groups.forEach((grp, gIdx) => { const grpPax = grp.items.reduce((a, b) => a + Number(b.headcount || 1), 0); %>
   <div class="<%= sitioPageBreak ? 'sitio-sheet' : '' %>">
-    <% if (sitioPageBreak && gIdx > 0) { %>
-      <div class="mb-2 border-bottom border-2 border-dark pb-2 text-center" style="font-family:'Times New Roman',serif;">
-        <div style="font-size:10.5pt;">Republic of the Philippines</div>
-        <div style="font-size:10.5pt;"><%= [locals.settings?.province ? 'Province of ' + locals.settings.province : '', locals.settings?.municipality ? 'Municipality of ' + locals.settings.municipality : ''].filter(Boolean).join(' · ') %></div>
-        <div class="fw-bold text-uppercase" style="font-size:12.5pt;"><%= locals.settings?.barangay ? 'BARANGAY ' + String(locals.settings.barangay).toUpperCase() : '' %></div>
-      </div>
-    <% } %>
+    <% if (sitioPageBreak && gIdx > 0) { %><%- include('../partials/official-header', { lh: locals.lh, settings: locals.settings }) %><% } %>
     <div class="text-center mb-3">
       <h3 class="mb-0 fw-bold custom-print-title"><%= customTitle %><%= grp.label ? ' — SITIO ' + grp.label.toUpperCase() : '' %></h3>
       <% if (subtitle || scopeLabel) { %><div class="small fw-semibold text-secondary custom-print-subtitle"><%= [scopeLabel, subtitle].filter(Boolean).join(' · ') %></div><% } %>
