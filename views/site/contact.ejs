@@ -1,6 +1,6 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: 'Contact Us', sub: 'Visit, call or message the barangay hall' }) %>
-<% const socials = [['social_facebook', 'fa-facebook', 'Facebook'], ['social_youtube', 'fa-youtube', 'YouTube'], ['social_tiktok', 'fa-tiktok', 'TikTok'], ['social_x', 'fa-x-twitter', 'X (Twitter)']].filter(([k]) => settings[k]); %>
+<% const socials = require('../../lib/socials').getSocialLinks(settings); %>
 <div class="container py-5">
   <div class="row g-4 g-lg-5">
     <div class="col-lg-5">
@@ -13,7 +13,7 @@
       <section class="mt-4" id="social">
         <h2 class="h5 text-navy">Official social media</h2>
         <% if (socials.length) { %>
-          <div class="d-flex flex-wrap gap-2"><% socials.forEach(([k, icon, label]) => { %><a class="btn btn-outline-primary" href="<%= settings[k] %>" target="_blank" rel="noopener"><i class="fa-brands <%= icon %> me-1"></i><%= label %></a><% }) %></div>
+          <div class="d-flex flex-wrap gap-2"><% socials.forEach(s => { %><a class="btn btn-outline-primary" href="<%= s.url %>" target="_blank" rel="noopener"><i class="fa-brands <%= s.icon %> me-1"></i><%= s.label %></a><% }) %></div>
           <p class="small text-muted mt-2">Only the accounts listed here are official. Be careful of fake pages using the barangay's name.</p>
         <% } else { %><p class="text-muted">To be posted.</p><% } %>
       </section>

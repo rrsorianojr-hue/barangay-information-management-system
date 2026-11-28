@@ -1,0 +1,43 @@
+<% const { SOCIAL_PLATFORMS, getSocialLinks } = require('../../lib/socials');
+   const currentLinks = getSocialLinks(settings); %>
+<div id="socialLinksBox" class="vstack gap-2"></div>
+<div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+  <input class="form-control form-control-sm" id="socialSearchInput" list="socialPlatformList" placeholder="Search platform (e.g. Facebook, Instagram, Viber, YouTube...)" style="max-width:340px">
+  <datalist id="socialPlatformList">
+    <% SOCIAL_PLATFORMS.forEach(p => { %><option value="<%= p.name %>"><% }) %>
+  </datalist>
+  <button type="button" class="btn btn-sm btn-outline-primary" id="addSocialLinkBtn"><i class="fa-solid fa-plus me-1"></i>Add Social Media Link</button>
+</div>
+<script>
+(function(){
+  const PLATS = <%- JSON.stringify(SOCIAL_PLATFORMS) %>;
+  const INIT = <%- JSON.stringify(currentLinks) %>;
+  const box = document.getElementById('socialLinksBox');
+  const srch = document.getElementById('socialSearchInput');
+  function findPlat(q) {
+    const s = String(q || '').trim().toLowerCase();
+    return PLATS.find(p => p.id === s || p.name.toLowerCase() === s) || PLATS.find(p => p.name.toLowerCase().includes(s)) || PLATS[0];
+  }
+  function addRow(item) {
+    const p = findPlat(item && (item.platform || item.label));
+    const row = document.createElement('div');
+    row.className = 'input-group input-group-sm';
+    const opts = PLATS.map(x => `<option value="${x.id}" ${x.id===p.id?'selected':''}>${x.name}</option>`).join('');
+    row.innerHTML = `<span class="input-group-text bg-light" style="min-width:38px;justify-content:center"><i class="fa-brands ${p.icon}"></i></span>`
+      + `<select class="form-select" name="social_platform[]" style="max-width:190px">${opts}</select>`
+      + `<input class="form-control" name="social_url[]" type="url" placeholder="https://..." value="${(item&&item.url)||''}" required>`
+      + `<button type="button" class="btn btn-outline-danger" title="Remove"><i class="fa-solid fa-trash"></i></button>`;
+    const sel = row.querySelector('select');
+    const ico = row.querySelector('i.fa-brands');
+    sel.onchange = () => { const m = findPlat(sel.value); ico.className = 'fa-brands ' + m.icon; };
+    row.querySelector('button').onclick = () => row.remove();
+    box.appendChild(row);
+  }
+  document.getElementById('addSocialLinkBtn').onclick = () => {
+    const m = srch.value.trim() ? findPlat(srch.value) : PLATS[0];
+    addRow({ platform: m.id, url: '' });
+    srch.value = '';
+  };
+  (INIT.length ? INIT : []).forEach(addRow);
+})();
+</script>

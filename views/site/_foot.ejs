@@ -1,5 +1,5 @@
 </main>
-<% const socials = [['social_facebook', 'fa-facebook', 'Facebook'], ['social_youtube', 'fa-youtube', 'YouTube'], ['social_tiktok', 'fa-tiktok', 'TikTok'], ['social_x', 'fa-x-twitter', 'X']].filter(([k]) => settings[k]); %>
+<% const socials = require('../../lib/socials').getSocialLinks(settings); %>
 <footer class="gov-footer" id="footer">
   <div class="container">
     <div class="row g-4">
@@ -11,7 +11,7 @@
         <p class="small opacity-75 mb-3"><%= settings.tagline %></p>
         <% if (socials.length) { %>
           <div class="d-flex gap-2">
-            <% socials.forEach(([k, icon, label]) => { %><a class="social" href="<%= settings[k] %>" target="_blank" rel="noopener" aria-label="<%= label %>"><i class="fa-brands <%= icon %>"></i></a><% }) %>
+            <% socials.forEach(s => { %><a class="social" href="<%= s.url %>" target="_blank" rel="noopener" aria-label="<%= s.label %>" title="<%= s.label %>"><i class="fa-brands <%= s.icon %>"></i></a><% }) %>
           </div>
         <% } %>
       </div>

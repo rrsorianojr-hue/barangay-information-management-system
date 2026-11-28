@@ -234,6 +234,7 @@ router.post('/website/pages', files.upload, async (req, res) => {
   const persist = (key, value) => db.q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, value]);
   const current = await u.getSettings();
   try {
+    const ps=[].concat(req.body['social_platform[]']||[]),us=[].concat(req.body['social_url[]']||[]);await persist('social_links',JSON.stringify(ps.map((p,i)=>({platform:String(p||'').trim(),url:String(us[i]||'').trim()})).filter(x=>x.platform&&/^https?:\/\//i.test(x.url))));
     for (const group of SITE_PAGES) {
       for (const f of group.fields) {
         const v = req.body[f.key];

@@ -8,7 +8,7 @@
     <div class="card p-4 mb-3">
       <h2 class="h5 mb-3"><%= g.group %></h2>
       <div class="row g-3">
-        <% g.fields.forEach(f => { %><%- include('../partials/field', { f, value: settings[f.key] }) %><% }) %>
+        <% if (g.dynamicSocials) { %><div class='col-12'><%- include('../partials/social-picker') %></div><% } else { g.fields.forEach(f => { %><%- include('../partials/field', { f, value: settings[f.key] }) %><% }); } %>
       </div>
     </div>
   <% }) %>
