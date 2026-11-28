@@ -12,44 +12,7 @@
 </div>
 
 <div class="row g-3">
-  <aside class="col-lg-3">
-    <div class="card p-2">
-      <div class="d-flex justify-content-between align-items-center px-2 py-1 mb-1 border-bottom">
-        <span class="small fw-semibold text-muted">Categories</span>
-        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" id="libToggleCats">Expand all</button>
-      </div>
-      <button type="button" class="btn btn-sm text-start lib-cat active mb-1" data-cat=""><i class="fa-solid fa-layer-group me-1"></i>All <span class="badge text-bg-light float-end"><%= items.length %></span></button>
-      <% cats.forEach((c) => { const n = items.filter((i) => i.category === c.name).length; %>
-        <% if (c.subs && c.subs.length) { %>
-          <details class="lib-cat-details mb-1">
-            <summary class="btn btn-sm text-start lib-cat w-100 d-flex align-items-center justify-content-between" data-cat="<%= c.name %>" style="list-style:none">
-              <span><i class="fa-solid fa-chevron-right fa-xs me-1 lib-caret"></i><i class="fa-regular fa-folder me-1"></i><%= c.name %></span>
-              <span class="badge text-bg-light"><%= n %></span>
-            </summary>
-            <div class="ps-3 pt-1 d-flex flex-column gap-1">
-              <% c.subs.forEach((s) => { const m = items.filter((i) => i.category === c.name && i.subcategory === s).length; %>
-                <button type="button" class="btn btn-sm text-start lib-cat ps-3 small text-muted" data-cat="<%= c.name %>" data-sub="<%= s %>"><%= s %> <span class="float-end"><%= m %></span></button>
-              <% }) %>
-            </div>
-          </details>
-        <% } else { %>
-          <button type="button" class="btn btn-sm text-start lib-cat mb-1" data-cat="<%= c.name %>"><i class="fa-regular fa-folder me-1"></i><%= c.name %> <span class="badge text-bg-light float-end"><%= n %></span></button>
-        <% } %>
-      <% }) %>
-    </div>
-    <% if (isAdmin) { %>
-      <details class="card p-3 mt-3">
-        <summary class="small fw-semibold">Manage categories</summary>
-        <form method="post" action="/forms-library/categories" class="mt-2">
-          <div class="small text-muted mb-1">One category per line. Sub-categories after a colon, separated by commas.</div>
-          <textarea class="form-control form-control-sm" name="categories" rows="8" data-no-ai><%= cats.map((c) => c.name + (c.subs.length ? ': ' + c.subs.join(', ') : '')).join('\n') %></textarea>
-          <button class="btn btn-sm btn-primary mt-2">Save categories</button>
-        </form>
-      </details>
-    <% } %>
-  </aside>
-
-  <section class="col-lg-9">
+  <section class="col-12">
     <ul class="nav nav-pills mb-2 flex-wrap gap-1 small">
       <% [['', 'All'], ['certificate', 'Certificates & clearances'], ['permit', 'Permits'], ['uploaded', 'Uploaded forms'], ['kp', 'KP / Barangay forms']].forEach(([t, label]) => { const n = t ? items.filter((i) => i.type === t).length : items.length; %>
         <li class="nav-item"><button type="button" class="nav-link py-1 lib-type <%= t === '' ? 'active' : '' %>" data-type="<%= t %>"><%= label %> <span class="badge text-bg-light"><%= n %></span></button></li>
