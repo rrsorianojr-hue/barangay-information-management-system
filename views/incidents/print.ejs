@@ -12,10 +12,10 @@
 <h3 class="report-h3">Narrative</h3>
 <div class="report-box"><%= inc.details %></div>
 <% if (inc.resolution) { %><h3 class="report-h3">Resolution / action taken</h3><div class="report-box"><%= inc.resolution %></div><% } %>
-<% if (logs.length) { %>
+<% const keyLogs = (logs || []).filter(l => /record|file|hear|mediat|concil|summon|pangkat|settl|certif|dismiss|reopen|resolv|arbitrat|award|repudiat/i.test(String(l.action || "")) && !/print|remind|sms|email/i.test(String(l.action || ""))); if (keyLogs.length) { %>
   <h3 class="report-h3">Proceedings</h3>
   <table class="report-table"><thead><tr><th>Date</th><th>Action</th><th>Notes</th><th>By</th></tr></thead><tbody>
-    <% logs.forEach(l => { %><tr><td class="text-nowrap"><%= fmtDate(l.created_at, true) %></td><td><%= l.action %></td><td><%= l.note || '' %></td><td><%= l.username %></td></tr><% }) %>
+    <% keyLogs.forEach(l => { %><tr><td class="text-nowrap"><%= fmtDate(l.created_at, true) %></td><td><%= l.action %></td><td><%= l.note || '' %></td><td><%= l.username %></td></tr><% }) %>
   </tbody></table>
 <% } %>
 <div class="report-signs">
