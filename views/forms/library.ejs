@@ -75,7 +75,8 @@
       </div>
       <div class="border rounded bg-light position-relative" style="height:640px">
         <div id="libPrevEmpty" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted small p-4 text-center"><i class="fa-regular fa-file-lines fa-2x mb-2"></i>Click any row on the left to preview the document side-by-side and check its title and layout.</div>
-        <iframe id="libPrevFrame" class="w-100 h-100 border-0 rounded" style="display:none"></iframe>
+        <div id="libPrevState" class="position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-muted small bg-light rounded" style="display:none;z-index:1"><i class="fa-solid fa-spinner fa-spin me-2"></i>Loading preview...</div>
+        <iframe id="libPrevFrame" class="w-100 h-100 border-0 rounded bg-white" style="display:none" title="Document preview"></iframe>
       </div>
     </div>
   </aside>
@@ -144,7 +145,51 @@
     document.getElementById('libRefs').value = refs.join(',');
     return confirm('Move ' + refs.length + ' item(s) to the Recycle bin? You can restore them within 30 days.');
   };
-  document.querySelectorAll('.lib-row').forEach((r)=>{r.style.cursor='pointer';r.addEventListener('click',(e)=>{if(e.target.closest('a,button,input,select,label'))return;document.querySelectorAll('.lib-row').forEach(x=>x.classList.remove('table-active'));r.classList.add('table-active');const links=r.querySelectorAll('a');const openA=links[0],editA=links.length>2?links[1]:null,useA=links[links.length-1];const tds=r.querySelectorAll('td');const idx=tds.length===5?1:0;document.getElementById('libPrevTitle').textContent=tds[idx].innerText.trim();document.getElementById('libPrevKind').textContent=tds[idx+1].innerText.trim();document.getElementById('libPrevOpen').href=openA.getAttribute('href');document.getElementById('libPrevUse').href=useA.getAttribute('href');const ed=document.getElementById('libPrevEdit');if(editA){ed.href=editA.getAttribute('href');ed.style.display='';}else{ed.style.display='none';}document.getElementById('libPrevActions').style.display='flex';document.getElementById('libPrevEmpty').remove();const fr=document.getElementById('libPrevFrame');fr.style.display='block';fr.src=openA.getAttribute('href');});});
+  // Side-by-side preview: click a row to show that form or template on the right (every click, not just the first).
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const frame = $('libPrevFrame'), empty = $('libPrevEmpty'), state = $('libPrevState');
+    if (!frame) return;
+    // Inside the small frame, hide the print toolbar (Back, margins, Save as Word...) so only the document shows.
+    frame.addEventListener('load', () => {
+      if (state) state.style.display = 'none';
+      try {
+        const d = frame.contentDocument;
+        if (d && d.head) { const st = d.createElement('style'); st.textContent = '.no-print,.kp-bar,.print-toolbar{display:none!important}body{background:#fff}'; d.head.appendChild(st); }
+        // Shrink the whole page to the panel's width (like a print preview) instead of squeezing the text.
+        const fit = () => {
+          const docW = Math.max(d.documentElement.scrollWidth, 816);
+          const z = Math.min(1, (frame.clientWidth - 8) / docW);
+          d.documentElement.style.zoom = z.toFixed(3);
+        };
+        if (d && d.documentElement) { d.documentElement.style.zoom = 1; fit(); }
+      } catch (e) { /* not the same site: show as is */ }
+    });
+    function show(row) {
+      document.querySelectorAll('.lib-row').forEach((x) => x.classList.remove('table-active'));
+      row.classList.add('table-active');
+      const links = row.querySelectorAll('a');
+      const openA = links[0], editA = links.length > 2 ? links[1] : null, useA = links[links.length - 1];
+      if (!openA) return;
+      const tds = row.querySelectorAll('td');
+      const idx = tds.length === 5 ? 1 : 0;
+      $('libPrevTitle').textContent = (tds[idx] ? tds[idx].innerText : '').trim() || 'Preview';
+      $('libPrevKind').textContent = (tds[idx + 1] ? tds[idx + 1].innerText : '').trim() || 'Live Document Preview';
+      $('libPrevOpen').href = openA.getAttribute('href');
+      $('libPrevUse').href = useA ? useA.getAttribute('href') : openA.getAttribute('href');
+      const ed = $('libPrevEdit');
+      if (editA) { ed.href = editA.getAttribute('href'); ed.style.display = ''; } else { ed.style.display = 'none'; }
+      $('libPrevActions').style.display = 'flex';
+      if (empty) { empty.classList.remove('d-flex'); empty.style.display = 'none'; }
+      if (state) state.style.display = 'flex';
+      frame.style.display = 'block';
+      frame.src = openA.getAttribute('href');
+    }
+    document.querySelectorAll('.lib-row').forEach((r) => {
+      r.style.cursor = 'pointer';
+      r.addEventListener('click', (e) => { if (!e.target.closest('a,button,input,select,label')) show(r); });
+    });
+  })();
   document.querySelectorAll('.lib-move').forEach((s) => s.addEventListener('change', async () => {
     const [category, subcategory] = s.value.split('|');
     await fetch('/forms-library/move', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ref: s.dataset.ref, category, subcategory }) });
