@@ -85,11 +85,12 @@ router.get('/forms-library', async (req, res) => {
   const items = [];
   for (const t of await db.q('SELECT id, name, category, subcategory, fee, active, layout FROM templates ORDER BY name')) {
     const original = /"original_layout":true/.test(t.layout || '');
+    const isPermit = String(t.category).toLowerCase() === 'permit' || /permit/i.test(t.name || '');
     items.push({
-      kind: original ? 'Word form' : (String(t.category).toLowerCase() === 'permit' ? 'Permit template' : 'Certificate template'),
-      type: original ? 'uploaded' : (String(t.category).toLowerCase() === 'permit' ? 'permit' : 'certificate'),
+      kind: original ? 'Word form' : (isPermit ? 'Permit template' : 'Certificate template'),
+      type: original ? 'uploaded' : (isPermit ? 'permit' : 'certificate'),
       ref: 'template:' + t.id, name: t.name, category: templateCategory(t, cats), subcategory: t.subcategory || '',
-      open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: String(t.category).toLowerCase() === 'permit' ? `/permits/new?template=${t.id}` : `/documents/new?template=${t.id}`,
+      open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: isPermit ? `/permits/new?template=${t.id}` : `/documents/new?template=${t.id}`,
       active: t.active !== false,
     });
   }
