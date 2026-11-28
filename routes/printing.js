@@ -907,7 +907,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   // changed above), so verification shows the same dates as the printed card.
   await ensureDocKind();
   const savedValidDates = [];
-  if(targetRows.length===1){const r0=targetRows[0],ex0=rf.extraOf(r0),hasId=await db.one("SELECT id,control_no,valid_until FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid' AND (valid_until IS NULL OR NULLIF(valid_until,'')::date>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[r0.id]);if(hasId&&(!ex0._id_reissue_allowed||!ex0._id_affidavit_file_id)&&req.query.view!=="1"){u.flash(req,"danger",`Barangay ID (${hasId.control_no}) is already issued/released for ${u.fullName(r0)}. Re-issuing is blocked unless an Affidavit of Loss is recorded.`);return res.redirect("/residents/"+r0.id);}}
+  
   const cards = await Promise.all(targetRows.map(async (r) => {
     const issued = pickedIssued || r.id_issued_on || u.today();
     const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
@@ -923,7 +923,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
         "SELECT id FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND control_no=$2 AND status='valid' LIMIT 1",
         [r.id, card.idCode]
       );
-      if (!existingDoc) {
+      if (!existingDoc) { const prevId=await db.one("SELECT control_no FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid' AND (valid_until IS NULL OR NULLIF(valid_until,'')::date>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[r.id]); const ex0=rf.extraOf(r); if(prevId && (!ex0._id_reissue_allowed || !ex0._id_affidavit_file_id)){ u.flash(req,"danger",`Barangay ID (${prevId.control_no}) is already issued for ${u.fullName(r)}. Re-issuing a new ID requires an Affidavit of Loss.`); return res.redirect("/residents/"+r.id); }
         await db.ins('documents', {
           resident_id: r.id,
           template_id: null,
