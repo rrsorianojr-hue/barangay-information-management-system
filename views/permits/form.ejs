@@ -1,11 +1,11 @@
 <%- include('../partials/head') %>
 <% const ep = locals.p || null; %>
 <div class="page-head"><h1><%= ep ? 'Edit permit' : 'New permit application' %></h1></div>
-<form class="card p-4" method="post" action="<%= ep ? '/permits/' + ep.id : '/permits' %>" style="max-width:760px">
+<div class="row g-3 align-items-start"><div class="col-lg-7"><form class="card p-4" method="post" action="<%= ep ? '/permits/' + ep.id : '/permits' %>">
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label">Permit type *</label>
       <select class="form-select" name="template_id" required>
-        <% templates.forEach(t => { %><option value="<%= t.id %>" <%= ep && ep.template_id === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+        <% templates.forEach(t => { %><option value="<%= t.id %>" <%= (ep ? ep.template_id === t.id : locals.selectedTemplate === t.id) ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
       </select></div>
     <div class="col-md-6"><label class="form-label">Business / project name</label><input class="form-control" name="business_name" value="<%= ep && ep.business_name ? ep.business_name : '' %>"></div>
     <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#resident" placeholder="Type a name"></div>
@@ -15,7 +15,7 @@
         <% residents.forEach(r => { %><option value="<%= r.id %>" <%= ep && ep.resident_id === r.id ? 'selected' : '' %>><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %></option><% }) %>
       </select></div>
     <div class="col-12"><label class="form-label">Applicant name <span class="text-muted">(if not registered)</span></label><input class="form-control" name="applicant_name" value="<%= ep ? ep.applicant_name : '' %>"></div>
-    <div class="col-12"><label class="form-label">Location / address</label><input class="form-control" name="address" value="<%= ep && ep.address ? ep.address : '' %>"></div>
+    <div class="col-12"><label class="form-label">Business / Property / Event Location &amp; Sitio <span class="text-muted small">(separate from applicant home address)</span></label><input class="form-control" name="address" value="<%= ep && ep.address ? ep.address : '' %>"></div>
     <div class="col-12"><label class="form-label">Details</label><textarea class="form-control" name="details" rows="3"><%= ep && ep.details ? ep.details : '' %></textarea></div>
     <% if (ep) { %>
     <div class="col-md-4"><label class="form-label">Fee (PHP)</label><input class="form-control" type="number" step="0.01" name="fee" value="<%= Number(ep.fee || 0).toFixed(2) %>"></div>
@@ -24,5 +24,5 @@
     <% } %>
   </div>
   <div class="mt-4"><button class="btn btn-primary"><%= ep ? 'Save changes' : 'Save application' %></button> <a class="btn btn-link" href="<%= ep ? '/permits/' + ep.id : '/permits' %>">Cancel</a></div>
-</form>
+</form></div><aside class="col-lg-5"><div class="card p-3 sticky-top" style="top:1rem"><div class="d-flex justify-content-between align-items-center mb-2"><strong id="pmtPrevTitle">Live Permit Preview</strong><span class="badge text-bg-light border">Exact Title &amp; Layout</span></div><div class="border rounded bg-light" style="height:580px"><iframe id="pmtPrevFrame" class="w-100 h-100 border-0 rounded"></iframe></div></div></aside></div><script>(function(){const s=document.querySelector('[name=template_id]'),r=document.getElementById('resident'),an=document.querySelector('[name=applicant_name]'),bn=document.querySelector('[name=business_name]'),ad=document.querySelector('[name=address]'),dt=document.querySelector('[name=details]'),fr=document.getElementById('pmtPrevFrame');const up=()=>{if(!s||!s.selectedOptions[0])return;document.getElementById('pmtPrevTitle').textContent=s.selectedOptions[0].textContent.split(' (PHP')[0];fr.src=`/templates/${s.value}/preview?resident=${encodeURIComponent(r.value)}&applicant_name=${encodeURIComponent(an.value)}&business_name=${encodeURIComponent(bn.value)}&business_address=${encodeURIComponent(ad.value)}&purpose=${encodeURIComponent(dt.value)}`;};[s,r].forEach(el=>el?.addEventListener('change',up));[an,bn,ad,dt].forEach(el=>el?.addEventListener('input',up));up();})();</script>
 <%- include('../partials/foot') %>

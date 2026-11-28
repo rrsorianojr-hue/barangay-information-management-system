@@ -288,11 +288,14 @@ router.get('/templates/:id/preview', async (req, res, next) => {
 });
 
 async function renderTemplateSample(req, res, t, back) {
-  const sample = { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
-  const isPermit = String(t.category || '').toLowerCase() === 'permit';
+  const q = req.query || {};
+  const picked = u.toInt(q.resident) ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(q.resident)]) : null;
+  const sample = picked || { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
+  const isPermit = String(t.category || '').toLowerCase() === 'permit' || /permit/i.test(t.name || '');
+  const appName = picked ? u.fullName(picked) : (u.clean(q.applicant_name) || 'Juan S. Dela Cruz');
   const body = isPermit
-    ? await docs.permitBody({ applicant_name: 'Juan S. Dela Cruz', business_name: 'Dela Cruz Sari-sari Store', address: '123 Rizal Street', details: 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
-    : await docs.buildBody(t, sample, { purpose: 'employment', control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000' });
+    ? await docs.permitBody({ applicant_name: appName, business_name: u.clean(q.business_name) || 'Dela Cruz Sari-sari Store', address: u.clean(q.business_address) || '123 Rizal Street', details: u.clean(q.purpose) || 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)
+    : await docs.buildBody(t, sample, { purpose: u.clean(q.purpose) || 'official and legal transactions', business_name: u.clean(q.business_name), business_address: u.clean(q.business_address), control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000' });
   await renderPrint(req, res, {
     template: t, title: t.name, body, back,
     values: { control_no: 'SAMPLE-00000', or_no: '0000000', ctc_no: 'CTC-0000', amount: t.fee, date: u.fmtDate(u.today()) },
@@ -423,7 +426,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
     residents: await residentOptions(),
     templates: (await db.q("SELECT * FROM templates WHERE active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay') ORDER BY name")).map((t) => {
       const l = docs.layoutOf(t);
-      return { id: t.id, name: t.name, fee: t.fee, validity: require('../lib/validity').templateValidity(t), options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
+      return { id: t.id, name: t.name, category: t.category || '', fee: t.fee, validity: require('../lib/validity').templateValidity(t), options: docs.documentOptionsFromForm({ ...l, show_photo: l.show_photo ? 1 : '', show_thumbmark: l.show_thumbmark ? 1 : '', show_applicant_signature: l.show_applicant_signature ? 1 : '' }) };
     }),
     selected: u.toInt(req.query.resident),
     selectedTemplate: u.toInt(req.query.template), showDupConfirm: req.query.dup === "1",
@@ -446,7 +449,7 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
   }
   const dup=await db.one("SELECT control_no,issued_at,stage FROM documents WHERE resident_id=$1 AND (template_id=$2 OR lower(template_name)=lower($3)) AND status='valid' AND (valid_until IS NULL OR (CASE WHEN valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN valid_until::date ELSE NULL END) >= CURRENT_DATE) ORDER BY id DESC LIMIT 1",[resident.id,template.id,template.name]);if(dup&&!b.confirm_duplicate){u.flash(req,"warning",`${u.fullName(resident)} already has a ${dup.stage==="released"?"released":"valid"} ${template.name} (${dup.control_no}, issued ${u.fmtDate(dup.issued_at)}). Tick "Confirm re-issuance" to issue another copy.`);return res.redirect(`/documents/new?resident=${resident.id}&template=${template.id}&dup=1`);}
   const cleanPurp = await require("../lib/ai").cleanPurposeGrammar(u.clean(b.purpose));
-  const doc = await docs.issueDocument(req, { resident, template, purpose: cleanPurp, or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
+  const doc = await docs.issueDocument(req, { resident, template, purpose: cleanPurp, or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), business_name: u.clean(b.business_name), business_address: u.clean(b.business_address), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
   await u.audit(req,"issued document","resident",resident.id,`${template.name} (${doc.control_no}) — ${cleanPurp}`);
   res.redirect(`/documents/${doc.id}/print`);
 });

@@ -1,6 +1,6 @@
 <%- include('../partials/head') %>
 <div class="page-head"><h1>Issue document</h1></div>
-<form class="card p-4" method="post" action="/documents" style="max-width:860px">
+<div class="row g-3 align-items-start"><div class="col-lg-7"><form class="card p-4" id="docIssueForm" method="post" action="/documents">
   <div class="row g-3">
     <div class="col-md-4"><label class="form-label">Find resident</label><input class="form-control" data-filter="#resident" placeholder="Type a name"></div>
     <div class="col-md-8"><label class="form-label">Resident *</label>
@@ -10,8 +10,10 @@
       </select></div>
     <div class="col-md-6"><label class="form-label">Document *</label>
       <select class="form-select" name="template_id" required data-layout-source>
-        <% templates.forEach(t => { %><option value="<%= t.id %>" data-options="<%= JSON.stringify(t.options) %>" data-validity="<%= JSON.stringify(t.validity) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
+        <% templates.forEach(t => { %><option value="<%= t.id %>" data-cat="<%= t.category %>" data-name="<%= t.name %>" data-options="<%= JSON.stringify(t.options) %>" data-validity="<%= JSON.stringify(t.validity) %>" <%= locals.selectedTemplate === t.id ? 'selected' : '' %>><%= t.name %> (PHP <%= Number(t.fee).toFixed(2) %>)</option><% }) %>
       </select></div>
+    <div class="col-md-6" id="bizNameWrap" style="display:none"><label class="form-label">Business / Establishment Name</label><input class="form-control" name="business_name" placeholder="e.g. Dela Cruz Sari-sari Store"></div>
+    <div class="col-md-6" id="bizAddrWrap" style="display:none"><label class="form-label">Business / Property Address &amp; Sitio <span class="text-muted small">(if different from residential)</span></label><input class="form-control" name="business_address" placeholder="Street / Sitio"></div>
     <div class="col-md-6"><label class="form-label">Purpose *</label><input class="form-control" name="purpose" placeholder="e.g. employment, scholarship" required></div>
     <div class="col-md-6"><label class="form-label">O.R. number</label><input class="form-control" name="or_no"></div>
     <div class="col-md-6"><label class="form-label">CTC (cedula) number</label><input class="form-control" name="ctc_no"></div>
@@ -30,7 +32,7 @@
     <%- include('../partials/doc-options', { layout: templates[0] ? templates[0].options : {}, choices }) %>
   </details>
   <div class="mt-4"><button class="btn btn-primary"><i class="fa-solid fa-file-circle-check me-1"></i>Generate document</button> <a class="btn btn-link" href="/documents">Cancel</a></div>
-</form>
+</form></div><aside class="col-lg-5"><div class="card p-3 sticky-top" style="top:1rem"><div class="d-flex justify-content-between align-items-center mb-2"><strong id="docPrevTitle">Live Document Preview</strong><span class="badge text-bg-light border">Exact Title &amp; Layout</span></div><div class="border rounded bg-light" style="height:620px"><iframe id="docPrevFrame" class="w-100 h-100 border-0 rounded"></iframe></div></div></aside></div>
 <script>
 // "Valid until" follows the chosen document's validity period (counted from today); it can be changed.
 (function () {
@@ -60,8 +62,11 @@
     input.disabled = none.checked;
   };
   none.addEventListener('change', () => { input.disabled = none.checked; });
-  sel.addEventListener('change', apply);
-  apply();
+  const syncPrev=()=>{const o=sel.selectedOptions[0];if(!o)return;const nm=o.dataset.name||'',cat=o.dataset.cat||'';const isBiz=/business|property|lot|land|house|objection/i.test(nm+' '+cat);document.getElementById('bizNameWrap').style.display=/business/i.test(nm+' '+cat)?'':'none';document.getElementById('bizAddrWrap').style.display=isBiz?'':'none';document.getElementById('docPrevTitle').textContent=nm||'Live Preview';const rid=document.getElementById('resident').value,purp=document.querySelector('[name=purpose]').value,ba=document.querySelector('[name=business_address]').value,bn=document.querySelector('[name=business_name]').value;document.getElementById('docPrevFrame').src=`/templates/${o.value}/preview?resident=${encodeURIComponent(rid)}&purpose=${encodeURIComponent(purp)}&business_address=${encodeURIComponent(ba)}&business_name=${encodeURIComponent(bn)}`;};
+  ['resident'].forEach(id=>document.getElementById(id)?.addEventListener('change',syncPrev));
+  ['purpose','business_address','business_name'].forEach(n=>document.querySelector(`[name=${n}]`)?.addEventListener('input',syncPrev));
+  sel.addEventListener('change',()=>{apply();syncPrev();});
+  apply();syncPrev();
 })();
 </script>
 <%- include('../partials/foot') %>
