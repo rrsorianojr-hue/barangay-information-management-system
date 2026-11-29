@@ -528,6 +528,7 @@
           ${lhHtml}
           <div style="text-align:right;font-family:Arial,sans-serif;font-size:9.5pt;">Control No.: <strong>${esc(generatedCtrlNo)}</strong></div>
           <div class="doc-title">${esc(tpl.title || tpl.name)}</div>
+          <p style="font-weight:bold;text-align:center;">OFFLINE DRAFT — Obtain the official certificate after synchronization.</p>
           <div class="doc-body">${filledBody}</div>
           <div class="sig-grid">
             <div class="sig-box" style="text-align:left;font-size:10pt;">
@@ -550,12 +551,10 @@
       // Log issued certificate into outbox so it syncs to server documents table when back online
       await this.enqueue('document_log', `Cert: ${tpl.name} — ${fullNameStr}`, {
         resident_id: typeof resident.id === 'number' ? resident.id : null,
-        resident_name: fullNameStr,
+        template_id: typeof tpl.id === 'number' ? tpl.id : null,
         doc_type: tpl.name,
         purpose: purpose || 'General Purpose',
-        control_no: generatedCtrlNo,
         or_no: orNo || '',
-        fee: fee != null ? fee : (tpl.fee || 0),
       });
 
       const win = window.open('', '_blank');

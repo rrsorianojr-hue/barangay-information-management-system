@@ -185,39 +185,50 @@ router.post('/register', async (req, res) => {
     ? `${consentTag} — POSSIBLE MATCH with existing Record #${existingMatch.id} (${u.fullName(existingMatch)}). Staff verification/merge required.`
     : consentTag;
 
-  const resident = await db.ins('residents', {
-    first_name: firstName,
-    middle_name: middleName,
-    last_name: lastName,
-    suffix,
-    birthdate,
-    sex: u.clean(b.sex),
-    civil_status: u.clean(b.civil_status),
-    citizenship: 'Filipino',
-    phone: u.clean(b.phone),
-    address: u.clean(b.address) || `Sitio ${sitioRow.name}`,
-    sitio_id: sitioRow.id,
-    status: 'pending',
-    remarks,
-  });
+  const passwordHash = await bcrypt.hash(password, 10);
+  let user;
+  try {
+    user = await db.transaction(async () => {
+      const resident = await db.ins('residents', {
+        first_name: firstName,
+        middle_name: middleName,
+        last_name: lastName,
+        suffix,
+        birthdate,
+        sex: u.clean(b.sex),
+        civil_status: u.clean(b.civil_status),
+        citizenship: 'Filipino',
+        phone: u.clean(b.phone),
+        address: u.clean(b.address) || `Sitio ${sitioRow.name}`,
+        sitio_id: sitioRow.id,
+        status: 'pending',
+        remarks,
+      });
 
-  const user = await db.ins('users', {
-    username,
-    password_hash: bcrypt.hashSync(password, 10),
-    full_name: u.fullName(resident),
-    role: 'resident',
-    resident_id: resident.id,
-  });
+      const user = await db.ins('users', {
+        username,
+        password_hash: passwordHash,
+        full_name: u.fullName(resident),
+        role: 'resident',
+        resident_id: resident.id,
+      });
 
-  await db.ins('audit_log', {
-    username,
-    action: 'registered',
-    entity: 'resident',
-    entity_id: resident.id,
-    detail: existingMatch
-      ? `${u.fullName(resident)} [Sitio ${sitioRow.name}] (possible match with #${existingMatch.id})`
-      : `${u.fullName(resident)} [Sitio ${sitioRow.name}]`,
-  });
+      await db.ins('audit_log', {
+        username,
+        action: 'registered',
+        entity: 'resident',
+        entity_id: resident.id,
+        detail: existingMatch
+          ? `${u.fullName(resident)} [Sitio ${sitioRow.name}] (possible match with #${existingMatch.id})`
+          : `${u.fullName(resident)} [Sitio ${sitioRow.name}]`,
+      });
+      return user;
+    });
+  } catch (error) {
+    if (error.code !== '23505' || error.constraint !== 'users_username_key') throw error;
+    u.flash(req, 'danger', 'That username is unavailable. Choose another username.');
+    return res.redirect('/register');
+  }
 
   await sessions.start(req, user);
   if (existingMatch) {
