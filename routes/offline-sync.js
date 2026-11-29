@@ -182,6 +182,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
   try {
     const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
     if (!items.length) return res.json({ ok: true, results: [] });
+    if (items.length > 25) return res.status(413).json({ ok: false, error: 'Sync at most 25 records per request.' });
 
     const stg = await u.getSettings();
     const orgCats = require('../lib/stats').orgCategories(stg.org_categories);

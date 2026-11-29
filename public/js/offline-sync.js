@@ -766,45 +766,48 @@
       let failed = 0;
 
       try {
-        const res = await fetch('/api/offline/sync', {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({ items: outbox }),
-        });
+        let changedRecords = false;
+        for (let start = 0; start < outbox.length; start += 25) {
+          const batch = outbox.slice(start, start + 25);
+          const res = await fetch('/api/offline/sync', {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ items: batch }),
+          });
 
-        const contentType = res.headers.get('content-type') || '';
-        if (res.status === 401 || res.status === 403 || res.redirected || !contentType.includes('application/json')) {
-          throw new Error('Session expired. Please sign in again while online to sync your queued records.');
-        }
-
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || 'Sync failed.');
-        }
-
-        for (const r of (data.results || [])) {
-          if (r.ok) {
-            await idbDelete('outbox', r.client_uuid);
-            synced++;
-          } else {
-            const orig = outbox.find((x) => x.client_uuid === r.client_uuid);
-            if (orig) {
-              orig.status = 'error';
-              orig.error = r.error || 'Server rejected record';
-              await idbPut('outbox', orig);
-            }
-            failed++;
+          const contentType = res.headers.get('content-type') || '';
+          if (res.status === 401 || res.status === 403 || res.redirected || !contentType.includes('application/json')) {
+            throw new Error('Session expired. Please sign in again while online to sync your queued records.');
           }
-        }
 
-        // Attendance scans don't change residents, so skip the full re-download for them (keeps scanning fast).
-        const changedRecords = outbox.some((x) => x.type !== 'attendance' && (data.results || []).some((r) => r.ok && r.client_uuid === x.client_uuid));
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'Sync failed.');
+          }
+
+          for (const r of (data.results || [])) {
+            if (r.ok) {
+              await idbDelete('outbox', r.client_uuid);
+              synced++;
+              if (batch.find((item) => item.client_uuid === r.client_uuid)?.type !== 'attendance') changedRecords = true;
+            } else {
+              const orig = batch.find((x) => x.client_uuid === r.client_uuid);
+              if (orig) {
+                orig.status = 'error';
+                orig.error = r.error || 'Server rejected record';
+                await idbPut('outbox', orig);
+              }
+              failed++;
+            }
+          }
+
+        }
         if (synced > 0 && changedRecords) {
           await this.downloadResources().catch(() => {});
         }

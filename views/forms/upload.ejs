@@ -46,7 +46,7 @@
   // PDF: each page becomes a picture; text lines of underscores become blanks (with the label beside them).
   async function readPdf(file) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
     const pages = []; const dims = []; const blanks = [];
     for (let n = 1; n <= Math.min(pdf.numPages, 10); n++) {
       say(`Reading page ${n} of ${pdf.numPages}...`);
