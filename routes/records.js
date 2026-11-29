@@ -2167,72 +2167,93 @@ router.post('/residents/:id/merge', async (req, res, next) => {
   if (!u.canEditModule(req.user, 'residents')) return denyModule(req, res, '/residents/' + req.params.id);
   const targetId = u.toInt(req.params.id);
   const sourceId = u.toInt(req.body.source_id);
-  const target = await db.one('SELECT * FROM residents WHERE id=$1', [targetId]);
-  const source = await db.one('SELECT * FROM residents WHERE id=$1', [sourceId]);
-  if (!target || !source || targetId === sourceId) return next();
+  const result = await db.transaction(async () => {
+    const rows = await db.q('SELECT * FROM residents WHERE id IN ($1, $2) ORDER BY id FOR UPDATE', [targetId, sourceId]);
+    const target = rows.find((row) => row.id === targetId);
+    const source = rows.find((row) => row.id === sourceId);
+    if (!target || !source || targetId === sourceId) return { missing: true };
 
-  const sameSitio = Number(target.sitio_id) === Number(source.sitio_id);
-  if (req.user.role !== 'admin') {
-    if (!sameSitio || !u.canEditSitio(req.user, target.sitio_id)) {
-      u.flash(req, 'danger', 'Cross-sitio duplicate records can only be merged or deleted by an Administrator.');
-      return res.redirect('/residents/' + targetId);
+    const sameSitio = Number(target.sitio_id) === Number(source.sitio_id);
+    if (req.user.role !== 'admin') {
+      if (!sameSitio || !u.canEditSitio(req.user, target.sitio_id)) {
+        return { error: 'Cross-sitio duplicate records can only be merged or deleted by an Administrator.' };
+      }
     }
-  }
 
-  const targetAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [targetId]);
-  const sourceAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [sourceId]);
-  if (targetAcc && sourceAcc) {
-    u.flash(req, 'danger', 'Both records already have separate online user accounts. Disable or delete one user account first before merging.');
-    return res.redirect('/residents/' + targetId);
-  }
+    const targetAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [targetId]);
+    const sourceAcc = await db.one("SELECT id FROM users WHERE resident_id=$1 AND role='resident'", [sourceId]);
+    if (targetAcc && sourceAcc) {
+      return { error: 'Both records already have separate online user accounts. Disable or delete one user account first before merging.' };
+    }
 
-  const targetExtra = rf.extraOf(target);
-  const sourceExtra = rf.extraOf(source);
-  const mergedExtra = { ...sourceExtra, ...targetExtra };
-  if (targetExtra._is_osy || sourceExtra._is_osy) mergedExtra._is_osy = true;
+    const targetExtra = rf.extraOf(target);
+    const sourceExtra = rf.extraOf(source);
+    const mergedExtra = { ...sourceExtra, ...targetExtra };
+    if (targetExtra._is_osy || sourceExtra._is_osy) mergedExtra._is_osy = true;
 
-  const patch = {
-    middle_name: target.middle_name || source.middle_name,
-    suffix: target.suffix || source.suffix,
-    birthdate: target.birthdate || source.birthdate,
-    sex: target.sex || source.sex,
-    civil_status: target.civil_status || source.civil_status,
-    occupation: target.occupation || source.occupation,
-    phone: target.phone || source.phone,
-    email: target.email || source.email,
-    address: target.address || source.address,
-    sitio_id: target.sitio_id || source.sitio_id,
-    household_id: target.household_id || source.household_id,
-    family_id: target.family_id || source.family_id,
-    relation_to_head: target.relation_to_head || source.relation_to_head,
-    voter: target.voter || source.voter,
-    is_pwd: target.is_pwd || source.is_pwd,
-    is_4ps: target.is_4ps || source.is_4ps,
-    photo_id: target.photo_id || source.photo_id,
-    extra: JSON.stringify(mergedExtra),
-    status: target.status === 'pending' && source.status === 'active' ? 'active' : target.status,
-    remarks: [target.remarks, source.remarks].filter(Boolean).join(' | ').replace(/Self-registered online — POSSIBLE MATCH.*?\./g, '').trim() || null,
-    updated_at: new Date(),
-  };
+    const patch = {
+      middle_name: target.middle_name || source.middle_name,
+      suffix: target.suffix || source.suffix,
+      birthdate: target.birthdate || source.birthdate,
+      sex: target.sex || source.sex,
+      civil_status: target.civil_status || source.civil_status,
+      occupation: target.occupation || source.occupation,
+      phone: target.phone || source.phone,
+      email: target.email || source.email,
+      address: target.address || source.address,
+      sitio_id: target.sitio_id || source.sitio_id,
+      household_id: target.household_id || source.household_id,
+      family_id: target.family_id || source.family_id,
+      relation_to_head: target.relation_to_head || source.relation_to_head,
+      voter: target.voter || source.voter,
+      is_pwd: target.is_pwd || source.is_pwd,
+      is_4ps: target.is_4ps || source.is_4ps,
+      photo_id: target.photo_id || source.photo_id,
+      extra: JSON.stringify(mergedExtra),
+      status: target.status === 'pending' && source.status === 'active' ? 'active' : target.status,
+      remarks: [target.remarks, source.remarks].filter(Boolean).join(' | ').replace(/Self-registered online — POSSIBLE MATCH.*?\./g, '').trim() || null,
+      updated_at: new Date(),
+    };
 
-  await db.upd('residents', targetId, patch);
+    await db.upd('residents', targetId, patch);
 
-  await db.q('UPDATE documents SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
-  await db.q('UPDATE requests SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
-  await db.q('UPDATE permits SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
-  await db.q('UPDATE incidents SET respondent_resident_id=$1 WHERE respondent_resident_id=$2', [targetId, sourceId]);
-  await db.q('UPDATE households SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
-  await db.q('UPDATE families SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE documents SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE requests SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE permits SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE incidents SET respondent_resident_id=$1 WHERE respondent_resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE households SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE families SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
 
-  if (sourceAcc) {
-    await db.q("UPDATE users SET resident_id=$1, full_name=$2 WHERE id=$3", [targetId, u.fullName({ ...target, ...patch }), sourceAcc.id]);
-    await u.notifyResident(targetId, 'Your online account has been verified and merged with your official barangay resident record.');
-  }
+    if (sourceAcc) {
+      await db.q("UPDATE users SET resident_id=$1, full_name=$2 WHERE id=$3", [targetId, u.fullName({ ...target, ...patch }), sourceAcc.id]);
+      await u.notifyResident(targetId, 'Your online account has been verified and merged with your official barangay resident record.');
+    }
 
-  await db.q('DELETE FROM residents WHERE id=$1', [sourceId]);
-  await householdsLib.removeEmpty(source.household_id);
-  await u.audit(req, 'merged', 'resident', targetId, `Merged duplicate Record #${sourceId} (${u.fullName(source)}) into #${targetId}`);
-  u.flash(req, 'success', `Merged duplicate Record #${sourceId} into ${u.fullName(target)}.`);
+    await db.q('UPDATE incidents SET complainant_resident_id=$1 WHERE complainant_resident_id=$2', [targetId, sourceId]);
+    await db.q(`
+      DELETE FROM event_attendance a USING event_attendance b
+      WHERE a.event_id=b.event_id AND a.resident_id IN ($1, $2) AND b.resident_id IN ($1, $2)
+        AND a.resident_id<>b.resident_id
+        AND (coalesce(a.scanned_at, 'infinity'::timestamptz), a.id)
+          > (coalesce(b.scanned_at, 'infinity'::timestamptz), b.id)`, [targetId, sourceId]);
+    const residentLinks = ['event_attendance', 'kp_people', 'health_cases', 'inbox_messages', 'disaster_evacuations', 'call_logs', 'call_queue', 'sms_queue'];
+    for (const table of residentLinks) {
+      await db.q(`UPDATE ${table} SET resident_id=$1 WHERE resident_id=$2`, [targetId, sourceId]);
+    }
+    await db.q(`
+      DELETE FROM birthday_greetings_log source USING birthday_greetings_log target
+      WHERE source.resident_id=$2 AND target.resident_id=$1 AND source.greet_year=target.greet_year`, [targetId, sourceId]);
+    await db.q('UPDATE birthday_greetings_log SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
+    await db.q('UPDATE residents SET duplicate_of_id=CASE WHEN id=$1 THEN NULL ELSE $1 END WHERE duplicate_of_id=$2', [targetId, sourceId]);
+    await db.q("UPDATE offline_sync_receipts SET server_id=$1 WHERE server_id=$2 AND entity_type IN ('resident_create', 'resident_update')", [targetId, sourceId]);
+    await db.q('DELETE FROM residents WHERE id=$1', [sourceId]);
+    await householdsLib.removeEmpty(source.household_id);
+    await u.audit(req, 'merged', 'resident', targetId, `Merged duplicate Record #${sourceId} (${u.fullName(source)}) into #${targetId}`);
+    return { name: u.fullName(target) };
+  });
+  if (result.missing) return next();
+  if (result.error) u.flash(req, 'danger', result.error);
+  else u.flash(req, 'success', `Merged duplicate Record #${sourceId} into ${result.name}.`);
   res.redirect('/residents/' + targetId);
 });
 

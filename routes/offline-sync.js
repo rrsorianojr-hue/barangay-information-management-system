@@ -447,27 +447,29 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
 
         } else if (type === 'document_log') {
           if (!req.user || req.user.role !== 'admin') throw new Error('Only administrators can issue and sync offline certificates.');
-          const docType = u.clean(payload.doc_type) || 'Barangay Certificate (Offline)';
-          const row = await db.ins('documents', {
-            resident_id: u.toInt(payload.resident_id) || null,
-            template_name: docType,
-            doc_kind: 'certificate',
-            purpose: await require('../lib/ai').cleanPurposeGrammar(u.clean(payload.purpose)),
-            control_no: u.clean(payload.control_no),
-            or_no: u.clean(payload.or_no),
-            amount: parseFloat(payload.fee) || 0,
-            status: 'valid',
-            stage: 'released',
-            stage_at: new Date(),
-            issued_by: req.user.id,
-          });
+          const docs = require('../lib/docs');
+          const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active' FOR UPDATE", [u.toInt(payload.resident_id)]);
+          const identifier = u.toInt(payload.template_id);
+          const template = await db.one(`
+            SELECT * FROM templates WHERE coalesce(active,true)
+              AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay')
+              AND (CASE WHEN $1::int IS NOT NULL THEN id=$1 ELSE lower(name)=lower($2) END)`,
+          [identifier, u.clean(payload.doc_type)]);
+          const purpose = u.clean(payload.purpose);
+          if (!resident || !template || !purpose) throw new Error('An active resident, certificate template and purpose are required.');
+          if ((await docs.unsettledCases(resident.id)).length) throw new Error('Review the resident’s unsettled cases before issuing online.');
+          const duplicate = await db.one(`
+            SELECT id FROM documents WHERE resident_id=$1 AND template_id=$2 AND status='valid'
+              AND (valid_until IS NULL OR valid_until >= $3) LIMIT 1`, [resident.id, template.id, u.today()]);
+          if (duplicate) throw new Error('An existing certificate must be reviewed before reissuing online.');
+          const row = await docs.issueDocument(req, { resident, template, purpose, or_no: u.clean(payload.or_no) });
           await db.ins('offline_sync_receipts', {
             client_uuid: uuid,
             entity_type: type,
             server_id: row.id,
             username: req.user.username,
           });
-          await u.audit(req, 'synced offline certificate', 'document', row.id, `${docType} — ${payload.resident_name}`);
+          await u.audit(req, 'synced offline certificate', 'document', row.id, `${template.name} — ${u.fullName(resident)}`);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === "evacuation_checkin") {
@@ -489,7 +491,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         }
       };
       try {
-        if (['resident_create', 'resident_update', 'household_create', 'incident_create', 'evacuation_checkin'].includes(type)) {
+        if (['resident_create', 'resident_update', 'household_create', 'incident_create', 'evacuation_checkin', 'document_log'].includes(type)) {
           await db.transaction(applyItem);
         } else {
           await applyItem();

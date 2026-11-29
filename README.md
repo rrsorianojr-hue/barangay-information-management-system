@@ -128,3 +128,10 @@ I hope this initiative will contribute to a more organized, efficient, and respo
 ## License
 
 This project is licensed under the **MIT License**.
+
+
+### Database upgrade and recovery
+
+Startup applies numbered migrations and seeds in a transaction. Production PostgreSQL serializes initialization across instances. Before deploying an upgrade, prove backup restoration and run the release against a staging copy with synthetic records. Migration 002 rejects existing duplicate normalized resident IDs, non-ID certificate control numbers or permit numbers. Reconcile those records with the issuing office before rollout. This migration preserves existing records and identifiers.
+
+Certificates printed without a connection are marked as drafts. The server generates the official control number, content and validity at sync. Pending offline items that fail validation require staff review. External SMS and email delivery still depends on provider and queue retry behavior.

@@ -9,11 +9,6 @@ const useSecureCookie = process.env.NODE_ENV === 'production' || process.env.HTT
 
 async function main() {
   await db.init();
-  await db.transaction(async () => {
-    const marker = await db.one("INSERT INTO settings (key, value) VALUES ('_resident_ids_v3','1') ON CONFLICT (key) DO NOTHING RETURNING key");
-    if (!marker) return;
-    await require('./lib/numbering').renumberAll();
-  });
   const app = express();
 
   app.set('trust proxy', 1);

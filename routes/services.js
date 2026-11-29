@@ -13,15 +13,6 @@ const { placeholders } = require('../lib/defaults');
 const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
 router.use((req, res, next) => { res.locals.choices = choices; next(); });
 
-let docKindReady = false;
-async function ensureDocKind() {
-  if (docKindReady) return;
-  try {
-    await db.q("ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_kind TEXT DEFAULT 'certificate'");
-    docKindReady = true;
-  } catch (e) { /* ignore if already exists */ }
-}
-
 const templateFileUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
@@ -362,7 +353,6 @@ const PERMIT_STATUSES = ['pending', 'approved', 'rejected', 'expired', 'revoked'
 const DOC_TABS = ['certs', 'permits', 'ids', 'others'];
 
 router.get('/documents', async (req, res) => {
-  await ensureDocKind();
   const tab = DOC_TABS.includes(req.query.tab) ? req.query.tab : 'certs';
   const search = String(req.query.q || '').trim();
   const pstatus = PERMIT_STATUSES.includes(req.query.pstatus) ? req.query.pstatus : '';
@@ -434,7 +424,6 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
 });
 
 router.post('/documents', requireServicesEdit, async (req, res) => {
-  await ensureDocKind();
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay')", [u.toInt(b.template_id)]);
@@ -449,7 +438,7 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
   }
   const dup=await db.one("SELECT control_no,issued_at,stage FROM documents WHERE resident_id=$1 AND (template_id=$2 OR lower(template_name)=lower($3)) AND status='valid' AND (valid_until IS NULL OR (CASE WHEN valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN valid_until::date ELSE NULL END) >= CURRENT_DATE) ORDER BY id DESC LIMIT 1",[resident.id,template.id,template.name]);if(dup&&!b.confirm_duplicate){u.flash(req,"warning",`${u.fullName(resident)} already has a ${dup.stage==="released"?"released":"valid"} ${template.name} (${dup.control_no}, issued ${u.fmtDate(dup.issued_at)}). Tick "Confirm re-issuance" to issue another copy.`);return res.redirect(`/documents/new?resident=${resident.id}&template=${template.id}&dup=1`);}
   const cleanPurp = await require("../lib/ai").cleanPurposeGrammar(u.clean(b.purpose));
-  const doc = await docs.issueDocument(req, { resident, template, purpose: cleanPurp, or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), business_name: u.clean(b.business_name), business_address: u.clean(b.business_address), layout: docs.documentOptionsFromForm(b), valid_until: b.no_expiry ? null : b.valid_until });
+  const doc = await docs.issueDocument(req, { resident, template, purpose: cleanPurp, or_no: u.clean(b.or_no), ctc_no: u.clean(b.ctc_no), business_name: u.clean(b.business_name), business_address: u.clean(b.business_address), layout: docs.documentOptionsFromForm(b), valid_until: b.valid_until, noExpiry: Boolean(b.no_expiry) });
   await u.audit(req,"issued document","resident",resident.id,`${template.name} (${doc.control_no}) — ${cleanPurp}`);
   res.redirect(`/documents/${doc.id}/print`);
 });
@@ -463,13 +452,27 @@ function docTabFor(d) {
 }
 
 // Revoke / cancel an issued document (the verification page then shows it is no longer valid), or undo it.
-router.post("/documents/:id/renew", requireServicesEdit, async (req, res, next) => {
-  const o = await db.one("SELECT * FROM documents WHERE id=$1", [u.toInt(req.params.id)]); if (!o) return next();
-  const tpl = o.template_id ? await db.one("SELECT * FROM templates WHERE id=$1", [o.template_id]) : null;
-  const cn = await docs.nextControlNo();
-  const vu = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
-  const d = await db.ins("documents", { control_no: cn, template_id: o.template_id, template_name: o.template_name, resident_id: o.resident_id, purpose: o.purpose, amount: o.amount || 0, body: o.body, valid_until: vu, status: "valid", issued_by: req.user.id });
-  u.flash(req, "success", "Renewed with control # " + cn); res.redirect("/documents/" + d.id + "/print");
+router.post('/documents/:id/renew', requireServicesEdit, async (req, res) => {
+  const renewed = await db.transaction(async () => {
+    const previous = await db.one('SELECT * FROM documents WHERE id=$1 FOR UPDATE', [u.toInt(req.params.id)]);
+    if (!previous || previous.doc_kind === 'barangay_id') return null;
+    const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [previous.resident_id]);
+    const template = await db.one('SELECT * FROM templates WHERE id=$1 AND coalesce(active,true)', [previous.template_id]);
+    if (!resident || !template) return null;
+    const doc = await docs.issueDocument(req, {
+      resident, template, purpose: previous.purpose, or_no: u.clean(req.body.or_no),
+      ctc_no: u.clean(req.body.ctc_no), valid_until: u.clean(req.body.valid_until),
+      renewsDocumentId: previous.id,
+    });
+    await u.audit(req, 'renewed', 'document', doc.id, `Renewed document #${previous.id}`);
+    return doc;
+  });
+  if (!renewed) {
+    u.flash(req, 'danger', 'Renewal requires an active resident and the original active certificate template.');
+    return res.redirect('/documents');
+  }
+  u.flash(req, 'success', 'Renewed with control # ' + renewed.control_no);
+  return res.redirect('/documents/' + renewed.id + '/print');
 });
 router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
@@ -628,134 +631,146 @@ router.get('/requests', async (req, res) => {
 // Tell the resident how their request is going (received, being prepared, waiting for signature, needs more
 // information, ready for pickup, released). Shown in their portal and sent by text / email.
 router.post('/requests/:id/stage', requireServicesEdit, async (req, res, next) => {
-  const stages = require('../lib/stages');
-  const id = u.toInt(req.params.id);
-  const r = await db.one("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS doc_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.id=$1", [id]);
-  if (!r) return next();
-  const stage = req.body.stage;
-  if (!stages.valid(stage)) { u.flash(req, 'danger', 'Choose the status to send.'); return res.redirect('/requests?status=' + r.status); }
-  const note = (u.clean(req.body.note) || '').slice(0, 300);
-  const patch = { stage, stage_note: note || null, stage_at: new Date() };
-  if (stage === 'released' && r.status === 'approved') Object.assign(patch, { status: 'released', handled_by: req.user.id, handled_at: new Date() });
-  await db.upd('requests', id, patch);
-  await u.notifyResident(r.resident_id, stages.message(r.doc_name, `request no. ${r.id}`, stage, note, r.fee));
-  await u.audit(req, 'sent status update', 'request', id, `${r.doc_name}: ${stages.LABEL[stage]}`);
-  u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
-  res.redirect('/requests?status=' + (patch.status || r.status));
+  const redirectWithFlash = (type, message, location) => ({ type, message, location });
+  const outcome = await db.transaction(async () => {
+    const stages = require('../lib/stages');
+    const id = u.toInt(req.params.id);
+    const r = await db.one("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS doc_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.id=$1 FOR UPDATE OF r", [id]);
+    if (!r) return null;
+    const stage = req.body.stage;
+    if (!stages.valid(stage)) {
+      return redirectWithFlash('danger', 'Choose the status to send.', '/requests?status=' + r.status);
+    }
+    if (stage === 'released' && !['approved', 'released'].includes(r.status)) {
+      return redirectWithFlash('danger', 'Approve the request before releasing it.', '/requests?status=' + r.status);
+    }
+    const note = (u.clean(req.body.note) || '').slice(0, 300);
+    const patch = { stage, stage_note: note || null, stage_at: new Date() };
+    if (stage === 'released' && r.status === 'approved') Object.assign(patch, { status: 'released', handled_by: req.user.id, handled_at: new Date() });
+    await db.upd('requests', id, patch);
+    await u.notifyResident(r.resident_id, stages.message(r.doc_name, `request no. ${r.id}`, stage, note, r.fee));
+    await u.audit(req, 'sent status update', 'request', id, `${r.doc_name}: ${stages.LABEL[stage]}`);
+    return redirectWithFlash('success', `Status sent to the resident: ${stages.LABEL[stage]}.`, '/requests?status=' + (patch.status || r.status));
+  });
+  if (!outcome) return next();
+  if (outcome.message) u.flash(req, outcome.type, outcome.message);
+  return res.redirect(outcome.location);
 });
 
 router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next) => {
-  await ensureDocKind();
-  const id = u.toInt(req.params.id);
-  const action = req.params.action;
-  const r = await db.one('SELECT * FROM requests WHERE id=$1', [id]);
-  if (!r || !['approve', 'reject', 'release'].includes(action)) return next();
-  const isId = r.kind === 'barangay_id';
-  const isPermit = r.kind === 'permit';
-  const template = isId
-    ? { name: 'Printed Barangay ID card', fee: 0 }
-    : await db.one('SELECT * FROM templates WHERE id=$1', [r.template_id]);
-  if (!template) {
-    u.flash(req, 'danger', 'The document or permit template for this request no longer exists. Reject the request or ask the resident to request again.');
-    return res.redirect('/requests');
-  }
-  const handled = { handled_by: req.user.id, handled_at: new Date() };
-
-  if (isId && action === 'approve' && r.status === 'pending') {
-    const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
-    const settings = await u.getSettings();
-    const validity = require('../lib/validity');
-    const idv = validity.idValidity(settings);
-    const issued = (resident && resident.id_issued_on) || u.today();
-    const validUntil = (resident && resident.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
-    const idCode = (resident && resident.barangay_id_no) || `BRGY-ID-${String(r.resident_id).padStart(6, '0')}`;
-
-    const idDoc = await db.ins('documents', {
-      resident_id: r.resident_id,
-      template_id: null,
-      template_name: 'Barangay Identification Card',
-      doc_kind: 'barangay_id',
-      control_no: idCode,
-      purpose: r.purpose || 'Barangay ID Issuance (Online Request)',
-      or_no: u.clean(req.body.or_no),
-      amount: 0,
-      body: `<p>Official Barangay Identification Card issued to <b>${u.esc(resident ? u.fullName(resident) : 'Resident')}</b> (${u.esc(idCode)}).</p>`,
-      valid_until: validUntil || null,
-      issued_by: req.user.id,
-      stage: 'processing',
-      stage_at: new Date(),
-    });
-
-    await db.upd('requests', id, { status: 'approved', document_id: idDoc.id, stage: 'processing', stage_at: new Date(), ...handled });
-    await u.audit(req, 'approved', 'request', id, `${template.name} (${idCode})`);
-    await u.notifyResident(r.resident_id, 'Your printed Barangay ID card is being prepared. You will be notified when it is ready for pickup.');
-    u.flash(req, 'success', 'ID request approved and logged under Issued Documents → IDs. Print the card below.');
-    return res.redirect('/requests?status=approved');
-  }
-
-  if (isPermit && action === 'approve' && r.status === 'pending') {
-    const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
-    const cases = await docs.unsettledCases(resident.id);
-    if (cases.length && !req.body.override) {
-      u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`);
-      return res.redirect('/requests');
+  const redirectWithFlash = (type, message, location) => ({ type, message, location });
+  const outcome = await db.transaction(async () => {
+    const id = u.toInt(req.params.id);
+    const action = req.params.action;
+    const r = await db.one('SELECT * FROM requests WHERE id=$1 FOR UPDATE', [id]);
+    if (!r || !['approve', 'reject', 'release'].includes(action)) return null;
+    const isId = r.kind === 'barangay_id';
+    const isPermit = r.kind === 'permit';
+    const template = isId
+      ? { name: 'Printed Barangay ID card', fee: 0 }
+      : await db.one('SELECT * FROM templates WHERE id=$1', [r.template_id]);
+    if (!template) {
+      return redirectWithFlash('danger', 'The document or permit template for this request no longer exists. Reject the request or ask the resident to request again.', '/requests');
     }
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(req.body.valid_until || '')
-      ? req.body.valid_until
-      : (require('../lib/validity').validUntilFor(template, u.today(), null) || `${docs.year()}-12-31`);
-    const permit = await db.ins('permits', {
-      template_id: template.id,
-      type: template.name,
-      applicant_name: u.fullName(resident),
-      resident_id: resident.id,
-      business_name: r.business_name || null,
-      address: r.address || null,
-      details: r.details || r.purpose || null,
-      status: 'approved',
-      fee: template.fee,
-      or_no: u.clean(req.body.or_no),
-      valid_until: valid,
-      created_by: req.user.id,
-    });
-    const permitNo = `PMT-${docs.year()}-${docs.pad(permit.id)}`;
-    await db.upd('permits', permit.id, { permit_no: permitNo });
-    await db.ins('permit_logs', { permit_id: permit.id, action: 'approved', note: 'Approved from online request #' + id, username: req.user.username });
-    await db.upd('requests', id, { status: 'approved', permit_id: permit.id, stage: 'ready', stage_at: new Date(), ...handled });
-    await u.audit(req, 'approved', 'request', id, `${template.name} (${permitNo})`);
-    await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
-    u.flash(req, 'success', 'Permit request approved and logged under Issued Documents → Permits.');
-    return res.redirect('/requests?status=approved');
-  }
-
-  if (action === 'approve' && r.status === 'pending') {
-    const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
-    const cases = await docs.unsettledCases(resident.id);
-    if (cases.length && !req.body.override) {
-      u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`);
-      return res.redirect('/requests');
+    if (action === 'approve' && r.status === 'pending'
+        && !(await db.one("SELECT id FROM residents WHERE id=$1 AND status='active' FOR SHARE", [r.resident_id]))) {
+      return redirectWithFlash('danger', 'The request requires an active resident.', '/requests');
     }
-    const cleanReqPurp = await require("../lib/ai").cleanPurposeGrammar(r.purpose);
-    const doc = await docs.issueDocument(req, { resident, template, purpose: cleanReqPurp, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
-    await db.upd('requests', id, { status: 'approved', document_id: doc.id, stage: 'ready', stage_at: new Date(), ...handled });
-    await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
-    u.flash(req, 'success', 'Request approved and document prepared.');
-    return res.redirect('/requests?status=approved');
-  }
-  if (action === 'reject' && r.status === 'pending') {
-    const memo = u.clean(req.body.memo) || 'No reason given';
-    await db.upd('requests', id, { status: 'rejected', memo, ...handled });
-    await u.audit(req, 'rejected', 'request', id, memo);
-    await u.notifyResident(r.resident_id, `Your request for ${template.name} was not approved: ${memo}`);
-    u.flash(req, 'success', 'Request rejected.');
-  }
-  if (action === 'release' && r.status === 'approved') {
-    await db.upd('requests', id, { status: 'released', stage: 'released', stage_at: new Date(), ...handled });
-    await u.audit(req, 'released', 'request', id, template.name);
-    await u.notifyResident(r.resident_id, `Your ${template.name} has been released. Thank you.`);
-    u.flash(req, 'success', 'Marked as released.');
-    return res.redirect('/requests?status=approved');
-  }
-  res.redirect('/requests');
+    const handled = { handled_by: req.user.id, handled_at: new Date() };
+
+    if (isId && action === 'approve' && r.status === 'pending') {
+      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
+      const settings = await u.getSettings();
+      const validity = require('../lib/validity');
+      const idv = validity.idValidity(settings);
+      const issued = (resident && resident.id_issued_on) || u.today();
+      const validUntil = (resident && resident.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
+      const idCode = (resident && resident.barangay_id_no) || `BRGY-ID-${String(r.resident_id).padStart(6, '0')}`;
+
+      const idDoc = await db.ins('documents', {
+        resident_id: r.resident_id,
+        template_id: null,
+        template_name: 'Barangay Identification Card',
+        doc_kind: 'barangay_id',
+        control_no: idCode,
+        purpose: r.purpose || 'Barangay ID Issuance (Online Request)',
+        or_no: u.clean(req.body.or_no),
+        amount: 0,
+        body: `<p>Official Barangay Identification Card issued to <b>${u.esc(resident ? u.fullName(resident) : 'Resident')}</b> (${u.esc(idCode)}).</p>`,
+        valid_until: validUntil || null,
+        issued_by: req.user.id,
+        stage: 'processing',
+        stage_at: new Date(),
+      });
+
+      await db.upd('requests', id, { status: 'approved', document_id: idDoc.id, stage: 'processing', stage_at: new Date(), ...handled });
+      await u.audit(req, 'approved', 'request', id, `${template.name} (${idCode})`);
+      await u.notifyResident(r.resident_id, 'Your printed Barangay ID card is being prepared. You will be notified when it is ready for pickup.');
+      return redirectWithFlash('success', 'ID request approved and logged under Issued Documents → IDs. Print the card below.', '/requests?status=approved');
+    }
+
+    if (isPermit && action === 'approve' && r.status === 'pending') {
+      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
+      const cases = await docs.unsettledCases(resident.id);
+      if (cases.length && !req.body.override) {
+        return redirectWithFlash('danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`, '/requests');
+      }
+      const valid = /^\d{4}-\d{2}-\d{2}$/.test(req.body.valid_until || '')
+        ? req.body.valid_until
+        : (require('../lib/validity').validUntilFor(template, u.today(), null) || `${docs.year()}-12-31`);
+      const permit = await db.ins('permits', {
+        template_id: template.id,
+        type: template.name,
+        applicant_name: u.fullName(resident),
+        resident_id: resident.id,
+        business_name: r.business_name || null,
+        address: r.address || null,
+        details: r.details || r.purpose || null,
+        status: 'approved',
+        fee: template.fee,
+        or_no: u.clean(req.body.or_no),
+        valid_until: valid,
+        created_by: req.user.id,
+      });
+      const permitNo = `PMT-${docs.year()}-${docs.pad(permit.id)}`;
+      await db.upd('permits', permit.id, { permit_no: permitNo });
+      await db.ins('permit_logs', { permit_id: permit.id, action: 'approved', note: 'Approved from online request #' + id, username: req.user.username });
+      await db.upd('requests', id, { status: 'approved', permit_id: permit.id, stage: 'ready', stage_at: new Date(), ...handled });
+      await u.audit(req, 'approved', 'request', id, `${template.name} (${permitNo})`);
+      await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
+      return redirectWithFlash('success', 'Permit request approved and logged under Issued Documents → Permits.', '/requests?status=approved');
+    }
+
+    if (action === 'approve' && r.status === 'pending') {
+      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
+      const cases = await docs.unsettledCases(resident.id);
+      if (cases.length && !req.body.override) {
+        return redirectWithFlash('danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`, '/requests');
+      }
+      const cleanReqPurp = await require("../lib/ai").cleanPurposeGrammar(r.purpose);
+      const doc = await docs.issueDocument(req, { resident, template, purpose: cleanReqPurp, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
+      await db.upd('requests', id, { status: 'approved', document_id: doc.id, stage: 'ready', stage_at: new Date(), ...handled });
+      await u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`);
+      return redirectWithFlash('success', 'Request approved and document prepared.', '/requests?status=approved');
+    }
+    if (action === 'reject' && r.status === 'pending') {
+      const memo = u.clean(req.body.memo) || 'No reason given';
+      await db.upd('requests', id, { status: 'rejected', memo, ...handled });
+      await u.audit(req, 'rejected', 'request', id, memo);
+      await u.notifyResident(r.resident_id, `Your request for ${template.name} was not approved: ${memo}`);
+      return redirectWithFlash('success', 'Request rejected.', '/requests');
+    }
+    if (action === 'release' && r.status === 'approved') {
+      await db.upd('requests', id, { status: 'released', stage: 'released', stage_at: new Date(), ...handled });
+      await u.audit(req, 'released', 'request', id, template.name);
+      await u.notifyResident(r.resident_id, `Your ${template.name} has been released. Thank you.`);
+      return redirectWithFlash('success', 'Marked as released.', '/requests?status=approved');
+    }
+    return { location: '/requests' };
+  });
+  if (!outcome) return next();
+  if (outcome.message) u.flash(req, outcome.type, outcome.message);
+  return res.redirect(outcome.location);
 });
 
 /* ---------- Permits (Managed inside Issued Documents → Permits) ---------- */

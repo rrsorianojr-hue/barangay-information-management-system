@@ -6,14 +6,17 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const transactionContext = new AsyncLocalStorage();
+const afterCommitContext = new AsyncLocalStorage();
 
 // Return DATE and TIMESTAMP columns as strings so dates never shift across time zones.
 const raw = (v) => v;
 
 let impl;
+let cloudDatabase = false;
 
 async function connect() {
   const rawUrl = (process.env.DATABASE_URL || '').trim();
+  cloudDatabase = Boolean(rawUrl);
   if (rawUrl) {
     const { Pool, types } = require('pg');
     types.setTypeParser(1082, raw);
@@ -70,7 +73,26 @@ async function connect() {
 }
 
 const q = async (text, params = []) => (await (transactionContext.getStore() || impl).query(text, params)).rows;
-const transaction = (work) => transactionContext.getStore() ? work() : impl.transaction((client) => transactionContext.run(client, work));
+async function transaction(work) {
+  if (transactionContext.getStore()) return work();
+  const callbacks = [];
+  const result = await impl.transaction((client) =>
+    transactionContext.run(client, () => afterCommitContext.run(callbacks, work)));
+  for (const callback of callbacks) {
+    try {
+      await callback();
+    } catch (error) {
+      console.error('Post-commit notification failed', { code: error.code });
+    }
+  }
+  return result;
+}
+
+async function afterCommit(work) {
+  const callbacks = afterCommitContext.getStore();
+  if (callbacks) callbacks.push(work);
+  else await work();
+}
 const one = async (text, params = []) => (await q(text, params))[0] || null;
 
 // Safe column/table identifier: lowercase letters, digits and underscore only.
@@ -380,22 +402,29 @@ async function ensureMigrations() {
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT false',
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_pending_id INT',
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS greet_lang TEXT',
   ];
-  for (const sql of statements) {
-    try {
-      await q(sql);
-    } catch (e) {
-      const firstLine = sql.split('\n')[0]?.substring(0, 80) || sql;
-      console.error(`Migration error (${firstLine}): ${e.message}`);
-      // Re-throw critical errors (syntax, failed) but allow non-critical to pass
-      if (e.message.includes('failed') || e.message.includes('syntax') || e.message.includes('permission')) {
-        console.error('Critical migration failure - stopping initialization');
-        throw e;
-      }
-    }
+  for (const sql of statements) await q(sql);
+}
+
+async function migrate() {
+  await execScript('CREATE TABLE IF NOT EXISTS schema_migrations (version INT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT now())');
+  const migrations = [
+    async () => {
+      await execScript(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+      await ensureMigrations();
+    },
+    () => execScript(fs.readFileSync(path.join(__dirname, 'migrations', '002-integrity.sql'), 'utf8')),
+  ];
+  const applied = new Set((await q('SELECT version FROM schema_migrations')).map((row) => row.version));
+  for (const [index, apply] of migrations.entries()) {
+    const version = index + 1;
+    if (applied.has(version)) continue;
+    await apply();
+    await q('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
   }
 }
 
@@ -403,9 +432,15 @@ const state = { needsSetup: false };
 
 async function init() {
   await connect();
-  await impl.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-  await ensureMigrations();
+  await transaction(async () => {
+    if (cloudDatabase) await q('SELECT pg_advisory_xact_lock(810201)');
+    await migrate();
+    await seed();
+  });
+}
 
+async function seed() {
+  state.needsSetup = false;
   const defaults = require('./lib/defaults');
   for (const [key, value] of Object.entries(defaults.settings || {})) {
     await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', [key, value]);
@@ -475,7 +510,11 @@ async function sessionSecret() {
   return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
 }
 
-const execScript = (sql) => impl.exec(sql);
+const execScript = (sql) => {
+  const client = transactionContext.getStore();
+  if (!client) return impl.exec(sql);
+  return cloudDatabase ? client.query(sql) : client.exec(sql);
+};
 const pool = { query: (t, p) => impl.query(t, p) };
 
-module.exports = { init, q, one, ins, upd, transaction, state, sessionSecret, execScript, pool };
+module.exports = { init, q, one, ins, upd, transaction, afterCommit, state, sessionSecret, execScript, pool };
