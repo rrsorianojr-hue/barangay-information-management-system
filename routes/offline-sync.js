@@ -14,9 +14,9 @@ function getAllowedSitioIds(user) {
   if (!user || user.role === 'resident') return [];
   if (user.role === 'admin' || user.sitio_ids == null) return null;
   const raw = String(user.sitio_ids).trim();
-  if (!raw) return null;
+  if (!raw) return [];
   const ids = raw.split(',').map(Number).filter(Boolean);
-  return ids.length ? ids : null;
+  return ids;
 }
 
 // Convert local /files/:id or /public image URLs into Base64 data URIs so logos render 100% offline
@@ -56,18 +56,6 @@ async function resolveOfflineLetterhead(s) {
   return lh;
 }
 
-async function ensureSyncTable() {
-  await db.q(`
-    CREATE TABLE IF NOT EXISTS offline_sync_receipts (
-      client_uuid TEXT PRIMARY KEY,
-      entity_type TEXT NOT NULL,
-      server_id INT,
-      username TEXT,
-      synced_at TIMESTAMPTZ DEFAULT now()
-    )
-  `);
-}
-
 router.get('/offline-app', async (req, res) => {
   const settings = await u.getSettings();
   res.render('offline-app', {
@@ -78,6 +66,11 @@ router.get('/offline-app', async (req, res) => {
 
 // 1. ONLINE BOOTSTRAP: Download Sitios, Households, Residents, Templates & Letterhead for offline use
 router.get('/api/offline/bootstrap', async (req, res) => {
+  if (process.env.OFFLINE_RESIDENT_DATA !== 'true'
+    || !u.canViewModule(req.user, 'residents')
+    || !u.canViewModule(req.user, 'households')) {
+    return res.status(403).json({ ok: false, error: 'Offline resident downloads are disabled for this account.' });
+  }
   try {
     const allowedSitios = getAllowedSitioIds(req.user);
 
@@ -97,7 +90,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
       ? await db.q(`
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                  citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                 relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                 relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at, xmin::text AS revision,
                  EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
                  EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
@@ -106,7 +99,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
           ? await db.q(`
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                      citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                     relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                     relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at, xmin::text AS revision,
                      EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
                  EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
@@ -187,7 +180,6 @@ router.get('/api/offline/bootstrap', async (req, res) => {
 // 2. BATCH SYNC: Receive queued offline creations/updates/issued certificates when back online
 router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res) => {
   try {
-    await ensureSyncTable();
     const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
     if (!items.length) return res.json({ ok: true, results: [] });
 
@@ -207,11 +199,17 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
 
       const existingReceipt = await db.one('SELECT * FROM offline_sync_receipts WHERE client_uuid=$1', [uuid]);
       if (existingReceipt) {
-        results.push({ client_uuid: uuid, ok: true, duplicate: true, server_id: existingReceipt.server_id });
+        if (existingReceipt.username !== req.user.username || existingReceipt.entity_type !== type) {
+          results.push({ client_uuid: uuid, ok: false, error: 'Sync identifier is already in use.' });
+        } else {
+          results.push({ client_uuid: uuid, ok: true, duplicate: true, server_id: existingReceipt.server_id });
+        }
         continue;
       }
 
-      try {
+      const resultIndex = results.length;
+      let incidentToNotify;
+      const applyItem = async () => {
         // Organizations and emergency contact typed in the field app go into the resident's extra data.
         const withFieldExtras = async (extra, p, cats = []) => {
           let out = { ...(extra || {}) };
@@ -274,6 +272,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             const hid = u.toInt(payload.household_id) || null;
             const h = hid ? await db.one('SELECT id, sitio_id FROM households WHERE id=$1', [hid]) : null;
             if (h) {
+              if (!u.canEditSitio(req.user, h.sitio_id)) throw new u.UserError('Household sitio access denied.');
               const fam = await db.ins('families', { household_id: h.id, head_resident_id: row.id });
               await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=NULL, sitio_id=coalesce($3, sitio_id) WHERE id=$4', [h.id, fam.id, h.sitio_id, row.id]);
               await households.syncLabels(h.id);
@@ -281,12 +280,13 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           } else if (role === 'member') {
             let hid = u.toInt(payload.household_id) || null;
             if (!hid && payload.household_ref) {
-              const rec = await db.one("SELECT server_id FROM offline_sync_receipts WHERE client_uuid=$1 AND entity_type='resident_create'", [String(payload.household_ref)]);
+              const rec = await db.one("SELECT server_id FROM offline_sync_receipts WHERE client_uuid=$1 AND entity_type='resident_create' AND username=$2", [String(payload.household_ref), req.user.username]);
               const head = rec ? await db.one('SELECT household_id FROM residents WHERE id=$1', [rec.server_id]) : null;
               hid = head ? head.household_id : null;
             }
             const h = hid ? await db.one('SELECT id, sitio_id, head_resident_id FROM households WHERE id=$1', [hid]) : null;
             if (h) {
+              if (!u.canEditSitio(req.user, h.sitio_id)) throw new u.UserError('Household sitio access denied.');
               const fam = await db.one('SELECT id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id LIMIT 1', [h.id, h.head_resident_id || 0]);
               await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=$3, sitio_id=coalesce($4, sitio_id) WHERE id=$5',
                 [h.id, fam ? fam.id : null, u.clean(payload.relation_to_head), h.sitio_id, row.id]);
@@ -305,9 +305,12 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else if (type === 'resident_update') {
           if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to update residents.');
           const resId = u.toInt(payload.id);
-          const existing = resId ? await db.one('SELECT * FROM residents WHERE id=$1', [resId]) : null;
+          const existing = resId ? await db.one('SELECT *, xmin::text AS revision FROM residents WHERE id=$1', [resId]) : null;
           if (!existing) throw new Error('Resident record not found on server.');
-          if (!u.canEditSitio(req.user, existing.sitio_id)) throw new Error('Sitio access denied.');
+          if (!u.canEditSitio(req.user, existing.sitio_id)
+            || (payload.sitio_id !== undefined && !u.canEditSitio(req.user, u.toInt(payload.sitio_id)))) {
+            throw new Error('Sitio access denied.');
+          }
 
           const updates = {
             first_name: u.clean(payload.first_name) || existing.first_name,
@@ -336,7 +339,15 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             const merged = await withFieldExtras(ex, payload, orgCats);
             if (JSON.stringify(merged) !== JSON.stringify(ex)) updates.extra = JSON.stringify(merged);
           }
-          await db.upd('residents', resId, updates);
+          if (String(payload.revision || '') !== existing.revision) {
+            results.push({ client_uuid: uuid, ok: false, code: 'STALE_RESIDENT', error: 'Resident changed since download. Review your queued edit against the current record.' });
+            return;
+          }
+          const saved = await db.upd('residents', resId, updates, existing.revision);
+          if (!saved) {
+            results.push({ client_uuid: uuid, ok: false, code: 'STALE_RESIDENT', error: 'Resident changed during sync. Review your queued edit against the current record.' });
+            return;
+          }
           await db.ins('offline_sync_receipts', {
             client_uuid: uuid,
             entity_type: type,
@@ -368,7 +379,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'attendance') {
-          if (!u.canViewModule(req.user, 'events')) throw new Error('No permission to record attendance.');
+          if (!u.canEditModule(req.user, 'events')) throw new Error('No permission to record attendance.');
           const out = await require('../lib/events').record({
             eventId: payload.event_id, code: payload.code, residentId: payload.resident_id,
             scannedAt: payload.scanned_at, userId: req.user.id, user: req.user, method: payload.method,
@@ -401,10 +412,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else if (type === 'incident_create') {
           if (!u.canEditModule(req.user, 'incidents')) throw new Error('No permission to record blotter/incidents.');
           const year = new Date().getFullYear();
-          const countRow = await db.one('SELECT count(*)::int n FROM incidents');
-          const caseNo = `KP-${year}-${String((countRow ? countRow.n : 0) + 1).padStart(4, '0')}`;
           const row = await db.ins('incidents', {
-            case_no: caseNo,
             type: u.clean(payload.type) || 'Dispute / Complaint',
             complainant: u.clean(payload.complainant) || 'Walk-in / Field Complainant',
             respondent: u.clean(payload.respondent),
@@ -418,6 +426,8 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             source: 'staff',
             created_by: req.user.id,
           });
+          const caseNo = `CASE-${year}-${String(row.id).padStart(4, '0')}`;
+          await db.upd('incidents', row.id, { case_no: caseNo });
           await db.ins('incident_logs', {
             incident_id: row.id,
             action: 'recorded (offline field sync)',
@@ -432,7 +442,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           });
           await u.audit(req, 'synced offline', 'incident', row.id, `${caseNo} — ${row.complainant}`);
           // Same notices as a blotter entry made online (complainant and respondent, each their own text).
-          require('../lib/kp-notices').send(await db.one('SELECT * FROM incidents WHERE id=$1', [row.id]), 'filed').catch((e) => console.error('KP notice: ' + e.message));
+          incidentToNotify = { ...row, case_no: caseNo };
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'document_log') {
@@ -461,9 +471,9 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === "evacuation_checkin") {
+          if (!u.canEditModule(req.user, "bdrrmc")) throw new Error("No permission to record evacuations.");
           let active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
           if (!active) active = await db.ins("disaster_events", { title: "BDRRMC Evacuation Operations", alert_level: "Active Monitoring", evacuation_center: u.clean(payload.evacuation_center, 140) || "Mandaug Elementary School", status: "active", created_by: req.user.id });
-          await db.q("ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false");
           const items = Array.isArray(payload.members) && payload.members.length ? payload.members : [payload];
           let lastId = null;
           for (const m of items) {
@@ -477,15 +487,26 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else {
           results.push({ client_uuid: uuid, ok: false, error: `Unknown sync type: ${type}` });
         }
+      };
+      try {
+        if (['resident_create', 'resident_update', 'household_create', 'incident_create', 'evacuation_checkin'].includes(type)) {
+          await db.transaction(applyItem);
+        } else {
+          await applyItem();
+        }
+        if (incidentToNotify) {
+          require('../lib/kp-notices').send(incidentToNotify, 'filed').catch((error) => console.error('KP notice failed', { code: error.code }));
+        }
       } catch (itemErr) {
+        results.length = resultIndex;
         results.push({ client_uuid: uuid, ok: false, error: itemErr.message });
       }
     }
 
     res.json({ ok: true, results });
   } catch (err) {
-    console.error('Offline batch sync error:', err);
-    res.status(500).json({ ok: false, error: err.message || 'Batch sync failed.' });
+    console.error('Offline batch sync failed', { code: err.code });
+    res.status(500).json({ ok: false, error: 'Batch sync failed.' });
   }
 });
 

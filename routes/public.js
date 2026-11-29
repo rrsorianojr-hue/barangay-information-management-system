@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
+const sessions = require('../lib/sessions');
 const db = require('../db');
 const u = require('../lib/util');
 
@@ -54,16 +55,19 @@ router.post('/setup', async (req, res) => {
   else if (password.length < 10) error = 'Password must be at least 10 characters.';
   else if (password !== req.body.password2) error = 'The two passwords do not match.';
   if (error) return res.status(400).render('setup', { title: 'First-time setup', flash: { type: 'danger', message: error } });
-  db.state.needsSetup = false;
-  if (await db.one('SELECT id FROM users LIMIT 1')) return res.redirect('/login');
-  const user = await db.ins('users', {
-    username,
-    password_hash: bcrypt.hashSync(password, 10),
-    full_name: u.clean(req.body.full_name) || 'System Administrator',
-    role: 'admin',
+  const passwordHash = await bcrypt.hash(password, 10);
+  const user = await db.transaction(async () => {
+    const claim = await db.one("INSERT INTO settings (key, value) VALUES ('_initial_admin_created','1') ON CONFLICT (key) DO NOTHING RETURNING key");
+    if (!claim || await db.one('SELECT id FROM users LIMIT 1')) return null;
+    const admin = await db.ins('users', {
+      username, password_hash: passwordHash, full_name: u.clean(req.body.full_name) || 'System Administrator', role: 'admin',
+    });
+    await db.ins('audit_log', { username, action: 'created', entity: 'user', entity_id: admin.id, detail: 'First administrator account' });
+    return admin;
   });
-  await db.ins('audit_log', { username, action: 'created', entity: 'user', entity_id: user.id, detail: 'First administrator account' });
-  req.session.uid = user.id;
+  db.state.needsSetup = false;
+  if (!user) return res.redirect('/login');
+  await sessions.start(req, user);
   u.flash(req, 'success', 'Administrator account created. Next, fill in your barangay details under Settings.');
   res.redirect('/settings');
 });
@@ -101,20 +105,20 @@ router.post('/login', async (req, res) => {
   }
   const username = String(req.body.username || '').trim().toLowerCase();
   const user = await db.one('SELECT * FROM users WHERE username=$1 AND active', [username]);
-  if (!user || !bcrypt.compareSync(String(req.body.password || ''), user.password_hash)) {
+  if (!user || !(await bcrypt.compare(String(req.body.password || ''), user.password_hash))) {
     failed(req.ip);
     u.flash(req, 'danger', 'Incorrect username or password.');
     return res.redirect('/login');
   }
   attempts.delete(req.ip);
-  req.session.uid = user.id;
+  await sessions.start(req, user);
   const next = safeNext(req.body.next);
   const allowed = next && (user.role !== 'resident' || next.startsWith('/portal'));
   res.redirect(allowed ? next : homeFor(user));
 });
 
-router.post('/logout', (req, res) => {
-  req.session = null;
+router.post('/logout', async (req, res) => {
+  await sessions.end(req);
   res.redirect('/');
 });
 
@@ -215,7 +219,7 @@ router.post('/register', async (req, res) => {
       : `${u.fullName(resident)} [Sitio ${sitioRow.name}]`,
   });
 
-  req.session.uid = user.id;
+  await sessions.start(req, user);
   if (existingMatch) {
     u.flash(req, 'warning', 'Account created! We found an existing resident profile with your details — barangay staff will verify and link your records shortly.');
   }
@@ -235,7 +239,8 @@ router.post('/account/new-password', u.requireLogin, async (req, res) => {
   else if (next !== req.body.new_password2) u.flash(req, 'danger', 'The two passwords do not match.');
   else if (bcrypt.compareSync(next, (await db.one('SELECT password_hash FROM users WHERE id=$1', [req.user.id])).password_hash)) u.flash(req, 'danger', 'Please choose a new password, not the one-time password.');
   else {
-    await db.q('UPDATE users SET password_hash=$1, must_change_password=false WHERE id=$2', [bcrypt.hashSync(next, 10), req.user.id]);
+    const user = await db.upd('users', req.user.id, { password_hash: await bcrypt.hash(next, 10), must_change_password: false });
+    await sessions.start(req, user);
     await u.audit(req, 'set own password', 'user', req.user.id);
     u.flash(req, 'success', 'Your password is set. Welcome!');
     return res.redirect(req.user.role === 'resident' ? '/portal' : '/dashboard');
@@ -250,7 +255,8 @@ router.post('/account', u.requireLogin, async (req, res) => {
   else if (next.length < 8) u.flash(req, 'danger', 'New password must be at least 8 characters.');
   else if (next !== req.body.new_password2) u.flash(req, 'danger', 'The two new passwords do not match.');
   else {
-    await db.upd('users', req.user.id, { password_hash: bcrypt.hashSync(next, 10) });
+    const user = await db.upd('users', req.user.id, { password_hash: await bcrypt.hash(next, 10) });
+    await sessions.start(req, user);
     await u.audit(req, 'changed password', 'user', req.user.id);
     u.flash(req, 'success', 'Password changed.');
   }

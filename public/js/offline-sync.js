@@ -710,6 +710,10 @@
     },
 
     async enqueue(type, label, payload) {
+      if (type === 'resident_update' && payload.id) {
+        const resident = await idbGet('residents', Number(payload.id));
+        payload = { ...payload, revision: resident?.revision };
+      }
       const item = {
         client_uuid: makeUUID(),
         type,

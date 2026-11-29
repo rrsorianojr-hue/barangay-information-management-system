@@ -468,7 +468,7 @@ router.post("/documents/:id/renew", requireServicesEdit, async (req, res, next) 
   const tpl = o.template_id ? await db.one("SELECT * FROM templates WHERE id=$1", [o.template_id]) : null;
   const cn = await docs.nextControlNo();
   const vu = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
-  const d = await db.ins("documents", { control_no: cn, template_id: o.template_id, template_name: o.template_name, resident_id: o.resident_id, purpose: o.purpose, amount: o.amount || 0, body: o.body, valid_until: vu, status: "active", issued_by: req.user.id });
+  const d = await db.ins("documents", { control_no: cn, template_id: o.template_id, template_name: o.template_name, resident_id: o.resident_id, purpose: o.purpose, amount: o.amount || 0, body: o.body, valid_until: vu, status: "valid", issued_by: req.user.id });
   u.flash(req, "success", "Renewed with control # " + cn); res.redirect("/documents/" + d.id + "/print");
 });
 router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next) => {

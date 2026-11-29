@@ -43,7 +43,7 @@ An integrated web and mobile-ready platform built for Philippine barangay govern
    ```bash
    npm start
    ```
-   Open `http://localhost:3000` and sign in with username `admin` and password `admin123` (or `ADMIN_PASSWORD` in `.env`). When `DATABASE_URL` is omitted, data is stored locally in `data/pglite`.
+   Open `http://localhost:3000` and complete local setup, or sign in as `admin` with the initial `ADMIN_PASSWORD` you configured. When `DATABASE_URL` is omitted, data is stored locally in `data/pglite`.
 
 ---
 
@@ -59,6 +59,9 @@ An integrated web and mobile-ready platform built for Philippine barangay govern
    | --- | --- |
    | `NODE_ENV` | Set to `production` |
    | `DATABASE_URL` | PostgreSQL connection string (required) |
+   | `ADMIN_PASSWORD` | Set for first boot on an empty production database (12+ characters) |
+   | `OFFLINE_RESIDENT_DATA` | Set to true only for approved offline resident data access |
+   | `ALLOW_SENSITIVE_AI` | Disabled by default. Enable concern triage and document purpose assistance only after review of provider settings and data handling. |
    | `SESSION_SECRET` | Optional; auto-generated and saved in the database when omitted |
    | `ADMIN_PASSWORD` | Optional; when omitted, a one-time setup page creates the administrator account on first launch |
    | `SITIOS` | Optional comma-separated list of sitios seeded on first start |

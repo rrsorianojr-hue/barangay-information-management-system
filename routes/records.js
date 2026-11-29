@@ -2067,13 +2067,14 @@ async function samePhone(r) {
 router.get('/residents/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const r = await db.one('SELECT r.*, s.name AS sitio, s.sitio_no FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.id=$1', [id]);
-  if (!r) return next();
+  if (!r || !u.canEditSitio(req.user, r.sitio_id)) return next();
+  if (!u.canViewModule(req.user, r.status === 'pending' ? 'pending_residents' : 'residents')) return next();
 
   const [documents, permits, incidents, history, account, duplicates, orderedIds] = await Promise.all([
-    db.q('SELECT id, control_no, template_name, purpose, issued_at, status, stage, doc_kind FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]),
-    db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]),
-    db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]),
-    db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]),
+    u.canViewModule(req.user, 'documents') ? db.q('SELECT id, control_no, template_name, purpose, issued_at, status, stage, doc_kind FROM documents WHERE resident_id=$1 ORDER BY id DESC', [id]) : [],
+    u.canViewModule(req.user, 'permits') ? db.q('SELECT id, permit_no, type, status, applied_at FROM permits WHERE resident_id=$1 ORDER BY id DESC', [id]) : [],
+    u.canViewModule(req.user, 'incidents') ? db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE respondent_resident_id=$1 ORDER BY id DESC', [id]) : [],
+    u.canViewModule(req.user, 'audit') ? db.q("SELECT * FROM audit_log WHERE entity='resident' AND entity_id=$1 ORDER BY id DESC LIMIT 30", [id]) : [],
     db.one("SELECT id, username, active FROM users WHERE resident_id=$1 AND role='resident'", [id]),
     db.q(`SELECT d.*, s.name AS sitio, s.sitio_no, u.username AS account_username
           FROM residents d
@@ -2083,8 +2084,9 @@ router.get('/residents/:id', async (req, res, next) => {
             AND lower(d.first_name) = lower($2)
             AND lower(d.last_name) = lower($3)
             AND d.status <> 'archived'
-          ORDER BY (d.birthdate = $4) DESC, d.id ASC LIMIT 10`, [id, r.first_name, r.last_name, r.birthdate || null]),
-    db.q('SELECT id, first_name, last_name FROM residents WHERE status=$1 ORDER BY last_name, first_name, id', [r.status]),
+            AND ($5::int[] IS NULL OR d.sitio_id = ANY($5::int[]))
+          ORDER BY (d.birthdate = $4) DESC, d.id ASC LIMIT 10`, [id, r.first_name, r.last_name, r.birthdate || null, u.getUserSitioIds(req.user)]),
+    db.q('SELECT id, first_name, last_name FROM residents WHERE status=$1 AND ($2::int[] IS NULL OR sitio_id = ANY($2::int[])) ORDER BY last_name, first_name, id', [r.status, u.getUserSitioIds(req.user)]),
   ]);
 
   const posIdx = orderedIds.findIndex((x) => x.id === id);
