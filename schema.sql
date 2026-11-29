@@ -444,3 +444,36 @@ CREATE TABLE IF NOT EXISTS disaster_evacuations (
   );
 ALTER TABLE residents ADD COLUMN IF NOT EXISTS is_pregnant BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false; ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_documents_normalized_control_no
+  ON documents (upper(btrim(control_no)));
+
+CREATE OR REPLACE FUNCTION enforce_new_document_control_number()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  normalized TEXT := upper(btrim(NEW.control_no));
+BEGIN
+  IF NEW.doc_kind = 'barangay_id' OR normalized IS NULL OR normalized = '' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF coalesce(OLD.doc_kind,'') <> 'barangay_id' AND normalized IS NOT DISTINCT FROM upper(btrim(OLD.control_no)) THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  PERFORM pg_advisory_xact_lock(843186, hashtext(normalized));
+  IF EXISTS (
+    SELECT 1 FROM documents
+    WHERE upper(btrim(control_no)) = normalized AND id IS DISTINCT FROM NEW.id
+      AND coalesce(doc_kind,'') <> 'barangay_id'
+  ) THEN
+    RAISE EXCEPTION 'Document control number already exists' USING ERRCODE = '23505';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS documents_check_new_control_number ON documents;
+CREATE TRIGGER documents_check_new_control_number
+  BEFORE INSERT OR UPDATE OF control_no, doc_kind ON documents
+  FOR EACH ROW EXECUTE FUNCTION enforce_new_document_control_number();

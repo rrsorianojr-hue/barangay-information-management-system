@@ -35,6 +35,23 @@ async function connect() {
     pool.on('error', (e) => console.error('Database connection error: ' + e.message));
     impl = {
       query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t),
+      async withJobLock(key, work) {
+        const client = await pool.connect();
+        let lockAcquired = false;
+        let releaseError;
+        try {
+          const result = await client.query('SELECT pg_try_advisory_lock(843187,$1) AS locked', [key]);
+          lockAcquired = result.rows[0].locked;
+          if (lockAcquired) return await work();
+        } finally {
+          try {
+            if (lockAcquired) await client.query('SELECT pg_advisory_unlock(843187,$1)', [key]);
+          } catch (error) {
+            releaseError = error;
+          }
+          client.release(releaseError);
+        }
+      },
       async transaction(work) {
         const client = await pool.connect();
         try {
@@ -478,4 +495,6 @@ async function sessionSecret() {
 const execScript = (sql) => impl.exec(sql);
 const pool = { query: (t, p) => impl.query(t, p) };
 
-module.exports = { init, q, one, ins, upd, transaction, state, sessionSecret, execScript, pool };
+const withJobLock = (key, work) => impl.withJobLock ? impl.withJobLock(key, work) : work();
+
+module.exports = { init, q, one, ins, upd, transaction, withJobLock, state, sessionSecret, execScript, pool };

@@ -454,7 +454,16 @@ router.post('/documents', requireServicesEdit, async (req, res) => {
   res.redirect(`/documents/${doc.id}/print`);
 });
 
-const loadDoc = (id) => db.one('SELECT * FROM documents WHERE id=$1', [u.toInt(id)]);
+async function loadDoc(id, user) {
+  const document = await db.one(
+    'SELECT d.*, r.sitio_id AS resident_sitio_id FROM documents d LEFT JOIN residents r ON r.id=d.resident_id WHERE d.id=$1',
+    [u.toInt(id)]
+  );
+  if (!document || !user) return null;
+  const assignedSitios = u.getUserSitioIds(user);
+  if (assignedSitios !== null && !assignedSitios.includes(Number(document.resident_sitio_id))) return null;
+  return document;
+}
 
 function docTabFor(d) {
   if (!d || !d.doc_kind || d.doc_kind === 'certificate') return 'certs';
@@ -472,7 +481,7 @@ router.post("/documents/:id/renew", requireServicesEdit, async (req, res, next) 
   u.flash(req, "success", "Renewed with control # " + cn); res.redirect("/documents/" + d.id + "/print");
 });
 router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const undo = !!req.body.undo;
   await db.q('UPDATE documents SET status=$1, revoked_reason=$2 WHERE id=$3', [undo ? 'valid' : 'revoked', undo ? null : (u.clean(req.body.reason) || null), d.id]);
@@ -484,7 +493,7 @@ router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next)
 // Tell the resident about an issued document (being prepared, waiting for signature, ready, released).
 router.post('/documents/:id/notify', requireServicesEdit, async (req, res, next) => {
   const stages = require('../lib/stages');
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const stage = req.body.stage;
   const back = '/documents?tab=' + docTabFor(d);
@@ -499,7 +508,7 @@ router.post('/documents/:id/notify', requireServicesEdit, async (req, res, next)
 
 // Change the "valid until" date of an issued document.
 router.post('/documents/:id/validity', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const v = req.body.no_expiry ? null : (require('../lib/validity').isDate(req.body.valid_until) ? req.body.valid_until : d.valid_until);
   await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2', [v, d.id]);
@@ -509,7 +518,7 @@ router.post('/documents/:id/validity', requireServicesEdit, async (req, res, nex
 });
 
 router.get('/documents/:id/print', async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   if (d.offline_print_snapshot) {
     if (d.resident_id && req.user.role !== 'admin') {
@@ -535,7 +544,7 @@ router.get('/documents/:id/print', async (req, res, next) => {
 });
 
 router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const r = d.resident_id ? await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]) : null;
   const t = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
@@ -547,7 +556,7 @@ router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) =>
 });
 
 router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const b = req.body;
   const control_no = u.clean(b.control_no);
@@ -570,7 +579,7 @@ router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
 });
 
 router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]);
   const r = await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]);
@@ -586,7 +595,7 @@ router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, n
 });
 
 router.post('/documents/:id/renumber', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const control_no = await docs.nextControlNo();
   const body = String(d.body || '').split(d.control_no).join(control_no);
@@ -597,7 +606,7 @@ router.post('/documents/:id/renumber', requireServicesEdit, async (req, res, nex
 });
 
 router.post('/documents/:id/delete', requireServicesEdit, async (req, res, next) => {
-  const d = await loadDoc(req.params.id);
+  const d = await loadDoc(req.params.id, req.user);
   if (!d) return next();
   const tab = docTabFor(d);
   await db.q('UPDATE requests SET document_id=NULL WHERE document_id=$1', [d.id]);
