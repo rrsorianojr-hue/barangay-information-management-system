@@ -482,7 +482,7 @@
       const now = new Date();
       const fullNameStr = [resident.first_name, resident.middle_name, resident.last_name, resident.suffix].filter(Boolean).join(' ');
       const sitioLine = [resident.address, sitioObj ? 'Sitio ' + sitioObj.name : ''].filter(Boolean).join(', ') || 'this Barangay';
-      const generatedCtrlNo = controlNo || `OFF-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const generatedCtrlNo = controlNo || `OFF-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${makeUUID().toUpperCase()}`;
 
       // The same values the online certificate uses, so a template prints the same way offline.
       const vars = {
@@ -547,11 +547,16 @@
         `,
       });
 
+      if (new TextEncoder().encode(html).length > 131072) throw new Error('This certificate is too large to sync. Reduce the letterhead image size.');
+
       // Log issued certificate into outbox so it syncs to server documents table when back online
       await this.enqueue('document_log', `Cert: ${tpl.name} — ${fullNameStr}`, {
         resident_id: typeof resident.id === 'number' ? resident.id : null,
         resident_name: fullNameStr,
         doc_type: tpl.name,
+        template_id: Number.isInteger(tpl.id) ? tpl.id : null,
+        issued_at: now.toISOString(),
+        print_snapshot: html,
         purpose: purpose || 'General Purpose',
         control_no: generatedCtrlNo,
         or_no: orNo || '',

@@ -449,12 +449,22 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else if (type === 'document_log') {
           if (!req.user || req.user.role !== 'admin') throw new Error('Only administrators can issue and sync offline certificates.');
           const docType = u.clean(payload.doc_type) || 'Barangay Certificate (Offline)';
+          const snapshot = payload.print_snapshot;
+          const issuedAt = new Date(payload.issued_at || '');
+          const controlNo = u.clean(payload.control_no, 120);
+          if (typeof snapshot !== 'string' || !snapshot || Buffer.byteLength(snapshot) > 131072 || !Number.isFinite(issuedAt.getTime()) || !controlNo) {
+            throw new u.UserError('Certificate snapshot, print date and control number are required. Review and reissue this queued certificate.');
+          }
+          const template = payload.template_id ? await db.one('SELECT id FROM templates WHERE id=$1', [u.toInt(payload.template_id)]) : null;
           const row = await db.ins('documents', {
             resident_id: u.toInt(payload.resident_id) || null,
+            template_id: template?.id ?? null,
             template_name: docType,
             doc_kind: 'certificate',
-            purpose: await require('../lib/ai').cleanPurposeGrammar(u.clean(payload.purpose)),
-            control_no: u.clean(payload.control_no),
+            purpose: u.clean(payload.purpose),
+            control_no: controlNo,
+            offline_print_snapshot: snapshot,
+            issued_at: issuedAt,
             or_no: u.clean(payload.or_no),
             amount: parseFloat(payload.fee) || 0,
             status: 'valid',
@@ -490,7 +500,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         }
       };
       try {
-        if (['resident_create', 'resident_update', 'household_create', 'incident_create', 'evacuation_checkin'].includes(type)) {
+        if (['resident_create', 'resident_update', 'household_create', 'incident_create', 'evacuation_checkin', 'document_log'].includes(type)) {
           await db.transaction(applyItem);
         } else {
           await applyItem();

@@ -511,6 +511,15 @@ router.post('/documents/:id/validity', requireServicesEdit, async (req, res, nex
 router.get('/documents/:id/print', async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
+  if (d.offline_print_snapshot) {
+    if (d.resident_id && req.user.role !== 'admin') {
+      const resident = await db.one('SELECT sitio_id FROM residents WHERE id=$1', [d.resident_id]);
+      if (!resident || !u.canEditSitio(req.user, resident.sitio_id)) return next();
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+    return res.type('html').send(d.offline_print_snapshot);
+  }
   if (d.doc_kind === 'barangay_id' && d.resident_id) {
     return res.redirect(`/residents/${d.resident_id}/barangay-id`);
   }

@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS documents (
   issued_at TIMESTAMPTZ DEFAULT now()
 );
 
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS offline_print_snapshot TEXT;
+
 CREATE TABLE IF NOT EXISTS requests (
   id SERIAL PRIMARY KEY,
   resident_id INT REFERENCES residents(id),
