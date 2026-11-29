@@ -2,26 +2,6 @@ const router = require('express').Router();
 const db = require('../db');
 const u = require('../lib/util');
 const sms = require('../lib/sms');
-let bdrrmcReady = false;
-
-async function ensureBdrrmcTables() {
-  if (bdrrmcReady) return;
-  await db.q(`CREATE TABLE IF NOT EXISTS disaster_events (
-    id SERIAL PRIMARY KEY, title TEXT NOT NULL, alert_level TEXT NOT NULL DEFAULT 'Signal / Advisory',
-    evacuation_center TEXT NOT NULL DEFAULT 'Mandaug Elementary School', status TEXT NOT NULL DEFAULT 'active',
-    notes TEXT, created_by INT REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
-  )`);
-  await db.q(`CREATE TABLE IF NOT EXISTS disaster_evacuations (
-    id SERIAL PRIMARY KEY, disaster_id INT NOT NULL REFERENCES disaster_events(id) ON DELETE CASCADE,
-    resident_id INT REFERENCES residents(id) ON DELETE SET NULL, full_name TEXT NOT NULL, sitio_name TEXT,
-    household_no TEXT, vulnerability_tags TEXT, headcount INT NOT NULL DEFAULT 1,
-    evacuation_center TEXT NOT NULL DEFAULT 'Mandaug Elementary School',
-    checked_in_by INT REFERENCES users(id), checked_in_at TIMESTAMPTZ NOT NULL DEFAULT now(), checked_out_at TIMESTAMPTZ
-  )`);
-  await db.q(`DO $$ BEGIN ALTER TABLE residents ADD COLUMN IF NOT EXISTS is_pregnant BOOLEAN NOT NULL DEFAULT false; EXCEPTION WHEN undefined_table THEN NULL; END $$;`);
-  bdrrmcReady = true;
-}
-router.use(async (req, res, next) => { await ensureBdrrmcTables(); next(); });
 async function queryVulnerableRoster(sitioId) {
   const params = [], sitioClause = sitioId ? (params.push(sitioId), 'AND r.sitio_id = $1') : '';
   const rows = await db.q(`
@@ -77,7 +57,7 @@ router.post('/bdrrmc/sms-alert', async (req, res) => {
   u.flash(req, 'success', `Emergency SMS queued for ${phones.length} vulnerable contact(s).`);
   res.redirect('/bdrrmc' + (sitioId ? `?sitio_id=${sitioId}` : ''));
 });
-const EVAC_COLS = 'ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false; ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT;';
+
 const EVAC_RES = "SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, h.head_name, COALESCE(f.family_hh_no,h.household_no) AS fam_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id";
 function getTags(r) { const t = []; if (r.age !== null && r.age >= 60) t.push('Senior'); if (r.is_pwd) t.push('PWD'); if (r.is_pregnant) t.push('Pregnant'); if (r.age !== null && r.age <= 2) t.push('Infant'); return t; }
 async function getEvacCenters(ac) {
@@ -88,7 +68,7 @@ async function getEvacCenters(ac) {
   return [...new Set(l.filter(Boolean))];
 }
 router.get('/bdrrmc/evacuation', async (req, res) => {
-  await db.q(EVAC_COLS);
+
   let activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
   if (!activeDisaster) activeDisaster = await db.ins('disaster_events', { title: 'BDRRMC Evacuation Operations', alert_level: 'Active Monitoring', evacuation_center: 'Mandaug Elementary School', status: 'active', created_by: req.user.id });
   const evacCenters = await getEvacCenters(activeDisaster.evacuation_center);
@@ -128,7 +108,7 @@ router.post('/bdrrmc/evacuation/centers', u.requireAdmin, async (req, res) => {
   res.redirect('/bdrrmc/evacuation');
 });
 router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
-  await db.q(EVAC_COLS);
+
   const active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
   if (!active) return res.redirect('/bdrrmc/evacuation');
   const center = u.clean(req.body.evacuation_center, 140) || active.evacuation_center || 'Mandaug Elementary School';
@@ -166,7 +146,7 @@ router.post('/bdrrmc/evacuation/checkin', async (req, res) => {
 });
 router.post('/bdrrmc/evacuation/:id/checkout', async (req, res) => { await db.q('UPDATE disaster_evacuations SET checked_out_at = NOW() WHERE id=$1', [u.toInt(req.params.id)]); u.flash(req, 'success', 'Evacuee checked out.'); res.redirect('/bdrrmc/evacuation'); });
 router.get('/bdrrmc/evacuation/print', async (req, res) => {
-  await db.q(EVAC_COLS);
+
   const data = await require('../lib/evac-print-helper').buildEvacPrintData(req, res);
   res.render('bdrrmc/evacuation-print', data);
 });

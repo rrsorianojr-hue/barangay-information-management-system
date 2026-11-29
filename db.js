@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const transactionContext = new AsyncLocalStorage();
 
 // Return DATE and TIMESTAMP columns as strings so dates never shift across time zones.
 const raw = (v) => v;
@@ -26,12 +28,28 @@ async function connect() {
     const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
     const pool = new Pool({
       connectionString: cleanUrl,
-      ssl: local ? false : { rejectUnauthorized: false },
+      ssl: local ? false : { rejectUnauthorized: true },
       connectionTimeoutMillis: 20000,
       max: 5,
     });
     pool.on('error', (e) => console.error('Database connection error: ' + e.message));
-    impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
+    impl = {
+      query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t),
+      async transaction(work) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const result = await work(client);
+          await client.query('COMMIT');
+          return result;
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+      },
+    };
     console.log('Database: cloud Postgres at ' + host + ', connecting...');
     try {
       await pool.query('SELECT 1');
@@ -42,16 +60,17 @@ async function connect() {
   } else if (process.env.NODE_ENV === 'production') {
     throw new Error('DATABASE_URL is not set. Add the Postgres connection string in the hosting dashboard.');
   } else {
-    const { PGlite } = await import('@electric-sql/pglite');
+    const { PGlite } = require('@electric-sql/pglite');
     const dir = path.join(__dirname, 'data', 'pglite');
     fs.mkdirSync(dir, { recursive: true });
     const pg = new PGlite(dir, { parsers: { 1082: raw, 1114: raw, 1184: raw } });
-    impl = { query: (t, p) => pg.query(t, p), exec: (t) => pg.exec(t) };
+    impl = { query: (t, p) => pg.query(t, p), exec: (t) => pg.exec(t), transaction: (work) => pg.transaction(work) };
     console.log('Database: local test database (' + dir + ')');
   }
 }
 
-const q = async (text, params = []) => (await impl.query(text, params)).rows;
+const q = async (text, params = []) => (await (transactionContext.getStore() || impl).query(text, params)).rows;
+const transaction = (work) => transactionContext.getStore() ? work() : impl.transaction((client) => transactionContext.run(client, work));
 const one = async (text, params = []) => (await q(text, params))[0] || null;
 
 // Safe column/table identifier: lowercase letters, digits and underscore only.
@@ -66,11 +85,13 @@ async function ins(table, obj) {
   return one(sql, keys.map((k) => obj[k]));
 }
 
-async function upd(table, id, obj) {
+async function upd(table, id, obj, revision) {
   const keys = Object.keys(obj).filter((k) => obj[k] !== undefined);
   if (!keys.length) return one(`SELECT * FROM ${col(table)} WHERE id=$1`, [id]);
-  const sql = `UPDATE ${col(table)} SET ${keys.map((k, i) => `${col(k)}=$${i + 1}`).join(',')} WHERE id=$${keys.length + 1} RETURNING *`;
-  return one(sql, [...keys.map((k) => obj[k]), id]);
+  const params = [...keys.map((k) => obj[k]), id];
+  const condition = revision === undefined ? '' : ` AND xmin::text=$${params.push(revision)}`;
+  const sql = `UPDATE ${col(table)} SET ${keys.map((k, i) => `${col(k)}=$${i + 1}`).join(',')} WHERE id=$${keys.length + 1}${condition} RETURNING *`;
+  return one(sql, params);
 }
 
 // Columns and tables added after the first release. Each statement only adds what is
@@ -323,9 +344,6 @@ async function ensureMigrations() {
       created_at TIMESTAMPTZ DEFAULT now()
     )`,
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS pangkat TEXT',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'done\'',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_to INT',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ',
     // Service of KP notices (officer's return): who received a summons / notice / subpoena, when and how.
     `CREATE TABLE IF NOT EXISTS kp_service (
       id SERIAL PRIMARY KEY,
@@ -343,6 +361,9 @@ async function ensureMigrations() {
       created_by INT,
       created_at TIMESTAMPTZ DEFAULT now()
     )`,
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'done\'',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_to INT',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ',
     // The resident a text was meant for (a number can be shared by family members).
     'ALTER TABLE sms_queue ADD COLUMN IF NOT EXISTS resident_id INT',
     // Signatures (drawn or uploaded, background removed): officials by name, and each resident's own.
@@ -429,8 +450,11 @@ async function init() {
     await q("INSERT INTO settings (key, value) VALUES ('_content_seeded','1') ON CONFLICT (key) DO NOTHING");
   }
   if (!(await one('SELECT id FROM users LIMIT 1'))) {
-    const useSetupPage = process.env.NODE_ENV === 'production' || process.env.FIRST_RUN_SETUP !== '0';
-    const password = process.env.ADMIN_PASSWORD || (useSetupPage ? null : 'admin123');
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password && process.env.NODE_ENV === 'production') {
+      throw new Error('Set ADMIN_PASSWORD before starting a fresh production database.');
+    }
+    if (password && password.length < 12) throw new Error('ADMIN_PASSWORD must contain at least 12 characters.');
     if (password) {
       await ins('users', {
         username: 'admin',
@@ -454,4 +478,4 @@ async function sessionSecret() {
 const execScript = (sql) => impl.exec(sql);
 const pool = { query: (t, p) => impl.query(t, p) };
 
-module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript, pool };
+module.exports = { init, q, one, ins, upd, transaction, state, sessionSecret, execScript, pool };

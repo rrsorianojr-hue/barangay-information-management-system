@@ -5,16 +5,15 @@ const cookieSession = require('cookie-session');
 const db = require('./db');
 const u = require('./lib/util');
 
-const useSecureCookie = process.env.HTTPS === 'true';
+const useSecureCookie = process.env.NODE_ENV === 'production' || process.env.HTTPS === 'true';
 
 async function main() {
   await db.init();
-  // One-time switch of existing residents to MAN-01-003 ID numbers (order added, per sitio).
-  if (!(await db.one("SELECT value FROM settings WHERE key='_resident_ids_v3'"))) {
-    const n = await require('./lib/numbering').renumberAll();
-    await db.q("INSERT INTO settings (key, value) VALUES ('_resident_ids_v3','1') ON CONFLICT (key) DO NOTHING");
-    console.log(`Resident ID numbers organized (${n} updated).`);
-  }
+  await db.transaction(async () => {
+    const marker = await db.one("INSERT INTO settings (key, value) VALUES ('_resident_ids_v3','1') ON CONFLICT (key) DO NOTHING RETURNING key");
+    if (!marker) return;
+    await require('./lib/numbering').renumberAll();
+  });
   const app = express();
 
   app.set('trust proxy', 1);
@@ -30,6 +29,17 @@ app.locals.buildNavSections = require('./lib/nav-sections');
       if (file.endsWith('app-version.json')) res.setHeader('Cache-Control', 'no-store');
     },
   }));
+  app.get('/readyz', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (db.state.needsSetup) return res.status(503).end();
+    try {
+      await db.one('SELECT 1 AS ready');
+      return res.status(204).end();
+    } catch {
+      return res.status(503).end();
+    }
+  });
+
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
@@ -51,31 +61,26 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     res.set('X-Frame-Options', 'SAMEORIGIN');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      const origin = req.get('origin');
-      if (origin) {
-        let host = null;
-        try { host = new URL(origin).host; } catch (e) { /* invalid origin */ }
-        if (host && host !== req.get('host')) {
-          if (req.path.startsWith('/api/')) {
-            return res.status(403).json({ ok: false, error: 'Cross-origin request blocked.' });
-          }
-          return res.status(403).send('Request blocked.');
-        }
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      const source = req.get('origin') || req.get('referer');
+      const expectedOrigin = `${req.protocol}://${req.get('host')}`;
+      let allowed = false;
+      if (source) {
+        try { allowed = new URL(source).origin === expectedOrigin; } catch {}
+      } else {
+        allowed = !req.session?.token || req.get('sec-fetch-site') === 'same-origin';
+      }
+      if (!allowed) {
+        if (req.path.startsWith('/api/')) return res.status(403).json({ ok: false, error: 'Cross-origin request blocked.' });
+        return res.status(403).send('Request blocked.');
       }
     }
     next();
   });
 
   app.use(async (req, res, next) => {
-    req.user = null;
-    if (req.session && req.session.uid) {
-      req.user = await db.one(
-        'SELECT id, username, full_name, role, role_label, resident_id, sitio_ids, permissions, must_change_password FROM users WHERE id=$1 AND active',
-        [req.session.uid]
-      );
-      if (!req.user) req.session = null;
-    }
+    req.user = await require('./lib/sessions').current(req);
+    if (req.user) res.set('Cache-Control', 'private, no-store');
     res.locals.user = req.user;
     res.locals.settings = await u.getSettings();
     const socLib = require('./lib/socials');
@@ -126,13 +131,16 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   // Signature pictures: an official's (for printing documents, KP forms and IDs) to any signed-in account;
   // a resident's own to staff and to that resident. Never public, never cached by shared caches.
   app.get('/signature/:id', async (req, res, next) => {
-    if (!req.user) return res.status(404).end();
+    if (!req.user || req.user.role === 'resident'
+      || !['documents', 'printing', 'incidents'].some((module) => u.canPrintModule(req.user, module))) {
+      return res.status(404).end();
+    }
     const s = await db.one('SELECT file_id FROM signatures WHERE id=$1', [u.toInt(req.params.id)]);
     if (!s || !s.file_id) return next();
     const f = await db.one('SELECT mime, data FROM files WHERE id=$1', [s.file_id]);
     if (!f) return next();
     res.set('Content-Type', f.mime);
-    res.set('Cache-Control', 'private, max-age=300');
+    res.set('Cache-Control', 'private, no-store');
     res.send(Buffer.from(f.data));
   });
   app.get('/resident-signature/:rid', async (req, res, next) => {
@@ -140,8 +148,11 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     const rid = u.toInt(req.params.rid);
     if (!user || (user.role === 'resident' && user.resident_id !== rid)) return res.status(404).end();
     const pending = req.query.pending === '1';
-    const r = await db.one(`SELECT ${pending ? 'signature_pending_id' : 'signature_id'} AS f FROM residents WHERE id=$1`, [rid]);
+    const r = await db.one(`SELECT ${pending ? 'signature_pending_id' : 'signature_id'} AS f, sitio_id, status FROM residents WHERE id=$1`, [rid]);
     if (!r || !r.f) return next();
+    if (user.role === 'staff' && (!u.canEditSitio(user, r.sitio_id)
+      || !u.canViewModule(user, r.status === 'pending' ? 'pending_residents' : 'residents')
+      || (pending && !u.canEditModule(user, 'residents')))) return next();
     const f = await db.one('SELECT mime, data FROM files WHERE id=$1', [r.f]);
     if (!f) return next();
     res.set('Content-Type', f.mime);
@@ -160,7 +171,12 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   app.post('/hooks/sms/:token', async (req, res) => {
     const inbox = require('./lib/inbox');
     if (req.params.token !== await inbox.hookToken()) return res.status(404).json({ ok: false });
-    try { await inbox.receiveSms(req.body); } catch (e) { console.error('SMS webhook: ' + e.message); }
+    try {
+      await inbox.receiveSms(req.body);
+    } catch (error) {
+      console.error('Inbound SMS processing failed', { code: error.code });
+      return res.status(503).json({ ok: false });
+    }
     res.json({ ok: true });
   });
 
@@ -216,8 +232,9 @@ app.locals.buildNavSections = require('./lib/nav-sections');
 
   app.use((err, req, res, next) => {
     if (req.path.startsWith('/api/')) {
-      console.error('API Error:', err);
-      return res.status(err.status || 500).json({ ok: false, error: err.message || 'Server error occurred.' });
+      const status = err.status >= 400 && err.status < 600 ? err.status : 500;
+      console.error('API request failed', { status, code: err.code });
+      return res.status(status).json({ ok: false, error: status >= 500 ? 'Server error occurred.' : 'Request could not be processed.' });
     }
     if (err instanceof u.UserError) {
       u.flash(req, 'danger', err.message);
@@ -229,10 +246,7 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     res.locals.user = res.locals.user !== undefined ? res.locals.user : (req.user || null);
     res.locals.settings = res.locals.settings || {}; res.locals.SOCIAL_PLATFORMS = res.locals.SOCIAL_PLATFORMS || []; res.locals.socialLinks = res.locals.socialLinks || [];
     res.locals.path = res.locals.path || req.path;
-    const detail = (req.user && req.user.role === 'admin')
-      ? `${err.message}\n\n${err.stack || ''}`
-      : 'An unexpected error occurred. Please try again.';
-    res.status(500).render('error', { title: 'Something went wrong', message: detail });
+    res.status(500).render('error', { title: 'Something went wrong', message: 'An unexpected error occurred. Please try again.' });
   });
 
   const port = process.env.PORT || 3000;
@@ -242,7 +256,8 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   require('./lib/inbox').start();
   require('./lib/birthdays').start();
   require('./lib/governance-alerts').start(); // sends automatic daily birthday greetings via SMS and/or Email // checks the barangay Gmail for email replies every 5 minutes
-  app.listen(port, '0.0.0.0', () => console.log(`Barangay system running at http://localhost:${port}`));
+  const bindHost = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+  app.listen(port, bindHost, () => console.log(`Barangay system running on port ${port}`));
 }
 
 main().catch((e) => {

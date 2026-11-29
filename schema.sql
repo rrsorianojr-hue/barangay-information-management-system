@@ -50,6 +50,22 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS offline_sync_receipts (
+  client_uuid TEXT PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  server_id INT,
+  username TEXT,
+  synced_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS web_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  password_fingerprint TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_web_sessions_expiry ON web_sessions (expires_at);
+
 CREATE TABLE IF NOT EXISTS templates (
   id SERIAL PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
@@ -411,3 +427,18 @@ CREATE TABLE IF NOT EXISTS birthday_greetings_log (
   sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (resident_id, greet_year)
 );
+
+CREATE TABLE IF NOT EXISTS disaster_events (
+    id SERIAL PRIMARY KEY, title TEXT NOT NULL, alert_level TEXT NOT NULL DEFAULT 'Signal / Advisory',
+    evacuation_center TEXT NOT NULL DEFAULT 'Mandaug Elementary School', status TEXT NOT NULL DEFAULT 'active',
+    notes TEXT, created_by INT REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
+  );
+CREATE TABLE IF NOT EXISTS disaster_evacuations (
+    id SERIAL PRIMARY KEY, disaster_id INT NOT NULL REFERENCES disaster_events(id) ON DELETE CASCADE,
+    resident_id INT REFERENCES residents(id) ON DELETE SET NULL, full_name TEXT NOT NULL, sitio_name TEXT,
+    household_no TEXT, vulnerability_tags TEXT, headcount INT NOT NULL DEFAULT 1,
+    evacuation_center TEXT NOT NULL DEFAULT 'Mandaug Elementary School',
+    checked_in_by INT REFERENCES users(id), checked_in_at TIMESTAMPTZ NOT NULL DEFAULT now(), checked_out_at TIMESTAMPTZ
+  );
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS is_pregnant BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false; ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT;

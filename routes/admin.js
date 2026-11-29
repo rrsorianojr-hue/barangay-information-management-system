@@ -23,6 +23,7 @@ const SUBSECTION_MODULES = [
   { key: 'permits', label: 'Business & Barangay Permits' },
   { key: 'incidents', label: 'Barangay Blotter & KP Forms' },
   { key: 'health', label: 'Confidential Health Registry' },
+  { key: 'bdrrmc', label: 'BDRRMC & Evacuation' },
   { key: 'inventory', label: 'Supplies & Equipment Inventory' },
   { key: 'events', label: 'Events & Attendance' },
   { key: 'events_all_sitios', label: 'Events: Scan & Record Attendance Across Any Sitio' },
