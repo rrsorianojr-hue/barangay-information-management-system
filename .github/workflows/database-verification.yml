@@ -1,0 +1,68 @@
+name: Verify database rollout
+on: [push]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: synthetic_test_password
+          POSTGRES_DB: bims_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bims_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:synthetic_test_password@127.0.0.1:5432/bims_test
+      NODE_ENV: production
+      ADMIN_PASSWORD: test-only-local-admin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e46d6cff5ee85cf0a64bc193e297ceed892a854e
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Verify migration, constraints and rollback
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const db = require('./db');
+          async function run() {
+            await db.init();
+            assert.deepEqual((await db.q('SELECT version FROM schema_migrations ORDER BY version')).map(row => row.version), [1, 2]);
+            const first = await db.one('SELECT count(*)::int AS total FROM content');
+            await db.init();
+            assert.deepEqual(await db.one('SELECT count(*)::int AS total FROM content'), first);
+            assert.equal((await db.q('SELECT version FROM schema_migrations')).length, 2);
+            const sitio = await db.ins('sitios', { name: 'Synthetic Verification', sitio_no: '99' });
+            const makeResident = (last) => db.ins('residents', { first_name: 'Synthetic', last_name: last, status: 'active', sitio_id: sitio.id });
+            const residents = await Promise.all([makeResident('One'), makeResident('Two')]);
+            await Promise.all(residents.map(r => require('./lib/numbering').syncResidents([r.id])));
+            const ids = await db.q('SELECT id, barangay_id_no FROM residents WHERE sitio_id=$1', [sitio.id]);
+            assert.equal(new Set(ids.map(r => r.barangay_id_no)).size, 2);
+            assert.ok(ids.every(r => /^.+-99-\d+$/.test(r.barangay_id_no)));
+            await assert.rejects(db.upd('residents', residents[1].id, { barangay_id_no: ids.find(r => r.id === residents[0].id).barangay_id_no.toLowerCase() }), { code: '23505' });
+            await db.ins('documents', { control_no: 'SYNTHETIC-1', doc_kind: 'certificate' });
+            await assert.rejects(db.ins('documents', { control_no: ' synthetic-1 ', doc_kind: 'certificate' }), { code: '23505' });
+            let callback = false;
+            await assert.rejects(db.transaction(async () => {
+              await makeResident('Rollback');
+              await db.afterCommit(() => { callback = true; });
+              throw new Error('rollback probe');
+            }), /rollback probe/);
+            assert.equal(await db.one("SELECT id FROM residents WHERE last_name='Rollback'"), null);
+            assert.equal(callback, false);
+            await db.transaction(async () => db.afterCommit(() => { callback = true; }));
+            assert.equal(callback, true);
+          }
+          run().then(() => process.exit(0), error => { console.error(error); process.exit(1); });
+          NODE
