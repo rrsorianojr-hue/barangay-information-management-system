@@ -1766,12 +1766,22 @@ router.post('/residents/import/commit', async (req, res) => {
     return res.redirect(`/residents/import/review?token=${encodeURIComponent(token)}`);
   }
 
-  for (const item of items) {
-    await db.ins('residents', item.data);
+  if (entry.importing || importStaging.get(token) !== entry) {
+    u.flash(req, 'warning', 'This import is already in progress or has finished.');
+    return res.redirect('/residents');
   }
-  importStaging.delete(token);
-
-  await u.audit(req, 'imported', 'resident', null, `${items.length} resident(s) from ${entry.fileName}`);
+  entry.importing = true;
+  try {
+    await db.transaction(async () => {
+      for (const item of items) {
+        await db.ins('residents', item.data);
+      }
+      await u.audit(req, 'imported', 'resident', null, `${items.length} resident(s) from ${entry.fileName}`);
+    });
+    importStaging.delete(token);
+  } finally {
+    entry.importing = false;
+  }
   const noSitio = items.filter((i) => !i.data.sitio_id).length;
   // Rows that match someone already listed, plus every copy of a person who appears more than once in the sheet.
   const keyOf = (d) => `${String(d.first_name).toLowerCase()}|${String(d.last_name).toLowerCase()}|${d.birthdate || ''}`;
