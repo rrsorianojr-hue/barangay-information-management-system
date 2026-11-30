@@ -2,29 +2,23 @@
 <%
   const roleTitle = user.role === 'admin' ? 'Administrator' : (user.role_label || 'Staff');
   const isAdmin = user.role === 'admin';
-  let permObj = null;
-  if (!isAdmin && user.permissions != null && user.permissions !== '') {
-    try { const p = typeof user.permissions === 'string' ? JSON.parse(user.permissions) : user.permissions; if (Array.isArray(p)) { permObj = {}; p.forEach(k => { permObj[k] = { view: true, edit: true, print: true }; }); } else if (p && typeof p === 'object') permObj = p; } catch (e) { permObj = {}; }
-  }
-  const canView = (k) => isAdmin || permObj === null || !!(permObj[k] && (permObj[k].view || permObj[k].edit || permObj[k].print));
+  const canView = canViewModule;
   const canHealth = canView('health'), unreadCount = Number((locals.actionQueue && actionQueue.unreadInbox) || locals.inboxUnread || 0);
 %>
 <div class="page-head">
   <div><h1 class="mb-0">Dashboard</h1><span class="text-muted">Welcome, <%= user.full_name || user.username %> <span class="badge text-bg-light text-dark border ms-1"><%= roleTitle %></span> · <%= fmtDate(new Date()) %></span></div>
   <div class="d-flex flex-wrap gap-2">
-    <a href="/events/scan" class="btn btn-sm btn-primary"><i class="fa-solid fa-qrcode me-1"></i>Scan</a>
-    <a href="/inbox" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-inbox me-1"></i>Inbox<% if (unreadCount) { %> <span class="badge text-bg-danger ms-1"><%= unreadCount %></span><% } %></a>
+    <% if (canView('events')) { %><a href="/events/scan" class="btn btn-sm btn-primary"><i class="fa-solid fa-qrcode me-1"></i>Scan</a><% } %>
+    <% if (canView('inbox')) { %><a href="/inbox" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-inbox me-1"></i>Inbox<% if (unreadCount) { %> <span class="badge text-bg-danger ms-1"><%= unreadCount %></span><% } %></a><% } %>
     <div class="btn-group"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-print me-1"></i>Print Data</button><ul class="dropdown-menu dropdown-menu-end shadow-sm">
       <li><a class="dropdown-item" href="javascript:window.print()"><i class="fa-solid fa-desktop me-2 text-primary"></i>Current Dashboard</a></li>
-      <li><a class="dropdown-item" href="/print-report/periodic"><i class="fa-solid fa-chart-column me-2 text-success"></i>Periodic Accomplishment Report</a></li>
+      <% if (canPrintModule('printing') || canPrintModule('residents')) { %><li><a class="dropdown-item" href="/print-report/periodic"><i class="fa-solid fa-chart-column me-2 text-success"></i>Periodic Accomplishment Report</a></li><% } %>
       <li><hr class="dropdown-divider"></li>
       <li><a class="dropdown-item" href="/residents?print=1"><i class="fa-solid fa-users me-2 text-primary"></i>Residents Master Roster</a></li>
       <li><a class="dropdown-item" href="/sitios/all?view=heads&print=1"><i class="fa-solid fa-house-user me-2 text-primary"></i>Households &amp; Families</a></li>
       <li><a class="dropdown-item" href="/sitios"><i class="fa-solid fa-map-pin me-2 text-primary"></i>Sitio &amp; Purok Breakdown</a></li>
       <li><a class="dropdown-item" href="/bdrrmc/print" target="_blank"><i class="fa-solid fa-kit-medical me-2 text-danger"></i>BDRRMC Priority Rescue Roster</a></li>
       <li><a class="dropdown-item" href="/bdrrmc/evacuation/print" target="_blank"><i class="fa-solid fa-house-flood-water me-2 text-danger"></i>Evacuation Center Master Log</a></li>
-      <li><a class="dropdown-item" href="/documents"><i class="fa-solid fa-file-lines me-2 text-warning"></i>Certificates &amp; Clearances</a></li>
-      <li><a class="dropdown-item" href="/permits"><i class="fa-solid fa-file-signature me-2 text-warning"></i>Business &amp; Barangay Permits</a></li>
       <li><a class="dropdown-item" href="/incidents"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>KP Blotter &amp; Incidents</a></li>
       <% if (canHealth) { %><li><a class="dropdown-item" href="/health"><i class="fa-solid fa-heart-pulse me-2 text-danger"></i>Health &amp; Sanitation Registry</a></li><% } %>
       <li><a class="dropdown-item" href="/events"><i class="fa-solid fa-calendar-check me-2 text-info"></i>Events &amp; Attendance Logs</a></li>
@@ -39,7 +33,7 @@
   const allCards = [
     { key: 'residents', href: '/residents', icon: 'fa-users', num: Number(stats.residents || 0).toLocaleString('en-PH'), label: 'Active residents', tone: 'primary' },
     { key: 'households', href: '/households', icon: 'fa-house-user', num: `${Number(stats.households || 0).toLocaleString('en-PH')} <span class="fs-6 fw-normal text-muted">/ ${Number(stats.families || 0).toLocaleString('en-PH')} fam</span>`, label: 'Households & Families', tone: 'primary' },
-    { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: Number(stats.pendingCerts || 0).toLocaleString('en-PH'), label: 'Pending certification requests', tone: 'warning' },
+    { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: Number(stats.pendingCerts || 0).toLocaleString('en-PH'), label: 'Pending online requests', tone: 'warning' },
     { key: 'permits', href: '/permits?status=pending', icon: 'fa-file-signature', num: Number(stats.pendingPermits || 0).toLocaleString('en-PH'), label: 'Pending permit applications', tone: 'warning' },
   ];
 %>
