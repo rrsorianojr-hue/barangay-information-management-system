@@ -140,8 +140,13 @@ app.locals.buildNavSections = require('./lib/nav-sections');
     const rid = u.toInt(req.params.rid);
     if (!user || (user.role === 'resident' && user.resident_id !== rid)) return res.status(404).end();
     const pending = req.query.pending === '1';
-    const r = await db.one(`SELECT ${pending ? 'signature_pending_id' : 'signature_id'} AS f FROM residents WHERE id=$1`, [rid]);
+    const r = await db.one(`SELECT sitio_id, ${pending ? 'signature_pending_id' : 'signature_id'} AS f FROM residents WHERE id=$1`, [rid]);
     if (!r || !r.f) return next();
+    if (user.role === 'staff') {
+      const canUseSignature = ['residents', 'documents', 'requests', 'permits', 'printing']
+        .some((module) => u.canViewModule(user, module));
+      if (!canUseSignature || !u.canEditSitio(user, r.sitio_id)) return next();
+    }
     const f = await db.one('SELECT mime, data FROM files WHERE id=$1', [r.f]);
     if (!f) return next();
     res.set('Content-Type', f.mime);
