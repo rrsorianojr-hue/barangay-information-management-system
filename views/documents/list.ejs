@@ -197,4 +197,14 @@
     </table>
   </div>
 <% } %>
+<% if (locals.pagination) {
+  const { page, size, total } = pagination;
+  const pageHref = (n) => '/documents?' + new URLSearchParams({ tab: activeTab, q: search || '', pstatus: locals.pstatus || '', page: n });
+%>
+  <nav class="d-flex align-items-center gap-2 my-3" aria-label="Issued documents pages">
+    <% if (page > 1) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page - 1) %>">Previous</a><% } %>
+    <span class="small text-muted">Page <%= page %><% if (total) { %> · <%= total %> matching records<% } %></span>
+    <% if (page * size < total) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page + 1) %>">Next</a><% } %>
+  </nav>
+<% } %>
 <%- include('../partials/foot') %>
