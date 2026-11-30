@@ -252,7 +252,7 @@ CREATE TABLE IF NOT EXISTS committee_members (
   UNIQUE (committee_id, official_id)
 );
 
-DROP TABLE IF EXISTS pending_changes;
+-- Preserve the legacy pending_changes table where it exists.
 
 CREATE TABLE IF NOT EXISTS resident_fields (
   id SERIAL PRIMARY KEY,
