@@ -1,16 +1,16 @@
 <%- include('../partials/head') %>
 <div class="page-head">
-  <h1>Online requests</h1>
+  <div><h1 class="mb-1">Online requests</h1><p class="text-muted mb-0">Find a request and track it from submission to release.</p></div>
 </div>
-<ul class="nav nav-pills mb-3">
+<ul class="nav nav-pills gap-2 mb-3" aria-label="Request status">
   <% ['pending', 'approved', 'released', 'rejected'].forEach(s => { %>
-    <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %><%= locals.search ? '&q=' + encodeURIComponent(search) : '' %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>
+    <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %><%= locals.search ? '&q=' + encodeURIComponent(search) : '' %>" <%- status === s ? 'aria-current="page"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a></li>
   <% }) %>
 </ul>
 <% if (pendingPhotos && pendingPhotos.length) { %>
-  <div class="card p-3 mb-3 border-warning">
-    <h2 class="h6 mb-2"><i class="fa-solid fa-camera me-1"></i>Photos and signatures sent by residents (<%= pendingPhotos.length %>)</h2>
-    <div class="d-flex flex-wrap gap-3">
+  <details class="card p-3 mb-3 border-warning">
+    <summary class="fw-semibold"><i class="fa-solid fa-camera me-1"></i>Photos and signatures awaiting review (<%= pendingPhotos.length %>)</summary>
+    <div class="d-flex flex-wrap gap-3 mt-3">
       <% pendingPhotos.forEach((p) => { %>
         <div class="border rounded p-2 small text-center" style="width:190px">
           <div class="fw-semibold"><a href="/residents/<%= p.id %>"><%= fullName(p) %></a></div>
@@ -31,17 +31,18 @@
         </div>
       <% }) %>
     </div>
-  </div>
+  </details>
 <% } %>
-<% if (!rows.length) { %><div class="card p-4 text-center text-muted">No <%= status %> requests.</div><% } %>
-<form method="get" action="/requests" class="row g-2 mb-3" role="search">
+<form method="get" action="/requests" class="row g-2 align-items-end mb-3" role="search" aria-label="Find online requests">
   <input type="hidden" name="status" value="<%= status %>">
   <div class="col-sm-7 col-lg-5">
-    <input class="form-control" name="q" value="<%= locals.search || '' %>" maxlength="200" aria-label="Search requests" placeholder="Request no., resident, service or purpose">
+    <label for="online-request-search" class="form-label mb-1">Find a request</label>
+    <input type="search" id="online-request-search" class="form-control" name="q" value="<%= locals.search || '' %>" maxlength="200" placeholder="Request no., resident, service or purpose">
   </div>
   <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Search</button></div>
   <% if (locals.search) { %><div class="col-auto"><a class="btn btn-outline-secondary" href="/requests?status=<%= status %>">Clear</a></div><% } %>
 </form>
+<% if (!rows.length) { %><div class="card p-4 text-center text-muted"><%= locals.search ? 'No requests match your search in this status.' : 'No ' + status + ' requests on this page.' %></div><% } %>
 <div>
 <% rows.forEach(r => { %>
   <div class="card p-3 mb-3 req-card">
@@ -117,13 +118,13 @@
   </div>
 <% }) %>
 </div>
-<% if (locals.pagination) {
+<% if (locals.pagination && (pagination.total || pagination.page > 1)) {
   const { page, size, total } = pagination;
   const pageHref = (n) => '/requests?' + new URLSearchParams({ status, q: locals.search || '', page: n });
 %>
   <nav class="d-flex align-items-center gap-2 my-3" aria-label="Online requests pages">
     <% if (page > 1) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page - 1) %>">Previous</a><% } %>
-    <span class="small text-muted">Page <%= page %><% if (total) { %> · <%= total %> matching requests<% } %></span>
+    <span class="small text-muted"><% if (total) { %>Showing <%= (page - 1) * size + 1 %>–<%= Math.min(page * size, total) %> of <%= total.toLocaleString('en-PH') %><% } else { %>No requests on this page<% } %></span>
     <% if (page * size < total) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page + 1) %>">Next</a><% } %>
   </nav>
 <% } %>
