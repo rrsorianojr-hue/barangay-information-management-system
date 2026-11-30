@@ -34,7 +34,7 @@
     { key: 'residents', href: '/residents', icon: 'fa-users', num: Number(stats.residents || 0).toLocaleString('en-PH'), label: 'Active residents', tone: 'primary' },
     { key: 'households', href: '/households', icon: 'fa-house-user', num: `${Number(stats.households || 0).toLocaleString('en-PH')} <span class="fs-6 fw-normal text-muted">/ ${Number(stats.families || 0).toLocaleString('en-PH')} fam</span>`, label: 'Households & Families', tone: 'primary' },
     { key: 'requests', href: '/requests', icon: 'fa-file-lines', num: Number(stats.pendingCerts || 0).toLocaleString('en-PH'), label: 'Pending online requests', tone: 'warning' },
-    { key: 'permits', href: '/permits?status=pending', icon: 'fa-file-signature', num: Number(stats.pendingPermits || 0).toLocaleString('en-PH'), label: 'Pending permit applications', tone: 'warning' },
+    { key: 'permits', href: '/documents?tab=permits&pstatus=pending', icon: 'fa-file-signature', num: Number(stats.pendingPermits || 0).toLocaleString('en-PH'), label: 'Pending permit applications', tone: 'warning' },
   ];
 %>
 <%
