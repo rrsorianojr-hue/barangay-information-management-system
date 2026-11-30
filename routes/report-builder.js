@@ -10,6 +10,7 @@ router.use('/print-report', u.requireStaff);
 
 function getUserAllowedSitios(user) {
   if (!user || user.role === 'admin') return null;
+  if (typeof u.getUserSitioIds === 'function' && user.sitio_ids != null && !Array.isArray(user.sitio_ids)) return u.getUserSitioIds(user);
   if (typeof u.allowedSitios === 'function') return u.allowedSitios(user);
   if (Array.isArray(user.sitio_ids) && user.sitio_ids.length) return user.sitio_ids.map(Number).filter(Boolean);
   if (user.sitio_id) return [Number(user.sitio_id)];
@@ -239,15 +240,15 @@ function computePeriodRange(period, refDateStr) {
 
 async function gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios = null, canViewHealth = false) {
   const [pop, docsCount, docTypes, permitsCount, kpStats, kpTypes, healthStats, concernsCount, bdrrmcStats, eventsCount, invStats] = await Promise.all([
-    db.one(`SELECT count(*)::int AS active_residents, count(*) FILTER (WHERE sex='Male')::int AS male, count(*) FILTER (WHERE sex='Female')::int AS female, count(*) FILTER (WHERE is_pwd)::int AS pwd, count(*) FILTER (WHERE is_4ps)::int AS four_ps, count(*) FILTER (WHERE is_solo_parent)::int AS solo_parents, count(*) FILTER (WHERE is_pregnant)::int AS pregnant, count(*) FILTER (WHERE voter)::int AS voters, count(*) FILTER (WHERE birthdate IS NOT NULL AND DATE_PART('year', AGE(CASE WHEN birthdate ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN birthdate::date ELSE NULL END)) >= 60)::int AS seniors FROM residents WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))`, [allowedSitios]),
-    db.one(`SELECT count(*)::int AS issued FROM documents WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ issued: 0 })),
-    db.q(`SELECT COALESCE(doc_type,'Certificate') AS type, count(*)::int AS total FROM documents WHERE created_at::date BETWEEN $1::date AND $2::date GROUP BY 1 ORDER BY total DESC LIMIT 8`, [dateFrom, dateTo]).catch(() => []),
-    db.one(`SELECT count(*)::int AS processed FROM permits WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ processed: 0 })),
-    db.one(`SELECT count(*)::int AS total_cases, count(*) FILTER (WHERE status IN ('settled','resolved'))::int AS settled_cases, count(*) FILTER (WHERE status IN ('reported','open','mediation'))::int AS ongoing_cases FROM incidents WHERE incident_date BETWEEN $1 AND $2`, [dateFrom, dateTo]).catch(() => ({ total_cases: 0, settled_cases: 0, ongoing_cases: 0 })),
-    db.q(`SELECT COALESCE(incident_type,'General') AS type, count(*)::int AS total FROM incidents WHERE incident_date BETWEEN $1 AND $2 GROUP BY 1 ORDER BY total DESC LIMIT 6`, [dateFrom, dateTo]).catch(() => []),
+    db.one(`SELECT count(*)::int AS active_residents, count(*) FILTER (WHERE sex='Male')::int AS male, count(*) FILTER (WHERE sex='Female')::int AS female, count(*) FILTER (WHERE is_pwd)::int AS pwd, count(*) FILTER (WHERE is_4ps)::int AS four_ps, count(*) FILTER (WHERE is_solo_parent)::int AS solo_parents, count(*) FILTER (WHERE voter)::int AS voters, count(*) FILTER (WHERE birthdate IS NOT NULL AND birthdate ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND birthdate <= to_char(CURRENT_DATE - INTERVAL '60 years', 'YYYY-MM-DD'))::int AS seniors FROM residents WHERE status='active' AND ($1::int[] IS NULL OR sitio_id = ANY($1::int[]))`, [allowedSitios]),
+    db.one(`SELECT count(*)::int AS issued FROM documents WHERE issued_at::date BETWEEN $1::date AND $2::date AND coalesce(doc_kind,'certificate')='certificate'`, [dateFrom, dateTo]).catch(() => ({ issued: 0 })),
+    db.q(`SELECT COALESCE(NULLIF(template_name,''),'Certificate') AS type, count(*)::int AS total FROM documents WHERE issued_at::date BETWEEN $1::date AND $2::date AND coalesce(doc_kind,'certificate')='certificate' GROUP BY 1 ORDER BY total DESC LIMIT 8`, [dateFrom, dateTo]).catch(() => []),
+    db.one(`SELECT count(*)::int AS processed FROM permits WHERE applied_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ processed: 0 })),
+    db.one(`SELECT count(*)::int AS total_cases, count(*) FILTER (WHERE status IN ('settled','resolved'))::int AS settled_cases, count(*) FILTER (WHERE status IN ('reported','open','mediation','under mediation'))::int AS ongoing_cases FROM incidents WHERE incident_date BETWEEN $1 AND $2`, [dateFrom, dateTo]).catch(() => ({ total_cases: 0, settled_cases: 0, ongoing_cases: 0 })),
+    db.q(`SELECT COALESCE(NULLIF(type,''),'General') AS type, count(*)::int AS total FROM incidents WHERE incident_date BETWEEN $1 AND $2 GROUP BY 1 ORDER BY total DESC LIMIT 6`, [dateFrom, dateTo]).catch(() => []),
     canViewHealth ? db.one(`SELECT count(*)::int AS reported_cases, count(*) FILTER (WHERE status IN ('monitoring','under treatment'))::int AS active_monitoring, count(*) FILTER (WHERE status='recovered')::int AS recovered FROM health_cases WHERE date_reported BETWEEN $1 AND $2 AND ($3::int[] IS NULL OR sitio_id = ANY($3::int[]))`, [dateFrom, dateTo, allowedSitios]).catch(() => ({ reported_cases: 0, active_monitoring: 0, recovered: 0 })) : Promise.resolve(null),
     db.one(`SELECT count(*)::int AS received, count(*) FILTER (WHERE status='resolved')::int AS resolved FROM feedback WHERE created_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ received: 0, resolved: 0 })),
-    db.one(`SELECT (SELECT count(*)::int FROM disaster_events WHERE created_at::date BETWEEN $1::date AND $2::date OR status='active') AS disasters, COALESCE(SUM(headcount),0)::int AS evacuees, count(DISTINCT COALESCE(household_no, full_name))::int AS families FROM disaster_evacuations WHERE checked_in_at::date BETWEEN $1::date AND $2::date OR checked_out_at IS NULL`, [dateFrom, dateTo]).catch(() => ({ disasters: 0, evacuees: 0, families: 0 })),
+    db.one(`SELECT (SELECT count(*)::int FROM disaster_events WHERE created_at::date BETWEEN $1::date AND $2::date) AS disasters, COALESCE(SUM(headcount),0)::int AS evacuees, count(DISTINCT COALESCE(NULLIF(household_no,''), 'individual-' || id::text))::int AS families FROM disaster_evacuations WHERE checked_in_at::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ disasters: 0, evacuees: 0, families: 0 })),
     db.one(`SELECT count(*)::int AS total_events FROM events WHERE event_date::date BETWEEN $1::date AND $2::date`, [dateFrom, dateTo]).catch(() => ({ total_events: 0 })),
     db.one(`SELECT count(*)::int AS items, count(*) FILTER (WHERE quantity <= COALESCE(reorder_level,5))::int AS low_stock FROM inventory_items`).catch(() => ({ items: 0, low_stock: 0 })),
   ]);
@@ -260,7 +261,7 @@ async function gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios = null, can
     { value: 'Community Concerns, Citizen Feedback & Public Events', label: 'Citizen Concerns & Community Events', badge: `${concernsCount.received} concerns · ${eventsCount.total_events} events` },
   ];
   if (healthStats) presets.splice(3, 0, { value: 'Barangay Health Surveillance & Sanitation', label: 'Health & Sanitation Surveillance', badge: `${healthStats.reported_cases} cases` });
-  if (invStats.items > 0) presets.push({ value: 'Barangay Assets, Equipment & Relief Inventory Management', label: 'Assets & Relief Inventory', badge: `${invStats.items} items` });
+  presets.push({ value: 'Barangay Assets, Equipment & Relief Inventory Management', label: 'Assets & Relief Inventory', badge: `${invStats.items} items` });
   return {
     coverage: { dateFrom, dateTo }, demographics: pop, clearances_issued: docsCount.issued, document_breakdown: docTypes,
     permits_processed: permitsCount.processed, katarungang_pambarangay: { ...kpStats, by_type: kpTypes },
@@ -268,15 +269,63 @@ async function gatherPeriodicMetrics(dateFrom, dateTo, allowedSitios = null, can
     bdrrmc_evacuation: bdrrmcStats, community_events: eventsCount, inventory: invStats, presets,
   };
 }
+function periodicSections(metrics) {
+  const section = (label, pattern, keys, cards) => ({ label, pattern, keys, cards });
+  const population = metrics.demographics;
+  const kp = metrics.katarungang_pambarangay;
+  const concerns = metrics.community_concerns;
+  const evacuation = metrics.bdrrmc_evacuation;
+  const health = metrics.health_surveillance;
+  const inventory = metrics.inventory;
+  return [
+    section('Population & Social Welfare', 'welfare|demograph|population|resident|senior|pwd|4ps|solo parent', ['demographics'], [
+      ['Active residents', population.active_residents], ['Senior citizens', population.seniors],
+      ['Persons with disabilities', population.pwd], ['4Ps beneficiaries', population.four_ps],
+      ['Solo parents', population.solo_parents], ['Registered voters', population.voters],
+    ]),
+    section('Frontline Services', 'frontline|clearance|certif|document|permit', ['clearances_issued', 'document_breakdown', 'permits_processed'], [
+      ['Certificates & clearances issued', metrics.clearances_issued], ['Permit applications logged', metrics.permits_processed],
+      ...metrics.document_breakdown.map(({ type, total }) => [type, total]),
+    ]),
+    section('Katarungang Pambarangay', 'peace|\\bkp\\b|lupon|katarungang|blotter|dispute', ['katarungang_pambarangay'], [
+      ['Cases logged', kp.total_cases], ['Settled or resolved', kp.settled_cases], ['Ongoing cases', kp.ongoing_cases],
+      ...kp.by_type.map(({ type, total }) => [type, total]),
+    ]),
+    section('Community Concerns', 'concern|feedback|complaint', ['community_concerns'], [
+      ['Concerns received', concerns.received], ['Concerns resolved', concerns.resolved],
+    ]),
+    section('Community Events', 'event|attendance|community program', ['community_events'], [
+      ['Events scheduled', metrics.community_events.total_events],
+    ]),
+    section('Disaster & Evacuation', 'bdrrmc|evac|disaster|drrm', ['bdrrmc_evacuation'], [
+      ['Disaster records opened', evacuation.disasters], ['Evacuee check-ins (people)', evacuation.evacuees],
+      ['Distinct household or individual entries', evacuation.families],
+    ]),
+    ...(health ? [section('Health Surveillance (Confidential)', 'health|sanitation|disease', ['health_surveillance'], [
+      ['Cases reported', health.reported_cases], ['Active monitoring or treatment', health.active_monitoring], ['Recovered', health.recovered],
+    ])] : []),
+    section('Assets & Relief Inventory', 'asset|inventory|relief|equipment|stock', ['inventory'], [
+      ['Inventory records', inventory.items], ['At or below reorder level', inventory.low_stock],
+    ]),
+  ];
+}
+
+function selectPeriodicSections(sections, focusArea) {
+  return sections.filter(({ pattern }) => !focusArea || new RegExp(pattern, 'i').test(focusArea));
+}
+
 router.get('/print-report/periodic', async (req, res) => {
   const period = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
   const range = computePeriodRange(period, req.query.ref_date);
   const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_from || '') ? req.query.date_from : range.dateFrom;
   const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date_to || '') ? req.query.date_to : range.dateTo;
   const metrics = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
+  const focusArea = u.clean(req.query.focus_area, 200) || '';
+  const reportSections = periodicSections(metrics);
   res.render('printing/periodic-report', {
     title: 'Periodic Accomplishment Reports', period, periodLabel: range.label, dateFrom, dateTo,
-    metrics, settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
+    metrics, focusArea, reportSections, selectedSections: selectPeriodicSections(reportSections, focusArea),
+    settings: await u.getSettings(), aiConfigured: await ai.hasApiKey(), generated: null,
   });
 });
 
@@ -290,18 +339,15 @@ router.post('/print-report/periodic/generate', express.json(), async (req, res) 
     const customNotes = u.clean(req.body.custom_notes, 600) || '';
     const tone = u.clean(req.body.tone, 40) || 'formal_dilg';
     const rawM = await gatherPeriodicMetrics(dateFrom, dateTo, getUserAllowedSitios(req.user), u.canAccessSensitiveModule(req.user, 'health'));
-    const fl = focusArea.toLowerCase(), metrics = { coverage: rawM.coverage };
-    if (!fl || /welfare|demograph|senior|pwd|4ps/.test(fl)) metrics.demographics = rawM.demographics;
-    if (!fl || /clearance|permit|frontline/.test(fl)) { metrics.clearances_issued = rawM.clearances_issued; metrics.document_breakdown = rawM.document_breakdown; metrics.permits_processed = rawM.permits_processed; }
-    if (!fl || /peace|kp|lupon/.test(fl)) metrics.katarungang_pambarangay = rawM.katarungang_pambarangay;
-    if ((!fl || /health|sanitation/.test(fl)) && rawM.health_surveillance) metrics.health_surveillance = rawM.health_surveillance;
-    if (!fl || /concern|feedback/.test(fl)) metrics.community_concerns = rawM.community_concerns;
-    if (!fl || /event/.test(fl)) metrics.community_events = rawM.community_events;
-    if (!fl || /bdrrmc|evac|disaster/.test(fl)) metrics.bdrrmc_evacuation = rawM.bdrrmc_evacuation;
-    if (!fl || /asset|inventory|relief/.test(fl)) metrics.inventory = rawM.inventory;
+    const reportSections = periodicSections(rawM);
+    const selectedSections = selectPeriodicSections(reportSections, focusArea);
+    const metrics = { coverage: rawM.coverage };
+    for (const { keys } of selectedSections) {
+      for (const key of keys) metrics[key] = rawM[key];
+    }
     const report = await ai.generatePeriodicReport({ period, periodLabel: range.label, dateFrom, dateTo, metrics, focusArea, customNotes, tone });
     await u.audit(req, 'generated periodic report', 'periodic report', null, `${period.toUpperCase()}${focusArea ? ' [' + focusArea + ']' : ''} (${dateFrom} to ${dateTo})`);
-    res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, metrics, report });
+    res.json({ ok: true, periodLabel: range.label, dateFrom, dateTo, focusArea, metrics, reportSections, selectedSections, report });
   } catch (err) {
     res.status(err instanceof u.UserError ? 400 : 500).json({ ok: false, error: err.message || 'Failed to generate periodic AI report.' });
   }
