@@ -1260,15 +1260,34 @@ router.get('/settings/db-health', async (req, res) => {
   const orphanSitios = (await db.one('SELECT count(*)::int AS n FROM residents r WHERE r.sitio_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sitios s WHERE s.id = r.sitio_id)')).n;
   const orphanHh = (await db.one('SELECT count(*)::int AS n FROM residents r WHERE r.household_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM households h WHERE h.id = r.household_id)')).n;
   const orphanAtt = (await db.one('SELECT count(*)::int AS n FROM event_attendance a WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = a.event_id) OR NOT EXISTS (SELECT 1 FROM residents r WHERE r.id = a.resident_id)')).n;
+  const duplicateIds = await db.one(`
+    SELECT count(*)::int AS n FROM (
+      SELECT upper(barangay_id_no) FROM residents
+      WHERE NULLIF(btrim(barangay_id_no), '') IS NOT NULL
+      GROUP BY upper(barangay_id_no) HAVING count(*) > 1
+    ) duplicates`);
+  const wrongHeads = await db.one(`
+    SELECT count(*)::int AS n FROM households h LEFT JOIN residents r ON r.id=h.head_resident_id
+    WHERE h.head_resident_id IS NOT NULL AND r.household_id IS DISTINCT FROM h.id`);
+  const familyMismatches = await db.one(`
+    SELECT count(*)::int AS n FROM residents r JOIN families f ON f.id=r.family_id
+    WHERE r.household_id IS DISTINCT FROM f.household_id`);
+  const unlinkedApprovals = await db.one(`
+    SELECT count(*)::int AS n FROM requests WHERE status IN ('approved','released')
+    AND CASE WHEN kind='permit' THEN permit_id IS NULL ELSE document_id IS NULL END`);
   const pendingSms = (await db.one('SELECT count(*)::int AS n FROM sms_queue WHERE done_at IS NULL')).n;
   const pendingEmail = (await db.one('SELECT count(*)::int AS n FROM email_queue WHERE done_at IS NULL')).n;
 
   res.json({
-    ok: orphanSitios === 0 && orphanHh === 0 && orphanAtt === 0,
+    ok: [orphanSitios, orphanHh, orphanAtt, duplicateIds.n, wrongHeads.n, familyMismatches.n, unlinkedApprovals.n].every((count) => count === 0),
     integrity: {
       orphan_sitio_refs: orphanSitios,
       orphan_household_refs: orphanHh,
       orphan_attendance_rows: orphanAtt,
+      duplicate_resident_id_numbers: duplicateIds.n,
+      household_heads_outside_household: wrongHeads.n,
+      resident_family_household_mismatches: familyMismatches.n,
+      approved_or_released_requests_without_output: unlinkedApprovals.n,
       pending_sms_queue: pendingSms,
       pending_email_queue: pendingEmail,
     },
