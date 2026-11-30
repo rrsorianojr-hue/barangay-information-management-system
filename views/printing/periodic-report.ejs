@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
@@ -10,11 +11,11 @@
     body { background: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; color: #0f172a; }
     .top-bar { background: #0f172a; color: #fff; padding: 12px 20px; }
     .report-paper {
-      width: 8.5in;
+      width: min(8.5in, calc(100% - 1rem));
       min-height: 11in;
       margin: 20px auto;
       background: #fff;
-      padding: 0.65in 0.75in;
+      padding: clamp(1rem, 5vw, 0.65in) clamp(1rem, 6vw, 0.75in);
       box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
       font-family: "Times New Roman", Times, Georgia, serif;
       font-size: 11.5pt;
@@ -29,12 +30,14 @@
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
       gap: 10px;
-      margin: 16px 0;
+      margin: 0.4rem 0 1rem;
       font-family: system-ui, sans-serif;
     }
+    .metric-heading { font: 700 11pt system-ui, sans-serif; margin: 0; }
     .kpi-card {
+      break-inside: avoid;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       padding: 8px 10px;
@@ -50,6 +53,7 @@
     }
     .sig-box { width: 42%; text-align: center; }
     .sig-line { padding-top: 16px; padding-bottom: 4px; border-bottom: 1px solid #000; font-weight: bold; text-transform: uppercase; }
+    @media screen { #narrativeContainer:empty::before { content: 'Add a narrative here (optional), or use AI Draft.'; color: #475569; } }
     @media print {
       body { background: #fff; }
       .no-print { display: none !important; }
@@ -65,7 +69,7 @@
     <a href="/dashboard" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Dashboard</a>
     <span class="fw-semibold"><i class="fa-solid fa-chart-line me-1 text-info"></i>Periodic Accomplishment &amp; Executive Reports</span>
   </div>
-  <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Official Report</button>
+  <button type="button" id="printReport" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Official Report</button>
 </div>
 
 <div class="container my-3 no-print" style="max-width: 8.5in;">
@@ -74,7 +78,7 @@
       <form id="periodForm" method="get" class="row g-2 align-items-end">
         <div class="col-md-3">
           <label class="form-label small fw-semibold mb-1">Reporting Period</label>
-          <select name="period" id="periodSelect" class="form-select form-select-sm" onchange="this.form.submit()">
+          <select name="period" id="periodSelect" class="form-select form-select-sm">
             <option value="daily" <%= period === 'daily' ? 'selected' : '' %>>Daily Report</option>
             <option value="weekly" <%= period === 'weekly' ? 'selected' : '' %>>Weekly Report</option>
             <option value="monthly" <%= period === 'monthly' ? 'selected' : '' %>>Monthly Report</option>
@@ -92,7 +96,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-semibold mb-1">Committee / Focus Area</label>
-          <input type="text" id="focusArea" list="focusPresetsList" class="form-control form-control-sm" placeholder="All Operations or pick/type focus...">
+          <input type="text" id="focusArea" name="focus_area" value="<%= focusArea %>" maxlength="200" list="focusPresetsList" class="form-control form-control-sm" placeholder="All Operations or pick/type focus...">
           <datalist id="focusPresetsList"><% (metrics.presets || []).forEach(p => { if (p.value) { %><option value="<%= p.value %>"><%= p.label %> (<%= p.badge %>)</option><% } }) %></datalist>
         </div>
         <div class="col-md-2 d-flex gap-1">
@@ -125,7 +129,7 @@
         </div>
 
       </form>
-      <div id="aiStatus" class="small text-muted mt-2">
+      <div id="aiStatus" role="status" class="small text-muted mt-2">
         <% if (aiConfigured) { %>
           Click <strong>AI Draft</strong> to synthesize verified system metrics into a formal DILG-style executive narrative.
         <% } else { %>
@@ -147,53 +151,27 @@
 
   <div class="text-center mb-3">
     <div id="repTitle" contenteditable="true" style="font-size:13.5pt; font-weight:bold; text-transform:uppercase;"><%= periodLabel %></div>
-    <div style="font-size:10.5pt; font-style:italic;">Coverage Period: <%= dateFrom %> to <%= dateTo %></div>
+    <div id="reportCoverage" style="font-size:10.5pt; font-style:italic;">Coverage Period: <%= dateFrom %> to <%= dateTo %></div>
   </div>
 
-  <!-- Verified System KPI Summary -->
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <div class="kpi-num"><%= metrics.demographics.active_residents %></div>
-      <div class="kpi-lbl">Active Residents</div>
-      <div class="small text-muted" style="font-size:7pt;">M: <%= metrics.demographics.male %> · F: <%= metrics.demographics.female %></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-num"><%= metrics.clearances_issued + metrics.permits_processed %></div>
-      <div class="kpi-lbl">Docs &amp; Permits</div>
-      <div class="small text-muted" style="font-size:7pt;">Certs: <%= metrics.clearances_issued %> · Permits: <%= metrics.permits_processed %></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-num"><%= metrics.katarungang_pambarangay.settled_cases %> / <%= metrics.katarungang_pambarangay.total_cases %></div>
-      <div class="kpi-lbl">KP Cases Settled</div>
-      <div class="small text-muted" style="font-size:7pt;">Ongoing: <%= metrics.katarungang_pambarangay.ongoing_cases %></div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-num"><%= metrics.community_concerns.resolved %> / <%= metrics.community_concerns.received %></div>
-      <div class="kpi-lbl">Concerns Resolved</div>
-      <div class="small text-muted" style="font-size:7pt;">4Ps: <%= metrics.demographics.four_ps %> · PWD: <%= metrics.demographics.pwd %></div>
-    </div>
+  <div id="reportFocus" class="text-center mb-2"><%= focusArea || 'All barangay operations' %></div>
+  <div id="reportSummary" data-sections="<%= JSON.stringify(reportSections) %>">
+    <% if (!selectedSections.length) { %><p class="text-muted">No system metrics match this focus. Choose a suggested focus or add your own verified accomplishments below.</p><% } %>
+    <% for (const { label, cards } of selectedSections) { %>
+      <section class="metric-section">
+        <h2 class="metric-heading"><%= label %></h2>
+        <dl class="kpi-grid">
+          <% for (const [label, value] of cards) { %>
+            <div class="kpi-card">
+              <dt class="kpi-lbl"><%= label %></dt>
+              <dd class="kpi-num mb-0"><%= Number(value).toLocaleString('en-PH') %></dd>
+            </div>
+          <% } %>
+        </dl>
+      </section>
+    <% } %>
   </div>
-
-  <% if (metrics.health_surveillance) { %>
-    <div style="border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px; margin-bottom:14px; font-family:system-ui,sans-serif; font-size:9pt; background:#fefce8;">
-      <strong>Health Surveillance Summary (Confidential):</strong>
-      Reported Cases: <strong><%= metrics.health_surveillance.reported_cases %></strong> ·
-      Active Monitoring/Treatment: <strong><%= metrics.health_surveillance.active_monitoring %></strong> ·
-      Recovered: <strong><%= metrics.health_surveillance.recovered %></strong>
-    </div>
-  <% } %>
-
-  <!-- Narrative Section (Populated by AI or Default Summary) -->
-  <div id="narrativeContainer" contenteditable="true">
-    <div data-sec="welfare"><h4>I. Executive Summary</h4>
-    <p>
-      During the reporting period from <strong><%= dateFrom %></strong> to <strong><%= dateTo %></strong>, Barangay <%= settings.barangay || '' %> maintained active demographic records for <strong><%= metrics.demographics.active_residents %></strong> residents (including <strong><%= metrics.demographics.voters %></strong> registered voters, <strong><%= metrics.demographics.pwd %></strong> persons with disability, and <strong><%= metrics.demographics.four_ps %></strong> 4Ps beneficiaries). Frontline administrative services processed <strong><%= metrics.clearances_issued %></strong> barangay certifications/clearances and <strong><%= metrics.permits_processed %></strong> permits.
-    </p>
-    </div><div data-sec="peace"><h4>II. Peace, Order &amp; Community Services</h4>
-    <p>
-      Under the Lupong Tagapamayapa, <strong><%= metrics.katarungang_pambarangay.total_cases %></strong> dispute(s) were logged during the period, with <strong><%= metrics.katarungang_pambarangay.settled_cases %></strong> amicably settled/resolved and <strong><%= metrics.katarungang_pambarangay.ongoing_cases %></strong> undergoing mediation or conciliation. Additionally, <strong><%= metrics.community_concerns.resolved %></strong> out of <strong><%= metrics.community_concerns.received %></strong> resident feedback/concern submissions were addressed.
-    </p>
-  </div></div>
+  <div id="narrativeContainer" contenteditable="true" aria-label="Report narrative"></div>
 
   <div class="sig-disclosure fst-italic mt-3 mb-1">I hereby certify that the above periodic report and figures are true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.</div>
   <div class="sig-row">
@@ -211,81 +189,151 @@
 </div>
 
 <script>
-    const focusInput = document.getElementById('focusArea');
+  const periodForm = document.getElementById('periodForm');
+  const periodSelect = document.getElementById('periodSelect');
+  const dateFrom = document.getElementById('dateFrom');
+  const dateTo = document.getElementById('dateTo');
+  const focusInput = document.getElementById('focusArea');
   const chips = Array.from(document.querySelectorAll('.focus-chip'));
-  function syncChips() {
-    const cur = (focusInput.value || '').trim();
-    chips.forEach((b) => {
-      const active = (b.dataset.focus || '') === cur;
-      b.classList.toggle('btn-primary', active);
-      b.classList.toggle('btn-outline-secondary', !active);
-    });
-  }
-  const selSet = new Set();
-  function syncMulti() {
-    const arr = Array.from(selSet);
-    focusInput.value = arr.join(", ");
-    chips.forEach((b) => {
-      const f = b.dataset.focus || "";
-      const on = f ? selSet.has(f) : selSet.size === 0;
-      b.classList.toggle("btn-primary", on);
-      b.classList.toggle("btn-outline-secondary", !on);
-    });
-    if (typeof applyFocusFilter === "function") applyFocusFilter();
-  }
-  chips.forEach((b) => b.addEventListener("click", () => {
-    const f = b.dataset.focus || "";
-    if (!f) selSet.clear(); else if (selSet.has(f)) selSet.delete(f); else selSet.add(f);
-    syncMulti();
-  }));
-  focusInput.addEventListener('input', syncChips);
-
+  const summary = document.getElementById('reportSummary');
+  const focusLabel = document.getElementById('reportFocus');
+  const title = document.getElementById('repTitle');
+  const coverage = document.getElementById('reportCoverage');
+  const narrative = document.getElementById('narrativeContainer');
+  const statusEl = document.getElementById('aiStatus');
   const aiBtn = document.getElementById('aiGenBtn');
-  if (aiBtn) {
-    aiBtn.addEventListener('click', async () => {
-      const statusEl = document.getElementById('aiStatus');
-      aiBtn.disabled = true;
-      statusEl.innerHTML = '<span class="text-primary"><i class="fa-solid fa-spinner fa-spin me-1"></i>Generating official executive narrative from verified system metrics...</span>';
-      try {
-        const res = await fetch('/print-report/periodic/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            period: document.getElementById('periodSelect').value,
-            date_from: document.getElementById('dateFrom').value,
-            date_to: document.getElementById('dateTo').value,
-            focus_area: document.getElementById('focusArea').value,
-            custom_notes: document.getElementById('customNotes')?.value || '',
-            tone: document.getElementById('reportTone')?.value || 'formal_dilg',
-          }),
-        });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || 'Failed to generate report.');
+  const printBtn = document.getElementById('printReport');
+  let sections = JSON.parse(summary.dataset.sections);
+  let printedRange = [dateFrom.value, dateTo.value];
+  let defaultTitle = title.textContent;
+  let draftFocus = null;
 
-        const r = data.report;
-        if (r.report_title) document.getElementById('repTitle').textContent = r.report_title;
-        let html = '';
-        if (r.narrative_html) {
-          html = r.narrative_html;
-        } else {
-          html += `<h4>Executive Summary</h4><p>${r.executive_summary || ''}</p>`;
-          if (Array.isArray(r.key_highlights) && r.key_highlights.length) {
-            html += '<h4>Key Operational Highlights</h4><ul>' + r.key_highlights.map((x) => `<li>${x}</li>`).join('') + '</ul>';
-          }
-          if (Array.isArray(r.recommendations) && r.recommendations.length) {
-            html += '<h4>Actionable Recommendations</h4><ul>' + r.recommendations.map((x) => `<li>${x}</li>`).join('') + '</ul>';
-          }
-        }
-        document.getElementById('narrativeContainer').innerHTML = html;
-        statusEl.innerHTML = '<span class="text-success"><i class="fa-solid fa-circle-check me-1"></i>AI Accomplishment Report generated and ready to print.</span>';
-      } catch (err) {
-        statusEl.innerHTML = `<span class="text-danger">${err.message}</span>`;
-      } finally {
-        aiBtn.disabled = false;
+  function reportText(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.textContent = text;
+    return element;
+  }
+
+  function renderSummary(selected, focus) {
+    focusLabel.textContent = focus || 'All barangay operations';
+    summary.replaceChildren();
+    if (!selected.length) {
+      summary.append(reportText('p', 'text-muted', 'No system metrics match this focus. Choose a suggested focus or add your own verified accomplishments below.'));
+      return;
+    }
+    for (const { label, cards } of selected) {
+      const section = reportText('section', 'metric-section', '');
+      const grid = reportText('dl', 'kpi-grid', '');
+      section.append(reportText('h2', 'metric-heading', label), grid);
+      for (const [name, value] of cards) {
+        const card = reportText('div', 'kpi-card', '');
+        card.append(reportText('dt', 'kpi-lbl', name), reportText('dd', 'kpi-num mb-0', Number(value).toLocaleString('en-PH')));
+        grid.append(card);
       }
+      summary.append(section);
+    }
+  }
+
+  function updateFocus() {
+    const focus = focusInput.value.trim();
+    if (draftFocus !== null && draftFocus !== focus) {
+      title.textContent = defaultTitle;
+      narrative.replaceChildren();
+      draftFocus = null;
+      statusEl.textContent = 'Focus changed. Generate a new draft or add a narrative below.';
+    }
+    for (const button of chips) {
+      const value = button.dataset.focus;
+      const active = value ? focus.toLowerCase().includes(value.toLowerCase()) : !focus;
+      button.classList.toggle('btn-primary', active);
+      button.classList.toggle('btn-outline-secondary', !active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    renderSummary(sections.filter(({ pattern }) => !focus || new RegExp(pattern, 'i').test(focus)), focus);
+  }
+
+  for (const button of chips) {
+    button.addEventListener('click', () => {
+      const chosen = button.dataset.focus;
+      const active = chips.filter((chip) => chip.dataset.focus && chip.getAttribute('aria-pressed') === 'true')
+        .map((chip) => chip.dataset.focus);
+      const updated = !chosen ? [] : active.includes(chosen) ? active.filter((value) => value !== chosen) : [...active, chosen];
+      focusInput.value = updated.join(', ');
+      updateFocus();
     });
   }
+  focusInput.addEventListener('input', updateFocus);
+  updateFocus();
+
+  periodSelect.addEventListener('change', () => {
+    dateFrom.value = '';
+    dateTo.value = '';
+    periodForm.requestSubmit();
+  });
+
+  for (const input of [dateFrom, dateTo]) {
+    input.addEventListener('input', () => {
+      printBtn.disabled = dateFrom.value !== printedRange[0] || dateTo.value !== printedRange[1];
+      if (printBtn.disabled) statusEl.textContent = 'Load the new dates or generate a draft before printing.';
+    });
+  }
+
+  aiBtn.addEventListener('click', async () => {
+    const draft = {
+      period: periodSelect.value,
+      date_from: dateFrom.value,
+      date_to: dateTo.value,
+      focus_area: focusInput.value.trim(),
+      custom_notes: document.getElementById('customNotes').value,
+      tone: document.getElementById('reportTone').value,
+    };
+    aiBtn.disabled = true;
+    statusEl.textContent = 'Generating a draft from the selected report metrics…';
+    try {
+      const response = await fetch('/print-report/periodic/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      });
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to generate report.');
+      if (draft.date_from !== dateFrom.value || draft.date_to !== dateTo.value || draft.focus_area !== focusInput.value.trim()) {
+        statusEl.textContent = 'The focus or dates changed. Generate a draft for the current selection.';
+        return;
+      }
+
+      sections = data.reportSections;
+      defaultTitle = data.periodLabel;
+      draftFocus = data.focusArea;
+      printedRange = [data.dateFrom, data.dateTo];
+      dateFrom.value = data.dateFrom;
+      dateTo.value = data.dateTo;
+      coverage.textContent = 'Coverage Period: ' + printedRange.join(' to ');
+      title.textContent = data.report.report_title || defaultTitle;
+      renderSummary(data.selectedSections, data.focusArea);
+
+      const report = data.report;
+      narrative.replaceChildren();
+      if (report.narrative_html) {
+        narrative.innerHTML = report.narrative_html; // The server sanitizes this field.
+      } else {
+        narrative.append(reportText('h4', '', 'Executive Summary'), reportText('p', '', report.executive_summary || ''));
+        for (const [label, items] of [['Key Operational Highlights', report.key_highlights], ['Recommendations', report.recommendations]]) {
+          if (!Array.isArray(items) || !items.length) continue;
+          const list = reportText('ul', '', '');
+          for (const text of items) list.append(reportText('li', '', text));
+          narrative.append(reportText('h4', '', label), list);
+        }
+      }
+      statusEl.textContent = 'Draft generated for this focus and date range. Review it before printing.';
+      printBtn.disabled = false;
+    } catch (error) {
+      statusEl.textContent = error.message;
+    } finally {
+      aiBtn.disabled = false;
+    }
+  });
 </script>
-<script>function applyFocusFilter(){const f=(document.getElementById("focusArea")?.value||"").toLowerCase();const cards=document.querySelectorAll(".kpi-grid .kpi-card");const healthBox=document.querySelector("[style*="#fefce8"]");if(!f){cards.forEach(c=>c.style.display="");if(healthBox)healthBox.style.display="";return;}const isPeace=f.includes("peace")||f.includes("kp")||f.includes("lupon");const isDocs=f.includes("clearance")||f.includes("permit")||f.includes("frontline");const isWelfare=f.includes("welfare")||f.includes("demograph")||f.includes("senior")||f.includes("pwd")||f.includes("4ps");const isHealth=f.includes("health")||f.includes("sanitation");const isBdrrmc=f.includes("bdrrmc")||f.includes("evac")||f.includes("disaster");const isConcern=f.includes("concern")||f.includes("feedback")||f.includes("event");cards.forEach((c,i)=>{const show=(i===0&&(isWelfare||isHealth||isBdrrmc))||(i===1&&isDocs)||(i===2&&isPeace)||(i===3&&(isConcern||isWelfare));c.style.display=show?"":"none";});if(healthBox)healthBox.style.display=isHealth?"":"none";const wSec=document.querySelector("[data-sec=welfare]"),pSec=document.querySelector("[data-sec=peace]");if(wSec)wSec.style.display=(isWelfare||isDocs)?"":"none";if(pSec)pSec.style.display=(isPeace||isConcern)?"":"none";}document.getElementById("focusArea")?.addEventListener("input",applyFocusFilter);document.querySelectorAll(".focus-chip").forEach(b=>b.addEventListener("click",()=>setTimeout(applyFocusFilter,0)));</script>
 </body>
 </html>
