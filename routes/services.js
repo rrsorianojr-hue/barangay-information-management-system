@@ -85,11 +85,9 @@ function extractUploadedTemplateText(file) {
   return raw.trim();
 }
 
-function requireServicesEdit(req, res, next) {
-  if (u.canEditModule(req.user, 'services')) return next();
-  u.flash(req, 'danger', u.MODULE_DENIED);
-  return res.redirect(req.get('referer') || '/documents');
-}
+const requireDocumentEdit = u.requireModule('documents', 'edit');
+const requireRequestEdit = u.requireModule('requests', 'edit');
+const requirePermitEdit = u.requireModule('permits', 'edit');
 
 const residentOptions = () =>
   db.q("SELECT id, first_name, middle_name, last_name, suffix, address FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 5000");
@@ -428,7 +426,7 @@ router.get('/documents', async (req, res) => {
   });
 });
 
-router.get('/documents/new', requireServicesEdit, async (req, res) => {
+router.get('/documents/new', requireDocumentEdit, async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
     residents: await residentOptions(),
@@ -441,7 +439,7 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
   });
 });
 
-router.post('/documents', requireServicesEdit, async (req, res) => {
+router.post('/documents', requireDocumentEdit, async (req, res) => {
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay')", [u.toInt(b.template_id)]);
@@ -470,7 +468,7 @@ function docTabFor(d) {
 }
 
 // Revoke / cancel an issued document (the verification page then shows it is no longer valid), or undo it.
-router.post("/documents/:id/renew", requireServicesEdit, async (req, res, next) => {
+router.post("/documents/:id/renew", requireDocumentEdit, async (req, res, next) => {
   const o = await db.one("SELECT * FROM documents WHERE id=$1", [u.toInt(req.params.id)]); if (!o) return next();
   const tpl = o.template_id ? await db.one("SELECT * FROM templates WHERE id=$1", [o.template_id]) : null;
   const cn = await docs.nextControlNo();
@@ -478,7 +476,7 @@ router.post("/documents/:id/renew", requireServicesEdit, async (req, res, next) 
   const d = await db.ins("documents", { control_no: cn, template_id: o.template_id, template_name: o.template_name, resident_id: o.resident_id, purpose: o.purpose, amount: o.amount || 0, body: o.body, valid_until: vu, status: "active", issued_by: req.user.id });
   u.flash(req, "success", "Renewed with control # " + cn); res.redirect("/documents/" + d.id + "/print");
 });
-router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/revoke', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const undo = !!req.body.undo;
@@ -489,7 +487,7 @@ router.post('/documents/:id/revoke', requireServicesEdit, async (req, res, next)
 });
 
 // Tell the resident about an issued document (being prepared, waiting for signature, ready, released).
-router.post('/documents/:id/notify', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/notify', requireDocumentEdit, async (req, res, next) => {
   const stages = require('../lib/stages');
   const d = await loadDoc(req.params.id);
   if (!d) return next();
@@ -505,7 +503,7 @@ router.post('/documents/:id/notify', requireServicesEdit, async (req, res, next)
 });
 
 // Change the "valid until" date of an issued document.
-router.post('/documents/:id/validity', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/validity', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const v = req.body.no_expiry ? null : (require('../lib/validity').isDate(req.body.valid_until) ? req.body.valid_until : d.valid_until);
@@ -532,7 +530,7 @@ router.get('/documents/:id/print', async (req, res, next) => {
   });
 });
 
-router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) => {
+router.get('/documents/:id/edit', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const r = d.resident_id ? await db.one('SELECT * FROM residents WHERE id=$1', [d.resident_id]) : null;
@@ -544,7 +542,7 @@ router.get('/documents/:id/edit', requireServicesEdit, async (req, res, next) =>
   res.render('documents/edit', { title: 'Edit document', d, r, layout, signatories, leftOfficials });
 });
 
-router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const b = req.body;
@@ -567,7 +565,7 @@ router.post('/documents/:id', requireServicesEdit, async (req, res, next) => {
   res.redirect(`/documents/${d.id}/print`);
 });
 
-router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/regenerate', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const t = await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]);
@@ -583,7 +581,7 @@ router.post('/documents/:id/regenerate', requireServicesEdit, async (req, res, n
   res.redirect(`/documents/${d.id}/edit`);
 });
 
-router.post('/documents/:id/renumber', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/renumber', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const control_no = await docs.nextControlNo();
@@ -594,7 +592,7 @@ router.post('/documents/:id/renumber', requireServicesEdit, async (req, res, nex
   res.redirect(`/documents/${d.id}/edit`);
 });
 
-router.post('/documents/:id/delete', requireServicesEdit, async (req, res, next) => {
+router.post('/documents/:id/delete', requireDocumentEdit, async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
   const tab = docTabFor(d);
@@ -643,7 +641,7 @@ router.get('/requests', async (req, res) => {
 
 // Tell the resident how their request is going (received, being prepared, waiting for signature, needs more
 // information, ready for pickup, released). Shown in their portal and sent by text / email.
-router.post('/requests/:id/stage', requireServicesEdit, async (req, res, next) => {
+router.post('/requests/:id/stage', requireRequestEdit, async (req, res, next) => {
   const stages = require('../lib/stages');
   const id = u.toInt(req.params.id);
   const r = await db.one("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS doc_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.id=$1", [id]);
@@ -660,7 +658,7 @@ router.post('/requests/:id/stage', requireServicesEdit, async (req, res, next) =
   res.redirect('/requests?status=' + (patch.status || r.status));
 });
 
-router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next) => {
+router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const action = req.params.action;
   if (!id || !['approve', 'reject', 'release'].includes(action)) return next();
@@ -806,7 +804,7 @@ router.get('/permits', (req, res) => {
   res.redirect('/documents?' + qs.toString());
 });
 
-router.get('/permits/new', requireServicesEdit, async (req, res) => {
+router.get('/permits/new', requirePermitEdit, async (req, res) => {
   res.render('permits/form', {
     title: 'New permit application',
     residents: await residentOptions(),
@@ -815,7 +813,7 @@ router.get('/permits/new', requireServicesEdit, async (req, res) => {
   });
 });
 
-router.post('/permits', requireServicesEdit, async (req, res) => {
+router.post('/permits', requirePermitEdit, async (req, res) => {
   const b = req.body;
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(category)='permit'", [u.toInt(b.template_id)]);
   const resident = u.toInt(b.resident_id) ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(b.resident_id)]) : null;
@@ -848,12 +846,12 @@ router.get('/permits/:id', async (req, res, next) => {
   res.render('permits/view', { title: `${p.type} — ${p.applicant_name}`, p, logs, defaultValid });
 });
 
-router.post("/permits/:id/renew", requireServicesEdit, async (req, res, next) => {
+router.post("/permits/:id/renew", requirePermitEdit, async (req, res, next) => {
   const o = await db.one("SELECT * FROM permits WHERE id=$1", [u.toInt(req.params.id)]); if (!o) return next();
   const p = await db.ins("permits", { template_id: o.template_id, type: o.type, applicant_name: o.applicant_name, resident_id: o.resident_id, business_name: o.business_name, address: o.address, details: o.details, status: "pending", fee: o.fee || 0, valid_until: (new Date().getFullYear() + 1) + "-12-31", created_by: req.user.id });
   u.flash(req, "success", "Permit renewal #" + p.id + " created."); res.redirect("/permits/" + p.id);
 });
-router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) => {
+router.post('/permits/:id/action', requirePermitEdit, async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
@@ -892,9 +890,9 @@ router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) =
   res.redirect('/permits/' + id);
 });
 
-router.get('/permits/:id/edit',requireServicesEdit,async(req,res,next)=>{const p=await db.one('SELECT * FROM permits WHERE id=$1',[u.toInt(req.params.id)]);if(!p)return next();res.render('permits/form',{title:'Edit permit — '+p.type,p,residents:await residentOptions(),templates:await db.q("SELECT id, name, fee FROM templates WHERE active AND lower(category)='permit' ORDER BY name")});});
-router.post('/permits/:id',requireServicesEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();const b=req.body,tpl=await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(category)='permit'",[u.toInt(b.template_id)]),resd=u.toInt(b.resident_id)?await db.one('SELECT * FROM residents WHERE id=$1',[u.toInt(b.resident_id)]):null,app=u.clean(b.applicant_name)||(resd?u.fullName(resd):p.applicant_name);if(!tpl||!app){u.flash(req,'danger','Permit type and applicant are required.');return res.redirect('/permits/'+id+'/edit');}const vu=/^\d{4}-\d{2}-\d{2}$/.test(b.valid_until||'')?b.valid_until:null;await db.upd('permits',id,{template_id:tpl.id,type:tpl.name,applicant_name:app,resident_id:resd?resd.id:null,business_name:u.clean(b.business_name),address:u.clean(b.address),details:u.clean(b.details),fee:b.fee!==undefined&&b.fee!==''?Number(b.fee):tpl.fee,or_no:u.clean(b.or_no),valid_until:vu});await db.ins('permit_logs',{permit_id:id,action:'edited',note:'Permit details updated by staff',username:req.user.username});await u.audit(req,'edited','permit',id,`${tpl.name} for ${app}`);u.flash(req,'success','Permit updated.');res.redirect('/permits/'+id);});
-router.post('/permits/:id/delete',requireServicesEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();await db.q('DELETE FROM permit_logs WHERE permit_id=$1',[id]);await db.q('DELETE FROM permits WHERE id=$1',[id]);await u.audit(req,'deleted','permit',id,`${p.type} for ${p.applicant_name}`);u.flash(req,'success','Permit deleted.');res.redirect('/documents?tab=permits');});
+router.get('/permits/:id/edit',requirePermitEdit,async(req,res,next)=>{const p=await db.one('SELECT * FROM permits WHERE id=$1',[u.toInt(req.params.id)]);if(!p)return next();res.render('permits/form',{title:'Edit permit — '+p.type,p,residents:await residentOptions(),templates:await db.q("SELECT id, name, fee FROM templates WHERE active AND lower(category)='permit' ORDER BY name")});});
+router.post('/permits/:id',requirePermitEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();const b=req.body,tpl=await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(category)='permit'",[u.toInt(b.template_id)]),resd=u.toInt(b.resident_id)?await db.one('SELECT * FROM residents WHERE id=$1',[u.toInt(b.resident_id)]):null,app=u.clean(b.applicant_name)||(resd?u.fullName(resd):p.applicant_name);if(!tpl||!app){u.flash(req,'danger','Permit type and applicant are required.');return res.redirect('/permits/'+id+'/edit');}const vu=/^\d{4}-\d{2}-\d{2}$/.test(b.valid_until||'')?b.valid_until:null;await db.upd('permits',id,{template_id:tpl.id,type:tpl.name,applicant_name:app,resident_id:resd?resd.id:null,business_name:u.clean(b.business_name),address:u.clean(b.address),details:u.clean(b.details),fee:b.fee!==undefined&&b.fee!==''?Number(b.fee):tpl.fee,or_no:u.clean(b.or_no),valid_until:vu});await db.ins('permit_logs',{permit_id:id,action:'edited',note:'Permit details updated by staff',username:req.user.username});await u.audit(req,'edited','permit',id,`${tpl.name} for ${app}`);u.flash(req,'success','Permit updated.');res.redirect('/permits/'+id);});
+router.post('/permits/:id/delete',requirePermitEdit,async(req,res,next)=>{const id=u.toInt(req.params.id),p=await db.one('SELECT * FROM permits WHERE id=$1',[id]);if(!p)return next();await db.q('DELETE FROM permit_logs WHERE permit_id=$1',[id]);await db.q('DELETE FROM permits WHERE id=$1',[id]);await u.audit(req,'deleted','permit',id,`${p.type} for ${p.applicant_name}`);u.flash(req,'success','Permit deleted.');res.redirect('/documents?tab=permits');});
 router.get('/permits/:id/print', async (req, res, next) => {
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [u.toInt(req.params.id)]);
   if (!p) return next();
