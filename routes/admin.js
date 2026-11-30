@@ -1248,18 +1248,6 @@ const RECORD_SEQUENCES = [
 
 
 router.get('/settings/db-health', async (req, res) => {
-  const schemaSql = require('fs').readFileSync(require('path').join(__dirname, '..', 'schema.sql'), 'utf8');
-  const repaired = [];
-  const errors = [];
-
-  // Run schema.sql idempotently so any missing tables/columns/indexes are created automatically
-  try {
-    await db.execScript(schemaSql);
-    repaired.push('Executed schema.sql idempotent table & column checks.');
-  } catch (e) {
-    errors.push('Schema sync warning: ' + e.message);
-  }
-
   // Gather live table stats & integrity checks
   const tables = await db.q("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name");
   const stats = [];
@@ -1268,32 +1256,15 @@ router.get('/settings/db-health', async (req, res) => {
     stats.push({ table: t.table_name, rows: c ? c.n : 0 });
   }
 
-  // Check for orphaned foreign keys and clean up safely if ?fix=1
+  // Report integrity issues without changing schema or records.
   const orphanSitios = (await db.one('SELECT count(*)::int AS n FROM residents r WHERE r.sitio_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sitios s WHERE s.id = r.sitio_id)')).n;
   const orphanHh = (await db.one('SELECT count(*)::int AS n FROM residents r WHERE r.household_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM households h WHERE h.id = r.household_id)')).n;
   const orphanAtt = (await db.one('SELECT count(*)::int AS n FROM event_attendance a WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = a.event_id) OR NOT EXISTS (SELECT 1 FROM residents r WHERE r.id = a.resident_id)')).n;
   const pendingSms = (await db.one('SELECT count(*)::int AS n FROM sms_queue WHERE done_at IS NULL')).n;
   const pendingEmail = (await db.one('SELECT count(*)::int AS n FROM email_queue WHERE done_at IS NULL')).n;
 
-  if (req.query.fix === '1') {
-    if (orphanSitios > 0) {
-      await db.q('UPDATE residents SET sitio_id=NULL WHERE sitio_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sitios s WHERE s.id = residents.sitio_id)');
-      repaired.push(`Cleared ${orphanSitios} invalid sitio reference(s) on residents.`);
-    }
-    if (orphanHh > 0) {
-      await db.q('UPDATE residents SET household_id=NULL, family_id=NULL WHERE household_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM households h WHERE h.id = residents.household_id)');
-      repaired.push(`Cleared ${orphanHh} invalid household reference(s) on residents.`);
-    }
-    if (orphanAtt > 0) {
-      await db.q('DELETE FROM event_attendance a WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = a.event_id) OR NOT EXISTS (SELECT 1 FROM residents r WHERE r.id = a.resident_id)');
-      repaired.push(`Removed ${orphanAtt} orphaned attendance row(s).`);
-    }
-  }
-
   res.json({
-    ok: errors.length === 0,
-    repaired,
-    errors,
+    ok: orphanSitios === 0 && orphanHh === 0 && orphanAtt === 0,
     integrity: {
       orphan_sitio_refs: orphanSitios,
       orphan_household_refs: orphanHh,
