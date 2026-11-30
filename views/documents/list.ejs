@@ -6,43 +6,33 @@
 <div class="page-head">
   <h1>Issued documents</h1>
   <div class="d-flex flex-wrap gap-2">
-    <% if (activeTab === 'permits') { %>
+    <% if (activeTab === 'permits' && canEditModule('permits')) { %>
       <a class="btn btn-primary" href="/permits/new"><i class="fa-solid fa-plus me-1"></i>New permit application</a>
     <% } else if (activeTab === 'ids') { %>
       <a class="btn btn-primary" href="/residents"><i class="fa-solid fa-id-card me-1"></i>Print Barangay ID from Resident</a>
     <% } else if (activeTab === 'others') { %>
       <a class="btn btn-primary" href="/forms-library"><i class="fa-solid fa-folder-open me-1"></i>Open Forms &amp; Templates</a>
-    <% } else { %>
+    <% } else if (activeTab === 'certs' && canEditModule('documents')) { %>
       <a class="btn btn-primary" href="/documents/new"><i class="fa-solid fa-plus me-1"></i>Issue document</a>
     <% } %>
   </div>
 </div>
 
 <ul class="nav nav-tabs mb-3">
-  <li class="nav-item">
-    <a class="nav-link <%= activeTab === 'certs' ? 'active fw-semibold' : '' %>" href="/documents?tab=certs<%= search ? '&q=' + encodeURIComponent(search) : '' %>">
-      <i class="fa-solid fa-file-certificate me-1"></i>Certificates &amp; Clearances
-      <span class="badge rounded-pill <%= activeTab === 'certs' ? 'text-bg-primary' : 'text-bg-secondary' %> ms-1"><%= c.certs %></span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link <%= activeTab === 'permits' ? 'active fw-semibold' : '' %>" href="/documents?tab=permits<%= search ? '&q=' + encodeURIComponent(search) : '' %>">
-      <i class="fa-solid fa-stamp me-1"></i>Permits
-      <span class="badge rounded-pill <%= activeTab === 'permits' ? 'text-bg-primary' : 'text-bg-secondary' %> ms-1"><%= c.permits %></span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link <%= activeTab === 'ids' ? 'active fw-semibold' : '' %>" href="/documents?tab=ids<%= search ? '&q=' + encodeURIComponent(search) : '' %>">
-      <i class="fa-solid fa-id-card me-1"></i>IDs
-      <span class="badge rounded-pill <%= activeTab === 'ids' ? 'text-bg-primary' : 'text-bg-secondary' %> ms-1"><%= c.ids %></span>
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link <%= activeTab === 'others' ? 'active fw-semibold' : '' %>" href="/documents?tab=others<%= search ? '&q=' + encodeURIComponent(search) : '' %>">
-      <i class="fa-solid fa-folder-open me-1"></i>Others
-      <span class="badge rounded-pill <%= activeTab === 'others' ? 'text-bg-primary' : 'text-bg-secondary' %> ms-1"><%= c.others %></span>
-    </a>
-  </li>
+  <% const tabs = {
+    certs: ['fa-file-certificate', 'Certificates & Clearances'],
+    permits: ['fa-stamp', 'Permits'],
+    ids: ['fa-id-card', 'IDs'],
+    others: ['fa-folder-open', 'Others'],
+  }; %>
+  <% (locals.allowedTabs || Object.keys(tabs)).forEach((key) => { const [icon, label] = tabs[key]; const selected = key === activeTab; %>
+    <li class="nav-item">
+      <a class="nav-link <%= selected ? 'active fw-semibold' : '' %>" href="/documents?tab=<%= key %><%= search ? '&q=' + encodeURIComponent(search) : '' %>" <%- selected ? 'aria-current="page"' : '' %>>
+        <i class="fa-solid <%= icon %> me-1"></i><%= label %>
+        <span class="badge rounded-pill <%= selected ? 'text-bg-primary' : 'text-bg-secondary' %> ms-1"><%= c[key] %></span>
+      </a>
+    </li>
+  <% }); %>
 </ul>
 
 <form class="row g-2 mb-3" method="get" action="/documents">
