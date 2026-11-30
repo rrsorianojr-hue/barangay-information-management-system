@@ -1,5 +1,6 @@
 // Database layer. Uses a cloud Postgres database when DATABASE_URL is set,
 // otherwise an embedded Postgres (PGlite) stored in ./data for local testing.
+const { AsyncLocalStorage } = require('node:async_hooks');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -9,6 +10,7 @@ const bcrypt = require('bcryptjs');
 const raw = (v) => v;
 
 let impl;
+const transactionContext = new AsyncLocalStorage();
 
 async function connect() {
   const rawUrl = (process.env.DATABASE_URL || '').trim();
@@ -31,7 +33,25 @@ async function connect() {
       max: 5,
     });
     pool.on('error', (e) => console.error('Database connection error: ' + e.message));
-    impl = { query: (t, p) => pool.query(t, p), exec: (t) => pool.query(t) };
+    impl = {
+      query: (t, p) => pool.query(t, p),
+      exec: (t) => pool.query(t),
+      transaction: async (work) => {
+        const client = await pool.connect();
+        let releaseError;
+        try {
+          await client.query('BEGIN');
+          const result = await work(client);
+          await client.query('COMMIT');
+          return result;
+        } catch (error) {
+          try { await client.query('ROLLBACK'); } catch (rollbackError) { releaseError = rollbackError; }
+          throw error;
+        } finally {
+          client.release(releaseError);
+        }
+      },
+    };
     console.log('Database: cloud Postgres at ' + host + ', connecting...');
     try {
       await pool.query('SELECT 1');
@@ -46,12 +66,22 @@ async function connect() {
     const dir = path.join(__dirname, 'data', 'pglite');
     fs.mkdirSync(dir, { recursive: true });
     const pg = new PGlite(dir, { parsers: { 1082: raw, 1114: raw, 1184: raw } });
-    impl = { query: (t, p) => pg.query(t, p), exec: (t) => pg.exec(t) };
+    impl = {
+      query: (t, p) => pg.query(t, p),
+      exec: (t) => pg.exec(t),
+      transaction: (work) => pg.transaction(work),
+    };
     console.log('Database: local test database (' + dir + ')');
   }
 }
 
-const q = async (text, params = []) => (await impl.query(text, params)).rows;
+const query = (text, params) => (transactionContext.getStore() || impl).query(text, params);
+const q = async (text, params = []) => (await query(text, params)).rows;
+
+async function transaction(work) {
+  if (transactionContext.getStore()) return work();
+  return impl.transaction((client) => transactionContext.run(client, work));
+}
 const one = async (text, params = []) => (await q(text, params))[0] || null;
 
 // Safe column/table identifier: lowercase letters, digits and underscore only.
@@ -454,4 +484,4 @@ async function sessionSecret() {
 const execScript = (sql) => impl.exec(sql);
 const pool = { query: (t, p) => impl.query(t, p) };
 
-module.exports = { init, q, one, ins, upd, state, sessionSecret, execScript, pool };
+module.exports = { init, q, one, ins, upd, transaction, state, sessionSecret, execScript, pool };
