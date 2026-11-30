@@ -6,7 +6,10 @@
   const canEditDocuments = canEditModule('documents');
 %>
 <div class="page-head">
-  <h1>Issued documents</h1>
+  <div>
+    <h1 class="mb-1">Issued documents</h1>
+    <p class="text-muted mb-0">Choose a category, then search for a record or start a new one.</p>
+  </div>
   <div class="d-flex flex-wrap gap-2">
     <% if (activeTab === 'permits' && canEditModule('permits')) { %>
       <a class="btn btn-primary" href="/permits/new"><i class="fa-solid fa-plus me-1"></i>New permit application</a>
@@ -20,12 +23,12 @@
   </div>
 </div>
 
-<ul class="nav nav-tabs mb-3">
+<ul class="nav nav-pills gap-2 mb-3" aria-label="Document categories">
   <% const tabs = {
     certs: ['fa-file-certificate', 'Certificates & Clearances'],
     permits: ['fa-stamp', 'Permits'],
-    ids: ['fa-id-card', 'IDs'],
-    others: ['fa-folder-open', 'Others'],
+    ids: ['fa-id-card', 'Barangay IDs'],
+    others: ['fa-folder-open', 'Other documents'],
   }; %>
   <% (locals.allowedTabs || Object.keys(tabs)).forEach((key) => { const [icon, label] = tabs[key]; const selected = key === activeTab; %>
     <li class="nav-item">
@@ -37,14 +40,16 @@
   <% }); %>
 </ul>
 
-<form class="row g-2 mb-3" method="get" action="/documents">
+<form class="row g-2 align-items-end mb-3" method="get" action="/documents" role="search" aria-label="Find issued documents">
   <input type="hidden" name="tab" value="<%= activeTab %>">
   <div class="col-sm-6 col-lg-5">
-    <input class="form-control" name="q" value="<%= search %>" placeholder="<%= activeTab === 'permits' ? 'Search applicant, business, permit no. or type' : activeTab === 'ids' ? 'Search resident or Barangay ID no.' : 'Search resident, control no. or document' %>">
+    <label for="issued-document-search" class="form-label mb-1">Find a record</label>
+    <input type="search" id="issued-document-search" class="form-control" name="q" maxlength="200" value="<%= search %>" placeholder="<%= activeTab === 'permits' ? 'Search applicant, business, permit no. or type' : activeTab === 'ids' ? 'Search resident or Barangay ID no.' : 'Search resident, control no. or document' %>">
   </div>
   <% if (activeTab === 'permits') { %>
     <div class="col-sm-4 col-lg-3">
-      <select class="form-select" name="pstatus">
+      <label for="permit-status-filter" class="form-label mb-1">Permit status</label>
+      <select id="permit-status-filter" class="form-select" name="pstatus">
         <option value="">All permit statuses</option>
         <% (locals.permitStatuses || []).forEach(st => { %>
           <option value="<%= st %>" <%= locals.pstatus === st ? 'selected' : '' %>><%= st.charAt(0).toUpperCase() + st.slice(1) %></option>
@@ -52,9 +57,9 @@
       </select>
     </div>
   <% } %>
-  <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
+  <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
   <% if (search || locals.pstatus) { %>
-    <div class="col-auto"><a class="btn btn-outline-secondary" href="/documents?tab=<%= activeTab %>">Clear</a></div>
+    <div class="col-auto"><a class="btn btn-outline-secondary" href="/documents?tab=<%= activeTab %>">Clear filters</a></div>
   <% } %>
 </form>
 
@@ -99,7 +104,7 @@
           </tr>
         <% }) %>
         <% if (!(locals.permitRows || []).length) { %>
-          <tr><td colspan="8" class="text-center text-muted py-4">No permits recorded yet.</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-4"><%= search || locals.pstatus ? 'No permits match your filters.' : 'No permits recorded yet.' %></td></tr>
         <% } %>
       </tbody>
     </table>
@@ -193,7 +198,7 @@
               <% } else if (activeTab === 'others') { %>
                 No other forms or documents logged yet. Auto-filled forms from Forms &amp; Templates appear here automatically.
               <% } else { %>
-                No certificates or clearances issued yet.
+                <%= search ? 'No records match your search.' : 'No certificates or clearances issued yet.' %>
               <% } %>
             </td>
           </tr>
@@ -202,13 +207,13 @@
     </table>
   </div>
 <% } %>
-<% if (locals.pagination) {
+<% if (locals.pagination && (pagination.total || pagination.page > 1)) {
   const { page, size, total } = pagination;
   const pageHref = (n) => '/documents?' + new URLSearchParams({ tab: activeTab, q: search || '', pstatus: locals.pstatus || '', page: n });
 %>
   <nav class="d-flex align-items-center gap-2 my-3" aria-label="Issued documents pages">
     <% if (page > 1) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page - 1) %>">Previous</a><% } %>
-    <span class="small text-muted">Page <%= page %><% if (total) { %> · <%= total %> matching records<% } %></span>
+    <span class="small text-muted"><% if (total) { %>Showing <%= (page - 1) * size + 1 %>–<%= Math.min(page * size, total) %> of <%= total.toLocaleString('en-PH') %><% } else { %>No records on this page<% } %></span>
     <% if (page * size < total) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page + 1) %>">Next</a><% } %>
   </nav>
 <% } %>
