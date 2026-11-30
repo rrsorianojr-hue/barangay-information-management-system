@@ -13,15 +13,6 @@ const { placeholders } = require('../lib/defaults');
 const choices = { FONTS: docs.FONTS, PHOTO_SIZES: docs.PHOTO_SIZES, PAPERS: docs.PAPERS };
 router.use((req, res, next) => { res.locals.choices = choices; next(); });
 
-let docKindReady = false;
-async function ensureDocKind() {
-  if (docKindReady) return;
-  try {
-    await db.q("ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_kind TEXT DEFAULT 'certificate'");
-    docKindReady = true;
-  } catch (e) { /* ignore if already exists */ }
-}
-
 const templateFileUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
@@ -360,21 +351,28 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
 
 const PERMIT_STATUSES = ['pending', 'approved', 'rejected', 'expired', 'revoked'];
 const DOC_TABS = ['certs', 'permits', 'ids', 'others'];
+function applyPermitExpiry(permit, today = u.today()) {
+  if (permit.status === 'approved' && permit.valid_until && permit.valid_until < today) {
+    permit.status = 'expired';
+  }
+}
 
 router.get('/documents', async (req, res) => {
-  await ensureDocKind();
-  const tab = DOC_TABS.includes(req.query.tab) ? req.query.tab : 'certs';
+  const canViewDocuments = u.canViewModule(req.user, 'documents');
+  const canViewPermits = u.canViewModule(req.user, 'permits');
+  const allowedTabs = DOC_TABS.filter((key) => key === 'permits' ? canViewPermits : canViewDocuments);
+  const tab = DOC_TABS.includes(req.query.tab) ? req.query.tab : allowedTabs[0];
+  if (!allowedTabs.includes(tab)) {
+    return res.status(403).render('error', { title: 'Access Restricted', message: u.MODULE_DENIED });
+  }
   const search = String(req.query.q || '').trim();
   const pstatus = PERMIT_STATUSES.includes(req.query.pstatus) ? req.query.pstatus : '';
   const today = u.today();
-
-  await db.q("UPDATE permits SET status='expired' WHERE status='approved' AND valid_until IS NOT NULL AND valid_until < $1", [today]);
-
   const [certsCountRow, permitsCountRow, idsCountRow, othersCountRow] = await Promise.all([
-    db.one("SELECT count(*)::int n FROM documents WHERE coalesce(doc_kind, 'certificate') = 'certificate'"),
-    db.one('SELECT count(*)::int n FROM permits'),
-    db.one("SELECT count(*)::int n FROM documents WHERE doc_kind = 'barangay_id'"),
-    db.one("SELECT count(*)::int n FROM documents WHERE doc_kind = 'other'"),
+    canViewDocuments && db.one("SELECT count(*)::int n FROM documents WHERE coalesce(doc_kind, 'certificate') = 'certificate'"),
+    canViewPermits && db.one('SELECT count(*)::int n FROM permits'),
+    canViewDocuments && db.one("SELECT count(*)::int n FROM documents WHERE doc_kind = 'barangay_id'"),
+    canViewDocuments && db.one("SELECT count(*)::int n FROM documents WHERE doc_kind = 'other'"),
   ]);
 
   let rows = [];
@@ -382,11 +380,12 @@ router.get('/documents', async (req, res) => {
 
   if (tab === 'permits') {
     permitRows = await db.q(
-      `SELECT * FROM permits WHERE ($1='' OR status=$1)
+      `SELECT * FROM permits WHERE ($1='' OR (CASE WHEN status='approved' AND valid_until < $3 THEN 'expired' ELSE status END)=$1)
          AND ($2='' OR applicant_name ILIKE '%'||$2||'%' OR coalesce(business_name,'') ILIKE '%'||$2||'%' OR coalesce(permit_no,'') ILIKE '%'||$2||'%' OR coalesce(type,'') ILIKE '%'||$2||'%')
        ORDER BY id DESC LIMIT 300`,
-      [pstatus, search]
+      [pstatus, search, today]
     );
+    permitRows.forEach((permit) => applyPermitExpiry(permit, today));
   } else {
     const kindMap = { certs: 'certificate', ids: 'barangay_id', others: 'other' };
     const targetKind = kindMap[tab] || 'certificate';
@@ -405,14 +404,15 @@ router.get('/documents', async (req, res) => {
     tab,
     rows,
     permitRows,
+    allowedTabs,
     search,
     pstatus,
     permitStatuses: PERMIT_STATUSES,
     counts: {
-      certs: certsCountRow.n,
-      permits: permitsCountRow.n,
-      ids: idsCountRow.n,
-      others: othersCountRow.n,
+      certs: certsCountRow?.n ?? 0,
+      permits: permitsCountRow?.n ?? 0,
+      ids: idsCountRow?.n ?? 0,
+      others: othersCountRow?.n ?? 0,
     },
     today,
     STAGES: require('../lib/stages').STAGES,
@@ -434,7 +434,6 @@ router.get('/documents/new', requireServicesEdit, async (req, res) => {
 });
 
 router.post('/documents', requireServicesEdit, async (req, res) => {
-  await ensureDocKind();
   const b = req.body;
   const resident = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active'", [u.toInt(b.resident_id)]);
   const template = await db.one("SELECT * FROM templates WHERE id=$1 AND active AND lower(coalesce(category,'')) NOT IN ('permit','lupon','kp','katarungang pambarangay')", [u.toInt(b.template_id)]);
@@ -645,7 +644,6 @@ router.post('/requests/:id/stage', requireServicesEdit, async (req, res, next) =
 });
 
 router.post('/requests/:id/:action', requireServicesEdit, async (req, res, next) => {
-  await ensureDocKind();
   const id = u.toInt(req.params.id);
   const action = req.params.action;
   const r = await db.one('SELECT * FROM requests WHERE id=$1', [id]);
@@ -802,6 +800,7 @@ router.get('/permits/:id', async (req, res, next) => {
   const id = u.toInt(req.params.id);
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
+  applyPermitExpiry(p);
   const logs = await db.q('SELECT * FROM permit_logs WHERE permit_id=$1 ORDER BY id', [id]);
   // Suggested "valid until": the permit template's validity period from today, else the end of the year.
   const ptpl = p.template_id ? await db.one('SELECT validity_value, validity_unit FROM templates WHERE id=$1', [p.template_id]) : null;
@@ -818,6 +817,7 @@ router.post('/permits/:id/action', requireServicesEdit, async (req, res, next) =
   const id = u.toInt(req.params.id);
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [id]);
   if (!p) return next();
+  applyPermitExpiry(p);
   const action = req.body.action;
   const note = u.clean(req.body.note);
   const changes = {};
@@ -858,6 +858,7 @@ router.post('/permits/:id/delete',requireServicesEdit,async(req,res,next)=>{cons
 router.get('/permits/:id/print', async (req, res, next) => {
   const p = await db.one('SELECT * FROM permits WHERE id=$1', [u.toInt(req.params.id)]);
   if (!p) return next();
+  applyPermitExpiry(p);
   const template = p.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [p.template_id]) : null;
   if (p.status !== 'approved' || !template) {
     u.flash(req, 'danger', 'Only approved permits can be printed.');
