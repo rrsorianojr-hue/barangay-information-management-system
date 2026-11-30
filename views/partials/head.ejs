@@ -134,7 +134,8 @@
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
   const sections = buildNavSections({ user, canViewModule, canMessage, canAccessSensitiveModule, inboxUnread: locals.inboxUnread });
-  const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h)).filter((h) => path === h || path.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
+  const navPath = /^\/permits(?:\/|$)/.test(path) ? '/documents' : path;
+  const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h)).filter((h) => navPath === h || navPath.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
 %>
 <%- include('app-nav', { sections, activeHref, staff: true }) %>
 <div class="app-shell">
