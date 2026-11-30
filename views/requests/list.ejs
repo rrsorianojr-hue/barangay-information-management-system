@@ -4,7 +4,7 @@
 </div>
 <ul class="nav nav-pills mb-3">
   <% ['pending', 'approved', 'released', 'rejected'].forEach(s => { %>
-    <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>
+    <li class="nav-item"><a class="nav-link <%= status === s ? 'active' : '' %>" href="/requests?status=<%= s %><%= locals.search ? '&q=' + encodeURIComponent(search) : '' %>"><%= s[0].toUpperCase() + s.slice(1) %></a></li>
   <% }) %>
 </ul>
 <% if (pendingPhotos && pendingPhotos.length) { %>
@@ -34,7 +34,15 @@
   </div>
 <% } %>
 <% if (!rows.length) { %><div class="card p-4 text-center text-muted">No <%= status %> requests.</div><% } %>
-<div data-search-items=".req-card" data-search-label="Search requests (name, document, permit, ID, purpose)...">
+<form method="get" action="/requests" class="row g-2 mb-3" role="search">
+  <input type="hidden" name="status" value="<%= status %>">
+  <div class="col-sm-7 col-lg-5">
+    <input class="form-control" name="q" value="<%= locals.search || '' %>" maxlength="200" aria-label="Search requests" placeholder="Request no., resident, service or purpose">
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Search</button></div>
+  <% if (locals.search) { %><div class="col-auto"><a class="btn btn-outline-secondary" href="/requests?status=<%= status %>">Clear</a></div><% } %>
+</form>
+<div>
 <% rows.forEach(r => { %>
   <div class="card p-3 mb-3 req-card">
     <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -109,4 +117,14 @@
   </div>
 <% }) %>
 </div>
+<% if (locals.pagination) {
+  const { page, size, total } = pagination;
+  const pageHref = (n) => '/requests?' + new URLSearchParams({ status, q: locals.search || '', page: n });
+%>
+  <nav class="d-flex align-items-center gap-2 my-3" aria-label="Online requests pages">
+    <% if (page > 1) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page - 1) %>">Previous</a><% } %>
+    <span class="small text-muted">Page <%= page %><% if (total) { %> · <%= total %> matching requests<% } %></span>
+    <% if (page * size < total) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page + 1) %>">Next</a><% } %>
+  </nav>
+<% } %>
 <%- include('../partials/foot') %>
