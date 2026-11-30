@@ -351,6 +351,11 @@ router.post('/templates/:id/delete', u.requireAdmin, async (req, res, next) => {
 
 const PERMIT_STATUSES = ['pending', 'approved', 'rejected', 'expired', 'revoked'];
 const DOC_TABS = ['certs', 'permits', 'ids', 'others'];
+const LIST_PAGE_SIZE = 50;
+const listPage = (value) => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 && number <= 1000000 ? number : 1;
+};
 function applyPermitExpiry(permit, today = u.today()) {
   if (permit.status === 'approved' && permit.valid_until && permit.valid_until < today) {
     permit.status = 'expired';
@@ -365,7 +370,9 @@ router.get('/documents', async (req, res) => {
   if (!allowedTabs.includes(tab)) {
     return res.status(403).render('error', { title: 'Access Restricted', message: u.MODULE_DENIED });
   }
-  const search = String(req.query.q || '').trim();
+  const search = String(req.query.q || '').trim().slice(0, 200);
+  const page = listPage(req.query.page);
+  const offset = (page - 1) * LIST_PAGE_SIZE;
   const pstatus = PERMIT_STATUSES.includes(req.query.pstatus) ? req.query.pstatus : '';
   const today = u.today();
   const [certsCountRow, permitsCountRow, idsCountRow, othersCountRow] = await Promise.all([
@@ -380,22 +387,22 @@ router.get('/documents', async (req, res) => {
 
   if (tab === 'permits') {
     permitRows = await db.q(
-      `SELECT * FROM permits WHERE ($1='' OR (CASE WHEN status='approved' AND valid_until < $3 THEN 'expired' ELSE status END)=$1)
+      `SELECT p.*, count(*) OVER ()::int AS matching_total FROM permits p WHERE ($1='' OR (CASE WHEN status='approved' AND valid_until < $3 THEN 'expired' ELSE status END)=$1)
          AND ($2='' OR applicant_name ILIKE '%'||$2||'%' OR coalesce(business_name,'') ILIKE '%'||$2||'%' OR coalesce(permit_no,'') ILIKE '%'||$2||'%' OR coalesce(type,'') ILIKE '%'||$2||'%')
-       ORDER BY id DESC LIMIT 300`,
-      [pstatus, search, today]
+       ORDER BY p.id DESC LIMIT $4 OFFSET $5`,
+      [pstatus, search, today, LIST_PAGE_SIZE, offset]
     );
     permitRows.forEach((permit) => applyPermitExpiry(permit, today));
   } else {
     const kindMap = { certs: 'certificate', ids: 'barangay_id', others: 'other' };
     const targetKind = kindMap[tab] || 'certificate';
     rows = await db.q(
-      `SELECT d.*, r.first_name, r.middle_name, r.last_name, r.suffix, us.username AS issuer
+      `SELECT d.*, r.first_name, r.middle_name, r.last_name, r.suffix, us.username AS issuer, count(*) OVER ()::int AS matching_total
        FROM documents d LEFT JOIN residents r ON r.id=d.resident_id LEFT JOIN users us ON us.id=d.issued_by
        WHERE coalesce(d.doc_kind, 'certificate') = $1
          AND ($2='' OR (coalesce(r.first_name,'')||' '||coalesce(r.last_name,'')) ILIKE '%'||$2||'%' OR coalesce(d.control_no,'') ILIKE '%'||$2||'%' OR coalesce(d.template_name,'') ILIKE '%'||$2||'%' OR coalesce(d.purpose,'') ILIKE '%'||$2||'%')
-       ORDER BY d.id DESC LIMIT 300`,
-      [targetKind, search]
+       ORDER BY d.id DESC LIMIT $3 OFFSET $4`,
+      [targetKind, search, LIST_PAGE_SIZE, offset]
     );
   }
 
@@ -405,6 +412,7 @@ router.get('/documents', async (req, res) => {
     rows,
     permitRows,
     allowedTabs,
+    pagination: { page, size: LIST_PAGE_SIZE, total: (tab === 'permits' ? permitRows : rows)[0]?.matching_total ?? 0 },
     search,
     pstatus,
     permitStatuses: PERMIT_STATUSES,
@@ -601,13 +609,22 @@ router.post('/documents/:id/delete', requireServicesEdit, async (req, res, next)
 
 router.get('/requests', async (req, res) => {
   const status = ['pending', 'approved', 'released', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
+  const search = String(req.query.q || '').trim().slice(0, 200);
+  const page = listPage(req.query.page);
   const rows = await db.q(
     `SELECT q.*, CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name,
        coalesce(t.fee,0) AS fee, t.validity_value, t.validity_unit,
-       r.first_name, r.middle_name, r.last_name, r.suffix
+       r.first_name, r.middle_name, r.last_name, r.suffix, count(*) OVER ()::int AS matching_total
      FROM requests q LEFT JOIN templates t ON t.id=q.template_id JOIN residents r ON r.id=q.resident_id
-     WHERE q.status=$1 ORDER BY q.id DESC LIMIT 300`,
-    [status]
+     WHERE q.status=$1 AND (
+       $2='' OR q.id::text=$2
+       OR concat_ws(' ', r.first_name, nullif(r.middle_name,''), r.last_name, r.suffix) ILIKE '%'||$2||'%'
+       OR concat_ws(' ', r.first_name, r.last_name) ILIKE '%'||$2||'%'
+       OR coalesce(q.purpose,'') ILIKE '%'||$2||'%'
+       OR (CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE coalesce(t.name,'') END) ILIKE '%'||$2||'%'
+     )
+     ORDER BY q.id DESC LIMIT $3 OFFSET $4`,
+    [status, search, LIST_PAGE_SIZE, (page - 1) * LIST_PAGE_SIZE]
   );
   const validity = require('../lib/validity');
   const today = u.today();
@@ -621,7 +638,7 @@ router.get('/requests', async (req, res) => {
   const scope = u.getUserSitioIds(req.user);
   const pendingPhotos = (await db.q('SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at, signature_pending_id FROM residents WHERE photo_pending_id IS NOT NULL OR signature_pending_id IS NOT NULL ORDER BY photo_pending_at NULLS LAST, id LIMIT 50'))
     .filter((p) => scope === null || scope.includes(p.sitio_id));
-  res.render('requests/list', { title: 'Online requests', rows, status, STAGES: stages.STAGES, STAGE_LABEL: stages.LABEL, pendingPhotos });
+  res.render('requests/list', { title: 'Online requests', rows, status, search, pagination: { page, size: LIST_PAGE_SIZE, total: rows[0]?.matching_total ?? 0 }, STAGES: stages.STAGES, STAGE_LABEL: stages.LABEL, pendingPhotos });
 });
 
 // Tell the resident how their request is going (received, being prepared, waiting for signature, needs more
