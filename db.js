@@ -36,6 +36,7 @@ async function connect() {
     impl = {
       query: (t, p) => pool.query(t, p),
       exec: (t) => pool.query(t),
+      lockMigrations: () => q('SELECT pg_advisory_xact_lock(1850415)'),
       transaction: async (work) => {
         const client = await pool.connect();
         let releaseError;
@@ -388,32 +389,57 @@ async function ensureMigrations() {
     // Accounts made by staff with a one-time password: the resident sets their own at first sign-in.
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT false',
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS signature_pending_id INT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT',
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT',
     'ALTER TABLE email_queue ADD COLUMN IF NOT EXISTS sender_id INT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS filters TEXT',
     'ALTER TABLE scheduled_messages ADD COLUMN IF NOT EXISTS greet_lang TEXT',
   ];
   for (const sql of statements) {
-    try {
-      await q(sql);
-    } catch (e) {
-      const firstLine = sql.split('\n')[0]?.substring(0, 80) || sql;
-      console.error(`Migration error (${firstLine}): ${e.message}`);
-      // Re-throw critical errors (syntax, failed) but allow non-critical to pass
-      if (e.message.includes('failed') || e.message.includes('syntax') || e.message.includes('permission')) {
-        console.error('Critical migration failure - stopping initialization');
-        throw e;
-      }
-    }
+    await q(sql);
   }
+}
+
+async function migrate() {
+  await transaction(async () => {
+    if (impl.lockMigrations) await impl.lockMigrations();
+    await q('CREATE TABLE IF NOT EXISTS schema_migrations (version INT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+    // Existing installations apply this idempotent baseline once. Add future steps
+    // as new versions rather than changing a migration that has already run.
+    const migrations = [
+      [1, async () => {
+        await execScript(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+        await ensureMigrations();
+        return true;
+      }],
+      [2, async () => {
+        const assigned = "NULLIF(btrim(barangay_id_no), '') IS NOT NULL";
+        await q('LOCK TABLE residents IN SHARE ROW EXCLUSIVE MODE');
+        const duplicate = await one(
+          `SELECT 1 FROM residents WHERE ${assigned} GROUP BY upper(barangay_id_no) HAVING count(*) > 1 LIMIT 1`);
+        if (duplicate) {
+          console.warn('Resident ID uniqueness migration deferred: review duplicate ID numbers in database diagnostics.');
+          return false;
+        }
+        await q(`CREATE UNIQUE INDEX IF NOT EXISTS idx_residents_barangay_id_no_unique
+          ON residents (upper(barangay_id_no)) WHERE ${assigned}`);
+        return true;
+      }],
+    ];
+    for (const [version, apply] of migrations) {
+      if (await one('SELECT 1 FROM schema_migrations WHERE version=$1', [version])) continue;
+      if (!await apply()) break;
+      await q('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
+    }
+  });
 }
 
 const state = { needsSetup: false };
 
 async function init() {
   await connect();
-  await impl.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-  await ensureMigrations();
+  await migrate();
 
   const defaults = require('./lib/defaults');
   for (const [key, value] of Object.entries(defaults.settings || {})) {
@@ -481,7 +507,11 @@ async function sessionSecret() {
   return (await one("SELECT value FROM settings WHERE key='_session_secret'")).value;
 }
 
-const execScript = (sql) => impl.exec(sql);
+const execScript = (sql) => {
+  const client = transactionContext.getStore();
+  if (!client) return impl.exec(sql);
+  return typeof client.exec === 'function' ? client.exec(sql) : client.query(sql);
+};
 const pool = { query: (t, p) => impl.query(t, p) };
 
 module.exports = { init, q, one, ins, upd, transaction, state, sessionSecret, execScript, pool };
