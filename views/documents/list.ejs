@@ -2,13 +2,15 @@
 <%
   const activeTab = locals.tab || 'certs';
   const c = locals.counts || { certs: 0, permits: 0, ids: 0, others: 0 };
+  const canPrintId = ['documents', 'printing', 'residents'].some(canPrintModule);
+  const canEditDocuments = canEditModule('documents');
 %>
 <div class="page-head">
   <h1>Issued documents</h1>
   <div class="d-flex flex-wrap gap-2">
     <% if (activeTab === 'permits' && canEditModule('permits')) { %>
       <a class="btn btn-primary" href="/permits/new"><i class="fa-solid fa-plus me-1"></i>New permit application</a>
-    <% } else if (activeTab === 'ids') { %>
+    <% } else if (activeTab === 'ids' && canPrintId && canViewModule('residents')) { %>
       <a class="btn btn-primary" href="/residents"><i class="fa-solid fa-id-card me-1"></i>Print Barangay ID from Resident</a>
     <% } else if (activeTab === 'others') { %>
       <a class="btn btn-primary" href="/forms-library"><i class="fa-solid fa-folder-open me-1"></i>Open Forms &amp; Templates</a>
@@ -88,8 +90,9 @@
             <td class="text-nowrap small"><%= p.valid_until ? fmtDate(p.valid_until) : '—' %></td>
             <td><%- badge(p.status) %></td>
             <td class="text-end text-nowrap">
-              <a class="btn btn-sm btn-outline-primary" href="/permits/<%= p.id %>">Open</a> <a class="btn btn-sm btn-outline-secondary" href="/permits/<%= p.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a> <form method="post" action="/permits/<%= p.id %>/delete" class="d-inline" data-confirm="Delete this permit?"><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
-              <% if (p.status === 'approved') { %>
+              <a class="btn btn-sm btn-outline-primary" href="/permits/<%= p.id %>">Open</a>
+              <% if (canEditModule('permits')) { %><a class="btn btn-sm btn-outline-secondary" href="/permits/<%= p.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a> <form method="post" action="/permits/<%= p.id %>/delete" class="d-inline" data-confirm="Delete this permit?"><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form><% } %>
+              <% if (p.status === 'approved' && canPrintModule('permits')) { %>
                 <a class="btn btn-sm btn-outline-secondary" href="/permits/<%= p.id %>/print"><i class="fa-solid fa-print"></i> Print</a>
               <% } %>
             </td>
@@ -139,12 +142,13 @@
             </td>
             <td><%= d.issuer || '—' %></td>
             <td class="text-end text-nowrap">
-              <% if (activeTab === 'ids' && d.resident_id) { %>
+              <% if (activeTab === 'ids' && d.resident_id && canPrintId) { %>
                 <a class="btn btn-sm btn-outline-primary" href="/residents/<%= d.resident_id %>/barangay-id"><i class="fa-solid fa-print"></i> Print ID</a>
-              <% } else { %>
+              <% } else if (canPrintModule('documents')) { %>
                 <a class="btn btn-sm btn-outline-primary" href="/documents/<%= d.id %>/print"><i class="fa-solid fa-print"></i> Print</a>
-                <a class="btn btn-sm btn-outline-secondary" href="/documents/<%= d.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a>
               <% } %>
+              <% if (canEditDocuments) { %>
+              <% if (!(activeTab === 'ids' && d.resident_id)) { %><a class="btn btn-sm btn-outline-secondary" href="/documents/<%= d.id %>/edit" title="Edit"><i class="fa-solid fa-pen"></i></a><% } %>
               <details class="d-inline-block text-start">
                 <summary class="btn btn-sm btn-outline-secondary" title="Validity / notify / revoke"><i class="fa-solid fa-calendar-check"></i></summary>
                 <div class="card card-body p-2 mt-1 small" style="min-width:230px">
@@ -177,6 +181,7 @@
                 </div>
               </details>
               <form class="d-inline" method="post" action="/documents/<%= d.id %>/delete" data-confirm="Delete record <%= d.control_no %>? This cannot be undone."><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
+              <% } %>
             </td>
           </tr>
         <% }) %>
