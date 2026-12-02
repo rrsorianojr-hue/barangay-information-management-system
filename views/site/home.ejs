@@ -183,9 +183,7 @@
   </div>
 </section>
 
-<section class="gov-section">
-  <div class="container">
-    <div class="d-flex<section class="emergency-band">
+<section class="emergency-band">
   <div class="container">
     <div class="row g-4 align-items-center">
       <div class="col-lg-3">
@@ -216,7 +214,7 @@
         </div>
         <% if (photos.length) { %>
           <div class="photo-grid">
-            <% photos.slice(0, 6).forEach(ph => { %><a href="/gallery?album=<%= encodeURIComponent(ph.album) %>" title="<%= ph.title %>"><img src="/files/<%= ph.image %>" alt="<%= ph.title %>" loading="lazy"></a><% }) %>
+            <% photos.slice(0, 6).forEach(ph => { %><a href="/gallery?album=<%= encodeURIComponent(ph.album) %>" title="<%= ph.title %>"><img src="/files/<%= ph.image %>" alt="<%= ph.title %>" loading="lazy" onerror="this.parentElement.style.display='none'"></a><% }) %>
           </div>
         <% } else { %><p class="text-muted">Photos will be posted soon.</p><% } %>
       </div>

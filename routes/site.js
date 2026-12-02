@@ -108,11 +108,11 @@ router.get('/', async (req, res) => {
 
   res.render('site/home', {
     title: null,
-    notices: posts.filter((p) => p.pinned).slice(0, 3),
-    latest: posts.slice(0, 3),
+    notices: posts.filter((p) => p.published !== false && p.title && p.pinned).slice(0, 3),
+    latest: posts.filter((p) => p.published !== false && p.title).slice(0, 3),
     events: posts.filter((p) => p.event_date && p.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 4),
     hotlines: (featured.length ? featured : hotlines).slice(0, 6),
-    photos: photos.slice(0, 8),
+    photos: photos.filter((ph) => ph.image).slice(0, 8),
     services: services.slice(0, 6),
     projects: projects.filter((p) => p.status === 'Ongoing').slice(0, 3),
     captain: officials.find((o) => o.group === 'Punong Barangay'),
