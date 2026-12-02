@@ -7,7 +7,8 @@
     <div><i class="fa-solid fa-laptop"></i><span><b>Request online</b><a href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register' %>">Register or sign in to the resident portal</a></span></div>
     <div><i class="fa-solid fa-receipt"></i><span><b>Payment</b>Fees are paid at the barangay hall upon release</span></div>
   </div>
-  <% groups.forEach(([cat, list]) => { %>
+  <div class="row g-2 mb-4"><div class="col-md-8"><input id="svcSearch" class="form-control" placeholder="Search services, certificates, permits..."></div><div class="col-md-4 text-md-end"><button onclick="window.print()" class="btn btn-outline-primary"><i class="fa-solid fa-print me-1"></i>Print Citizen's Charter</button></div></div>
+<% groups.forEach(([cat, list]) => { %>
     <section class="mb-5">
       <h2 class="gov-title"><%= cat %></h2>
       <div class="row g-4">
@@ -29,4 +30,6 @@
   <% }) %>
   <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
 </div>
+<section class="mt-5 pt-4 border-top" id="barangay-id"><h2 class="gov-title">Barangay ID &amp; Community Assistance</h2><div class="row g-4"><div class="col-md-6"><div class="vm-card"><h3>Barangay ID Guide</h3><p>Valid proof of residency with QR verification. Bring 1 valid ID or proof of billing to the Barangay Hall.</p></div></div><div class="col-md-6"><div class="vm-card"><h3>Community Assistance &amp; Referrals</h3><p>Referrals for Senior Citizen, PWD, Solo Parent, 4Ps, Health, and Livelihood programs.</p></div></div></div></section>
+<script>document.getElementById('svcSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.service-card').forEach(c=>{c.parentElement.style.display=c.textContent.toLowerCase().includes(q)?'':'none';});});</script>
 <%- include('_foot') %>

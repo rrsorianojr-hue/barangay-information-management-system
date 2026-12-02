@@ -240,7 +240,7 @@ router.get('/officials', async (req, res) => {
   res.render('site/officials', { title: 'Barangay Officials', groups, officials, roles: await committees.byOfficial(), committeeList: await committees.list() });
 });
 
-router.get('/officials/structure', async (req, res) => {
+router.get(['/officials/structure','/structure'], async (req, res) => {
   const customCharts = await orgCharts.listCharts();
   const defaultCustomId = await orgCharts.getDefaultChartId();
 

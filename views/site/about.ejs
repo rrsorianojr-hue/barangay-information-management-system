@@ -5,7 +5,8 @@
 <div class="container py-5">
   <div class="row g-4 g-lg-5">
     <div class="col-lg-8">
-      <section class="mb-5" id="history">
+      <section class="mb-5" id="inst-profile"><h2 class="gov-title">Barangay Institutional Profile</h2><div class="facts"><div><small>Barangay</small><b><%= settings.barangay %></b></div><div><small>Municipality</small><b><%= settings.municipality %></b></div><div><small>Province</small><b><%= settings.province %></b></div><div><small>Land Area</small><b><%= settings.land_area || 'Official Record' %></b></div></div></section>
+<section class="mb-5" id="history">
         <h2 class="gov-title">History and background</h2>
         <div class="prose"><%- text('about_history', 'The history of the barangay will be posted soon.') %></div>
       </section>
@@ -55,13 +56,15 @@
         <% if (settings.map_embed) { %><iframe class="map-frame" src="<%= settings.map_embed %>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Map of Barangay <%= settings.barangay %>"></iframe>
         <% } else { %><p class="text-muted">The map will be added soon.</p><% } %>
       </section>
-      <section id="structure">
+      <section class="mb-5" id="awards"><h2 class="gov-title">Awards &amp; Recognitions</h2><div class="prose"><%- text('about_awards', 'Official barangay awards, SGLGB recognitions, and certifications will be posted here.') %></div></section>
+<section id="structure">
         <h2 class="gov-title">Organizational structure</h2>
         <% if (settings.org_chart) { %><img class="img-fluid rounded border" src="/files/<%= settings.org_chart %>" alt="Organizational chart of Barangay <%= settings.barangay %>"><% } %>
         <div class="chart-sheet mt-3"><%- include('_org-chart', { chart }) %></div>
         <p class="mt-3"><a href="/officials/structure">Charts for each group and committee, and printing →</a></p>
       </section>
-    </div>
+    <section class="mt-5 pt-4 border-top" id="bims-dev"><h2 class="gov-title">About BIMS &amp; Developer Acknowledgment</h2><p class="text-muted">Barangay <%= settings.barangay %> Information Management System (BIMS) centralizes resident services, transparency disclosures, and emergency coordination while upholding RA 10173 (Data Privacy Act of 2012).</p></section>
+</div>
     <aside class="col-lg-4">
       <div class="side-card sticky-lg-top">
         <h3>On this page</h3>
