@@ -14,37 +14,6 @@
         <div class="col-md-6"><div class="vm-card"><h3><i class="fa-solid fa-eye me-2"></i>Vision</h3><div class="prose"><%- text('about_vision', 'To be posted.') %></div></div></div>
         <div class="col-md-6"><div class="vm-card"><h3><i class="fa-solid fa-bullseye me-2"></i>Mission</h3><div class="prose"><%- text('about_mission', 'To be posted.') %></div></div></div>
       </section>
-      <section class="mb-5" id="profile">
-        <h2 class="gov-title">Barangay profile and demographics</h2>
-        <div class="row g-3 mb-4">
-          <% [['Population', stats.population, 'fa-users'], ['Households', stats.households, 'fa-house'], ['Families', stats.families, 'fa-people-roof'], ['Sitios', stats.sitios, 'fa-map-pin']].forEach(([l, n, i]) => { %>
-            <div class="col-6 col-md-3"><div class="stat-box"><i class="fa-solid <%= i %>"></i><b><%= fmt(n) %></b><span><%= l %></span></div></div>
-          <% }) %>
-        </div>
-        <div class="row g-4">
-          <div class="col-md-6">
-            <table class="table table-sm demo-table">
-              <caption class="caption-top">Population by sex and age</caption>
-              <tr><td>Male</td><td class="text-end"><%= fmt(stats.male) %></td></tr>
-              <tr><td>Female</td><td class="text-end"><%= fmt(stats.female) %></td></tr>
-              <tr><td>Children and youth (below 18)</td><td class="text-end"><%= fmt(stats.minors) %></td></tr>
-              <tr><td>Adults (18 to 59)</td><td class="text-end"><%= fmt(stats.adults) %></td></tr>
-              <tr><td>Senior citizens (60 and above)</td><td class="text-end"><%= fmt(stats.seniors) %></td></tr>
-              <tr><td>Registered voters</td><td class="text-end"><%= fmt(stats.voters) %></td></tr>
-            </table>
-          </div>
-          <div class="col-md-6">
-            <table class="table table-sm demo-table">
-              <caption class="caption-top">Population per sitio</caption>
-              <thead><tr><th>Sitio</th><th class="text-end">Households</th><th class="text-end">Residents</th></tr></thead>
-              <% sitios.forEach(s => { %><tr><td><%= s.name %></td><td class="text-end"><%= fmt(s.households) %></td><td class="text-end"><%= fmt(s.residents) %></td></tr><% }) %>
-              <% if (!sitios.length) { %><tr><td colspan="3" class="text-muted">No data yet.</td></tr><% } %>
-            </table>
-          </div>
-        </div>
-        <p class="small text-muted">Figures are taken live from the barangay records and are updated as residents are registered.</p>
-        <% if (settings.about_profile) { %><div class="prose mt-3"><%- pageText(settings.about_profile, settings) %></div><% } %>
-      </section>
       <section class="mb-5" id="location">
         <h2 class="gov-title">Geographic location and boundaries</h2>
         <div class="prose"><%- text('about_location', 'Location details will be posted soon.') %></div>
@@ -57,12 +26,7 @@
         <% } else { %><p class="text-muted">The map will be added soon.</p><% } %>
       </section>
       <section class="mb-5" id="awards"><h2 class="gov-title">Awards &amp; Recognitions</h2><div class="prose"><%- text('about_awards', 'Official barangay awards, SGLGB recognitions, and certifications will be posted here.') %></div></section>
-<section id="structure">
-        <h2 class="gov-title">Organizational structure</h2>
-        <% if (settings.org_chart) { %><img class="img-fluid rounded border" src="/files/<%= settings.org_chart %>" alt="Organizational chart of Barangay <%= settings.barangay %>"><% } %>
-        <div class="chart-sheet mt-3"><%- include('_org-chart', { chart }) %></div>
-        <p class="mt-3"><a href="/officials/structure">Charts for each group and committee, and printing →</a></p>
-      </section>
+
     <section class="mt-5 pt-4 border-top" id="bims-dev"><h2 class="gov-title">About BIMS &amp; Developer Acknowledgment</h2><p class="text-muted">Barangay <%= settings.barangay %> Information Management System (BIMS) centralizes resident services, transparency disclosures, and emergency coordination while upholding RA 10173 (Data Privacy Act of 2012).</p></section>
 </div>
     <aside class="col-lg-4">
@@ -71,10 +35,11 @@
         <ul class="list-unstyled mb-0">
           <li><a href="#history">History and background</a></li>
           <li><a href="#vision">Vision and mission</a></li>
-          <li><a href="#profile">Profile and demographics</a></li>
-          <li><a href="#location">Location and boundaries</a></li>
+                    <li><a href="#location">Location and boundaries</a></li>
           <li><a href="#map">Barangay map</a></li>
-          <li><a href="#structure">Organizational structure</a></li>
+          <li><a href="#awards">Awards &amp; recognitions</a></li>
+          <li><a href="/officials">Barangay officials &rarr;</a></li>
+          <li><a href="/population">Demographics &rarr;</a></li>
         </ul>
       </div>
     </aside>

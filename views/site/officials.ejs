@@ -5,6 +5,7 @@
     <a class="btn btn-primary" href="/officials/structure"><i class="fa-solid fa-sitemap me-1"></i>Organizational structure</a>
     <% if (committeeList.length) { %><a class="btn btn-outline-primary" href="#committees"><i class="fa-solid fa-people-group me-1"></i>Committees</a><% } %>
   </div>
+  <div class="row g-3 mb-4"><div class="col-md-4"><div class="vm-card py-3"><b>Sangguniang Barangay</b><br><small class="text-muted">Punong Barangay &amp; Barangay Kagawads</small></div></div><div class="col-md-4"><div class="vm-card py-3"><b>Sangguniang Kabataan</b><br><small class="text-muted">SK Chairperson &amp; SK Kagawads</small></div></div><div class="col-md-4"><div class="vm-card py-3"><b>Appointed Officials</b><br><small class="text-muted">Secretary, Treasurer, Tanod, BHW &amp; Staff</small></div></div></div>
   <% if (!groups.length) { %>
     <div class="official-card lead-official mx-auto"><span class="avatar"><i class="fa-solid fa-user-tie"></i></span><b><%= settings.captain %></b><small>Punong Barangay</small></div>
     <p class="text-center text-muted mt-4">The full list of officials will be posted soon.</p>
@@ -19,7 +20,7 @@
               <span class="avatar"><% if (o.photo) { %><img src="/files/<%= o.photo %>" alt="<%= o.name %>" loading="lazy"><% } else { %><i class="fa-solid fa-user"></i><% } %></span>
               <b><%= o.name %></b>
               <small><%= o.position %></small>
-              <% if (roles[o.id]) { %><ul class="committee-list"><% roles[o.id].forEach(r => { %><li><%= r.label %>, <%= r.committee %></li><% }) %></ul><% } else if (o.committee) { %><span class="committee"><%= o.committee %></span><% } %>
+              
             </div>
           </div>
         <% }) %>

@@ -1,10 +1,10 @@
-<%- include('../partials/head') %>
+<%- include('_head') %>
 <%
   const total = Number(summary.total || 0);
   const pct = (n) => total > 0 ? ((Number(n || 0) / total) * 100).toFixed(1) + '%' : '0%';
   const extraSectors = (sectoralStats || []).filter((st) => st.label !== 'Community Organizations & Associations');
 %>
-<div class="page-head">
+<div class="container py-4"><div class="page-head">
   <div>
     <nav aria-label="breadcrumb" class="small mb-1"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="/">Home</a></li><li class="breadcrumb-item"><a href="/about">About Us</a></li><li class="breadcrumb-item active">Population Profile</li></ol></nav>
     <h1 class="mb-0"><%= title %></h1>
@@ -23,6 +23,7 @@
   <div class="col-6 col-lg-3"><div class="card stat stat-info h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%= Number(summary.voters || 0).toLocaleString() %></div><span class="stat-icon"><i class="fa-solid fa-check-to-slot"></i></span></div><div class="lbl">Registered voters (<%= pct(summary.voters) %>)</div></div></div>
   <div class="col-6 col-lg-3"><div class="card stat stat-warning h-100"><div class="d-flex justify-content-between align-items-start"><div class="num"><%= Number(summary.seniors || 0).toLocaleString() %></div><span class="stat-icon"><i class="fa-solid fa-person-cane"></i></span></div><div class="lbl">Senior citizens 60+ (<%= pct(summary.seniors) %>)</div></div></div>
 </div>
+<div class="card p-3 mb-3 border-start border-4 border-primary"><h2 class="h6 text-uppercase text-primary fw-bold mb-1">Demographic Narrative Summary (Live BIMS Data)</h2><p class="mb-0 small">Barangay <%= settings.barangay %> currently records <b><%= total.toLocaleString() %></b> active residents across <b><%= Number(summary.households || 0).toLocaleString() %></b> households and <b><%= Number(summary.families || 0).toLocaleString() %></b> families, comprising <b><%= Number(summary.male || 0).toLocaleString() %></b> males and <b><%= Number(summary.female || 0).toLocaleString() %></b> females, with <b><%= Number(summary.voters || 0).toLocaleString() %></b> registered voters (<%= pct(summary.voters) %>) and <b><%= Number(summary.seniors || 0).toLocaleString() %></b> senior citizens (<%= pct(summary.seniors) %>).</p></div>
 <%- include('../partials/demographic-explorer', { prefix: 'pub' }) %>
 <div class="row g-3 mb-3">
   <div class="col-lg-4"><div class="chart-card h-100"><div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div><div style="position:relative; height:175px;"><canvas id="pubAgeChart"></canvas></div></div></div>
@@ -52,4 +53,5 @@
     if (document.getElementById('pubOrgChart') && orgs.length) new Chart(document.getElementById('pubOrgChart'), { type: 'bar', data: { labels: orgs.map(o => o.name), datasets: [{ label: 'Members', data: orgs.map(o => o.count), backgroundColor: '#0e7490', borderRadius: 4, maxBarThickness: 13 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: hbar, plugins: { legend: { display: false } } } });
   })();
 </script>
-<%- include('../partials/foot') %>
+</div>
+<%- include('_foot') %>

@@ -55,39 +55,6 @@
 </section>
 <% } %>
 
-<section class="gov-section gov-alt">
-  <div class="container">
-    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
-      <h2 class="gov-title mb-0">Commonly requested services</h2>
-      <a class="more-link" href="/services">All services <i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-    <div class="row g-3">
-      <% services.forEach(s => { %>
-        <div class="col-sm-6 col-lg-4">
-          <a class="quick-link" href="/services/<%= s.id %>">
-            <i class="fa-solid <%= s.category === 'Permits and business' ? 'fa-store' : s.category === 'Peace and order' ? 'fa-scale-balanced' : s.category === 'Social services' ? 'fa-hand-holding-heart' : 'fa-file-lines' %>"></i>
-            <span><b><%= s.name %></b><small><%= s.processing_time || s.category %></small></span>
-          </a>
-        </div>
-      <% }) %>
-    </div>
-  </div>
-</section>
-
-<section class="gov-section">
-  <div class="container">
-    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
-      <h2 class="gov-title mb-0">Latest announcements</h2>
-      <a class="more-link" href="/news">All news <i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-    <% if (latest.length) { %>
-      <div class="row g-4">
-        <% latest.forEach(p => { %><div class="col-md-6 col-lg-4"><%- include('_post-card', { p }) %></div><% }) %>
-      </div>
-    <% } else { %><p class="text-muted">No announcements yet.</p><% } %>
-  </div>
-</section>
-
 <section class="gov-section">
   <div class="container">
     <div class="row g-4 align-items-center">
@@ -110,97 +77,17 @@
   </div>
 </section>
 
-<!-- BARANGAY DEMOGRAPHIC SNAPSHOT & INTERACTIVE CHARTS -->
-<section class="gov-section gov-alt" aria-label="Barangay demographic profile">
+<section class="gov-section">
   <div class="container">
     <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
-      <div>
-        <p class="section-kicker mb-1">Barangay <%= settings.barangay %> in numbers</p>
-        <h2 class="gov-title mb-1">Community at a glance</h2>
-        <p class="text-muted mb-0">Live summary from the barangay records. No personal details are shown.</p>
-      </div>
-      <a class="more-link" href="/population">Full population profile <i class="fa-solid fa-arrow-right"></i></a>
+      <h2 class="gov-title mb-0">Latest announcements</h2>
+      <a class="more-link" href="/news">All news <i class="fa-solid fa-arrow-right"></i></a>
     </div>
-
-    <div class="row g-3 mb-4">
-      <% [
-        ['fa-users', 'Residents', demo.total, 'navy'],
-        ['fa-house-chimney', 'Households', demo.households, 'green'],
-        ['fa-people-roof', 'Families', demo.families, 'teal'],
-        ['fa-check-to-slot', 'Registered voters', demo.voters, 'gold'],
-        ['fa-person-cane', 'Senior citizens', demo.seniors, 'rose'],
-        ['fa-map-location-dot', 'Sitios / Puroks', demo.sitiosCount, 'slate'],
-      ].forEach(([icon, label, n, tone]) => { %>
-        <div class="col-6 col-md-4 col-xl-2">
-          <div class="stat-tile tone-<%= tone %>">
-            <span class="stat-tile-icon"><i class="fa-solid <%= icon %>"></i></span>
-            <b><%= Number(n || 0).toLocaleString() %></b>
-            <span><%= label %></span>
-          </div>
-        </div>
-      <% }) %>
-    </div>
-
-    <div class="row g-4">
-      <div class="col-lg-7">
-        <div class="chart-card h-100">
-          <div class="chart-card-head"><h3><i class="fa-solid fa-map-pin me-2"></i>Residents and households per sitio</h3></div>
-          <% const sitioRows = (demo.sitios || []).filter((s) => s.population || s.households); %>
-          <% if (sitioRows.length) { %>
-            <div style="position:relative; height:<%= Math.max(220, sitioRows.length * 34 + 60) %>px;"><canvas id="homeSitioChart" aria-label="Residents and households per sitio"></canvas></div>
-          <% } else { %><p class="text-muted small mb-0">No residents recorded yet.</p><% } %>
-        </div>
+    <% if (latest.length) { %>
+      <div class="row g-4">
+        <% latest.forEach(p => { %><div class="col-md-6 col-lg-4"><%- include('_post-card', { p }) %></div><% }) %>
       </div>
-      <div class="col-lg-5">
-        <div class="chart-card h-100">
-          <div class="chart-card-head"><h3><i class="fa-solid fa-chart-pie me-2"></i>Age groups</h3></div>
-          <div style="position:relative; height:280px;"><canvas id="homeAgeChart" aria-label="Residents by age group"></canvas></div>
-        </div>
-      </div>
-      <div class="col-lg-5">
-        <div class="chart-card h-100">
-          <div class="chart-card-head"><h3><i class="fa-solid fa-venus-mars me-2"></i>Sex and sectors</h3></div>
-          <% const mf = (demo.male || 0) + (demo.female || 0); const malePct = mf ? Math.round(demo.male * 100 / mf) : 50; %>
-          <div class="d-flex justify-content-between small fw-semibold mb-1"><span class="text-navy"><i class="fa-solid fa-mars me-1"></i>Male <%= Number(demo.male || 0).toLocaleString() %></span><span style="color:#be185d">Female <%= Number(demo.female || 0).toLocaleString() %><i class="fa-solid fa-venus ms-1"></i></span></div>
-          <div class="sex-bar mb-4" role="img" aria-label="Male <%= malePct %> percent, female <%= 100 - malePct %> percent"><span style="width:<%= malePct %>%"></span></div>
-          <div class="row g-2">
-            <% [['fa-check-to-slot', 'Voters', demo.voters], ['fa-person-cane', 'Seniors (60+)', demo.seniors], ['fa-wheelchair', 'PWD', demo.pwd], ['fa-hand-holding-heart', '4Ps', demo.four_ps]].forEach(([icon, label, n]) => { %>
-              <div class="col-6"><div class="sector-chip"><i class="fa-solid <%= icon %>"></i><span><b><%= Number(n || 0).toLocaleString() %></b><%= label %></span></div></div>
-            <% }) %>
-          </div>
-        </div>
-      </div>
-      <div class="col-lg-7">
-        <div class="chart-card h-100">
-          <div class="chart-card-head"><h3><i class="fa-solid fa-people-group me-2"></i>Organizations and associations</h3></div>
-          <% const orgs = locals.orgStats || []; %>
-          <% if (orgs.length) { %>
-            <div style="position:relative; height:<%= Math.max(200, Math.min(orgs.length, 12) * 34 + 50) %>px;"><canvas id="homeOrgChart" aria-label="Members per organization"></canvas></div>
-          <% } else { %><p class="text-muted small mb-0">No organizations added yet.</p><% } %>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="emergency-band">
-  <div class="container">
-    <div class="row g-4 align-items-center">
-      <div class="col-lg-3">
-        <h2 class="h3 mb-1"><i class="fa-solid fa-phone-volume me-2"></i>Emergency hotlines</h2>
-        <a class="text-white-50 small" href="/emergency">Evacuation centers and preparedness →</a>
-      </div>
-      <div class="col-lg-9">
-        <div class="row g-2">
-          <% if (settings.hotline) { %>
-            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(settings.hotline) %>"><small>Barangay hall</small><b><%= settings.hotline %></b></a></div>
-          <% } %>
-          <% hotlines.forEach(h => { %>
-            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(h.number) %>"><small><%= h.name %></small><b><%= h.number %></b></a></div>
-          <% }) %>
-        </div>
-      </div>
-    </div>
+    <% } else { %><p class="text-muted">No announcements yet.</p><% } %>
   </div>
 </section>
 
@@ -342,4 +229,25 @@
     }
   })();
 </script>
+<%- include('_foot') %<section class="emergency-band">
+  <div class="container">
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-3">
+        <h2 class="h3 mb-1"><i class="fa-solid fa-phone-volume me-2"></i>Emergency hotlines</h2>
+        <a class="text-white-50 small" href="/emergency">Evacuation centers and preparedness →</a>
+      </div>
+      <div class="col-lg-9">
+        <div class="row g-2">
+          <% if (settings.hotline) { %>
+            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(settings.hotline) %>"><small>Barangay hall</small><b><%= settings.hotline %></b></a></div>
+          <% } %>
+          <% hotlines.forEach(h => { %>
+            <div class="col-sm-6 col-md-4"><a class="hotline" href="tel:<%= tel(h.number) %>"><small><%= h.name %></small><b><%= h.number %></b></a></div>
+          <% }) %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <%- include('_foot') %>
