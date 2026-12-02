@@ -59,7 +59,7 @@ router.get('/', async (req, res) => {
 
   const [posts, hotlines, photos, services, projects, officials, demoSummary, sitioStats, hhTotal, famTotal] = await Promise.all([
     content.list('post'),
-    content.list('hotline'),
+    (await content.list('hotline')).filter(h=>h.name&&h.number),
     content.list('photo'),
     content.list('service'),
     content.list('project'),
