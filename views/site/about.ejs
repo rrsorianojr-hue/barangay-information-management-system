@@ -4,7 +4,7 @@
    const fmt = n => Number(n).toLocaleString('en-PH'); %>
 <div class="container py-5">
   <div class="row g-4 g-lg-5">
-    <div class="col-lg-8">
+    <div class="col-lg-10 mx-auto">
       <section class="mb-5" id="history">
         <h2 class="gov-title">History and background</h2>
         <div class="prose"><%- text('about_history', 'The history of the barangay will be posted soon.') %></div>
@@ -28,20 +28,6 @@
 
     <section class="mt-5 pt-4 border-top" id="bims-dev"><h2 class="gov-title">About BIMS &amp; Developer Acknowledgment</h2><p class="text-muted">Barangay <%= settings.barangay %> Information Management System (BIMS) centralizes resident services, transparency disclosures, and emergency coordination while upholding RA 10173 (Data Privacy Act of 2012).</p></section>
 </div>
-    <aside class="col-lg-4">
-      <div class="side-card sticky-lg-top">
-        <h3>On this page</h3>
-        <ul class="list-unstyled mb-0">
-          <li><a href="#history">History and background</a></li>
-          <li><a href="#vision">Vision and mission</a></li>
-                    <li><a href="#location">Location and boundaries</a></li>
-          <li><a href="#map">Barangay map</a></li>
-          <li><a href="#awards">Awards &amp; recognitions</a></li>
-          <li><a href="/officials">Barangay officials &rarr;</a></li>
-          <li><a href="/population">Demographics &rarr;</a></li>
-        </ul>
-      </div>
-    </aside>
-  </div>
+    </div>
 </div>
 <%- include('_foot') %>
