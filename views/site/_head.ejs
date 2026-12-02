@@ -16,9 +16,8 @@
 <script src="/js/app-bridge.js"></script>
 <%- include('../partials/app-nav', { sections: [], activeHref: '', staff: false }) %>
 <a class="skip-link" href="#main">Skip to main content</a>
-<% const nav = [['/', 'Home'], ['/about', 'About Us'], ['/officials', 'Officials'], ['/services', 'Services'], ['/news', 'News'], ['/transparency', 'Transparency'], ['/projects', 'Projects'], ['/emergency', 'Emergency'], ['/community', 'Community'], ['/faq', 'FAQs'], ['/verify', 'Verify'], ['/contact', 'Contact']];
-   const isActive = href => href === '/' ? path === '/' : path === href || path.startsWith(href + '/') || (href === '/community' && (path === '/gallery' || path === '/track'));
-   const dashboardUrl = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : null; %>
+<% const dashboardUrl = user ? (user.role === 'resident' ? '/portal' : '/dashboard') : null;
+   const dashLabel = user ? (user.role === 'resident' ? 'My Dashboard' : user.role === 'admin' ? 'Admin Dashboard' : 'Staff Dashboard') : 'Sign In'; %>
 <header class="site-header">
   <div class="gov-strip">
     <div class="container d-flex justify-content-between align-items-center gap-2">
@@ -40,7 +39,7 @@
       </a>
       <div class="ms-auto d-flex align-items-center gap-2">
         <% if (user) { %>
-          <a class="btn btn-gold" href="<%= dashboardUrl %>"><i class="fa-solid fa-gauge-high me-1"></i>Visit Dashboard</a>
+          <a class="btn btn-gold" href="<%= dashboardUrl %>"><i class="fa-solid fa-gauge-high me-1"></i><%= dashLabel %></a>
         <% } else { %>
           <a class="btn btn-gold" href="/login"><i class="fa-solid fa-right-to-bracket me-1"></i>Sign In</a>
         <% } %>
@@ -53,14 +52,11 @@
         <i class="fa-solid fa-bars me-2"></i>Menu
       </button>
       <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav w-100 justify-content-between">
-          <% nav.forEach(([href, label]) => { %>
-            <li class="nav-item"><a class="nav-link <%= isActive(href) ? 'active' : '' %>" href="<%= href %>" <%= isActive(href) ? 'aria-current="page"' : '' %>><%= label %></a></li>
-          <% }) %>
-        </ul>
+        <ul class="navbar-nav w-100 justify-content-between"><li class="nav-item"><a class="nav-link" href="/">Home</a></li><li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/about" data-bs-toggle="dropdown">About</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="/about">Profile & History</a></li><li><a class="dropdown-item" href="/officials">Officials</a></li><li><a class="dropdown-item" href="/structure">Org Chart</a></li><li><a class="dropdown-item" href="/population">Demographics</a></li></ul></li><li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/services" data-bs-toggle="dropdown">Services</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="/services">Directory</a></li><li><a class="dropdown-item" href="/verify">Verify Doc/ID</a></li><li><a class="dropdown-item" href="/faq">FAQs</a></li></ul></li><li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/citizens-corner" data-bs-toggle="dropdown">Citizen's Corner</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="/citizens-corner">Participation Hub</a></li><li><a class="dropdown-item" href="/track">Track Reference</a></li></ul></li><li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/community" data-bs-toggle="dropdown">Community</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="/news">News & Notices</a></li><li><a class="dropdown-item" href="/gallery">Gallery</a></li></ul></li><li class="nav-item dropdown"><a class="nav-link dropdown-toggle" href="/transparency" data-bs-toggle="dropdown">Transparency</a><ul class="dropdown-menu"><li><a class="dropdown-item" href="/transparency">Full Disclosure</a></li><li><a class="dropdown-item" href="/projects">Projects</a></li></ul></li><li class="nav-item"><a class="nav-link text-warning" href="/emergency">Emergency</a></li><li class="nav-item"><a class="nav-link" href="/contact">Contact</a></li></ul>
       </div>
     </div>
   </nav>
 </header>
+<% const adv = locals.activeAdvisory; if (adv && adv.message) { %><div class="advisory-banner advisory-<%= adv.level || 'notice' %>"><div class="container d-flex justify-content-between"><span><%= adv.message %></span></div></div><% } %>
 <main id="main">
 <% if (locals.flash) { %><div class="container pt-3"><div class="alert alert-<%= flash.type %> mb-0"><%= flash.message %></div></div><% } %>

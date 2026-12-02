@@ -787,4 +787,5 @@ router.post(["/concerns/:id/ai-triage", "/website/feedback/:id/ai-triage"], u.re
   }
 });
 
+router.post('/website/advisory', async (req, res) => { await saveSetting('public_advisory', JSON.stringify(req.body)); u.flash(req, 'success', 'Advisory updated.'); res.redirect('/website'); });
 module.exports = router;

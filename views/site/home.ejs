@@ -18,12 +18,7 @@
       <a class="btn btn-light btn-lg" href="<%= portal %>"><i class="fa-solid fa-file-circle-plus me-2"></i>Request a document</a>
       <a class="btn btn-outline-light btn-lg" href="/track"><i class="fa-solid fa-magnifying-glass me-2"></i>Track my request</a>
     </div>
-    <div class="hero-facts">
-      <span><b><%= Number(demo.total || 0).toLocaleString() %></b> residents</span>
-      <span><b><%= Number(demo.households || 0).toLocaleString() %></b> households</span>
-      <span><b><%= Number(demo.sitiosCount || 0).toLocaleString() %></b> sitios / puroks</span>
-      <a href="/verify"><i class="fa-solid fa-shield-halved me-1"></i>Verify a document</a>
-    </div>
+    
   </div>
 </section>
 
@@ -60,7 +55,38 @@
 </section>
 <% } %>
 
-<section class="gov-section">
+ justify-content-between align-items-end flex-wrap gap-2 mb-4">
+      <h2 class="gov-title mb-0">Commonly requested services</h2>
+      <a class="more-link" href="/services">All services <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+    <div class="row g-3">
+      <% services.forEach(s => { %>
+        <div class="col-sm-6 col-lg-4">
+          <a class="quick-link" href="/services/<%= s.id %>">
+            <i class="fa-solid <%= s.category === 'Permits and business' ? 'fa-store' : s.category === 'Peace and order' ? 'fa-scale-balanced' : s.category === 'Social services' ? 'fa-hand-holding-heart' : 'fa-file-lines' %>"></i>
+            <span><b><%= s.name %></b><small><%= s.processing_time || s.category %></small></span>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+
+ justify-content-between align-items-end flex-wrap gap-2 mb-4">
+      <h2 class="gov-title mb-0">Latest announcements</h2>
+      <a class="more-link" href="/news">All news <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+    <% if (latest.length) { %>
+      <div class="row g-4">
+        <% latest.forEach(p => { %><div class="col-md-6 col-lg-4"><%- include('_post-card', { p }) %></div><% }) %>
+      </div>
+    <% } else { %><p class="text-muted">No announcements yet.</p><% } %>
+  </div>
+</section>
+
+<section class="gov-section gov-alt">
+  <div class="container">
+    <div class="d-flex<section class="gov-section">
   <div class="container">
     <div class="row g-4 align-items-center">
       <div class="col-lg-4 text-center">
@@ -157,38 +183,7 @@
 
 <section class="gov-section">
   <div class="container">
-    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
-      <h2 class="gov-title mb-0">Latest announcements</h2>
-      <a class="more-link" href="/news">All news <i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-    <% if (latest.length) { %>
-      <div class="row g-4">
-        <% latest.forEach(p => { %><div class="col-md-6 col-lg-4"><%- include('_post-card', { p }) %></div><% }) %>
-      </div>
-    <% } else { %><p class="text-muted">No announcements yet.</p><% } %>
-  </div>
-</section>
-
-<section class="gov-section gov-alt">
-  <div class="container">
-    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-4">
-      <h2 class="gov-title mb-0">Commonly requested services</h2>
-      <a class="more-link" href="/services">All services <i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-    <div class="row g-3">
-      <% services.forEach(s => { %>
-        <div class="col-sm-6 col-lg-4">
-          <a class="quick-link" href="/services/<%= s.id %>">
-            <i class="fa-solid <%= s.category === 'Permits and business' ? 'fa-store' : s.category === 'Peace and order' ? 'fa-scale-balanced' : s.category === 'Social services' ? 'fa-hand-holding-heart' : 'fa-file-lines' %>"></i>
-            <span><b><%= s.name %></b><small><%= s.processing_time || s.category %></small></span>
-          </a>
-        </div>
-      <% }) %>
-    </div>
-  </div>
-</section>
-
-<section class="emergency-band">
+    <div class="d-flex<section class="emergency-band">
   <div class="container">
     <div class="row g-4 align-items-center">
       <div class="col-lg-3">

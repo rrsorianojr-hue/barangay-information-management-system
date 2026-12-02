@@ -44,6 +44,7 @@ function parseOrgCategories(raw) {
 
 router.use((req, res, next) => {
   res.locals.site = true;
+  res.locals.activeAdvisory = (() => { try { const a = JSON.parse(res.locals.settings.public_advisory || '{}'); return a.enabled ? a : null; } catch (e) { return null; } })();
   next();
 });
 

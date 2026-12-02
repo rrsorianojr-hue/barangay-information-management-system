@@ -558,3 +558,23 @@ body.site section[aria-label="Featured barangay photos"] .container {
 body.site #homeShowcaseCarousel {
   border-radius: 0 !important;
 }
+/* === PHASE 1: INSTITUTIONAL GOV THEME === */
+body.site {
+  --gov-navy: #0B1F3A;
+  --gov-royal: #174A8B;
+  --gov-gold: #D4AF37;
+  --gov-red: #B22234;
+  --gov-silver: #E8EDF5;
+  --gov-white: #FFFFFF;
+}
+body.site .gov-strip { background: #071529; border-bottom: 1px solid rgba(212,175,55,.35); }
+body.site .gov-brand { background: linear-gradient(135deg, #0B1F3A 0%, #174A8B 100%); }
+body.site .site-nav { background: #0B1F3A; border-bottom: 3px solid #D4AF37; position: sticky; top: 0; z-index: 1030; }
+body.site .site-nav .dropdown-menu { background: #0B1F3A; border: 1px solid rgba(212,175,55,.35); border-radius: 10px; }
+body.site .site-nav .dropdown-item { color: #E8EDF5; font-weight: 500; padding: 9px 16px; }
+body.site .site-nav .dropdown-item:hover { background: #174A8B; color: #fff; }
+body.site .emergency-band { background: linear-gradient(135deg, #8F1A28 0%, #B22234 100%); }
+.advisory-banner { padding: 10px 0; font-size: .95rem; font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.1); }
+.advisory-emergency { background: #B22234; color: #fff; }
+.advisory-important { background: #D4AF37; color: #0B1F3A; }
+.advisory-notice { background: #E8EDF5; color: #0B1F3A; }
