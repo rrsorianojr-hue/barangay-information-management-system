@@ -11,13 +11,6 @@
     <% } %>
   </div>
 </div>
-<% const t = locals.totals || { sitios: rows.length, households: rows.reduce((a,b)=>a+b.households,0), families: rows.reduce((a,b)=>a+b.families,0), residents: rows.reduce((a,b)=>a+b.residents,0) }; %>
-<div class="row g-2 mb-3">
-  <div class="col-6 col-md-3"><a href="/sitios" class="card p-2 text-decoration-none border-start border-4 border-primary"><div class="small text-muted">Total Sitios</div><div class="h5 mb-0 fw-bold text-navy"><%= t.sitios.toLocaleString('en-PH') %></div></a></div>
-  <div class="col-6 col-md-3"><a href="/sitios/all?view=heads" class="card p-2 text-decoration-none border-start border-4 border-success"><div class="small text-muted">Total Households</div><div class="h5 mb-0 fw-bold text-navy"><%= t.households.toLocaleString('en-PH') %></div></a></div>
-  <div class="col-6 col-md-3"><a href="/sitios/all?view=families" class="card p-2 text-decoration-none border-start border-4 border-info"><div class="small text-muted">Total Families</div><div class="h5 mb-0 fw-bold text-navy"><%= t.families.toLocaleString('en-PH') %></div></a></div>
-  <div class="col-6 col-md-3"><a href="/sitios/all?view=residents" class="card p-2 text-decoration-none border-start border-4 border-warning"><div class="small text-muted">Active Residents</div><div class="h5 mb-0 fw-bold text-navy"><%= t.residents.toLocaleString('en-PH') %></div></a></div>
-</div>
 <% if (!rows.length) { %><div class="alert alert-info py-2">No sitios yet.</div><% } %>
 <div class="row g-2"><% rows.forEach(s => { %>
   <div class="col-sm-6 col-lg-4 col-xl-3"><div class="card p-2 h-100 sitio-card shadow-sm">
