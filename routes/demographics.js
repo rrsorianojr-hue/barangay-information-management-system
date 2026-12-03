@@ -16,7 +16,7 @@ router.get('/demographics', u.requireStaff, async (req, res) => {
       FROM residents WHERE status='active'`, [cut(60), cut(15), cut(30)]),
     statsLib.organizationStats(res.locals.settings || {}),
     statsLib.sexBreakdown(res.locals.settings || {}),
-    rf.list(true).catch(() => []),
+    db.q('SELECT key, label FROM resident_fields ORDER BY id').catch(() => []),
     db.q('SELECT id, name, sitio_no FROM sitios ORDER BY name'),
   ]);
   const hh = await db.one('SELECT count(*)::int AS households FROM households');
