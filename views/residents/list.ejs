@@ -56,45 +56,32 @@
   </div>
 <% } %>
 
-<!-- Search & Sitio Filter (with Cross-Sitio Search for Staff) -->
-<form class="row g-2 mb-2 align-items-center" method="get" action="/residents">
-  <input type="hidden" name="status" value="<%= status %>">
-  <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %>
-  <% if (locals.incompleteOnly) { %><input type="hidden" name="incomplete" value="1"><% } %>
-  <% if (locals.attentionOnly) { %><input type="hidden" name="attention" value="1"><% } %>
-  <div class="col-sm-6 col-lg-4">
-    <input class="form-control" name="q" value="<%= search %>" placeholder="Search name, landmark, or household no.">
-  </div>
-  <div class="col-auto">
-    <select class="form-select" name="sitio" onchange="this.form.submit()">
-      <option value="">All assigned sitios</option>
-      <% sitios.forEach(s => { %>
-        <option value="<%= s.id %>" <%= sitio === s.id ? 'selected' : '' %>><%= s.sitio_no ? `[${s.sitio_no}] ` : '' %><%= s.name %></option>
-      <% }) %>
-    </select>
-  </div>
-  <% if (hasSitioScope) { %>
-    <div class="col-auto">
-      <div class="form-check">
-        <input class="form-check-input" type="checkbox" name="cross" value="1" id="crossSitioCheck" <%= crossSearch ? 'checked' : '' %>>
-        <label class="form-check-label small" for="crossSitioCheck" title="Search across other sitios to locate a resident mistakenly placed elsewhere">Search all sitios</label>
-      </div>
-    </div>
-  <% } %>
-  <div class="col-auto"><select class="form-select" name="sex"><option value="">All Sex</option><option value="Male" <%= locals.fSex==='Male'?'selected':'' %>>Male</option><option value="Female" <%= locals.fSex==='Female'?'selected':'' %>>Female</option></select></div><div class="col-auto"><select class="form-select" name="sector"><option value="">All Sectors</option><option value="voter" <%= locals.fSector==='voter'?'selected':'' %>>Voters</option><option value="senior" <%= locals.fSector==='senior'?'selected':'' %>>Seniors</option><option value="pwd" <%= locals.fSector==='pwd'?'selected':'' %>>PWD</option><option value="4ps" <%= locals.fSector==='4ps'?'selected':'' %>>4Ps</option></select></div><div class="col-auto"><select class="form-select" name="per_page" onchange="this.form.submit()"><% [15,25,50,100].forEach(n=>{ %><option value="<%= n %>" <%= (locals.perPage||25)===n?'selected':'' %>><%= n %>/pg</option><% }) %></select></div><div class="col-auto d-flex gap-2">
-    <button class="btn btn-outline-primary">Search</button><button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('advFilterBox').classList.toggle('d-none')"><i class="fa-solid fa-sliders me-1"></i>Advanced Filters</button><div class="btn-group"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-table-columns me-1"></i>Columns</button><div class="dropdown-menu dropdown-menu-end p-2 small" style="min-width:175px" onclick="event.stopPropagation()"><% [['sex','Sex'],['sitio','Sitio'],['hh','Household #'],['status','Status']].forEach(([k,l])=>{ %><label class="form-check mb-1"><input class="form-check-input col-tog" type="checkbox" value="<%= k %>" onchange="syncCols()"> <%= l %></label><% }) %></div></div>
-    <% if (search || sitio || dupOnly || crossSearch) { %>
-      <a class="btn btn-outline-secondary" href="/residents?status=<%= status %>">Reset</a>
-    <% } %>
-  </div>
-<div id="advFilterBox" class="col-12 <%= (locals.fCivil||locals.fOcc||locals.fMinAge||locals.fMaxAge||locals.fCfVal)?'':'d-none' %>"><div class="card card-body py-2 bg-light border"><div class="row g-2 align-items-center"><div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="min_age" value="<%= locals.fMinAge||'' %>" placeholder="Min age"></div><div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="max_age" value="<%= locals.fMaxAge||'' %>" placeholder="Max age"></div><div class="col-6 col-md-2"><select class="form-select form-select-sm" name="civil"><option value="">Any Civil Status</option><% ['Single','Married','Widowed','Separated'].forEach(c=>{ %><option value="<%= c %>" <%= locals.fCivil===c?'selected':'' %>><%= c %></option><% }) %></select></div><div class="col-6 col-md-3"><input class="form-control form-control-sm" name="occ" value="<%= locals.fOcc||'' %>" placeholder="Occupation / employment"></div><div class="col-12 col-md-3"><input class="form-control form-control-sm" name="cf_val" value="<%= locals.fCfVal||'' %>" placeholder="Custom field value..."></div></div></div></div></form>
+<form class="row g-2 mb-2 align-items-center" method="get" action="/residents" id="resFilterForm">
+  <input type="hidden" name="status" value="<%= status %>"><input type="hidden" name="per_page" id="perPageHidden" value="<%= locals.perPage||25 %>">
+  <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %><% if (locals.incompleteOnly) { %><input type="hidden" name="incomplete" value="1"><% } %><% if (locals.attentionOnly) { %><input type="hidden" name="attention" value="1"><% } %>
+  <div class="col"><div class="input-group input-group-sm"><span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span><input class="form-control" name="q" value="<%= search %>" placeholder="Search name, landmark, or HH #..." oninput="clearTimeout(window._qT);window._qT=setTimeout(()=>this.form.submit(),450)"></div></div>
+  <div class="col-auto d-flex gap-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('advFilterBox').classList.toggle('d-none')"><i class="fa-solid fa-filter me-1"></i>Filters</button>
+    <div class="btn-group" id="colBtnWrap" style="display:none"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-table-columns me-1"></i>Columns</button><div class="dropdown-menu dropdown-menu-end p-2 small" style="min-width:165px" onclick="event.stopPropagation()"><% [['sex','Sex'],['sitio','Sitio'],['hh','Household #'],['status','Status']].forEach(([k,l])=>{ %><label class="form-check mb-1"><input class="form-check-input col-tog" type="checkbox" value="<%= k %>" checked onchange="syncCols()"> <%= l %></label><% }) %></div></div>
+    <% if (search||sitio||dupOnly||crossSearch||locals.fSex||locals.fSector||locals.fCivil||locals.fOcc||locals.fMinAge||locals.fMaxAge||locals.fCfVal) { %><a class="btn btn-sm btn-outline-danger" href="/residents?status=<%= status %>">Reset</a><% } %>
+  </div><div id="advFilterBox" class="col-12 <%= (sitio||crossSearch||locals.fSex||locals.fSector||locals.fCivil||locals.fOcc||locals.fMinAge||locals.fMaxAge||locals.fCfVal)?'':'d-none' %>"><div class="card card-body py-2 bg-light border"><div class="row g-2 align-items-center">
+  <div class="col-6 col-md-3"><select class="form-select form-select-sm" name="sitio" onchange="this.form.submit()"><option value="">All Sitios</option><% sitios.forEach(s=>{ %><option value="<%= s.id %>" <%= sitio===s.id?'selected':'' %>><%= s.sitio_no?'['+s.sitio_no+'] ':'' %><%= s.name %></option><% }) %></select></div>
+  <div class="col-6 col-md-2"><select class="form-select form-select-sm" name="sex" onchange="this.form.submit()"><option value="">Any Sex</option><option value="Male" <%= locals.fSex==='Male'?'selected':'' %>>Male</option><option value="Female" <%= locals.fSex==='Female'?'selected':'' %>>Female</option></select></div>
+  <div class="col-6 col-md-2"><select class="form-select form-select-sm" name="sector" onchange="this.form.submit()"><option value="">Any Sector</option><option value="voter" <%= locals.fSector==='voter'?'selected':'' %>>Voters</option><option value="senior" <%= locals.fSector==='senior'?'selected':'' %>>Seniors</option><option value="pwd" <%= locals.fSector==='pwd'?'selected':'' %>>PWD</option><option value="4ps" <%= locals.fSector==='4ps'?'selected':'' %>>4Ps</option></select></div>
+  <div class="col-6 col-md-2"><select class="form-select form-select-sm" name="civil" onchange="this.form.submit()"><option value="">Any Civil Status</option><% ['Single','Married','Widowed','Separated'].forEach(c=>{ %><option value="<%= c %>" <%= locals.fCivil===c?'selected':'' %>><%= c %></option><% }) %></select></div>
+  <div class="col-6 col-md-3"><input class="form-control form-control-sm" name="occ" value="<%= locals.fOcc||'' %>" placeholder="Occupation..." onchange="this.form.submit()"></div>
+  <div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="min_age" value="<%= locals.fMinAge||'' %>" placeholder="Min age" onchange="this.form.submit()"></div>
+  <div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="max_age" value="<%= locals.fMaxAge||'' %>" placeholder="Max age" onchange="this.form.submit()"></div>
+  <div class="col-12 col-md-4"><input class="form-control form-control-sm" name="cf_val" value="<%= locals.fCfVal||'' %>" placeholder="Custom field value..." onchange="this.form.submit()"></div>
+  <% if (hasSitioScope) { %><div class="col-auto"><label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="cross" value="1" <%= crossSearch?'checked':'' %> onchange="this.form.submit()"> Search all sitios</label></div><% } %>
+</div></div></div></form>
 
 <!-- Bulk Operations & Tagging + Split-Pane Layout -->
 <form method="post" action="/residents/bulk" id="bulkForm">
   <input type="hidden" name="back" value="/residents?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>&page=<%= page %>">
 
   <% if (canEditModule('residents')) { %>
-    <div class="card py-1 px-3 mb-2 bg-light border">
+    <div class="card py-1 px-3 mb-2 bg-light border d-none" id="bulkActionBar">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="small fw-semibold text-muted"><i class="fa-solid fa-tags me-1"></i>Bulk action:</span>
@@ -240,7 +227,7 @@
           <thead class="table-light">
             <tr>
               <th style="width:36px;">
-                <input class="form-check-input" type="checkbox" onclick="document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked)">
+                <input class="form-check-input" type="checkbox" onclick="document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked);syncBulkBar()">
               </th>
               <th>Name</th>
               <th class="text-end" style="width:65px;">Age</th><th class="dcol dcol-sex d-none">Sex</th><th class="dcol dcol-sitio d-none">Sitio</th><th class="dcol dcol-hh d-none">HH #</th><th class="dcol dcol-status d-none">Status</th>
@@ -250,7 +237,7 @@
             <% rows.forEach(r => { %>
               <tr class="resident-preview-row" style="cursor:pointer;" data-id="<%= r.id %>" onclick="openResidentPreview(this)">
                 <td onclick="event.stopPropagation()">
-                  <input class="form-check-input row-cb" type="checkbox" name="ids" value="<%= r.id %>">
+                  <input class="form-check-input row-cb" type="checkbox" name="ids" value="<%= r.id %>" onchange="syncBulkBar()">
                 </td>
                 <td>
                   <div class="fw-semibold text-dark">
@@ -273,16 +260,12 @@
             <% }) %>
             <% if (!rows.length) { %><tr><td colspan="3" class="text-center text-muted py-4">No residents found.</td></tr><% } %>
           </tbody>
-        </table>
-      </div>
-
-      <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio || ''}&dupes=${dupOnly ? '1' : ''}&incomplete=${locals.incompleteOnly ? '1' : ''}&attention=${locals.attentionOnly ? '1' : ''}&cross=${crossSearch ? '1' : ''}&page=${p}`; %>
-        <div class="d-flex justify-content-between align-items-center mt-3">
-          <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="<%= link(page - 1) %>">Previous</a>
-          <span class="text-muted">Page <%= page %> of <%= pages %></span>
-          <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="<%= link(page + 1) %>">Next</a>
-        </div>
-      <% } %>
+        </table><div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 small">
+  <div class="d-flex align-items-center gap-2"><span class="text-muted">Showing <b><%= rows.length %></b> of <b><%= total.toLocaleString('en-PH') %></b></span><select class="form-select form-select-sm" style="width:auto" onchange="document.getElementById('perPageHidden').value=this.value;document.getElementById('resFilterForm').submit()"><% [15,25,50,100].forEach(n=>{ %><option value="<%= n %>" <%= (locals.perPage||25)===n?'selected':'' %>><%= n %> / page</option><% }) %></select></div>
+  <% if (pages > 1) { const link = p => `/residents?q=${encodeURIComponent(search)}&status=${status}&sitio=${sitio||''}&per_page=${locals.perPage||25}&sex=${locals.fSex||''}&sector=${locals.fSector||''}&civil=${locals.fCivil||''}&occ=${encodeURIComponent(locals.fOcc||'')}&min_age=${locals.fMinAge||''}&max_age=${locals.fMaxAge||''}&cf_val=${encodeURIComponent(locals.fCfVal||'')}&dupes=${dupOnly?'1':''}&incomplete=${locals.incompleteOnly?'1':''}&attention=${locals.attentionOnly?'1':''}&cross=${crossSearch?'1':''}&page=${p}`; %>
+    <div class="btn-group btn-group-sm"><a class="btn btn-outline-secondary <%= page<=1?'disabled':'' %>" href="<%= link(page-1) %>">Prev</a><span class="btn btn-light disabled text-dark">Page <%= page %> / <%= pages %></span><a class="btn btn-outline-secondary <%= page>=pages?'disabled':'' %>" href="<%= link(page+1) %>">Next</a></div>
+  <% } %>
+</div></div>
     </div>
 
     <!-- Right Pane: Detailed Resident Preview Panel -->
@@ -399,9 +382,13 @@
     return confirm('Apply this action to ' + ticked.length + ' selected resident(s)?');
   };
 
-  window.syncCols=function(){document.querySelectorAll('.col-tog').forEach(c=>{document.querySelectorAll('.dcol-'+c.value).forEach(el=>el.classList.toggle('d-none',!c.checked));});};
-  window.toggleDirMode=function(m){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol');if(!l||!p)return;if(m==='full'){l.className='col-12';p.style.display='none';document.querySelectorAll('.col-tog').forEach(c=>c.checked=true);syncCols();}else if(m==='split'){document.querySelectorAll('.col-tog').forEach(c=>c.checked=false);syncCols();}else if(m==='expand'){l.className='col-lg-3';p.style.display='';p.className='col-lg-9';}else{l.className='col-lg-5';p.style.display='';p.className='col-lg-7';}};
-  window.openResidentPreview = function (tr) { document.getElementById("dirPreviewCol").style.display="";
+  window._isFull=false;window._isExp=false;
+  window.syncBulkBar=function(){const b=document.getElementById('bulkActionBar');if(b)b.classList.toggle('d-none',!document.querySelectorAll('.row-cb:checked').length);};
+  window.syncCols=function(){document.querySelectorAll('.col-tog').forEach(c=>{document.querySelectorAll('.dcol-'+c.value).forEach(el=>el.classList.toggle('d-none',!window._isFull||!c.checked));});};
+  window.toggleExpandPreview=function(){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol'),b=document.getElementById('btnExpandPreview');window._isExp=!window._isExp;l.className=window._isExp?'col-lg-3':'col-lg-5';p.className=window._isExp?'col-lg-9':'col-lg-7';if(b)b.innerHTML=window._isExp?'<i class="fa-solid fa-compress"></i>':'<i class="fa-solid fa-expand"></i>';};
+  window.closePreviewPanel=function(){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol'),cw=document.getElementById('colBtnWrap');window._isFull=true;window._isExp=false;l.className='col-12';p.style.display='none';if(cw)cw.style.display='';syncCols();};
+  window.openSplitPreview=function(){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol'),cw=document.getElementById('colBtnWrap');window._isFull=false;l.className='col-lg-5';p.className='col-lg-7';p.style.display='';if(cw)cw.style.display='none';syncCols();};
+  window.openResidentPreview = function (tr) { openSplitPreview();
     document.querySelectorAll('.resident-preview-row').forEach(row => row.classList.remove('table-active'));
     tr.classList.add('table-active');
     const id = tr.getAttribute('data-id');
@@ -466,14 +453,7 @@
     const roleDisplay = r.id === r.hh_head ? 'Household Head' : (r.id === r.fam_head ? `Head of Family ${esc(r.family_letter || '')}` : esc(r.relation_to_head || '—'));
 
     const idPrintButtons = CAN_PRINT_ID ? `
-      <div class="btn-group btn-group-sm" role="group">
-        <a href="/residents/${esc(r.id)}/barangay-id?side=front&page_mode=id" class="btn btn-outline-primary" title="Print Front ID only (ID Size)">
-          <i class="fa-solid fa-id-card me-1"></i>Front ID
-        </a>
-        <a href="/residents/${esc(r.id)}/barangay-id?side=back&page_mode=id" class="btn btn-outline-primary" title="Print Back ID only (ID Size)">
-          <i class="fa-solid fa-qrcode me-1"></i>Back ID
-        </a>
-      </div>
+      <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-id-card me-1"></i>Print ID</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="/residents/${esc(r.id)}/barangay-id?side=front&page_mode=id">Front ID</a></li><li><a class="dropdown-item" href="/residents/${esc(r.id)}/barangay-id?side=back&page_mode=id">Back ID</a></li></ul></div>
     ` : '';
 
     let actionFooter = '';
@@ -507,7 +487,7 @@
 
     pane.innerHTML = `
       <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold text-navy">Resident Details</span><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('expand')" title="Expand preview panel" data-bs-toggle="tooltip"><i class="fa-solid fa-expand"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('split')" title="Split view (list + preview)" data-bs-toggle="tooltip"><i class="fa-solid fa-table-columns"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('full')" title="Close preview (full-width directory)" data-bs-toggle="tooltip"><i class="fa-solid fa-xmark"></i></button></div>
+        <span class="fw-bold text-navy">Resident Details</span><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="btnExpandPreview" onclick="toggleExpandPreview()" title="Expand or restore preview"><i class="fa-solid fa-expand"></i></button><button type="button" class="btn btn-outline-secondary" onclick="closePreviewPanel()" title="Close preview (full-width table)"><i class="fa-solid fa-xmark"></i></button></div>
         <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
       </div>
       <div class="card-body">
