@@ -4,17 +4,6 @@
   const fFams = families.filter(f => (!sitio || f.sitio_id === sitio) && (!qLower || String(f.household_no||'').toLowerCase().includes(qLower) || fullName(f).toLowerCase().includes(qLower)));
   const memList = locals.hhMembers || [];
 %>
-<div class="row g-2 mb-3">
-  <% [
-    ['Residents', total, 'primary', `/residents?tab=residents&status=active${sitio ? '&sitio='+sitio : ''}`],
-    ['Households', fHeads.length, 'dark', `/residents?tab=heads${sitio ? '&sitio='+sitio : ''}`],
-    ['Families', fFams.length, 'info', `/residents?tab=families${sitio ? '&sitio='+sitio : ''}`],
-    ['Awaiting Verification', pendingCount, 'warning', `/residents?tab=residents&status=pending${sitio ? '&sitio='+sitio : ''}`],
-    ['Needs Attention', locals.attentionCount || 0, 'danger', `/residents?tab=residents&attention=1${sitio ? '&sitio='+sitio : ''}`]
-  ].forEach(([lbl, n, tone, href]) => { %>
-    <div class="col-6 col-md"><a href="<%= href %>" class="card p-2 text-decoration-none border-start border-4 border-<%= tone %> h-100"><div class="small text-muted"><%= lbl %></div><div class="h5 mb-0 fw-bold text-dark"><%= Number(n||0).toLocaleString('en-PH') %></div></a></div>
-  <% }) %>
-</div>
 <ul class="nav nav-pills mb-3">
   <li class="nav-item"><a class="nav-link <%= tab === 'heads' ? 'active' : '' %>" href="/residents?tab=heads<%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-house-user me-1"></i>Household Heads (<%= fHeads.length %>)</a></li>
   <li class="nav-item"><a class="nav-link <%= tab === 'families' ? 'active' : '' %>" href="/residents?tab=families<%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-people-roof me-1"></i>Families (<%= fFams.length %>)</a></li>
