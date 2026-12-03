@@ -487,10 +487,24 @@ for (const [path, [title, key]] of Object.entries(POLICY)) {
 router.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 80);
   const ql = q.toLowerCase();
+  const SECTIONS = [
+    { title: 'History and background', section: 'About', url: '/about#history', desc: 'Barangay origins, historical milestones, and background' },
+    { title: 'Vision and Mission', section: 'About', url: '/about#vision', desc: 'Adopted vision, mission, and governance direction' },
+    { title: 'Geographic location and boundaries', section: 'About', url: '/about#location', desc: 'Location, sitios/puroks, and boundaries' },
+    { title: 'Barangay map', section: 'About', url: '/about#map', desc: 'Barangay map and public landmarks' },
+    { title: 'Awards & Recognitions', section: 'About', url: '/about#awards', desc: 'Official awards, recognitions, and milestones' },
+    { title: 'About BIMS & Developer Acknowledgment', section: 'About', url: '/about#bims-dev', desc: 'System overview and Data Privacy Act notice' },
+    { title: 'Barangay Services', section: 'Services', url: '/services', desc: 'Certificates, clearances, permits, fees, and timelines' },
+    { title: "Citizen's Corner", section: 'Participation', url: '/citizens-corner', desc: 'Report issues, file complaints, share suggestions, or rate services' },
+    { title: 'Community News, Events & Directory', section: 'Community', url: '/community', desc: 'Announcements, events, organizations, and gallery' },
+    { title: 'Transparency & Projects', section: 'Transparency', url: '/transparency', desc: 'Public disclosures, financial reports, and projects' },
+    { title: 'Contact Us', section: 'Contact', url: '/contact', desc: 'Barangay hall contact details, office hours, and inquiries' }
+  ];
+  const secs = ql ? SECTIONS.filter(x => [x.title, x.section, x.desc, x.url].join(' ').toLowerCase().includes(ql)) : [];
   const [svcs, posts, offs, projs, docs] = ql ? await Promise.all([
     content.list('service'), content.list('post'), content.list('official'), content.list('project'), content.list('disclosure')
   ]).then(a => a.map(l => l.filter(x => [x.name,x.title,x.summary,x.category,x.position,x.description].join(' ').toLowerCase().includes(ql)))) : [[],[],[],[],[]];
-  res.render('site/search', { title: q ? 'Search: ' + q : 'Search', q, svcs, posts, offs, projs, docs });
+  res.render('site/search', { title: q ? 'Search: ' + q : 'Search', q, secs, svcs, posts, offs, projs, docs });
 });
 
 router.get('/directory', (req, res) => res.render('site/directory', { title: 'Government Directory' }));
