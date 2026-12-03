@@ -80,7 +80,7 @@
               </div>
             </div>
 
-          <% } else if (mod.key === 'incidents') { %>
+          <% } else if (mod.key === 'documents') { %><div class="col-sm-4"><label class="form-label small mb-0">Category</label><select class="form-select" name="category"><option value="">All</option><option value="certificate">Certificate</option><option value="permit">Permit</option></select></div><div class="col-sm-6"><label class="form-label small mb-0">Status</label><select class="form-select" name="status"><option value="">All</option><option value="valid">Valid</option><option value="expired">Expired</option><option value="revoked">Revoked</option></select></div><div class="col-sm-6"><label class="form-label small mb-0">O.R. Status</label><select class="form-select" name="or_status"><option value="">All</option><option value="paid">Paid / With O.R.</option><option value="unpaid">Unpaid / No O.R.</option></select></div><div class="col-sm-4"><label class="form-label small mb-0">From</label><input class="form-control" type="date" name="date_from"></div><div class="col-sm-4"><label class="form-label small mb-0">To</label><input class="form-control" type="date" name="date_to" value="<%= today %>"></div><% } else if (mod.key === 'incidents') { %>
             <div class="col-sm-4">
               <label class="form-label small mb-0">Case Status</label>
               <select class="form-select" name="status">

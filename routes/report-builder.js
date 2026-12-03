@@ -5,6 +5,7 @@ const db = require('../db');
 const u = require('../lib/util');
 const letterhead = require('../lib/letterhead');
 const ai = require('../lib/ai');
+const ExcelJS = require('exceljs');
 
 router.use('/print-report', u.requireStaff);
 
@@ -31,6 +32,16 @@ const FONTS = {
 };
 
 const MODULES = {
+  documents: {
+    key: "documents",
+    name: "Document Issuance & Permits",
+    backUrl: "/documents",
+    defaultTitle: "ISSUED DOCUMENTS & PERMITS REPORT",
+    defaultCols: ["no","control_no","category_label","doc_type","recipient_name","sitio_name","issued_date","valid_until_fmt","or_no","fee_fmt","status_label","issuer_name"],
+    columns: [["no","#"],["control_no","Control No."],["category_label","Category"],["doc_type","Type"],["recipient_name","Resident / Applicant"],["business_name","Business"],["sitio_name","Sitio"],["issued_date","Issued"],["valid_until_fmt","Valid Until"],["or_no","O.R. No."],["fee_fmt","Fee"],["status_label","Status"],["issuer_name","Issuer"],["purpose","Purpose"]],
+    guard(req,res){if(req.user.role==="admin"||u.canViewModule(req.user,"documents")||u.canViewModule(req.user,"permits"))return true;res.status(403).render("error",{title:"Access Denied",message:"No permission."});return false;},
+    async loadFilters(req){const al=getUserAllowedSitios(req.user),d=req.user.role==="admin"||u.canViewModule(req.user,"documents"),p=req.user.role==="admin"||u.canViewModule(req.user,"permits");const sitios=al?await db.q("SELECT id,name FROM sitios WHERE id=ANY($1::int[]) ORDER BY name",[al]):await db.q("SELECT id,name FROM sitios ORDER BY name");return{canDocs:d,canPermits:p,sitios,statuses:["valid","expired","revoked","month"]};},
+    async queryRows(b,req){const al=getUserAllowedSitios(req.user),rs=u.toInt(b.sitio)||0,es=al?(rs&&al.includes(rs)?[rs]:al):(rs?[rs]:null),cat=String(b.category||"").trim(),st=String(b.status||"").trim(),orS=["paid","unpaid"].includes(b.or_status||"")?b.or_status:"",f=/^\d{4}-\d{2}-\d{2}$/.test(b.date_from||"")?b.date_from:"",t=/^\d{4}-\d{2}-\d{2}$/.test(b.date_to||"")?b.date_to:"",td=u.today(),ms=td.slice(0,7)+"-01";const rows=[];if(!cat||cat!=="permit"){const dr=await db.q("SELECT d.*,r.first_name,r.middle_name,r.last_name,r.suffix,st.name sitio_name,us.username issuer_name FROM documents d LEFT JOIN residents r ON r.id=d.resident_id LEFT JOIN sitios st ON st.id=r.sitio_id LEFT JOIN users us ON us.id=d.issued_by WHERE ($1='' OR coalesce(d.doc_kind,'certificate')=$1) AND ($2::int[] IS NULL OR r.sitio_id=ANY($2::int[])) AND ($3='' OR d.issued_at::date>=$3::date) AND ($4='' OR d.issued_at::date<=$4::date) ORDER BY d.id DESC LIMIT 1000",[cat,es,f,t]);dr.forEach(r=>rows.push({...r,category_label:r.doc_kind||"certificate",doc_type:r.template_name||"Document",recipient_name:r.first_name?u.fullName(r):"—",sitio_name:r.sitio_name||"—",issued_date:u.fmtDate(r.issued_at),valid_until_fmt:r.valid_until?u.fmtDate(r.valid_until):"—",or_no:r.or_no||"—",fee_num:Number(r.amount)||0,fee_fmt:(Number(r.amount)||0).toFixed(2),status_label:r.status||"valid",issuer_name:r.issuer_name||"—"}));}if(!cat||cat==="permit"){const pr=await db.q("SELECT * FROM permits WHERE ($1='' OR applied_at::date>=$1::date) AND ($2='' OR applied_at::date<=$2::date) ORDER BY id DESC LIMIT 1000",[f,t]);pr.forEach(r=>rows.push({category_label:"Permit",doc_type:r.type||"Permit",recipient_name:r.applicant_name||"—",sitio_name:"—",issued_date:u.fmtDate(r.applied_at),valid_until_fmt:r.valid_until?u.fmtDate(r.valid_until):"—",or_no:r.or_no||"—",fee_num:Number(r.fee)||0,fee_fmt:(Number(r.fee)||0).toFixed(2),status_label:r.status||"pending",issuer_name:"—"}));}return rows.filter(r=>(!st||(r.status_label||"").toLowerCase()===st)&&(!orS||(orS==="paid"?(r.or_no&&r.or_no!=="—"):(!r.or_no||r.or_no==="—"))));},summarize(rows){let fees=0;rows.forEach(r=>fees+=Number(r.fee_num)||0);return{total:rows.length,fees:fees.toFixed(2)};}},
   health: {
     key: 'health',
     name: 'Health & Disease Cases',
@@ -362,6 +373,7 @@ router.post('/print-report/ai-heading', express.json(), async (req, res) => {
   }
 });
 
+router.post("/print-report/documents/excel",async(req,res,next)=>{try{const m=MODULES.documents,rows=await m.queryRows(req.body||{},req),wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Documents");ws.addRows(rows.map(x=>[x.category_label,x.doc_type,x.recipient_name,x.sitio_name,x.issued_date,x.or_no,x.fee_fmt,x.status_label]));res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");res.setHeader("Content-Disposition","attachment; filename=documents-report.xlsx");await wb.xlsx.write(res);res.end();}catch(e){next(e);}});
 router.get('/print-report/:module', async (req, res, next) => {
   const mod = MODULES[req.params.module];
   if (!mod) return next();
@@ -401,6 +413,7 @@ router.post('/print-report/:module', async (req, res, next) => {
   }
 
   const rows = await mod.queryRows(b, req);
+  const summary = mod.summarize ? mod.summarize(rows) : null;
 
   const sigLabels = Array.isArray(b.sig_label) ? b.sig_label : b.sig_label ? [b.sig_label] : [];
   const sigNames = Array.isArray(b.sig_name) ? b.sig_name : b.sig_name ? [b.sig_name] : [];
@@ -444,7 +457,7 @@ router.post('/print-report/:module', async (req, res, next) => {
     });
   }
   res.render('printing/universal-report', {
-    groupSitio, sitioPageBreak,
+    groupSitio, sitioPageBreak, summary,
     title: u.clean(b.title) || mod.defaultTitle,
     subtitle: u.clean(b.subtitle) || '',
     printDate: u.clean(b.print_date) || u.fmtDate(u.today()),
