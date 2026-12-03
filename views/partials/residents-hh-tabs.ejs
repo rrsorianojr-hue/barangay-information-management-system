@@ -2,29 +2,43 @@
   const qLower = (search || '').toLowerCase();
   const fHeads = households.filter(h => (!sitio || h.sitio_id === sitio) && (!qLower || String(h.household_no||'').toLowerCase().includes(qLower) || fullName(h).toLowerCase().includes(qLower) || String(h.address||'').toLowerCase().includes(qLower)));
   const fFams = families.filter(f => (!sitio || f.sitio_id === sitio) && (!qLower || String(f.household_no||'').toLowerCase().includes(qLower) || fullName(f).toLowerCase().includes(qLower)));
+  const memList = locals.hhMembers || [];
 %>
+<div class="row g-2 mb-3">
+  <% [
+    ['Residents', total, 'primary', `/residents?tab=residents&status=active${sitio ? '&sitio='+sitio : ''}`],
+    ['Households', fHeads.length, 'dark', `/residents?tab=heads${sitio ? '&sitio='+sitio : ''}`],
+    ['Families', fFams.length, 'info', `/residents?tab=families${sitio ? '&sitio='+sitio : ''}`],
+    ['Awaiting Verification', pendingCount, 'warning', `/residents?tab=residents&status=pending${sitio ? '&sitio='+sitio : ''}`],
+    ['Needs Attention', locals.attentionCount || 0, 'danger', `/residents?tab=residents&attention=1${sitio ? '&sitio='+sitio : ''}`]
+  ].forEach(([lbl, n, tone, href]) => { %>
+    <div class="col-6 col-md"><a href="<%= href %>" class="card p-2 text-decoration-none border-start border-4 border-<%= tone %> h-100"><div class="small text-muted"><%= lbl %></div><div class="h5 mb-0 fw-bold text-dark"><%= Number(n||0).toLocaleString('en-PH') %></div></a></div>
+  <% }) %>
+</div>
 <ul class="nav nav-pills mb-3">
-  <li class="nav-item"><a class="nav-link <%= tab === 'heads' ? 'active' : '' %>" href="/residents?tab=heads<%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-house-user me-1"></i>Household heads (<%= fHeads.length %>)</a></li>
+  <li class="nav-item"><a class="nav-link <%= tab === 'heads' ? 'active' : '' %>" href="/residents?tab=heads<%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-house-user me-1"></i>Household Heads (<%= fHeads.length %>)</a></li>
   <li class="nav-item"><a class="nav-link <%= tab === 'families' ? 'active' : '' %>" href="/residents?tab=families<%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-people-roof me-1"></i>Families (<%= fFams.length %>)</a></li>
   <li class="nav-item"><a class="nav-link <%= tab === 'residents' ? 'active' : '' %>" href="/residents?tab=residents&status=<%= status %><%= sitio ? '&sitio=' + sitio : '' %>"><i class="fa-solid fa-users me-1"></i>Residents (<%= total.toLocaleString('en-PH') %>)</a></li>
 </ul>
 <% if (tab === 'heads' || tab === 'families') { %>
-  <form class="row g-2 mb-3" method="get" action="/residents">
-    <input type="hidden" name="tab" value="<%= tab %>">
+  <form class="row g-2 mb-3" method="get" action="/residents"><input type="hidden" name="tab" value="<%= tab %>">
     <div class="col-md-4"><select name="sitio" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All Sitios</option><% sitios.forEach(s => { %><option value="<%= s.id %>" <%= sitio === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
-    <div class="col-md-5"><input name="q" class="form-control form-control-sm" value="<%= search %>" placeholder="Search household no., head name, or address"></div>
-    <div class="col-md-3 d-flex gap-2"><button class="btn btn-sm btn-outline-primary">Search</button><% if (canEditModule('residents')) { %><a class="btn btn-sm btn-primary" href="/residents/new?role=new_head<%= sitio ? '&sitio=' + sitio : '' %>">+ Household head</a><% } %></div>
+    <div class="col-md-5"><input name="q" class="form-control form-control-sm" value="<%= search %>" placeholder="Search HH #, head, or address"></div>
+    <div class="col-md-3 d-flex gap-2"><button class="btn btn-sm btn-outline-primary">Search</button><% if (canEditModule('residents')) { %><a class="btn btn-sm btn-primary" href="/residents/new?role=new_head<%= sitio ? '&sitio=' + sitio : '' %>">+ HH Head</a><% } %></div>
   </form>
-    <% if (tab === 'heads') { %>
-    <div class="card table-responsive"><table class="table table-hover align-middle mb-0">
-      <thead><tr><th>HH #</th><th>Sitio</th><th>Household head</th><th>Address</th><th class="text-end">Families</th><th class="text-end">Members</th><th></th></tr></thead><tbody>
-        <% fHeads.forEach(h => { %><tr><td><a href="/households/<%= h.id %>"><b><%= h.household_no %></b></a></td><td><%= h.sitio || '—' %></td><td><a href="/households/<%= h.id %>"><%= h.first_name ? fullName(h) : '— no head set —' %></a></td><td class="small text-muted"><%= h.address || '—' %></td><td class="text-end"><%= h.families || 0 %></td><td class="text-end"><%= h.members || 0 %></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/households/<%= h.id %>">+ Member</a></td></tr><% }) %>
-      </tbody></table></div>
+  <div class="card table-responsive"><table class="table table-hover align-middle mb-0">
+  <% if (tab === 'heads') { %>
+    <thead><tr><th></th><th>HH #</th><th>Sitio</th><th>Head</th><th>Address</th><th class="text-end">Fam</th><th class="text-end">Mem</th><th></th></tr></thead><tbody>
+    <% fHeads.forEach(h => { const hm = memList.filter(m => m.household_id === h.id); %>
+      <tr><td><button type="button" class="btn btn-sm btn-light py-0 px-1" onclick="document.getElementById('hhm-<%= h.id %>').classList.toggle('d-none')"><i class="fa-solid fa-chevron-down"></i></button></td><td><a href="/households/<%= h.id %>"><b><%= h.household_no %></b></a></td><td><%= h.sitio || '—' %></td><td><a href="/households/<%= h.id %>"><%= h.first_name ? fullName(h) : '—' %></a></td><td class="small text-muted"><%= h.address || '—' %></td><td class="text-end"><%= h.families || 0 %></td><td class="text-end"><%= h.members || 0 %></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/households/<%= h.id %>">Manage</a></td></tr>
+      <tr id="hhm-<%= h.id %>" class="d-none bg-light"><td colspan="8" class="ps-4 py-2 small"><b>Members (<%= hm.length %>):</b> <%= hm.map(m => m.last_name + ', ' + m.first_name).join(' · ') || 'None' %></td></tr>
+    <% }) %></tbody>
+  <% } else { %>
+    <thead><tr><th></th><th>Family</th><th>Sitio</th><th>Family Head</th><th class="text-end">Mem</th><th></th></tr></thead><tbody>
+    <% fFams.forEach(f => { const fm = memList.filter(m => m.family_id === f.id); %>
+      <tr><td><button type="button" class="btn btn-sm btn-light py-0 px-1" onclick="document.getElementById('fmm-<%= f.id %>').classList.toggle('d-none')"><i class="fa-solid fa-chevron-down"></i></button></td><td><a href="/households/<%= f.hid %>"><b><%= f.household_no %><%= f.letter ? '-' + f.letter : '' %></b></a></td><td><%= f.sitio || '—' %></td><td><a href="/households/<%= f.hid %>"><%= f.first_name ? fullName(f) : '—' %></a></td><td class="text-end"><%= f.members || 0 %></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/households/<%= f.hid %>">Manage</a></td></tr>
+      <tr id="fmm-<%= f.id %>" class="d-none bg-light"><td colspan="6" class="ps-4 py-2 small"><b>Members (<%= fm.length %>):</b> <%= fm.map(m => m.last_name + ', ' + m.first_name).join(' · ') || 'None' %></td></tr>
+    <% }) %></tbody>
   <% } %>
-  <% if (tab === 'families') { %>
-    <div class="card table-responsive"><table class="table table-hover align-middle mb-0">
-      <thead><tr><th>HH / Family</th><th>Sitio</th><th>Family head</th><th class="text-end">Members</th><th></th></tr></thead><tbody>
-        <% fFams.forEach(f => { %><tr><td><a href="/households/<%= f.hid %>"><b><%= f.household_no %><%= f.letter ? '-' + f.letter : '' %></b></a></td><td><%= f.sitio || '—' %></td><td><a href="/households/<%= f.hid %>"><%= f.first_name ? fullName(f) : '— no head set —' %></a></td><td class="text-end"><%= f.members || 0 %></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/households/<%= f.hid %>">+ Member</a></td></tr><% }) %>
-      </tbody></table></div>
-  <% } %>
+  </table></div>
 <% } %>

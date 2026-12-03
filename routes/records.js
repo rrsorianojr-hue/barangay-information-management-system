@@ -250,7 +250,7 @@ router.post('/sitios/:id/delete', u.requireAdmin, async (req, res) => {
 
 /* ---------- Residents ---------- */
 
-const PER_PAGE = 50;
+const perPage = 50;
 const RESIDENT_STATUSES = ['active', 'pending', 'deceased', 'transferred', 'archived'];
 
 function parseBoolInput(val) {
@@ -573,6 +573,14 @@ router.get('/residents', async (req, res) => {
   const crossSearch = req.query.cross === '1' && search.length > 0;
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
+  const perPage = [15, 25, 50, 100].includes(u.toInt(req.query.per_page)) ? u.toInt(req.query.per_page) : perPage;
+  const sortKey = ['name','age','sitio','household','recent'].includes(req.query.sort) ? req.query.sort : 'name';
+  const sortDir = req.query.dir === 'desc' ? 'DESC' : 'ASC';
+  const fSex = String(req.query.sex || '').trim();
+  const fSector = String(req.query.sector || '').trim();
+  const fCfKey = String(req.query.cf_key || '').trim();
+  const fCfVal = String(req.query.cf_val || '').trim();
+  const orderSql = sortKey === 'age' ? `r.birthdate ${sortDir === 'ASC' ? 'DESC' : 'ASC'} NULLS LAST` : sortKey === 'sitio' ? `s.name ${sortDir} NULLS LAST, r.last_name` : sortKey === 'household' ? `h.household_no ${sortDir} NULLS LAST, r.last_name` : sortKey === 'recent' ? `r.id ${sortDir}` : `lower(r.last_name) ${sortDir}, lower(r.first_name) ${sortDir}`;
 
   const assignedSitios = u.getUserSitioIds(req.user);
   const hasSitioScope = assignedSitios !== null && !crossSearch;
@@ -595,7 +603,12 @@ router.get('/residents', async (req, res) => {
     OR (r.first_name||' '||r.last_name) ILIKE '%'||$2||'%' OR (r.last_name||', '||r.first_name) ILIKE '%'||$2||'%'
     OR coalesce(r.address,'') ILIKE '%'||$2||'%' OR coalesce(h.household_no,'') ILIKE '%'||$2||'%')`;
 
-  const sitioScopeSql = hasSitioScope ? 'AND r.sitio_id = ANY($4::int[])' : '';
+  const extraCond = [
+    fSex ? `AND lower(coalesce(r.sex,''))=lower('${fSex.replace(/'/g,"''")}')` : '',
+    fSector === 'voter' ? 'AND r.voter=true' : fSector === 'pwd' ? 'AND r.is_pwd=true' : fSector === '4ps' ? 'AND r.is_4ps=true' : fSector === 'senior' ? "AND r.birthdate IS NOT NULL AND r.birthdate <= '" + (Number(u.today().slice(0,4))-60) + u.today().slice(4) + "'" : '',
+    (fCfKey && fCfVal) ? `AND coalesce(r.extra,'') ILIKE '%${fCfVal.replace(/'/g,"''")}%'` : ''
+  ].filter(Boolean).join(' ');
+  const sitioScopeSql = (hasSitioScope ? 'AND r.sitio_id = ANY($4::int[]) ' : '') + extraCond;
 
   let total;
   let rows;
@@ -604,7 +617,7 @@ router.get('/residents', async (req, res) => {
     const where = `r.status <> 'archived' AND ($2=0 OR r.sitio_id=$2) AND ${flagSql} AND ${searchClause.replace(/\$2/g, '$1')} ${hasSitioScope ? 'AND r.sitio_id = ANY($3::int[])' : ''}`;
     const baseParams = hasSitioScope ? [search, sitio, scopeList] : [search, sitio];
     total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
-    const listParams = [...baseParams, (page - 1) * PER_PAGE];
+    const listParams = [...baseParams, (page - 1) * perPage];
     const offsetSql = '$' + listParams.length;
     rows = await db.q(
       `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
@@ -615,14 +628,14 @@ router.get('/residents', async (req, res) => {
        LEFT JOIN families f ON f.id=r.family_id
        LEFT JOIN sitios s ON s.id=r.sitio_id
        WHERE ${where}
-       ORDER BY lower(r.last_name), lower(r.first_name), r.id LIMIT ${PER_PAGE} OFFSET ${offsetSql}`,
+       ORDER BY ${orderSql} LIMIT ${perPage} OFFSET ${offsetSql}`,
       listParams
     );
   } else {
     const where = `r.status=$1 AND ($3=0 OR r.sitio_id=$3) AND ${searchClause} ${sitioScopeSql}`;
     const baseParams = hasSitioScope ? [status, search, sitio, scopeList] : [status, search, sitio];
     total = await count(`SELECT count(*)::int n FROM residents r LEFT JOIN households h ON h.id=r.household_id WHERE ${where}`, baseParams);
-    const listParams = [...baseParams, (page - 1) * PER_PAGE];
+    const listParams = [...baseParams, (page - 1) * perPage];
     const offsetSql = '$' + listParams.length;
     rows = await db.q(
       `SELECT r.*, h.household_no, h.head_resident_id AS hh_head, f.head_resident_id AS fam_head,
@@ -633,7 +646,7 @@ router.get('/residents', async (req, res) => {
        LEFT JOIN families f ON f.id=r.family_id
        LEFT JOIN sitios s ON s.id=r.sitio_id
        WHERE ${where}
-       ORDER BY r.last_name, r.first_name LIMIT ${PER_PAGE} OFFSET ${offsetSql}`,
+       ORDER BY ${orderSql} LIMIT ${perPage} OFFSET ${offsetSql}`,
       listParams
     );
   }
@@ -685,7 +698,8 @@ router.get('/residents', async (req, res) => {
     ? (await sitioOptions()).filter((s) => assignedSitios.includes(s.id))
     : await sitioOptions();
 
-  res.render('residents/list', {
+  const hhMembers = await db.q("SELECT id, household_id, family_id, first_name, middle_name, last_name, suffix, relation_to_head, birthdate, sex, status FROM residents WHERE status <> 'archived' AND household_id IS NOT NULL ORDER BY last_name, first_name").catch(() => []);
+  res.render('residents/list', { perPage, sortKey, sortDir, fSex, fSector, fCfKey, fCfVal, hhMembers,
     title: 'Residents & Households', tab: ['heads','families','residents'].includes(req.query.tab) ? req.query.tab : 'residents',
     rows,
     search,
@@ -697,7 +711,7 @@ router.get('/residents', async (req, res) => {
     households: opts.households,
     families: opts.families,
     page,
-    pages: Math.max(1, Math.ceil(total / PER_PAGE)),
+    pages: Math.max(1, Math.ceil(total / perPage)),
     total,
     dupOnly,
     incompleteOnly,

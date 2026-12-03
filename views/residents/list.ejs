@@ -11,7 +11,7 @@
     <% if (canPrintId) { %>
       <a class="btn btn-outline-primary" href="/residents/print<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-print me-1"></i>Print</a>
     <% } %>
-    <a class="btn btn-outline-secondary" href="/residents/export.xlsx?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>"><i class="fa-solid fa-download me-1"></i>Export Excel</a>
+    <div class="btn-group"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-file-excel me-1"></i>Excel</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="/residents/export.xlsx?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>">Export Filtered (.xlsx)</a></li><li><a class="dropdown-item" href="/residents/export/template.xlsx">Download Template (.xlsx)</a></li></ul></div>
     <% if (canEditModule('residents')) { %>
       <a class="btn btn-outline-success" href="/residents/import"><i class="fa-solid fa-file-excel me-1"></i>Import Excel</a>
       <a class="btn btn-primary" href="/residents/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
@@ -84,7 +84,7 @@
       </div>
     </div>
   <% } %>
-  <div class="col-auto d-flex gap-2">
+  <div class="col-auto"><select class="form-select" name="sex"><option value="">All Sex</option><option value="Male" <%= locals.fSex==='Male'?'selected':'' %>>Male</option><option value="Female" <%= locals.fSex==='Female'?'selected':'' %>>Female</option></select></div><div class="col-auto"><select class="form-select" name="sector"><option value="">All Sectors</option><option value="voter" <%= locals.fSector==='voter'?'selected':'' %>>Voters</option><option value="senior" <%= locals.fSector==='senior'?'selected':'' %>>Seniors</option><option value="pwd" <%= locals.fSector==='pwd'?'selected':'' %>>PWD</option><option value="4ps" <%= locals.fSector==='4ps'?'selected':'' %>>4Ps</option></select></div><div class="col-auto"><select class="form-select" name="per_page" onchange="this.form.submit()"><% [15,25,50,100].forEach(n=>{ %><option value="<%= n %>" <%= (locals.perPage||25)===n?'selected':'' %>><%= n %>/pg</option><% }) %></select></div><div class="col-auto d-flex gap-2">
     <button class="btn btn-outline-primary">Search</button>
     <% if (search || sitio || dupOnly || crossSearch) { %>
       <a class="btn btn-outline-secondary" href="/residents?status=<%= status %>">Reset</a>
@@ -237,7 +237,7 @@
 
   <div class="row g-3">
     <!-- Left Pane: Simplified Resident List (Name & Age only, click row for right preview panel) -->
-    <div class="col-lg-5">
+    <div class="col-lg-5" id="dirListCol">
       <div class="card table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
@@ -290,7 +290,7 @@
     </div>
 
     <!-- Right Pane: Detailed Resident Preview Panel -->
-    <div class="col-lg-7">
+    <div class="col-lg-7" id="dirPreviewCol">
       <div class="card sticky-top" style="top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto;" id="residentPreviewPane">
         <div class="card-body text-center text-muted py-5">
           <i class="fa-solid fa-address-card fa-3x mb-3 opacity-50"></i>
@@ -403,7 +403,8 @@
     return confirm('Apply this action to ' + ticked.length + ' selected resident(s)?');
   };
 
-  window.openResidentPreview = function (tr) {
+  window.toggleDirMode=function(m){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol');if(!l||!p)return;if(m==='full'){l.className='col-12';p.style.display='none';}else if(m==='expand'){l.className='col-lg-3';p.style.display='';p.className='col-lg-9';}else{l.className='col-lg-5';p.style.display='';p.className='col-lg-7';}};
+  window.openResidentPreview = function (tr) { document.getElementById("dirPreviewCol").style.display="";
     document.querySelectorAll('.resident-preview-row').forEach(row => row.classList.remove('table-active'));
     tr.classList.add('table-active');
     const id = tr.getAttribute('data-id');
@@ -509,13 +510,13 @@
 
     pane.innerHTML = `
       <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold text-navy">Resident Details</span>
+        <span class="fw-bold text-navy">Resident Details</span><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('expand')" title="Expand"><i class="fa-solid fa-expand"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('split')" title="Split"><i class="fa-solid fa-table-columns"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('full')" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
         <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
       </div>
       <div class="card-body">
         ${dupHtml}
         <div class="mb-3 pb-2 border-bottom">
-          <h2 class="h5 mb-1">${esc(r.last_name)}, ${esc(r.first_name)} ${esc(r.middle_name || '')} ${esc(r.suffix || '')}</h2>
+          ${r.photo ? `<img src="${esc(r.photo)}" class="rounded border float-end ms-2" style="width:68px;height:68px;object-fit:cover">` : ""}<h2 class="h5 mb-1">${esc(r.last_name)}, ${esc(r.first_name)} ${esc(r.middle_name || '')} ${esc(r.suffix || '')}</h2>
           <div class="small text-muted">
             Record #${esc(r.id)} · Age: <b>${esc(r.ageDisplay)}</b> · Status: <span class="badge text-bg-${r.status === 'active' ? 'success' : (r.status === 'pending' ? 'danger' : 'secondary')}">${esc(r.status)}</span>
           </div>
