@@ -1,0 +1,14 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: 'Search Website', sub: 'Find services, announcements, officials, projects, and public disclosures' }) %>
+<div class="container py-5">
+  <form class="d-flex gap-2 mb-4" method="get" action="/search"><input class="form-control form-control-lg" name="q" value="<%= q %>" placeholder="Type keywords..." required autofocus><button class="btn btn-primary btn-lg">Search</button></form>
+  <% if (q) { const total = svcs.length + posts.length + offs.length + projs.length + docs.length; %>
+    <p class="text-muted mb-4">Found <b><%= total %></b> result<%= total === 1 ? '' : 's' %> for "<b><%= q %></b>"</p>
+    <% if (svcs.length) { %><h2 class="h5 text-navy mt-4">Services (<%= svcs.length %>)</h2><ul class="list-group mb-3"><% svcs.forEach(s => { %><li class="list-group-item"><a href="/services/<%= s.id %>"><b><%= s.name %></b></a><br><small class="text-muted"><%= s.summary || s.category %></small></li><% }) %></ul><% } %>
+    <% if (posts.length) { %><h2 class="h5 text-navy mt-4">News &amp; Announcements (<%= posts.length %>)</h2><ul class="list-group mb-3"><% posts.forEach(p => { %><li class="list-group-item"><a href="/news/<%= p.id %>"><b><%= p.title %></b></a> <small class="text-muted">· <%= p.category %></small></li><% }) %></ul><% } %>
+    <% if (offs.length) { %><h2 class="h5 text-navy mt-4">Officials (<%= offs.length %>)</h2><ul class="list-group mb-3"><% offs.forEach(o => { %><li class="list-group-item"><a href="/officials"><b><%= o.name %></b></a> <small class="text-muted">· <%= o.position %></small></li><% }) %></ul><% } %>
+    <% if (projs.length) { %><h2 class="h5 text-navy mt-4">Projects (<%= projs.length %>)</h2><ul class="list-group mb-3"><% projs.forEach(p => { %><li class="list-group-item"><a href="/projects/<%= p.id %>"><b><%= p.title %></b></a> <small class="text-muted">· <%= p.status %></small></li><% }) %></ul><% } %>
+    <% if (docs.length) { %><h2 class="h5 text-navy mt-4">Disclosures (<%= docs.length %>)</h2><ul class="list-group mb-3"><% docs.forEach(d => { %><li class="list-group-item"><a href="/transparency"><b><%= d.title %></b></a> <small class="text-muted">· <%= d.category %></small></li><% }) %></ul><% } %>
+  <% } %>
+</div>
+<%- include('_foot') %>

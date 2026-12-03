@@ -38,6 +38,7 @@
         <em><%= settings.municipality %>, <%= settings.province %></em>
       </a>
       <div class="ms-auto d-flex align-items-center gap-2">
+        <a class="btn btn-outline-light btn-sm" href="/search" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></a>
         <% if (user) { %>
           <a class="btn btn-gold" href="<%= dashboardUrl %>"><i class="fa-solid fa-gauge-high me-1"></i><%= dashLabel %></a>
         <% } else { %>
@@ -57,6 +58,8 @@
     </div>
   </nav>
 </header>
+<script>document.querySelectorAll('#mainNav .nav-link').forEach(a=>{const p=location.pathname;if(a.getAttribute('href')===p||(p!=='/'&&a.getAttribute('href')!=='/'&&p.startsWith(a.getAttribute('href'))))a.classList.add('active','fw-bold');});</script>
+
 <% const adv = locals.activeAdvisory; if (adv && adv.message) { %><div class="advisory-banner advisory-<%= adv.level || 'notice' %>"><div class="container d-flex justify-content-between"><span><%= adv.message %></span></div></div><% } %>
 <main id="main">
 <% if (locals.flash) { %><div class="container pt-3"><div class="alert alert-<%= flash.type %> mb-0"><%= flash.message %></div></div><% } %>

@@ -484,6 +484,15 @@ for (const [path, [title, key]] of Object.entries(POLICY)) {
   router.get('/' + path, (req, res) => res.render('site/page', { title, html: pageText(res.locals.settings[key], res.locals.settings) }));
 }
 
+router.get('/search', async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  const rx = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\router.get('/directory','), 'i') : null;
+  const [svcs, posts, offs, projs, docs] = rx ? await Promise.all([
+    content.list('service'), content.list('post'), content.list('official'), content.list('project'), content.list('disclosure')
+  ]).then(a => a.map(l => l.filter(x => rx.test([x.name,x.title,x.summary,x.category,x.position,x.description].join(' '))))) : [[],[],[],[],[]];
+  res.render('site/search', { title: q ? 'Search: ' + q : 'Search', q, svcs, posts, offs, projs, docs });
+});
+
 router.get('/directory', (req, res) => res.render('site/directory', { title: 'Government Directory' }));
 
 module.exports = router;
