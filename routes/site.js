@@ -383,7 +383,7 @@ router.get('/transparency', async (req, res) => {
   const year = u.toInt(req.query.year) || 0;
   const list = year ? all.filter((d) => Number(d.year) === year) : all;
   const groups = content.DISCLOSURE_CATEGORIES.map((c) => [c, list.filter((d) => d.category === c)]);
-  res.render('site/transparency', { title: 'Transparency', groups, years, year, total: list.length });
+  const projects = await content.list('project'); res.render('site/transparency', { title: 'Transparency', groups, years, year, total: list.length, projects });
 });
 
 router.get('/projects', async (req, res) => {
@@ -405,6 +405,15 @@ router.get('/emergency', async (req, res) => {
   const [hotlines, evac, hazards] = await Promise.all(['hotline', 'evacuation', 'hazard'].map((t) => content.list(t)));
   const groups = content.HOTLINE_CATEGORIES.map((c) => [c, hotlines.filter((h) => h.category === c)]).filter(([, l]) => l.length);
   res.render('site/emergency', { title: 'Emergency Information', groups, evac, hazards, pageText });
+});
+
+router.get('/citizens-corner', async (req, res) => {
+  await ensureFeedbackPublishColumn();
+  const [stats, publishedFeedback] = await Promise.all([
+    db.one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN ('resolved','closed'))::int AS resolved, count(*) FILTER (WHERE type='Suggestion')::int AS suggestions, round(avg(rating) FILTER (WHERE rating IS NOT NULL), 1) AS avg_rating FROM feedback`),
+    db.q(`SELECT id, tracking_no, type, subject, message, name, anonymous, status, response, created_at FROM feedback WHERE published=true ORDER BY coalesce(updated_at, created_at) DESC, id DESC LIMIT 12`)
+  ]);
+  res.render('site/citizens-corner', { title: "Citizen's Corner", stats, publishedFeedback });
 });
 
 router.get('/community', async (req, res) => {
@@ -438,7 +447,7 @@ router.post('/community/feedback', async (req, res) => {
   const hits = (recent.get(req.ip) || []).filter((t) => now - t < 3600000);
   if (hits.length >= 8) {
     u.flash(req, 'danger', 'Too many submissions from your connection. Please try again later or visit the barangay hall.');
-    return res.redirect('/community#feedback');
+    return res.redirect(req.body.return_to === 'citizens-corner' ? '/citizens-corner#facilities' : '/community#feedback');
   }
   try {
     const no = await feedback.create(req, req.body, { userId: req.user ? req.user.id : null });

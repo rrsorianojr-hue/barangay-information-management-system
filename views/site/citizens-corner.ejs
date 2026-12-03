@@ -1,0 +1,38 @@
+<%- include('_head') %>
+<%- include('_banner', { heading: "Citizen's Corner", sub: 'Participate in governance, report community concerns, submit suggestions, or rate our public services' }) %>
+<div class="container py-5">
+  <div class="row g-3 mb-5">
+    <div class="col-6 col-md-3"><div class="stat-box"><b><%= Number(stats.total || 0).toLocaleString() %></b><span>Submissions received</span></div></div>
+    <div class="col-6 col-md-3"><div class="stat-box"><b><%= Number(stats.resolved || 0).toLocaleString() %></b><span>Matters resolved</span></div></div>
+    <div class="col-6 col-md-3"><div class="stat-box"><b><%= Number(stats.suggestions || 0).toLocaleString() %></b><span>Suggestions logged</span></div></div>
+    <div class="col-6 col-md-3"><div class="stat-box"><b><%= stats.avg_rating ? stats.avg_rating + ' / 5' : 'N/A' %></b><span>Service satisfaction</span></div></div>
+  </div>
+  <div class="row g-4" id="facilities"><div class="col-lg-7"><h2 class="gov-title">Citizen Participation Facilities</h2>
+    <ul class="nav nav-pills gap-2 mb-3"><li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#t-con">Concern</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t-cmp">Complaint</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t-sug">Suggestion</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#t-fb">Feedback</button></li></ul>
+    <div class="tab-content form-card">
+      <div class="tab-pane fade show active" id="t-con"><h3 class="h5 text-navy">Community Concern Reporting</h3><form method="post" action="/community/feedback"><input type="hidden" name="type" value="Community problem"><input type="hidden" name="return_to" value="citizens-corner">
+        <div class="row g-2"><div class="col-md-6"><input class="form-control" name="location" required placeholder="Sitio / Location *"></div><div class="col-md-6"><input class="form-control" name="subject" required placeholder="Subject *"></div>
+        <div class="col-12"><textarea class="form-control" name="message" rows="3" required minlength="10" placeholder="Describe the concern and urgency *"></textarea></div>
+        <div class="col-md-6"><input class="form-control" name="name" placeholder="Your name (optional)"></div><div class="col-md-6"><input class="form-control" name="contact" placeholder="Mobile or email"></div>
+        <div class="col-12"><label class="small"><input type="checkbox" name="anonymous" value="1"> Submit anonymously</label><input name="website" hidden></div>
+        <div class="col-12"><button class="btn btn-primary">Submit Concern</button></div></div></form></div>
+      <div class="tab-pane fade" id="t-cmp"><h3 class="h5 text-navy">Formal Administrative Complaint</h3><p class="small text-muted">KP disputes remain handled at the Lupon office.</p><form method="post" action="/community/feedback"><input type="hidden" name="type" value="Complaint"><input type="hidden" name="return_to" value="citizens-corner">
+        <div class="row g-2"><div class="col-md-6"><input class="form-control" name="location" placeholder="Office / Personnel"></div><div class="col-md-6"><input class="form-control" name="subject" required placeholder="Subject *"></div>
+        <div class="col-12"><textarea class="form-control" name="message" rows="3" required minlength="10" placeholder="Incident details *"></textarea></div>
+        <div class="col-md-6"><input class="form-control" name="name" required placeholder="Complainant name *"></div><div class="col-md-6"><input class="form-control" name="contact" required placeholder="Mobile or email *"></div>
+        <div class="col-12"><label class="small"><input type="checkbox" required> I consent to confidential processing under RA 10173.</label><input name="website" hidden></div>
+        <div class="col-12"><button class="btn btn-primary">File Complaint</button></div></div></form></div>
+      <div class="tab-pane fade" id="t-sug"><h3 class="h5 text-navy">Citizen Suggestions</h3><form method="post" action="/community/feedback"><input type="hidden" name="type" value="Suggestion"><input type="hidden" name="return_to" value="citizens-corner">
+        <div class="row g-2"><div class="col-md-6"><input class="form-control" name="location" placeholder="Category (e.g. Infrastructure, Youth)"></div><div class="col-md-6"><input class="form-control" name="subject" required placeholder="Proposal title *"></div>
+        <div class="col-12"><textarea class="form-control" name="message" rows="3" required minlength="10" placeholder="Proposed solution and expected benefit *"></textarea></div>
+        <div class="col-md-6"><input class="form-control" name="name" placeholder="Your name"></div><div class="col-md-6"><input class="form-control" name="contact" placeholder="Mobile or email"></div><input name="website" hidden>
+        <div class="col-12"><button class="btn btn-primary">Submit Suggestion</button></div></div></form></div>
+      <div class="tab-pane fade" id="t-fb"><h3 class="h5 text-navy">Citizen Satisfaction &amp; Service Feedback</h3><form method="post" action="/community/feedback"><input type="hidden" name="type" value="Feedback"><input type="hidden" name="return_to" value="citizens-corner">
+        <div class="row g-2"><div class="col-md-6"><input class="form-control" name="location" placeholder="Service availed (e.g. Clearance)"></div><div class="col-md-6"><select class="form-select" name="rating" required><option value="5">5 - Very Satisfied</option><option value="4">4 - Satisfied</option><option value="3">3 - Neutral</option><option value="2">2 - Dissatisfied</option><option value="1">1 - Very Dissatisfied</option></select></div>
+        <div class="col-12"><textarea class="form-control" name="message" rows="3" required minlength="10" placeholder="Share your experience *"></textarea></div><input name="website" hidden>
+        <div class="col-12"><button class="btn btn-primary">Submit Feedback</button></div></div></form></div>
+    </div></div>
+    <aside class="col-lg-5"><div class="side-card mb-4"><h3>Track Reference Number</h3><form class="d-flex gap-2" method="get" action="/track"><input class="form-control" name="no" placeholder="e.g. FB-2026-00012" required><button class="btn btn-primary">Track</button></form></div>
+    <div class="side-card"><h3>Published Resolutions</h3><% if (publishedFeedback && publishedFeedback.length) { %><ul class="list-unstyled small mb-0"><% publishedFeedback.slice(0, 5).forEach(f => { %><li class="border-bottom pb-2 mb-2"><b><%= f.subject || f.tracking_no %></b><br><span class="text-muted"><%= f.response || f.status %></span></li><% }) %></ul><% } else { %><p class="small text-muted mb-0">Approved resolution summaries appear here.</p><% } %></div></aside>
+  </div></div>
+<%- include('_foot') %>

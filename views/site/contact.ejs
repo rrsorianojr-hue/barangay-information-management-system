@@ -6,7 +6,7 @@
     <div class="col-lg-5">
       <div class="contact-list">
         <div><i class="fa-solid fa-location-dot"></i><span><small>Barangay hall</small><b><%= settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province %></b></span></div>
-        <div><i class="fa-regular fa-clock"></i><span><small>Office hours</small><b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></b></span></div>
+        <div><i class="fa-regular fa-clock"></i><span><small>Office hours <span class="badge text-bg-success ms-2">Mon–Fri · 8:00 AM–5:00 PM</span></small><b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></b></span></div>
         <% if (settings.hotline) { %><div><i class="fa-solid fa-phone"></i><span><small>Telephone</small><b><a href="tel:<%= settings.hotline.replace(/[^0-9+]/g, '') %>"><%= settings.hotline %></a></b></span></div><% } %>
         <% if (settings.email) { %><div><i class="fa-solid fa-envelope"></i><span><small>Email</small><b><a href="mailto:<%= settings.email %>"><%= settings.email %></a></b></span></div><% } %>
       </div>
@@ -30,10 +30,11 @@
       <h2 class="gov-title">Location map</h2>
       <% if (settings.map_embed) { %><iframe class="map-frame tall" src="<%= settings.map_embed %>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Location of the barangay hall"></iframe>
       <% } else { %><div class="map-placeholder"><i class="fa-solid fa-map-location-dot"></i><p>The map will be added soon.</p></div><% } %>
+      <div class="mt-2 d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent((settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province)) %>" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right me-1"></i>Open in Google Maps</a><a class="btn btn-sm btn-outline-secondary" href="/directory"><i class="fa-solid fa-building-columns me-1"></i>Government Agency Directory</a></div>
       <div class="side-card mt-4">
-        <h3>Have a concern?</h3>
+        <h3>Have a concern, complaint, or suggestion?</h3>
         <p class="small mb-2">Send it online and get a tracking number.</p>
-        <a class="btn btn-primary" href="/community#feedback">Submit a concern</a>
+        <a class="btn btn-primary" href="/citizens-corner">Go to Citizen's Corner &rarr;</a>
       </div>
     </div>
   </div>
