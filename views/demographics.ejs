@@ -10,38 +10,4 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <%- include('partials/demographic-explorer', { prefix: 'demo' }) %>
-<div class="card shadow-sm mb-3">
-  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <span class="fw-semibold"><i class="fa-solid fa-filter me-2 text-primary"></i>Advanced Query Builder &amp; Grouping</span>
-    <div class="d-flex align-items-center gap-2">
-      <select id="qbLogic" class="form-select form-select-sm" style="width:auto"><option value="AND">ALL (AND)</option><option value="OR">ANY (OR)</option></select>
-      <select id="qbGroup" class="form-select form-select-sm" style="width:auto"><option value="sitio">Group: Sitio</option><option value="sex">Group: Sex</option><option value="civil_status">Group: Civil Status</option><option value="education">Group: Education</option><option value="occupation">Group: Occupation</option></select>
-      <button type="button" class="btn btn-sm btn-outline-primary" id="qbAddRule">+ Rule</button>
-      <button type="button" class="btn btn-sm btn-primary" id="qbRun">Run</button>
-    </div>
-  </div>
-  <div class="card-body">
-    <div id="qbRules" class="d-flex flex-column gap-2 mb-3"></div>
-    <div class="d-flex justify-content-between align-items-center mb-2"><span class="fw-semibold small" id="qbSummary">Click "Run" to generate custom demographic statistics.</span><button type="button" class="btn btn-sm btn-outline-success d-none" id="qbCsv"><i class="fa-solid fa-file-csv me-1"></i>Export CSV</button></div>
-    <div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>Group</th><th class="text-end">Male</th><th class="text-end">Female</th><th class="text-end">Total</th></tr></thead><tbody id="qbBody"></tbody></table></div>
-    <div id="qbResWrap" class="mt-3 d-none"><div class="fw-semibold small mb-1">Matching Residents (up to 50)</div><div class="table-responsive" style="max-height:220px"><table class="table table-sm table-hover mb-0"><thead><tr><th>Name</th><th>Sex</th><th>Sitio</th><th>Civil Status</th><th>Occupation</th></tr></thead><tbody id="qbResBody"></tbody></table></div></div>
-  </div>
-</div>
-<script>
-(function(){
-  const fields=[['sex','Sex'],['age','Age'],['civil_status','Civil Status'],['education','Education'],['occupation','Occupation'],['purok','Sitio/Purok']<% (customFields||[]).forEach(cf=>{ %>,['cf:<%= cf.key %>','<%= cf.label %>']<% }) %>];
-  const box=document.getElementById('qbRules');
-  const add=()=>{const r=document.createElement('div');r.className='row g-2 qb-row';r.innerHTML=`<div class="col-md-4"><select class="form-select form-select-sm qb-f">${fields.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div class="col-md-3"><select class="form-select form-select-sm qb-o"><option value="eq">=</option><option value="neq">!=</option><option value="contains">Contains</option><option value="gt">&gt;</option><option value="lt">&lt;</option></select></div><div class="col-md-4"><input class="form-control form-control-sm qb-v" placeholder="Value"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100" onclick="this.closest('.qb-row').remove()">&times;</button></div>`;box.appendChild(r);};
-  add(); document.getElementById('qbAddRule').onclick=add;
-  document.getElementById('qbRun').onclick=async()=>{
-    const rules=[...document.querySelectorAll('.qb-row')].map(r=>({field:r.querySelector('.qb-f').value,op:r.querySelector('.qb-o').value,value:r.querySelector('.qb-v').value.trim()}));
-    const d=await fetch('/demographics/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({logic:document.getElementById('qbLogic').value,groupBy:document.getElementById('qbGroup').value,rules})}).then(r=>r.json());
-    document.getElementById('qbSummary').textContent=`Matching Residents: ${d.total.toLocaleString()}`;
-    document.getElementById('qbBody').innerHTML=d.groups.map(g=>`<tr><td>${g.label}</td><td class="text-end">${g.male}</td><td class="text-end">${g.female}</td><td class="text-end fw-bold">${g.total}</td></tr>`).join('')||'<tr><td colspan="4" class="text-center text-muted">No matches</td></tr>';
-    const csvBtn=document.getElementById('qbCsv'),rw=document.getElementById('qbResWrap'),rb=document.getElementById('qbResBody');
-    if(d.groups.length){csvBtn.classList.remove('d-none');csvBtn.onclick=()=>{const csv=['Group,Male,Female,Total',...d.groups.map(g=>`"${g.label}",${g.male},${g.female},${g.total}`)].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='demographics-query.csv';a.click();};}else csvBtn.classList.add('d-none');
-    if(d.sample&&d.sample.length){rw.classList.remove('d-none');rb.innerHTML=d.sample.map(r=>`<tr><td><a href="/residents/${r.id}">${r.name}</a></td><td>${r.sex||'—'}</td><td>${r.sitio}</td><td>${r.civil_status}</td><td>${r.occupation}</td></tr>`).join('');}else rw.classList.add('d-none');
-  };
-})();
-</script>
 <%- include('partials/foot') %>
