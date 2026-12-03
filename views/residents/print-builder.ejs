@@ -15,51 +15,28 @@
    const initialStickerQuery = c.household
      ? `?household=${c.household}`
      : (c.sitio ? `?sitio=${c.sitio}` : ''); %>
-<style>
-  .col-order-item {
-    cursor: grab;
-    user-select: none;
-    transition: background-color 0.12s ease, opacity 0.12s ease;
-    background: #fff;
-  }
-  .col-order-item:hover { background: #f8f9fa; }
-  .col-order-item.dragging { opacity: 0.45; background: #e9ecef; cursor: grabbing; }
-  .drag-grip { color: #8c959f; font-size: 1.05rem; line-height: 1; padding-right: 6px; }
-  .col-order-badge { font-size: 0.72rem; min-width: 22px; text-align: center; }
-  .filter-group-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
-  .filter-group-title { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; margin-bottom: 6px; }
-  .multi-check-scroll { max-height: 120px; overflow-y: auto; background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: 6px 8px; }
-</style>
-
-<div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-  <div>
-    <a class="small" href="<%= one ? '/residents/' + one.id : '/residents' %>">← <%= one ? fullName(one) : 'Residents' %></a>
-    <h1>Print &amp; Export Residents</h1>
-  </div>
-  <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-outline-dark" id="btnPrintBarangayIds" href="/residents/print/barangay-id<%= initialIdQuery %>" target="_blank">
-      <i class="fa-solid fa-id-card me-1"></i>Barangay ID Cards
-    </a>
-    <a class="btn btn-outline-secondary" id="btnPrintHhStickers" href="/residents/print/household-stickers<%= initialStickerQuery %>" target="_blank">
-      <i class="fa-solid fa-house-flag me-1"></i>Household Stickers
-    </a>
-    <a class="btn btn-outline-primary" href="/residents/form-fill">
-      <i class="fa-solid fa-file-import me-1"></i>Upload Form &amp; Auto-Supply Data
-    </a>
+<style>.col-order-item{cursor:grab;user-select:none;background:#fff}.col-order-item:hover{background:#f8f9fa}.col-order-item.dragging{opacity:.45}.drag-grip{color:#8c959f;padding-right:6px}.col-order-badge{font-size:.7rem;min-width:22px;text-align:center}.filter-group-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;margin-bottom:10px}.filter-group-title{font-size:.76rem;font-weight:700;text-transform:uppercase;color:#475569;margin-bottom:6px}.multi-check-scroll{max-height:110px;overflow-y:auto;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:6px 8px}.pb-preview-stage{background:#cbd5e1;border-radius:8px;padding:14px;height:calc(100vh - 205px);min-height:540px;overflow:auto}.pb-paper{background:#fff;color:#111;margin:0 auto;box-shadow:0 6px 24px rgba(15,23,42,.18);padding:24px 28px;transform-origin:top center}.pb-paper table{width:100%;border-collapse:collapse}.pb-paper th,.pb-paper td{border:1px solid #94a3b8;padding:4px 6px}.pb-paper th{background:#f1f5f9;font-weight:700}</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <div><a class="small text-decoration-none" href="<%= one?'/residents/'+one.id:'/residents' %>">← <%= one?fullName(one):'Residents' %></a><h1 class="h4 mb-0 fw-bold text-navy">Print &amp; Export Residents <span class="badge text-bg-primary ms-1" id="matchCountBadge">...</span></h1></div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="input-group input-group-sm" style="width:auto"><select class="form-select" id="tplSelect" style="max-width:165px"><option value="">Saved Templates...</option><% (locals.savedTemplates||[]).forEach(t=>{ %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select><button type="button" class="btn btn-outline-secondary" id="tplSaveBtn" title="Save template"><i class="fa-solid fa-bookmark"></i> Save</button><button type="button" class="btn btn-outline-secondary" id="tplRenameBtn" title="Rename"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn btn-outline-danger" id="tplDelBtn" title="Delete"><i class="fa-solid fa-trash"></i></button></div>
+    <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-toolbox me-1"></i>Related Tools</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" id="btnPrintBarangayIds" href="/residents/print/barangay-id<%= initialIdQuery %>" target="_blank">Barangay ID Cards</a></li><li><a class="dropdown-item" id="btnPrintHhStickers" href="/residents/print/household-stickers<%= initialStickerQuery %>" target="_blank">Household Stickers</a></li><li><a class="dropdown-item" href="/residents/form-fill">Upload Form &amp; Auto-Supply Data</a></li></ul></div>
+    <button class="btn btn-sm btn-success" type="submit" form="printBuilderForm" formaction="/residents/print/excel"><i class="fa-solid fa-file-excel me-1"></i>Export Excel</button>
+    <button class="btn btn-sm btn-primary" type="submit" form="printBuilderForm" formaction="/residents/print/report"><i class="fa-solid fa-print me-1"></i>Preview &amp; Print</button>
   </div>
 </div>
-
-<% if (typeof allowedSitios !== 'undefined' && allowedSitios && allowedSitios.length) { %>
-  <div class="alert alert-info py-2 small mb-3">
-    <i class="fa-solid fa-shield-halved me-1"></i><strong>Sitio Access Scope Active:</strong> Printing, ID cards, and household stickers are restricted to your assigned Sitio(s).
-  </div>
-<% } %>
-
 <form method="post" action="/residents/print/report" target="_blank" id="printBuilderForm">
   <div class="row g-3">
 
-    <!-- LEFT COLUMN: DYNAMIC "WHO TO INCLUDE", DOCUMENT HEADER, HEADING & SIGNATORIES -->
     <div class="col-lg-6">
+  <ul class="nav nav-tabs nav-fill mb-2 small fw-semibold" role="tablist">
+    <li class="nav-item"><button class="nav-link active py-2" data-bs-toggle="tab" data-bs-target="#tabData" type="button">1. Data Selection</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabFields" type="button">2. Fields &amp; Layout</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabDesign" type="button">3. Document Design</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabPrint" type="button">4. Print Settings</button></li>
+  </ul>
+  <div class="tab-content" style="max-height:calc(100vh - 205px);overflow-y:auto;padding-right:4px">
+    <div class="tab-pane fade show active" id="tabData">
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <h2 class="h6 text-navy mb-0"><span class="step-num">1</span>Who to include</h2>
@@ -308,6 +285,8 @@
         <% } %>
       </div>
 
+      </div>
+    <div class="tab-pane fade" id="tabDesign">
       <!-- STEP 2: AUTO DOCUMENT HEADER -->
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -683,6 +662,7 @@
           </div>
         </div>
 
+        <div class="mb-2"><select class="form-select form-select-sm" id="officialQuickPick"><option value="">— Select Barangay Official —</option><% (locals.officials||[]).forEach(o=>{ %><option value="<%= o.name %>" data-pos="<%= o.position %>"><%= o.name %> (<%= o.position %>)</option><% }) %></select></div>
         <div id="signatoriesList">
           <% const initialSigs = c.signatories.length ? c.signatories : [{ label: '', name: '', title: '' }, { label: '', name: '', title: '' }];
              initialSigs.forEach(s => { %>
@@ -697,8 +677,8 @@
       </div>
     </div>
 
-    <!-- RIGHT COLUMN: DRAG-AND-DROP COLUMNS, AGE DISPLAY FORMAT, PAPER & SPACING -->
-    <div class="col-lg-6">
+    </div>
+    <div class="tab-pane fade" id="tabFields">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
           <span><span class="step-num">5</span>Fields &amp; drag-and-drop order</span>
@@ -710,7 +690,7 @@
         </h2>
         <p class="small text-muted mb-2">Tick fields to include and <b>drag any row up or down</b>. Add custom columns to the left or right side below.</p>
 
-        <div class="d-flex gap-2 mb-2">
+        <input type="search" class="form-control form-control-sm mb-2" id="fieldSearchInput" placeholder="Search fields..."><div class="d-flex gap-2 mb-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="addColLeftBtn">+ Add column on Left</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="addColRightBtn">+ Add column on Right</button>
         </div>
@@ -793,6 +773,8 @@
         </div>
       </div>
 
+      </div>
+    <div class="tab-pane fade" id="tabPrint">
       <!-- STEP 6: PAPER SIZE, FONT, GROUPING & SPACING -->
       <div class="card p-3">
         <h2 class="h6 text-navy"><span class="step-num">6</span>Bond paper size, font, grouping &amp; spacing</h2>
@@ -906,10 +888,19 @@
     </div>
   </div>
 
-  <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
-    <button class="btn btn-primary btn-lg" type="submit" formaction="/residents/print/report"><i class="fa-solid fa-print me-1"></i>Preview and print</button>
-    <button class="btn btn-success btn-lg" type="submit" formaction="/residents/print/excel"><i class="fa-solid fa-file-excel me-1"></i>Export Styled Excel (.xlsx)</button>
+  </div>
+  </div>
+</div><div class="col-lg-6"><div class="card border shadow-sm">
+  <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+    <span class="fw-bold small text-navy"><i class="fa-solid fa-eye me-1"></i>Live Preview <span class="text-muted fw-normal" id="pvPaperMeta"></span></span>
+    <div class="d-flex gap-2">
+      <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="pvZoomOut">−</button><span class="btn btn-light disabled text-dark" id="pvZoomLbl">85%</span><button type="button" class="btn btn-outline-secondary" id="pvZoomIn">+</button></div>
+      <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="pvPrevPg">‹</button><span class="btn btn-light disabled text-dark" id="pvPageLbl">Page 1</span><button type="button" class="btn btn-outline-secondary" id="pvNextPg">›</button></div>
     </div>
+  </div>
+  <div class="pb-preview-stage"><div class="pb-paper" id="pvPaperSheet">Loading preview...</div></div>
+</div></div>
+</div>
 </form>
 
 <script>
@@ -969,6 +960,58 @@
       if (ageUnitEl) ageUnitEl.value = 'years';
       syncDropdowns();
       syncCardAndStickerLinks();
+
+    document.getElementById('fieldSearchInput')?.addEventListener('input', e => {
+      const q = e.target.value.toLowerCase().trim();
+      colList.querySelectorAll('.col-order-item').forEach(el => el.style.display = !q || el.textContent.toLowerCase().includes(q) ? '' : 'none');
+    });
+    document.getElementById('officialQuickPick')?.addEventListener('change', e => {
+      const opt = e.target.selectedOptions[0]; if (!opt || !opt.value) return;
+      autoEnableSignatories();
+      let row = Array.from(document.querySelectorAll('.signatory-row')).find(r => !r.querySelector('input[name="sig_name"]').value.trim());
+      if (!row) { document.getElementById('addSignatoryBtn').click(); row = document.querySelector('#signatoriesList .signatory-row:last-child'); }
+      if (row) { row.querySelector('input[name="sig_name"]').value = opt.value; row.querySelector('input[name="sig_title"]').value = opt.dataset.pos || ''; }
+      e.target.value = ''; 
+    let pvZoom=0.85, pvPage=1, pvTimer=null, pvCache=null;
+    const sheet = document.getElementById('pvPaperSheet');
+    function applyZoom(){ if(sheet) sheet.style.transform='scale('+pvZoom+')'; document.getElementById('pvZoomLbl').textContent=Math.round(pvZoom*100)+'%'; }
+    document.getElementById('pvZoomIn')?.addEventListener('click',()=>{ pvZoom=Math.min(1.4,+(pvZoom+0.1).toFixed(2)); applyZoom(); });
+    document.getElementById('pvZoomOut')?.addEventListener('click',()=>{ pvZoom=Math.max(0.5,+(pvZoom-0.1).toFixed(2)); applyZoom(); });
+    document.getElementById('pvPrevPg')?.addEventListener('click',()=>{ if(pvPage>1){pvPage--;renderPreviewSheet();} });
+    document.getElementById('pvNextPg')?.addEventListener('click',()=>{ pvPage++;renderPreviewSheet(); });
+    function renderPreviewSheet(){
+      if(!pvCache||!sheet) return;
+      const fd=new FormData(builderForm), perPg=15, totalPgs=Math.max(1,Math.ceil(pvCache.sample.length/perPg));
+      if(pvPage>totalPgs) pvPage=totalPgs;
+      document.getElementById('pvPageLbl').textContent='Page '+pvPage+' / '+totalPgs;
+      const orient=fd.get('orientation')==='landscape'||(fd.get('orientation')==='auto'&&pvCache.headers.length>6)?'landscape':'portrait';
+      sheet.style.width=orient==='landscape'?'900px':'660px'; sheet.style.fontSize=(fd.get('font_size')||10)+'pt';
+      document.getElementById('pvPaperMeta').textContent='('+(pvCache.paper?.label||'Folio')+' · '+orient+')';
+      const title=fd.get('title')||'', sub=fd.get('subtitle')||'', pdate=fd.get('print_date')||'', align=fd.get('header_align')||'center', tCase=fd.get('title_case')||'uppercase';
+      const slice=pvCache.sample.slice((pvPage-1)*perPg,pvPage*perPg), sN=fd.getAll('sig_name'), sL=fd.getAll('sig_label'), sT=fd.getAll('sig_title');
+      const sigHtml=(fd.get('sig_placement')!=='none'&&sN.some(Boolean))?'<div class="row mt-4 pt-2 text-center small">'+sN.map((n,i)=>n?'<div class="col"><div>'+(sL[i]||'')+'</div><div class="fw-bold mt-3 text-uppercase">'+n+'</div><div class="text-muted">'+(sT[i]||'')+'</div></div>':'').join('')+'</div>':'';
+      sheet.innerHTML=(fd.get('lh_mode')!=='delete'?'<div class="text-center border-bottom pb-2 mb-2 small"><div class="fw-bold">REPUBLIC OF THE PHILIPPINES · BARANGAY <%= settings.barangay.toUpperCase() %></div><div class="text-muted"><%= settings.municipality %>, <%= settings.province %></div></div>':'')+(title?'<div style="text-align:'+align+';text-transform:'+tCase+'" class="fw-bold fs-6 mb-1">'+title+'</div>':'')+(sub?'<div style="text-align:'+align+'" class="small text-muted mb-1">'+sub+'</div>':'')+(pdate?'<div style="text-align:'+align+'" class="small mb-2">'+pdate+'</div>':'')+'<table><thead><tr>'+pvCache.headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(slice.length?slice.map(r=>'<tr>'+r.cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+Math.max(1,pvCache.headers.length)+'" class="text-center text-muted py-3">No matching residents</td></tr>')+'</tbody></table>'+(fd.get('disclosure')?'<div class="small fst-italic mt-3">'+fd.get('disclosure')+'</div>':'')+sigHtml;
+      applyZoom();
+    }
+
+    async function refreshLivePreview(){
+      const r=await fetch('/residents/print/preview-data',{method:'POST',body:new URLSearchParams(new FormData(builderForm))});
+      const d=await r.json();
+      if(d.ok){ pvCache=d; document.getElementById('matchCountBadge').textContent=d.count.toLocaleString('en-PH')+' matching'; renderPreviewSheet(); }
+    }
+    builderForm.addEventListener('change',()=>{ clearTimeout(pvTimer); pvTimer=setTimeout(refreshLivePreview,250); });
+    builderForm.addEventListener('input',()=>{ clearTimeout(pvTimer); pvTimer=setTimeout(refreshLivePreview,450); });
+    colList.addEventListener('dragend',()=>setTimeout(refreshLivePreview,100));
+    let savedTpls = <%- JSON.stringify(locals.savedTemplates || []) %>;
+    const tplSel = document.getElementById('tplSelect');
+    function syncTplSelect(id){ tplSel.innerHTML='<option value="">Saved Templates...</option>'+savedTpls.map(t=>'<option value="'+t.id+'"'+(t.id===id?' selected':'')+'>'+t.name+'</option>').join(''); }
+    async function callTplApi(p){ const r=await fetch('/residents/print/templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)}); const d=await r.json(); if(d.ok){savedTpls=d.templates;syncTplSelect(p.id);} }
+    document.getElementById('tplSaveBtn')?.addEventListener('click',()=>{ const c=savedTpls.find(t=>t.id===tplSel.value); const n=prompt('Template name:',c?c.name:(document.getElementById('docTitleInput')?.value||'Resident Report')); if(n) callTplApi({action:'save',id:c?c.id:null,name:n,data:Array.from(new FormData(builderForm).entries())}); });
+    document.getElementById('tplRenameBtn')?.addEventListener('click',()=>{ const c=savedTpls.find(t=>t.id===tplSel.value); if(!c) return alert('Select a template.'); const n=prompt('New name:',c.name); if(n) callTplApi({action:'rename',id:c.id,name:n}); });
+    document.getElementById('tplDelBtn')?.addEventListener('click',()=>{ const c=savedTpls.find(t=>t.id===tplSel.value); if(c&&confirm('Delete "'+c.name+'"?')) callTplApi({action:'delete',id:c.id}); });
+    tplSel?.addEventListener('change',()=>{ const c=savedTpls.find(t=>t.id===tplSel.value); if(!c||!Array.isArray(c.data))return; builderForm.querySelectorAll('input[type="checkbox"]').forEach(cb=>cb.checked=false); c.data.forEach(([k,val])=>builderForm.querySelectorAll('[name="'+k+'"]').forEach(el=>{if(el.type==='checkbox'||el.type==='radio'){if(el.value===val)el.checked=true;}else el.value=val;})); syncLhModeUI();syncPbLogoLayoutUI();syncFieldFormatUI();syncDropdowns();syncCardAndStickerLinks();refreshLivePreview(); });
+    refreshLivePreview();
+    });
     }
 
     const resetBtn = document.getElementById('resetWhoFiltersBtn');

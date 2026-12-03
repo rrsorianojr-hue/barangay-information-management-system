@@ -734,13 +734,29 @@ function cellValue(key, r, extraFields, c, ctx = {}) {
   }
 }
 
+router.post('/residents/print/preview-data', express.urlencoded({extended:true,limit:'2mb'}), async (req,res) => {
+  const s = res.locals.settings || {}, as = getUserAllowedSitios(req.user);
+  const { c, labels, cols, rows } = await prepareReportContext(req.body, s, as);
+  const sample = rows.slice(0,40).map((r,i)=>({cells:cols.map(k=>k==='row_no'?String(i+1):String(r[k]??''))}));
+  res.json({ ok:true, count:rows.length, headers:cols.map(k=>labels[k]||k), sample, paper:PAPER_SIZES[c.paper]||PAPER_SIZES.folio });
+});
+router.post('/residents/print/templates', express.json({limit:'1mb'}), async (req,res) => {
+  const raw = await db.one("SELECT value FROM settings WHERE key='resident_print_templates'").catch(()=>null);
+  let list = []; try { list = JSON.parse(raw?.value||'[]'); } catch {}
+  const { action, id, name, data } = req.body || {};
+  if (action==='save') { const it={id:id||String(Date.now()),name:String(name||'Report Template').trim(),data}; const i=list.findIndex(x=>x.id===it.id); if(i>=0)list[i]=it; else list.unshift(it); }
+  else if (action==='rename') { const it=list.find(x=>x.id===id); if(it&&name) it.name=String(name).trim(); }
+  else if (action==='delete') { list=list.filter(x=>x.id!==id); }
+  await db.q("INSERT INTO settings(key,value) VALUES('resident_print_templates',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify(list)]);
+  res.json({ ok:true, templates:list });
+});
 router.get('/residents/print', async (req, res) => {
   const s = res.locals.settings || {};
   const allowedSitios = getUserAllowedSitios(req.user);
-  const [o, globalRaw] = await Promise.all([options(s, allowedSitios), letterhead.getGlobal()]);
+  const [o, globalRaw, officials, tplRow] = await Promise.all([options(s, allowedSitios), letterhead.getGlobal(), db.q('SELECT id,name,position FROM officials WHERE active=true ORDER BY sort_order,id').catch(()=>[]), db.one("SELECT value FROM settings WHERE key='resident_print_templates'").catch(()=>null)]); let savedTemplates=[]; try{savedTemplates=JSON.parse(tplRow?.value||'[]');}catch{}
   const c = choicesFrom(req.query, o.extraFields, globalRaw, s, allowedSitios);
   const one = c.id ? await db.one('SELECT id, first_name, middle_name, last_name, suffix FROM residents WHERE id=$1', [c.id]) : null;
-  res.render('residents/print-builder', { title: 'Print residents', ...o, c, one, allowedSitios });
+  res.render('residents/print-builder', { title: 'Print residents', ...o, c, one, allowedSitios, officials, savedTemplates });
 });
 
 async function prepareReportContext(q, s, allowedSitios = null) {
