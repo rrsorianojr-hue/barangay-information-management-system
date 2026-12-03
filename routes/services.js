@@ -436,7 +436,7 @@ router.get('/documents', async (req, res) => {
     rows,
     permitRows,
     allowedTabs,
-    pagination: { page, size: perPage, summary: await docSummary(today, canViewDocuments, canViewPermits), filters: { vstatus, tpl: tplFilter, issuer: issuerFilter, sitio: sitioFilter, from: dateFrom, to: dateTo, or: orFilter, sort: req.query.sort||"", dir: req.query.dir||"desc" }, total: (tab === 'permits' ? permitRows : rows)[0]?.matching_total ?? 0 },
+    summary: await docSummary(today, canViewDocuments, canViewPermits), filters: { vstatus, tpl: tplFilter, issuer: issuerFilter, sitio: sitioFilter, from: dateFrom, to: dateTo, or: orFilter, sort: req.query.sort||"", dir: req.query.dir||"desc" }, pagination: { page, size: perPage, total: (tab === 'permits' ? permitRows : rows)[0]?.matching_total ?? 0 },
     search,
     pstatus,
     permitStatuses: PERMIT_STATUSES,
