@@ -1,0 +1,42 @@
+<%- include('partials/head') %>
+<div class="page-head">
+  <div><h1 class="mb-0">Demographics &amp; Population Management</h1><span class="text-muted small">Centralized population profiling, sectoral classifications, and comparative analysis.</span></div>
+  <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Report</button><a href="/residents" class="btn btn-sm btn-primary"><i class="fa-solid fa-users me-1"></i>Resident Registry</a></div>
+</div>
+<div class="row g-2 mb-3">
+  <% [['Total Population', counts.total, 'primary'], ['Male', counts.male, 'info'], ['Female', counts.female, 'danger'], ['Households', counts.households, 'dark'], ['Families', counts.families, 'secondary'], ['Voters', counts.voters, 'success'], ['Seniors (60+)', counts.seniors, 'warning'], ['PWD / 4Ps', `${counts.pwd} / ${counts.fourps}`, 'primary']].forEach(([lbl, val, tone]) => { %>
+    <div class="col-6 col-md-3"><div class="card p-2 border-start border-4 border-<%= tone %>"><div class="small text-muted"><%= lbl %></div><div class="h5 mb-0 fw-bold"><%= typeof val === 'number' ? val.toLocaleString() : val %></div></div></div>
+  <% }) %>
+</div>
+<%- include('partials/demographic-explorer', { prefix: 'demo' }) %>
+<div class="card shadow-sm mb-3">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span class="fw-semibold"><i class="fa-solid fa-filter me-2 text-primary"></i>Advanced Query Builder &amp; Grouping</span>
+    <div class="d-flex align-items-center gap-2">
+      <select id="qbLogic" class="form-select form-select-sm" style="width:auto"><option value="AND">ALL (AND)</option><option value="OR">ANY (OR)</option></select>
+      <select id="qbGroup" class="form-select form-select-sm" style="width:auto"><option value="sitio">Group: Sitio</option><option value="sex">Group: Sex</option><option value="civil_status">Group: Civil Status</option><option value="education">Group: Education</option><option value="occupation">Group: Occupation</option></select>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="qbAddRule">+ Rule</button>
+      <button type="button" class="btn btn-sm btn-primary" id="qbRun">Run</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div id="qbRules" class="d-flex flex-column gap-2 mb-3"></div>
+    <div class="fw-semibold small mb-2" id="qbSummary">Click "Run" to generate custom demographic statistics.</div>
+    <div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>Group</th><th class="text-end">Male</th><th class="text-end">Female</th><th class="text-end">Total</th></tr></thead><tbody id="qbBody"></tbody></table></div>
+  </div>
+</div>
+<script>
+(function(){
+  const fields=[['sex','Sex'],['age','Age'],['civil_status','Civil Status'],['education','Education'],['occupation','Occupation'],['purok','Sitio/Purok']<% (customFields||[]).forEach(cf=>{ %>,['cf:<%= cf.key %>','<%= cf.label %>']<% }) %>];
+  const box=document.getElementById('qbRules');
+  const add=()=>{const r=document.createElement('div');r.className='row g-2 qb-row';r.innerHTML=`<div class="col-md-4"><select class="form-select form-select-sm qb-f">${fields.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div class="col-md-3"><select class="form-select form-select-sm qb-o"><option value="eq">=</option><option value="neq">!=</option><option value="contains">Contains</option><option value="gt">&gt;</option><option value="lt">&lt;</option></select></div><div class="col-md-4"><input class="form-control form-control-sm qb-v" placeholder="Value"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100" onclick="this.closest('.qb-row').remove()">&times;</button></div>`;box.appendChild(r);};
+  add(); document.getElementById('qbAddRule').onclick=add;
+  document.getElementById('qbRun').onclick=async()=>{
+    const rules=[...document.querySelectorAll('.qb-row')].map(r=>({field:r.querySelector('.qb-f').value,op:r.querySelector('.qb-o').value,value:r.querySelector('.qb-v').value.trim()}));
+    const d=await fetch('/demographics/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({logic:document.getElementById('qbLogic').value,groupBy:document.getElementById('qbGroup').value,rules})}).then(r=>r.json());
+    document.getElementById('qbSummary').textContent=`Matching Residents: ${d.total.toLocaleString()}`;
+    document.getElementById('qbBody').innerHTML=d.groups.map(g=>`<tr><td>${g.label}</td><td class="text-end">${g.male}</td><td class="text-end">${g.female}</td><td class="text-end fw-bold">${g.total}</td></tr>`).join('')||'<tr><td colspan="4" class="text-center text-muted">No matches</td></tr>';
+  };
+})();
+</script>
+<%- include('partials/foot') %>

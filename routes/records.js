@@ -107,7 +107,17 @@ router.get('/dashboard', async (req, res) => {
   const execCharts = { sitioSex: sitSex, monthlyRev: monRev.map(r=>({label:r.label,docs:Number(r.docs||0),permits:Number(r.permits||0)})), incidentCats: incCat };
   const upcomingBirthdays = await db.q("WITH b AS (SELECT r.id, r.first_name, r.last_name, r.phone, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, CASE WHEN r.birthdate ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN r.birthdate::date ELSE NULL END AS bd FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id WHERE r.status='active') SELECT id, first_name, last_name, phone, sitio_name, (EXTRACT(YEAR FROM AGE((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + INTERVAL '30 days', bd)))::int AS turning_age, to_char(bd,'Mon DD') AS bday_label FROM b WHERE bd IS NOT NULL AND ((EXTRACT(MONTH FROM bd)*100 + EXTRACT(DAY FROM bd)) BETWEEN (EXTRACT(MONTH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date)*100 + EXTRACT(DAY FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date)) AND (EXTRACT(MONTH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + INTERVAL '30 days')*100 + EXTRACT(DAY FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + INTERVAL '30 days'))) ORDER BY EXTRACT(MONTH FROM bd), EXTRACT(DAY FROM bd) LIMIT 12").catch(()=>[]);
   const sexBreakdown = await require('../lib/stats').sexBreakdown(res.locals.settings || {}); const execData = await require('../lib/dashboard-exec')(res.locals.inboxUnread);
-  res.render('dashboard', { ...execData, kpDeadlines, seniorCandidates, actionQueue, execCharts, title: 'Dashboard', stats, sitios, unnumbered, orgStats, todayBirthdays, upcomingBirthdays, sexBreakdown });
+  const recentActivities = await db.q('SELECT action, entity, details, username, created_at FROM audit_log ORDER BY id DESC LIMIT 10').catch(() => []);
+  const dashPrefs = await db.one('SELECT value FROM settings WHERE key=$1', ['dash_prefs_' + req.user.id]).then(x => JSON.parse(x.value)).catch(() => null);
+  res.render('dashboard', { ...execData, kpDeadlines, seniorCandidates, actionQueue, execCharts, title: 'Dashboard', stats, sitios, unnumbered, orgStats, todayBirthdays, upcomingBirthdays, sexBreakdown, recentActivities, dashPrefs });
+});
+
+
+router.post('/dashboard/prefs', u.requireStaff, async (req, res) => {
+  const k = 'dash_prefs_' + req.user.id;
+  if (req.body.reset) { await db.q('DELETE FROM settings WHERE key=$1', [k]); return res.json({ ok: true }); }
+  await db.q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value', [k, JSON.stringify(req.body.prefs || {})]);
+  res.json({ ok: true });
 });
 
 /* ---------- Sitios ---------- */
