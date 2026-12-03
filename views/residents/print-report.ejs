@@ -488,6 +488,7 @@
   };
 
   document.addEventListener('DOMContentLoaded', function () {
+    const b=document.querySelector('.custom-print-body');document.querySelectorAll('body > .custom-report-head, body > .custom-report-head-center, body > hr').forEach(el=>b&&b.insertBefore(el,b.firstChild));
     // Populate Link watermark URLs if enabled
     document.querySelectorAll('.wm-url-text').forEach(function (el) {
       el.textContent = window.location.origin + window.location.pathname;
