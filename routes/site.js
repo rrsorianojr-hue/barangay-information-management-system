@@ -486,10 +486,10 @@ for (const [path, [title, key]] of Object.entries(POLICY)) {
 
 router.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 80);
-  const rx = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\router.get('/directory','), 'i') : null;
-  const [svcs, posts, offs, projs, docs] = rx ? await Promise.all([
+  const ql = q.toLowerCase();
+  const [svcs, posts, offs, projs, docs] = ql ? await Promise.all([
     content.list('service'), content.list('post'), content.list('official'), content.list('project'), content.list('disclosure')
-  ]).then(a => a.map(l => l.filter(x => rx.test([x.name,x.title,x.summary,x.category,x.position,x.description].join(' '))))) : [[],[],[],[],[]];
+  ]).then(a => a.map(l => l.filter(x => [x.name,x.title,x.summary,x.category,x.position,x.description].join(' ').toLowerCase().includes(ql)))) : [[],[],[],[],[]];
   res.render('site/search', { title: q ? 'Search: ' + q : 'Search', q, svcs, posts, offs, projs, docs });
 });
 
