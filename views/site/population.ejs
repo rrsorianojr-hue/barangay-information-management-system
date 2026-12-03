@@ -38,7 +38,6 @@
     </tbody></table></div><% } else { %><p class="text-muted small mb-0">No sitios yet.</p><% } %>
   </div></div>
 </div>
-<% if (extraSectors.length) { %><div class="row g-3 mb-3"><% extraSectors.forEach(st => { %><div class="col-md-6"><div class="chart-card h-100"><div class="chart-card-head"><h3><%= st.label %></h3></div><table class="table table-sm mb-0"><tbody><% Object.entries(st.counts).forEach(([opt, cnt]) => { %><tr><td class="small"><%= opt %></td><td class="text-end small fw-semibold"><%= Number(cnt || 0).toLocaleString() %></td></tr><% }) %></tbody></table></div></div><% }) %></div><% } %>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
   (function () {
