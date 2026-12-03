@@ -411,7 +411,7 @@ router.get('/citizens-corner', async (req, res) => {
   await ensureFeedbackPublishColumn();
   const [stats, publishedFeedback] = await Promise.all([
     db.one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN ('resolved','closed'))::int AS resolved, count(*) FILTER (WHERE type='Suggestion')::int AS suggestions, round(avg(rating) FILTER (WHERE rating IS NOT NULL), 1) AS avg_rating FROM feedback`),
-    db.q(`SELECT id, tracking_no, type, subject, message, name, anonymous, status, response, created_at FROM feedback WHERE published=true ORDER BY coalesce(updated_at, created_at) DESC, id DESC LIMIT 12`)
+    db.q(`SELECT id, tracking_no, type, subject, location, rating, message, name, anonymous, status, response, created_at FROM feedback WHERE published=true ORDER BY coalesce(updated_at, created_at) DESC, id DESC LIMIT 12`)
   ]);
   res.render('site/citizens-corner', { title: "Citizen's Corner", stats, publishedFeedback });
 });
