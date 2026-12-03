@@ -4,7 +4,7 @@
 <div class="container py-5">
   <div class="info-bar mb-5">
     <div><i class="fa-regular fa-clock"></i><span><b>Office hours</b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></span></div>
-    <div><i class="fa-solid fa-laptop"></i><span><b>Request online</b><a href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register' %>">Register or sign in to the resident portal</a></span></div>
+    <div><i class="fa-solid fa-laptop"></i><span><b>Request online</b><a href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register' %>">Register or sign in to the resident portal</a><br><a class="btn btn-gold btn-sm mt-2 fw-semibold" href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/login' %>"><i class="fa-solid fa-right-to-bracket me-1"></i>Open My Portal</a></span></div>
     <div><i class="fa-solid fa-receipt"></i><span><b>Payment</b>Fees are paid at the barangay hall upon release</span></div>
   </div>
   <div class="row g-2 mb-4"><div class="col-md-8"><input id="svcSearch" class="form-control" placeholder="Search services, certificates, permits..."></div><div class="col-md-4 text-md-end"><button onclick="window.print()" class="btn btn-outline-primary"><i class="fa-solid fa-print me-1"></i>Print Citizen's Charter</button></div></div>
@@ -29,7 +29,7 @@
     </section>
   <% }) %>
   <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
-<section class="mt-5" id="barangay-id"><div class="row g-4"><div class="col-md-6 d-flex"><div class="vm-card w-100 h-100"><h3><i class="fa-solid fa-file-lines me-2"></i>Document &amp; Permit Requests</h3><p class="small">Requests for clearances, certificates, and permits are tracked in the resident portal.</p><a class="btn btn-gold btn-sm w-100 fw-semibold" href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/login' %>"><i class="fa-solid fa-right-to-bracket me-1"></i>Open My Portal</a><p class="small text-muted mt-2 mb-0">No account yet? <a href="/register">Register as a resident</a>.</p></div></div><div class="col-md-6 d-flex"><div class="vm-card w-100 h-100"><h3>Community Assistance &amp; Referrals</h3><p>Referrals for Senior Citizen, PWD, Solo Parent, 4Ps, Health, and Livelihood programs.</p></div></div></div></section>
+
 </div>
 <script>document.getElementById('svcSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.service-card').forEach(c=>{c.parentElement.style.display=c.textContent.toLowerCase().includes(q)?'':'none';});});</script>
 <%- include('_foot') %>
