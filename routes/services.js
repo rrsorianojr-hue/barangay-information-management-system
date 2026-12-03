@@ -360,6 +360,14 @@ function applyPermitExpiry(permit, today = u.today()) {
   }
 }
 
+async function docSummary(today, canDocs, canPermits) {
+  if (!canDocs && !canPermits) return { total: 0, valid: 0, expired: 0, revoked: 0, month: 0 };
+  const mStart = today.slice(0, 7) + '-01';
+  const d = canDocs ? await db.one(`SELECT count(*)::int total, count(*) FILTER (WHERE status<>'revoked' AND (valid_until IS NULL OR valid_until >= $1))::int valid, count(*) FILTER (WHERE status<>'revoked' AND valid_until IS NOT NULL AND valid_until < $1)::int expired, count(*) FILTER (WHERE status='revoked')::int revoked, count(*) FILTER (WHERE issued_at::date >= $2::date)::int month FROM documents`, [today, mStart]) : { total:0, valid:0, expired:0, revoked:0, month:0 };
+  const p = canPermits ? await db.one(`SELECT count(*)::int total, count(*) FILTER (WHERE status='approved' AND (valid_until IS NULL OR valid_until >= $1))::int valid, count(*) FILTER (WHERE status='expired' OR (status='approved' AND valid_until < $1))::int expired, count(*) FILTER (WHERE status='revoked')::int revoked, count(*) FILTER (WHERE created_at::date >= $2::date)::int month FROM permits`, [today, mStart]) : { total:0, valid:0, expired:0, revoked:0, month:0 };
+  return { total: d.total + p.total, valid: d.valid + p.valid, expired: d.expired + p.expired, revoked: d.revoked + p.revoked, month: d.month + p.month };
+}
+
 router.get('/documents', async (req, res) => {
   const canViewDocuments = u.canViewModule(req.user, 'documents');
   const canViewPermits = u.canViewModule(req.user, 'permits');
@@ -370,8 +378,19 @@ router.get('/documents', async (req, res) => {
   }
   const search = String(req.query.q || '').trim().slice(0, 200);
   const page = listPage(req.query.page);
-  const offset = (page - 1) * LIST_PAGE_SIZE;
+  const perPage = [25, 50, 100].includes(Number(req.query.size)) ? Number(req.query.size) : 50;
+  const offset = (page - 1) * perPage;
   const pstatus = PERMIT_STATUSES.includes(req.query.pstatus) ? req.query.pstatus : '';
+  const vstatus = ['valid', 'expired', 'revoked', 'month'].includes(req.query.vstatus) ? req.query.vstatus : '';
+  const tplFilter = String(req.query.tpl || '').trim().slice(0, 100);
+  const issuerFilter = u.toInt(req.query.issuer) || 0;
+  const sitioFilter = u.toInt(req.query.sitio) || 0;
+  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : '';
+  const dateTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : '';
+  const orFilter = ['paid', 'unpaid'].includes(req.query.or) ? req.query.or : '';
+  const sortMap = { control: 'd.control_no', doc: 'd.template_name', resident: 'r.last_name', issued: 'd.issued_at', valid: 'd.valid_until' };
+  const sortCol = sortMap[req.query.sort] || 'd.id';
+  const sortDir = req.query.dir === 'asc' ? 'ASC' : 'DESC';
   const today = u.today();
   const [certsCountRow, permitsCountRow, idsCountRow, othersCountRow] = await Promise.all([
     canViewDocuments && db.one("SELECT count(*)::int n FROM documents WHERE coalesce(doc_kind, 'certificate') = 'certificate'"),
@@ -395,12 +414,19 @@ router.get('/documents', async (req, res) => {
     const kindMap = { certs: 'certificate', ids: 'barangay_id', others: 'other' };
     const targetKind = kindMap[tab] || 'certificate';
     rows = await db.q(
-      `SELECT d.*, r.first_name, r.middle_name, r.last_name, r.suffix, us.username AS issuer, count(*) OVER ()::int AS matching_total
-       FROM documents d LEFT JOIN residents r ON r.id=d.resident_id LEFT JOIN users us ON us.id=d.issued_by
+      `SELECT d.*, r.first_name, r.middle_name, r.last_name, r.suffix, st.name AS sitio_name, us.username AS issuer, count(*) OVER ()::int AS matching_total
+       FROM documents d LEFT JOIN residents r ON r.id=d.resident_id LEFT JOIN sitios st ON st.id=r.sitio_id LEFT JOIN users us ON us.id=d.issued_by
        WHERE coalesce(d.doc_kind, 'certificate') = $1
-         AND ($2='' OR (coalesce(r.first_name,'')||' '||coalesce(r.last_name,'')) ILIKE '%'||$2||'%' OR coalesce(d.control_no,'') ILIKE '%'||$2||'%' OR coalesce(d.template_name,'') ILIKE '%'||$2||'%' OR coalesce(d.purpose,'') ILIKE '%'||$2||'%')
-       ORDER BY d.id DESC LIMIT $3 OFFSET $4`,
-      [targetKind, search, LIST_PAGE_SIZE, offset]
+         AND ($2='' OR (coalesce(r.first_name,'')||' '||coalesce(r.last_name,'')) ILIKE '%'||$2||'%' OR coalesce(d.control_no,'') ILIKE '%'||$2||'%' OR coalesce(d.template_name,'') ILIKE '%'||$2||'%' OR coalesce(d.purpose,'') ILIKE '%'||$2||'%' OR coalesce(d.or_no,'') ILIKE '%'||$2||'%')
+         AND ($5='' OR d.template_name=$5)
+         AND ($6=0 OR d.issued_by=$6)
+         AND ($7=0 OR r.sitio_id=$7)
+         AND ($8='' OR d.issued_at::date >= $8::date)
+         AND ($9='' OR d.issued_at::date <= $9::date)
+         AND ($10='' OR ($10='paid' AND coalesce(d.or_no,'')<>'') OR ($10='unpaid' AND coalesce(d.or_no,'')=''))
+         AND ($11='' OR ($11='revoked' AND d.status='revoked') OR ($11='expired' AND d.status<>'revoked' AND d.valid_until IS NOT NULL AND d.valid_until < $12) OR ($11='valid' AND d.status<>'revoked' AND (d.valid_until IS NULL OR d.valid_until >= $12)) OR ($11='month' AND d.issued_at::date >= ($13)::date))
+       ORDER BY ${sortCol} ${sortDir}, d.id DESC LIMIT $3 OFFSET $4`,
+      [targetKind, search, perPage, offset, tplFilter, issuerFilter, sitioFilter, dateFrom, dateTo, orFilter, vstatus, today, today.slice(0, 7) + '-01']
     );
   }
 
@@ -410,7 +436,7 @@ router.get('/documents', async (req, res) => {
     rows,
     permitRows,
     allowedTabs,
-    pagination: { page, size: LIST_PAGE_SIZE, total: (tab === 'permits' ? permitRows : rows)[0]?.matching_total ?? 0 },
+    pagination: { page, size: perPage, summary: await docSummary(today, canViewDocuments, canViewPermits), filters: { vstatus, tpl: tplFilter, issuer: issuerFilter, sitio: sitioFilter, from: dateFrom, to: dateTo, or: orFilter, sort: req.query.sort||"", dir: req.query.dir||"desc" }, total: (tab === 'permits' ? permitRows : rows)[0]?.matching_total ?? 0 },
     search,
     pstatus,
     permitStatuses: PERMIT_STATUSES,
@@ -420,12 +446,13 @@ router.get('/documents', async (req, res) => {
       ids: idsCountRow?.n ?? 0,
       others: othersCountRow?.n ?? 0,
     },
-    today,
+    today, filterOpts: { templates: await db.q("SELECT DISTINCT template_name FROM documents WHERE template_name IS NOT NULL ORDER BY 1"), issuers: await db.q("SELECT DISTINCT us.id, us.username FROM documents d JOIN users us ON us.id=d.issued_by ORDER BY 2"), sitios: await db.q("SELECT id, name FROM sitios ORDER BY 2") }, 
     STAGES: require('../lib/stages').STAGES,
     STAGE_LABEL: require('../lib/stages').LABEL,
   });
 });
 
+router.get('/documents/:id/details',async(req,res)=>{if(!u.canViewModule(req.user,'documents'))return res.sendStatus(403);const d=await db.one('SELECT d.*,r.first_name,r.middle_name,r.last_name,r.suffix,st.name AS sitio_name,us.username AS issuer FROM documents d LEFT JOIN residents r ON r.id=d.resident_id LEFT JOIN sitios st ON st.id=r.sitio_id LEFT JOIN users us ON us.id=d.issued_by WHERE d.id=$1',[u.toInt(req.params.id)]);if(!d)return res.sendStatus(404);const logs=await db.q("SELECT username,action,detail,created_at FROM audit_log WHERE (entity='document' AND entity_id=$1) OR detail ILIKE '%'||$2||'%' ORDER BY id DESC LIMIT 15",[d.id,d.control_no||"___"]);res.json({ok:true,doc:{...d,resident_name:d.resident_id?u.fullName(d):"—"},logs});});
 router.get('/documents/new', requireDocumentEdit, async (req, res) => {
   res.render('documents/new', {
     title: 'Issue document',
