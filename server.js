@@ -206,6 +206,7 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   app.use(u.requireStaff, require('./routes/bdrrmc'));
   app.use(u.requireStaff, require('./routes/offline-sync'));
   app.use(u.requireStaff, require('./routes/records'));
+  app.use(u.requireStaff, require('./routes/demographics'));
   app.use(u.requireStaff, require('./routes/services'));
   app.use(u.requireStaff, require('./routes/health'));
   app.use(u.requireStaff, require('./routes/inventory'));
