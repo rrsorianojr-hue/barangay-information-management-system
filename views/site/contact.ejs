@@ -30,7 +30,7 @@
       <h2 class="gov-title">Location map</h2>
       <% if (settings.map_embed) { %><iframe class="map-frame tall" src="<%= settings.map_embed %>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Location of the barangay hall"></iframe>
       <% } else { %><div class="map-placeholder"><i class="fa-solid fa-map-location-dot"></i><p>The map will be added soon.</p></div><% } %>
-      <div class="mt-2 d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent((settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province)) %>" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right me-1"></i>Open in Google Maps</a><a class="btn btn-sm btn-outline-secondary" href="/directory"><i class="fa-solid fa-building-columns me-1"></i>Government Agency Directory</a></div>
+      <div class="mt-2 d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent((settings.address || 'Barangay ' + settings.barangay + ', ' + settings.municipality + ', ' + settings.province)) %>" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right me-1"></i>Open in Google Maps</a><a class="btn btn-sm btn-outline-secondary" href="/directory"><i class="fa-solid fa-building-columns me-1"></i>Government Offices &amp; Links</a></div>
       <div class="side-card mt-4">
         <h3>Have a concern, complaint, or suggestion?</h3>
         <p class="small mb-2">Send it online and get a tracking number.</p>

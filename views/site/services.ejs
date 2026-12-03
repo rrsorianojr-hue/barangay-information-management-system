@@ -29,7 +29,7 @@
     </section>
   <% }) %>
   <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
-</div>
 <section class="mt-5 pt-4 border-top" id="barangay-id"><h2 class="gov-title">Barangay ID &amp; Community Assistance</h2><div class="row g-4"><div class="col-md-6"><div class="vm-card"><h3>Barangay ID Guide</h3><p>Valid proof of residency with QR verification. Bring 1 valid ID or proof of billing to the Barangay Hall.</p></div></div><div class="col-md-6"><div class="vm-card"><h3>Community Assistance &amp; Referrals</h3><p>Referrals for Senior Citizen, PWD, Solo Parent, 4Ps, Health, and Livelihood programs.</p></div></div></div></section>
+</div>
 <script>document.getElementById('svcSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.service-card').forEach(c=>{c.parentElement.style.display=c.textContent.toLowerCase().includes(q)?'':'none';});});</script>
 <%- include('_foot') %>
