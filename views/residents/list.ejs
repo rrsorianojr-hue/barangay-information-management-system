@@ -22,14 +22,12 @@
 <%- include('../partials/residents-hh-tabs') %>
 <% if (tab === 'residents') { %>
 <!-- Status & Duplicate Tabs -->
-<ul class="nav nav-tabs mb-3">
+<ul class="nav nav-tabs mb-2">
   <% statuses.forEach(s => { %>
     <li class="nav-item">
       <a class="nav-link <%= status === s && !dupOnly && !locals.incompleteOnly && !locals.attentionOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
         <%= statusLabel[s] %>
-        <% if (s === 'pending' && pendingCount > 0) { %>
-          <span class="badge text-bg-danger ms-1"><%= pendingCount %></span>
-        <% } %>
+        <span class="badge <%= status===s && !inAttention ? 'text-bg-primary' : 'text-bg-light text-dark border' %> ms-1"><%= Number((locals.statusCounts&&statusCounts[s])||0).toLocaleString('en-PH') %></span>
       </a>
     </li>
   <% }) %>
@@ -60,7 +58,7 @@
 <% } %>
 
 <!-- Search & Sitio Filter (with Cross-Sitio Search for Staff) -->
-<form class="row g-2 mb-3 align-items-center" method="get" action="/residents">
+<form class="row g-2 mb-2 align-items-center" method="get" action="/residents">
   <input type="hidden" name="status" value="<%= status %>">
   <% if (dupOnly) { %><input type="hidden" name="dupes" value="1"><% } %>
   <% if (locals.incompleteOnly) { %><input type="hidden" name="incomplete" value="1"><% } %>
@@ -85,19 +83,19 @@
     </div>
   <% } %>
   <div class="col-auto"><select class="form-select" name="sex"><option value="">All Sex</option><option value="Male" <%= locals.fSex==='Male'?'selected':'' %>>Male</option><option value="Female" <%= locals.fSex==='Female'?'selected':'' %>>Female</option></select></div><div class="col-auto"><select class="form-select" name="sector"><option value="">All Sectors</option><option value="voter" <%= locals.fSector==='voter'?'selected':'' %>>Voters</option><option value="senior" <%= locals.fSector==='senior'?'selected':'' %>>Seniors</option><option value="pwd" <%= locals.fSector==='pwd'?'selected':'' %>>PWD</option><option value="4ps" <%= locals.fSector==='4ps'?'selected':'' %>>4Ps</option></select></div><div class="col-auto"><select class="form-select" name="per_page" onchange="this.form.submit()"><% [15,25,50,100].forEach(n=>{ %><option value="<%= n %>" <%= (locals.perPage||25)===n?'selected':'' %>><%= n %>/pg</option><% }) %></select></div><div class="col-auto d-flex gap-2">
-    <button class="btn btn-outline-primary">Search</button>
+    <button class="btn btn-outline-primary">Search</button><button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('advFilterBox').classList.toggle('d-none')"><i class="fa-solid fa-sliders me-1"></i>Advanced Filters</button><div class="btn-group"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-table-columns me-1"></i>Columns</button><div class="dropdown-menu dropdown-menu-end p-2 small" style="min-width:175px" onclick="event.stopPropagation()"><% [['sex','Sex'],['sitio','Sitio'],['hh','Household #'],['status','Status']].forEach(([k,l])=>{ %><label class="form-check mb-1"><input class="form-check-input col-tog" type="checkbox" value="<%= k %>" onchange="syncCols()"> <%= l %></label><% }) %></div></div>
     <% if (search || sitio || dupOnly || crossSearch) { %>
       <a class="btn btn-outline-secondary" href="/residents?status=<%= status %>">Reset</a>
     <% } %>
   </div>
-</form>
+<div id="advFilterBox" class="col-12 <%= (locals.fCivil||locals.fOcc||locals.fMinAge||locals.fMaxAge||locals.fCfVal)?'':'d-none' %>"><div class="card card-body py-2 bg-light border"><div class="row g-2 align-items-center"><div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="min_age" value="<%= locals.fMinAge||'' %>" placeholder="Min age"></div><div class="col-6 col-md-2"><input type="number" class="form-control form-control-sm" name="max_age" value="<%= locals.fMaxAge||'' %>" placeholder="Max age"></div><div class="col-6 col-md-2"><select class="form-select form-select-sm" name="civil"><option value="">Any Civil Status</option><% ['Single','Married','Widowed','Separated'].forEach(c=>{ %><option value="<%= c %>" <%= locals.fCivil===c?'selected':'' %>><%= c %></option><% }) %></select></div><div class="col-6 col-md-3"><input class="form-control form-control-sm" name="occ" value="<%= locals.fOcc||'' %>" placeholder="Occupation / employment"></div><div class="col-12 col-md-3"><input class="form-control form-control-sm" name="cf_val" value="<%= locals.fCfVal||'' %>" placeholder="Custom field value..."></div></div></div></div></form>
 
 <!-- Bulk Operations & Tagging + Split-Pane Layout -->
 <form method="post" action="/residents/bulk" id="bulkForm">
   <input type="hidden" name="back" value="/residents?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>&page=<%= page %>">
 
   <% if (canEditModule('residents')) { %>
-    <div class="card p-2 px-3 mb-3 bg-light border">
+    <div class="card py-1 px-3 mb-2 bg-light border">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="small fw-semibold text-muted"><i class="fa-solid fa-tags me-1"></i>Bulk action:</span>
@@ -239,14 +237,14 @@
     <!-- Left Pane: Simplified Resident List (Name & Age only, click row for right preview panel) -->
     <div class="col-lg-5" id="dirListCol">
       <div class="card table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-sm table-hover align-middle mb-0">
           <thead class="table-light">
             <tr>
               <th style="width:36px;">
                 <input class="form-check-input" type="checkbox" onclick="document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked)">
               </th>
               <th>Name</th>
-              <th class="text-end" style="width:75px;">Age</th>
+              <th class="text-end" style="width:65px;">Age</th><th class="dcol dcol-sex d-none">Sex</th><th class="dcol dcol-sitio d-none">Sitio</th><th class="dcol dcol-hh d-none">HH #</th><th class="dcol dcol-status d-none">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -271,8 +269,7 @@
                   <% } %>
                 </td>
                 <td class="text-end fw-medium text-muted">
-                  <%= r.ageDisplay %>
-                </td>
+                  <%= r.ageDisplay %></td><td class="dcol dcol-sex d-none small"><%= r.sex||"—" %></td><td class="dcol dcol-sitio d-none small"><%= r.sitio||"—" %></td><td class="dcol dcol-hh d-none small"><%= r.household_no||"—" %></td><td class="dcol dcol-status d-none small"><span class="badge text-bg-light border text-dark"><%= r.status %></span></td>
               </tr>
             <% }) %>
             <% if (!rows.length) { %><tr><td colspan="3" class="text-center text-muted py-4">No residents found.</td></tr><% } %>
@@ -403,7 +400,8 @@
     return confirm('Apply this action to ' + ticked.length + ' selected resident(s)?');
   };
 
-  window.toggleDirMode=function(m){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol');if(!l||!p)return;if(m==='full'){l.className='col-12';p.style.display='none';}else if(m==='expand'){l.className='col-lg-3';p.style.display='';p.className='col-lg-9';}else{l.className='col-lg-5';p.style.display='';p.className='col-lg-7';}};
+  window.syncCols=function(){document.querySelectorAll('.col-tog').forEach(c=>{document.querySelectorAll('.dcol-'+c.value).forEach(el=>el.classList.toggle('d-none',!c.checked));});};
+  window.toggleDirMode=function(m){const l=document.getElementById('dirListCol'),p=document.getElementById('dirPreviewCol');if(!l||!p)return;if(m==='full'){l.className='col-12';p.style.display='none';document.querySelectorAll('.col-tog').forEach(c=>c.checked=true);syncCols();}else if(m==='split'){document.querySelectorAll('.col-tog').forEach(c=>c.checked=false);syncCols();}else if(m==='expand'){l.className='col-lg-3';p.style.display='';p.className='col-lg-9';}else{l.className='col-lg-5';p.style.display='';p.className='col-lg-7';}};
   window.openResidentPreview = function (tr) { document.getElementById("dirPreviewCol").style.display="";
     document.querySelectorAll('.resident-preview-row').forEach(row => row.classList.remove('table-active'));
     tr.classList.add('table-active');
@@ -510,7 +508,7 @@
 
     pane.innerHTML = `
       <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold text-navy">Resident Details</span><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('expand')" title="Expand"><i class="fa-solid fa-expand"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('split')" title="Split"><i class="fa-solid fa-table-columns"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('full')" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
+        <span class="fw-bold text-navy">Resident Details</span><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('expand')" title="Expand preview panel" data-bs-toggle="tooltip"><i class="fa-solid fa-expand"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('split')" title="Split view (list + preview)" data-bs-toggle="tooltip"><i class="fa-solid fa-table-columns"></i></button><button type="button" class="btn btn-outline-secondary" onclick="toggleDirMode('full')" title="Close preview (full-width directory)" data-bs-toggle="tooltip"><i class="fa-solid fa-xmark"></i></button></div>
         <a href="/residents/${esc(r.id)}" class="btn btn-sm btn-primary">Open Full Profile <i class="fa-solid fa-arrow-right ms-1"></i></a>
       </div>
       <div class="card-body">
@@ -523,12 +521,12 @@
           ${tags.length ? `<div class="d-flex flex-wrap gap-1 mt-2">${tags.join('')}</div>` : ''}
         </div>
 
-        <div class="row g-2 small">
+        <div class="small fw-bold text-uppercase text-muted mb-1">Identity &amp; Civil Profile</div><div class="row g-2 small mb-2">
           <div class="col-6"><span class="text-muted">Birthdate:</span> <b>${esc(r.birthdate || '—')}</b></div>
           <div class="col-6"><span class="text-muted">Sex / Civil:</span> <b>${esc(r.sex || '—')} · ${esc(r.civil_status || '—')}</b></div>
           <div class="col-6"><span class="text-muted">Occupation:</span> <b>${esc(r.occupation || '—')}</b></div>
           <div class="col-6"><span class="text-muted">Phone:</span> <b>${esc(r.phone || '—')}</b></div>
-          <div class="col-12"><span class="text-muted">Sitio:</span> <b>${r.sitio_no ? '[' + esc(r.sitio_no) + '] ' : ''}${esc(r.sitio || '—')}</b></div>
+          </div><div class="small fw-bold text-uppercase text-muted border-top pt-2 mb-1">Address &amp; Household</div><div class="row g-2 small"><div class="col-12"><span class="text-muted">Sitio:</span> <b>${r.sitio_no ? '[' + esc(r.sitio_no) + '] ' : ''}${esc(r.sitio || '—')}</b></div>
           <div class="col-12"><span class="text-muted">Landmark / Address:</span> <b>${esc(r.address || '—')}</b></div>
           <div class="col-6"><span class="text-muted">Permanent HH No.:</span> <b>${hhDisplay}</b></div>
           <div class="col-6"><span class="text-muted">Household Role:</span> <b>${roleDisplay}</b></div>

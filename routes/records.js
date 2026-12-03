@@ -580,6 +580,10 @@ router.get('/residents', async (req, res) => {
   const fSector = String(req.query.sector || '').trim();
   const fCfKey = String(req.query.cf_key || '').trim();
   const fCfVal = String(req.query.cf_val || '').trim();
+  const fCivil = String(req.query.civil || '').trim();
+  const fOcc = String(req.query.occ || '').trim();
+  const fMinAge = u.toInt(req.query.min_age) || 0;
+  const fMaxAge = u.toInt(req.query.max_age) || 0;
   const orderSql = sortKey === 'age' ? `r.birthdate ${sortDir === 'ASC' ? 'DESC' : 'ASC'} NULLS LAST` : sortKey === 'sitio' ? `s.name ${sortDir} NULLS LAST, r.last_name` : sortKey === 'household' ? `h.household_no ${sortDir} NULLS LAST, r.last_name` : sortKey === 'recent' ? `r.id ${sortDir}` : `lower(r.last_name) ${sortDir}, lower(r.first_name) ${sortDir}`;
 
   const assignedSitios = u.getUserSitioIds(req.user);
@@ -605,6 +609,10 @@ router.get('/residents', async (req, res) => {
 
   const extraCond = [
     fSex ? `AND lower(coalesce(r.sex,''))=lower('${fSex.replace(/'/g,"''")}')` : '',
+    fCivil ? `AND lower(coalesce(r.civil_status,''))=lower('${fCivil.replace(/'/g,"''")}')` : '',
+    fOcc ? `AND coalesce(r.occupation,'') ILIKE '%${fOcc.replace(/'/g,"''")}%'` : '',
+    fMinAge ? `AND r.birthdate IS NOT NULL AND r.birthdate <= '${Number(u.today().slice(0,4))-fMinAge}${u.today().slice(4)}'` : '',
+    fMaxAge ? `AND r.birthdate IS NOT NULL AND r.birthdate >= '${Number(u.today().slice(0,4))-fMaxAge-1}${u.today().slice(4)}'` : '',
     fSector === 'voter' ? 'AND r.voter=true' : fSector === 'pwd' ? 'AND r.is_pwd=true' : fSector === '4ps' ? 'AND r.is_4ps=true' : fSector === 'senior' ? "AND r.birthdate IS NOT NULL AND r.birthdate <= '" + (Number(u.today().slice(0,4))-60) + u.today().slice(4) + "'" : '',
     (fCfKey && fCfVal) ? `AND coalesce(r.extra,'') ILIKE '%${fCfVal.replace(/'/g,"''")}%'` : ''
   ].filter(Boolean).join(' ');
@@ -699,7 +707,9 @@ router.get('/residents', async (req, res) => {
     : await sitioOptions();
 
   const hhMembers = await db.q("SELECT id, household_id, family_id, first_name, middle_name, last_name, suffix, relation_to_head, birthdate, sex, status FROM residents WHERE status <> 'archived' AND household_id IS NOT NULL ORDER BY last_name, first_name").catch(() => []);
-  res.render('residents/list', { perPage, sortKey, sortDir, fSex, fSector, fCfKey, fCfVal, hhMembers,
+  const scRows = await db.q(assignedSitios !== null ? "SELECT status, count(*)::int n FROM residents WHERE sitio_id = ANY($1::int[]) GROUP BY status" : "SELECT status, count(*)::int n FROM residents GROUP BY status", assignedSitios !== null ? [scopeList] : []).catch(() => []);
+  const statusCounts = Object.fromEntries(scRows.map(r => [r.status, r.n]));
+  res.render('residents/list', { statusCounts, fCivil, fOcc, fMinAge, fMaxAge, perPage, sortKey, sortDir, fSex, fSector, fCfKey, fCfVal, hhMembers,
     title: 'Residents & Households', tab: ['heads','families','residents'].includes(req.query.tab) ? req.query.tab : 'residents',
     rows,
     search,
