@@ -1,63 +1,67 @@
 <%- include('partials/head') %>
-<div class="page-head">
-  <h1>Sitios</h1>
-  <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-outline-primary" href="/sitios/all?view=heads"><i class="fa-solid fa-house-user me-1"></i>All household heads</a>
-    <a class="btn btn-outline-primary" href="/sitios/all?view=families"><i class="fa-solid fa-people-roof me-1"></i>All families</a>
-    <a class="btn btn-outline-primary" href="/sitios/all?view=residents"><i class="fa-solid fa-users me-1"></i>All residents</a>
+<div class="page-head mb-2">
+  <div><h1 class="h4 mb-0 fw-bold text-navy">Sitios</h1></div>
+  <div class="d-flex flex-wrap gap-1 align-items-center">
+    <a class="btn btn-sm btn-outline-primary" href="/sitios/all?view=heads"><i class="fa-solid fa-house-user me-1"></i>Heads</a>
+    <a class="btn btn-sm btn-outline-primary" href="/sitios/all?view=families"><i class="fa-solid fa-people-roof me-1"></i>Families</a>
+    <a class="btn btn-sm btn-outline-primary" href="/sitios/all?view=residents"><i class="fa-solid fa-users me-1"></i>Residents</a>
     <% if (user.role === 'admin') { %>
-      <a class="btn btn-outline-secondary" href="/settings#sitio-numbers"><i class="fa-solid fa-hashtag me-1"></i>Permanent numbering</a>
+      <a class="btn btn-sm btn-outline-secondary" href="/settings#sitio-numbers"><i class="fa-solid fa-hashtag me-1"></i>Numbering</a>
+      <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addSitioModal"><i class="fa-solid fa-plus me-1"></i>Add Sitio</button>
     <% } %>
   </div>
 </div>
-<% if (user.role === 'admin') { %>
-  <form class="card p-3 mb-3 row g-2 mx-0 align-items-end" method="post" action="/sitios">
-    <div class="col-md-2"><label class="form-label small mb-0">Sitio no.</label><input class="form-control font-monospace" name="sitio_no" maxlength="30" placeholder="e.g. 01"></div>
-    <div class="col-md-4"><label class="form-label small mb-0">Add a sitio *</label><input class="form-control" name="name" placeholder="Sitio name" required></div>
-    <div class="col-md-4"><label class="form-label small mb-0">Notes</label><input class="form-control" name="notes" placeholder="e.g. sitio leader, landmarks"></div>
-    <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
-    <div class="col-12 form-text mt-0">Only administrators can add, number, rename or delete sitios. Staff choose from this list.</div>
-  </form>
-<% } %>
-<% if (!rows.length) { %><div class="alert alert-info">No sitios yet.<%= user.role === 'admin' ? ' Add your barangay\'s sitios above.' : ' Ask an administrator to add them.' %></div><% } %>
-<div class="row g-3">
-  <% rows.forEach(s => { %>
-    <div class="col-md-6 col-xl-4">
-      <div class="card p-3 h-100 sitio-card">
-        <div class="d-flex justify-content-between align-items-start mb-2">
-          <a href="/sitios/<%= s.id %>">
-            <h2 class="h5 mb-0">
-              <% if (s.sitio_no) { %><span class="badge text-bg-dark font-monospace me-1" title="Permanent Sitio Number"><%= s.sitio_no %></span><% } %>
-              Sitio <%= s.name %>
-            </h2>
-          </a>
-          <% if (canEdit(s.id)) { %><span class="badge text-bg-success">You can edit</span><% } else { %><span class="badge text-bg-light border">View only</span><% } %>
-        </div>
-        <% if (s.notes) { %><p class="small text-muted mb-2"><%= s.notes %></p><% } %>
-        <div class="row text-center g-2 mb-3">
-          <a class="col-4" href="/sitios/<%= s.id %>?view=heads"><div class="mini-stat"><b><%= s.households %></b><span>Households</span></div></a>
-          <a class="col-4" href="/sitios/<%= s.id %>?view=families"><div class="mini-stat"><b><%= s.families %></b><span>Families</span></div></a>
-          <a class="col-4" href="/sitios/<%= s.id %>?view=residents"><div class="mini-stat"><b><%= s.residents %></b><span>Residents</span></div></a>
-        </div>
-        <div class="d-flex flex-wrap gap-2 mt-auto">
-          <% if (canEdit(s.id)) { %><a class="btn btn-sm btn-primary" href="/residents/new?role=new_head&sitio=<%= s.id %>"><i class="fa-solid fa-plus me-1"></i>Household head</a><% } %>
-          <a class="btn btn-sm btn-outline-secondary" target="_blank" href="/households/print?scope=all&sitio=<%= s.id %>"><i class="fa-solid fa-print me-1"></i>Print</a>
-        </div>
-        <% if (user.role === 'admin') { %>
-          <details class="mt-2"><summary class="small text-primary">Edit number, name or notes</summary>
-            <form class="row g-1 mt-1" method="post" action="/sitios/<%= s.id %>">
-              <div class="col-3"><input class="form-control form-control-sm font-monospace" name="sitio_no" value="<%= s.sitio_no || '' %>" maxlength="30" placeholder="No." aria-label="Permanent sitio number"></div>
-              <div class="col-4"><input class="form-control form-control-sm" name="name" value="<%= s.name %>" required aria-label="Sitio name"></div>
-              <div class="col-3"><input class="form-control form-control-sm" name="notes" value="<%= s.notes || '' %>" placeholder="Notes" aria-label="Notes"></div>
-              <div class="col-2"><button class="btn btn-sm btn-outline-primary w-100">Save</button></div>
-            </form>
-            <% if (!s.households && !s.residents) { %>
-              <form class="mt-2" method="post" action="/sitios/<%= s.id %>/delete" data-confirm="Delete Sitio <%= s.name %>?"><button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash me-1"></i>Delete empty sitio</button></form>
-            <% } %>
-          </details>
-        <% } %>
-      </div>
-    </div>
-  <% }) %>
+<% const t = locals.totals || { sitios: rows.length, households: rows.reduce((a,b)=>a+b.households,0), families: rows.reduce((a,b)=>a+b.families,0), residents: rows.reduce((a,b)=>a+b.residents,0) }; %>
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><a href="/sitios" class="card p-2 text-decoration-none border-start border-4 border-primary"><div class="small text-muted">Total Sitios</div><div class="h5 mb-0 fw-bold text-navy"><%= t.sitios.toLocaleString('en-PH') %></div></a></div>
+  <div class="col-6 col-md-3"><a href="/sitios/all?view=heads" class="card p-2 text-decoration-none border-start border-4 border-success"><div class="small text-muted">Total Households</div><div class="h5 mb-0 fw-bold text-navy"><%= t.households.toLocaleString('en-PH') %></div></a></div>
+  <div class="col-6 col-md-3"><a href="/sitios/all?view=families" class="card p-2 text-decoration-none border-start border-4 border-info"><div class="small text-muted">Total Families</div><div class="h5 mb-0 fw-bold text-navy"><%= t.families.toLocaleString('en-PH') %></div></a></div>
+  <div class="col-6 col-md-3"><a href="/sitios/all?view=residents" class="card p-2 text-decoration-none border-start border-4 border-warning"><div class="small text-muted">Active Residents</div><div class="h5 mb-0 fw-bold text-navy"><%= t.residents.toLocaleString('en-PH') %></div></a></div>
 </div>
+<% if (!rows.length) { %><div class="alert alert-info py-2">No sitios yet.</div><% } %>
+<div class="row g-2"><% rows.forEach(s => { %>
+  <div class="col-sm-6 col-lg-4 col-xl-3"><div class="card p-2 h-100 sitio-card shadow-sm">
+    <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
+      <a href="/sitios/<%= s.id %>" class="text-decoration-none text-navy fw-bold d-flex align-items-center gap-1">
+        <% if (s.sitio_no) { %><span class="badge text-bg-dark font-monospace"><%= s.sitio_no %></span><% } %>
+        <span>Sitio <%= s.name %></span>
+      </a>
+      <% if (user.role === 'admin') { %><div class="dropdown">
+        <button class="btn btn-sm btn-link text-secondary p-0 px-1" type="button" data-bs-toggle="dropdown"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+          <li><button type="button" class="dropdown-item edit-sitio-btn" data-id="<%= s.id %>" data-no="<%= s.sitio_no || '' %>" data-name="<%= s.name %>" data-notes="<%= s.notes || '' %>"><i class="fa-solid fa-pen me-2 text-primary"></i>Edit Sitio</button></li>
+          <li><a class="dropdown-item" href="/settings#sitio-numbers"><i class="fa-solid fa-hashtag me-2 text-secondary"></i>Permanent Numbering</a></li>
+          <% if (!s.households && !s.residents) { %><li><form method="post" action="/sitios/<%= s.id %>/delete" data-confirm="Delete Sitio <%= s.name %>?"><button class="dropdown-item text-danger"><i class="fa-solid fa-trash me-2"></i>Delete</button></form></li><% } %>
+        </ul></div><% } %>
+    </div>
+    <% if (s.notes) { %><p class="small text-muted text-truncate mb-2" title="<%= s.notes %>"><%= s.notes %></p><% } %>
+    <div class="row text-center g-1 mb-2 mt-auto">
+      <a class="col-4 text-decoration-none" href="/sitios/<%= s.id %>?view=heads"><div class="mini-stat py-1"><b><%= s.households %></b><span>Households</span></div></a>
+      <a class="col-4 text-decoration-none" href="/sitios/<%= s.id %>?view=families"><div class="mini-stat py-1"><b><%= s.families %></b><span>Families</span></div></a>
+      <a class="col-4 text-decoration-none" href="/sitios/<%= s.id %>?view=residents"><div class="mini-stat py-1"><b><%= s.residents %></b><span>Residents</span></div></a>
+    </div>
+    <div class="d-flex gap-1">
+      <% if (canEdit(s.id)) { %><a class="btn btn-sm btn-primary flex-grow-1 py-1" href="/residents/new?role=new_head&sitio=<%= s.id %>"><i class="fa-solid fa-plus me-1"></i>Household Head</a><% } %>
+      <a class="btn btn-sm btn-outline-secondary py-1 <%= canEdit(s.id) ? '' : 'w-100' %>" target="_blank" href="/households/print?scope=all&sitio=<%= s.id %>"><i class="fa-solid fa-print me-1"></i>Print</a>
+    </div>
+  </div></div><% }) %></div><% if (user.role === 'admin') { %>
+<div class="modal fade" id="addSitioModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="/sitios">
+  <div class="modal-header py-2"><h5 class="modal-title h6 fw-bold">Add Sitio</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body row g-2">
+    <div class="col-4"><label class="form-label small mb-0">Sitio No.</label><input class="form-control form-control-sm font-monospace" name="sitio_no" maxlength="30" placeholder="e.g. 01"></div>
+    <div class="col-8"><label class="form-label small mb-0">Sitio Name *</label><input class="form-control form-control-sm" name="name" required></div>
+    <div class="col-12"><label class="form-label small mb-0">Notes</label><input class="form-control form-control-sm" name="notes"></div>
+  </div>
+  <div class="modal-footer py-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-sm btn-primary">Save</button></div>
+</form></div></div>
+<div class="modal fade" id="editSitioModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="editSitioForm" method="post">
+  <div class="modal-header py-2"><h5 class="modal-title h6 fw-bold">Edit Sitio</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body row g-2">
+    <div class="col-4"><label class="form-label small mb-0">Sitio No.</label><input class="form-control form-control-sm font-monospace" name="sitio_no" id="editSitioNo" maxlength="30"></div>
+    <div class="col-8"><label class="form-label small mb-0">Sitio Name *</label><input class="form-control form-control-sm" name="name" id="editSitioName" required></div>
+    <div class="col-12"><label class="form-label small mb-0">Notes</label><input class="form-control form-control-sm" name="notes" id="editSitioNotes"></div>
+  </div>
+  <div class="modal-footer py-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-sm btn-primary">Update</button></div>
+</form></div></div>
+<script>document.querySelectorAll('.edit-sitio-btn').forEach(b=>b.addEventListener('click',()=>{document.getElementById('editSitioForm').action='/sitios/'+b.dataset.id;document.getElementById('editSitioNo').value=b.dataset.no;document.getElementById('editSitioName').value=b.dataset.name;document.getElementById('editSitioNotes').value=b.dataset.notes;new bootstrap.Modal(document.getElementById('editSitioModal')).show();}));</script><% } %>
 <%- include('partials/foot') %>

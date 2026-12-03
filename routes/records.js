@@ -149,7 +149,8 @@ router.get('/sitios', async (req, res) => {
       (SELECT count(*)::int FROM families f JOIN households h ON h.id=f.household_id WHERE h.sitio_id=s.id) AS families,
       (SELECT count(*)::int FROM residents r WHERE r.sitio_id=s.id AND r.status='active') AS residents
     FROM sitios s ORDER BY ${SITIO_ORDER}`);
-  res.render('sitios', { title: 'Sitios', rows });
+  const totals = await db.one("SELECT (SELECT count(*)::int FROM sitios) AS sitios, (SELECT count(*)::int FROM households) AS households, (SELECT count(*)::int FROM families) AS families, (SELECT count(*)::int FROM residents WHERE status='active') AS residents");
+  res.render('sitios', { title: 'Sitios', rows, totals });
 });
 
 router.get('/sitios/:id/next-hh', async (req, res) => {
