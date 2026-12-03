@@ -23,7 +23,7 @@
 <% if (tab === 'residents') { %>
 <!-- Status & Duplicate Tabs -->
 <ul class="nav nav-tabs mb-2">
-  <% statuses.forEach(s => { %>
+  <% const inAttention = dupOnly || locals.incompleteOnly || locals.attentionOnly; statuses.forEach(s => { %>
     <li class="nav-item">
       <a class="nav-link <%= status === s && !dupOnly && !locals.incompleteOnly && !locals.attentionOnly ? 'active' : '' %>" href="/residents?status=<%= s %><%= sitio ? '&sitio=' + sitio : '' %>">
         <%= statusLabel[s] %>
@@ -31,7 +31,6 @@
       </a>
     </li>
   <% }) %>
-  <% const inAttention = dupOnly || locals.incompleteOnly || locals.attentionOnly; %>
   <li class="nav-item">
     <a class="nav-link <%= inAttention ? 'active' : '' %>" href="/residents?attention=1<%= sitio ? '&sitio=' + sitio : '' %>" title="Possible duplicates and records with missing details">
       <i class="fa-solid fa-circle-exclamation <%= inAttention ? '' : 'text-danger' %> me-1"></i>Needs attention
