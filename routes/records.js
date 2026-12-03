@@ -573,7 +573,7 @@ router.get('/residents', async (req, res) => {
   const crossSearch = req.query.cross === '1' && search.length > 0;
   const sitio = u.toInt(req.query.sitio) || 0;
   const page = Math.max(1, u.toInt(req.query.page) || 1);
-  const perPage = [15, 25, 50, 100].includes(u.toInt(req.query.per_page)) ? u.toInt(req.query.per_page) : perPage;
+  const perPage = [15, 25, 50, 100].includes(u.toInt(req.query.per_page)) ? u.toInt(req.query.per_page) : 25;
   const sortKey = ['name','age','sitio','household','recent'].includes(req.query.sort) ? req.query.sort : 'name';
   const sortDir = req.query.dir === 'desc' ? 'DESC' : 'ASC';
   const fSex = String(req.query.sex || '').trim();
