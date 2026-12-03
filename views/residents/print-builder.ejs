@@ -18,7 +18,7 @@
 <style>.col-order-item{cursor:grab;user-select:none;background:#fff}.col-order-item:hover{background:#f8f9fa}.col-order-item.dragging{opacity:.45}.drag-grip{color:#8c959f;padding-right:6px}.col-order-badge{font-size:.7rem;min-width:22px;text-align:center}.filter-group-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;margin-bottom:10px}.filter-group-title{font-size:.76rem;font-weight:700;text-transform:uppercase;color:#475569;margin-bottom:6px}.multi-check-scroll{max-height:110px;overflow-y:auto;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:6px 8px}.pb-preview-stage{background:#cbd5e1;border-radius:8px;padding:14px;height:calc(100vh - 170px);min-height:520px;overflow:auto}.pb-paper{background:#fff;color:#111;margin:0 auto;box-shadow:0 6px 24px rgba(15,23,42,.18);padding:24px 28px;transform-origin:top center}.pb-paper table{width:100%;border-collapse:collapse}.pb-paper th,.pb-paper td{border:1px solid #94a3b8;padding:4px 6px}.pb-paper th{background:#f1f5f9;font-weight:700}.page-head-more, .btn-more-actions { display: none !important; }
 </style>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-  <div><a class="small text-decoration-none" href="<%= one?'/residents/'+one.id:'/residents' %>">← <%= one?fullName(one):'Residents' %></a><h1 class="h4 mb-0 fw-bold text-navy">Print &amp; Export Residents <span class="badge text-bg-primary ms-1" id="matchCountBadge">...</span></h1></div>
+  <div><a class="small text-decoration-none" href="<%= one?'/residents/'+one.id:'/residents' %>">← <%= one?fullName(one):'Residents' %></a><div class="h4 mb-0 fw-bold text-navy">Print &amp; Export Residents <span class="badge text-bg-primary ms-1" id="matchCountBadge">...</span></div></div>
   <div class="d-flex flex-wrap align-items-center gap-2">
     <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-bookmark me-1"></i>Templates</button><div class="dropdown-menu dropdown-menu-end p-2" style="min-width:230px" onclick="event.stopPropagation()"><select class="form-select form-select-sm mb-2" id="tplSelect"><option value="">Load saved template...</option><% (locals.savedTemplates||[]).forEach(t=>{ %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select><div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-primary flex-grow-1" id="tplSaveBtn">Save</button><button type="button" class="btn btn-sm btn-outline-secondary" id="tplRenameBtn" title="Rename">Rename</button><button type="button" class="btn btn-sm btn-outline-danger" id="tplDelBtn" title="Delete">Delete</button></div></div></div><button type="button" class="btn btn-sm btn-outline-primary d-lg-none" id="pbMobileToggle">Preview</button>
     <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-toolbox me-1"></i>Related Tools</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" id="btnPrintBarangayIds" href="/residents/print/barangay-id<%= initialIdQuery %>" target="_blank">Barangay ID Cards</a></li><li><a class="dropdown-item" id="btnPrintHhStickers" href="/residents/print/household-stickers<%= initialStickerQuery %>" target="_blank">Household Stickers</a></li><li><a class="dropdown-item" href="/residents/form-fill">Upload Form &amp; Auto-Supply Data</a></li></ul></div>
@@ -31,10 +31,10 @@
 
     <div class="col-lg-5" id="pbCfgPane">
   <ul class="nav nav-tabs nav-fill mb-2 small fw-semibold" role="tablist">
-    <li class="nav-item"><button class="nav-link active py-2" data-bs-toggle="tab" data-bs-target="#tabData" type="button">1. Data Selection</button></li>
-    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabFields" type="button">2. Fields &amp; Layout</button></li>
-    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabDesign" type="button">3. Document Design</button></li>
-    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabPrint" type="button">4. Print Settings</button></li>
+    <li class="nav-item"><button class="nav-link active py-2" data-bs-toggle="tab" data-bs-target="#tabData" type="button">1. Data</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabFields" type="button">2. Fields</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabDesign" type="button">3. Design</button></li>
+    <li class="nav-item"><button class="nav-link py-2" data-bs-toggle="tab" data-bs-target="#tabPrint" type="button">4. Print</button></li>
   </ul>
   <div class="tab-content" id="pbTabContent" style="max-height:calc(100vh - 170px);overflow-y:auto;padding-right:4px">
     <div class="tab-pane fade show active" id="tabData">
@@ -285,8 +285,7 @@
           <% } %>
         <% } %>
       </div>
-
-      </div>
+    </div>
     <div class="tab-pane fade" id="tabDesign">
       <!-- STEP 2: AUTO DOCUMENT HEADER -->
       <div class="card p-3 mb-3">
@@ -677,8 +676,6 @@
         </div>
       </div>
     </div>
-
-    </div>
     <div class="tab-pane fade" id="tabFields">
       <div class="card p-3 mb-3">
         <h2 class="h6 text-navy d-flex justify-content-between align-items-center">
@@ -895,7 +892,7 @@
   <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
     <span class="fw-bold small text-navy"><i class="fa-solid fa-eye me-1"></i>Live Preview <span class="text-muted fw-normal" id="pvPaperMeta"></span></span>
     <div class="d-flex gap-2">
-      <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="pvZoomOut">−</button><span class="btn btn-light disabled text-dark" id="pvZoomLbl">85%</span><button type="button" class="btn btn-outline-secondary" id="pvZoomIn">+</button></div>
+      <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="pvZoomOut">−</button><span class="btn btn-light disabled text-dark" id="pvZoomLbl">62%</span><button type="button" class="btn btn-outline-secondary" id="pvZoomIn">+</button></div>
       <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" id="pvPrevPg">‹</button><span class="btn btn-light disabled text-dark" id="pvPageLbl">Page 1</span><button type="button" class="btn btn-outline-secondary" id="pvNextPg">›</button></div>
     </div>
   </div>
@@ -961,6 +958,7 @@
       if (ageUnitEl) ageUnitEl.value = 'years';
       syncDropdowns();
       syncCardAndStickerLinks();
+    }
 
     document.getElementById('fieldSearchInput')?.addEventListener('input', e => {
       const q = e.target.value.toLowerCase().trim();
@@ -972,8 +970,9 @@
       let row = Array.from(document.querySelectorAll('.signatory-row')).find(r => !r.querySelector('input[name="sig_name"]').value.trim());
       if (!row) { document.getElementById('addSignatoryBtn').click(); row = document.querySelector('#signatoriesList .signatory-row:last-child'); }
       if (row) { row.querySelector('input[name="sig_name"]').value = opt.value; row.querySelector('input[name="sig_title"]').value = opt.dataset.pos || ''; }
-      e.target.value = ''; 
-    let pvZoom=0.85, pvPage=1, pvTimer=null, pvCache=null;
+      e.target.value = ''; refreshLivePreview();
+    });
+    let pvZoom=0.62, pvPage=1, pvTimer=null, pvCache=null;
     const sheet = document.getElementById('pvPaperSheet');
     function applyZoom(){ if(sheet) sheet.style.transform='scale('+pvZoom+')'; const z=document.getElementById('pvZoomLbl'); if(z) z.textContent=Math.round(pvZoom*100)+'%'; }
     document.getElementById('pvZoomIn')?.addEventListener('click',()=>{ pvZoom=Math.min(1.4,+(pvZoom+0.1).toFixed(2)); applyZoom(); });
@@ -986,7 +985,7 @@
       if(pvPage>totalPgs) pvPage=totalPgs;
       document.getElementById('pvPageLbl').textContent='Page '+pvPage+' / '+totalPgs;
       const orient=fd.get('orientation')==='landscape'||(fd.get('orientation')==='auto'&&pvCache.headers.length>6)?'landscape':'portrait';
-      sheet.style.width=orient==='landscape'?'900px':'660px'; sheet.style.fontSize=(fd.get('font_size')||10)+'pt';
+      const pDims={letter:[816,1056],legal:[816,1344],folio:[816,1248],a4:[794,1123]}[fd.get('paper')||'folio']||[816,1248]; sheet.style.width=(orient==='landscape'?pDims[1]:pDims[0])+'px'; sheet.style.minHeight=(orient==='landscape'?pDims[0]:pDims[1])+'px'; sheet.style.padding='43px'; sheet.style.fontSize=(fd.get('font_size')||10)+'pt';
       document.getElementById('pvPaperMeta').textContent='('+(pvCache.paper?.label||'Folio')+' · '+orient+')';
       const title=fd.get('title')||'', sub=fd.get('subtitle')||'', pdate=fd.get('print_date')||'', align=fd.get('header_align')||'center', tCase=fd.get('title_case')||'uppercase';
       const slice=pvCache.sample.slice((pvPage-1)*perPg,pvPage*perPg), sN=fd.getAll('sig_name'), sL=fd.getAll('sig_label'), sT=fd.getAll('sig_title');
