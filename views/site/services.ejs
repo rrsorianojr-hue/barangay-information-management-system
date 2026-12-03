@@ -4,7 +4,6 @@
 <div class="container py-5">
   <div class="info-bar mb-5">
     <div><i class="fa-regular fa-clock"></i><span><b>Office hours</b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></span></div>
-    <div><i class="fa-solid fa-laptop"></i><span><b>Request online</b><a href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/register' %>">Register or sign in to the resident portal</a></span></div>
     <div><i class="fa-solid fa-receipt"></i><span><b>Payment</b>Fees are paid at the barangay hall upon release</span></div>
   </div>
   <div class="row g-2 mb-4"><div class="col-md-8"><input id="svcSearch" class="form-control" placeholder="Search services, certificates, permits..."></div><div class="col-md-4 text-md-end"><button onclick="window.print()" class="btn btn-outline-primary"><i class="fa-solid fa-print me-1"></i>Print Citizen's Charter</button></div></div>
