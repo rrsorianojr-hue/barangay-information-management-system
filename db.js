@@ -436,6 +436,21 @@ async function migrate() {
           ON residents (upper(barangay_id_no)) WHERE ${assigned}`);
         return true;
       }],
+      [3, async () => {
+        for (const sql of [
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS form_scope TEXT DEFAULT 'issuance'",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS requirements TEXT",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS processing_time TEXT",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS who_may_apply TEXT",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS steps TEXT",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS public_summary TEXT",
+          "ALTER TABLE templates ADD COLUMN IF NOT EXISTS publish_public BOOLEAN DEFAULT false",
+          "ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS form_scope TEXT DEFAULT 'internal'",
+          "ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS public_summary TEXT",
+          "ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS publish_public BOOLEAN DEFAULT false",
+        ]) await q(sql);
+        return true;
+      }],
     ];
     for (const [version, apply] of migrations) {
       if (await one('SELECT 1 FROM schema_migrations WHERE version=$1', [version])) continue;
