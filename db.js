@@ -128,9 +128,6 @@ async function ensureMigrations() {
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS steps TEXT',
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS public_summary TEXT',
     'ALTER TABLE templates ADD COLUMN IF NOT EXISTS publish_public BOOLEAN DEFAULT false',
-    "ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS form_scope TEXT DEFAULT 'internal'",
-    'ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS public_summary TEXT',
-    'ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS publish_public BOOLEAN DEFAULT false',
     // Inbox: replies from residents by text and email, and the barangay's answers.
     `CREATE TABLE IF NOT EXISTS inbox_messages (
       id SERIAL PRIMARY KEY,
@@ -277,7 +274,10 @@ async function ensureMigrations() {
       created_by INT REFERENCES users(id) ON DELETE SET NULL,
       created_at TIMESTAMPTZ DEFAULT now(),
       updated_at TIMESTAMPTZ DEFAULT now()
-    )`,
+    ),
+    "ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS form_scope TEXT DEFAULT 'internal'",
+    'ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS public_summary TEXT',
+    'ALTER TABLE form_layouts ADD COLUMN IF NOT EXISTS publish_public BOOLEAN DEFAULT false',`,
     "ALTER TABLE requests ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'document'",
     'ALTER TABLE requests ALTER COLUMN template_id DROP NOT NULL',
     'ALTER TABLE requests ADD COLUMN IF NOT EXISTS business_name TEXT',
