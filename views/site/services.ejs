@@ -29,6 +29,37 @@
   <% }) %>
   <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
 
+<% const pubItems = [
+  ...(typeof pubTemplates !== "undefined" ? pubTemplates : []).map(t => ({ kind: "template", id: t.id, name: t.name, category: t.category, summary: t.public_summary, fee: Number(t.fee || 0) > 0 ? "PHP " + Number(t.fee).toFixed(2) : "Free", time: t.processing_time || "—", href: user ? (user.role === "resident" ? "/portal?tab=request&tpl=" + t.id : "/dashboard") : "/login", cta: "Request in Portal" })),
+  ...(typeof pubLayouts !== "undefined" ? pubLayouts : []).map(f => ({ kind: "layout", id: f.id, name: f.name, category: f.category, summary: f.public_summary, fee: "Free", time: "Downloadable", href: "/forms/public/" + f.id + "/print", cta: "View / Print Form" }))
+]; %>
+<% if (pubItems.length) { %>
+  <section class="mb-5" id="downloadable-forms">
+    <h2 class="gov-title">Downloadable Forms &amp; Online Applications</h2>
+    <div class="row g-4">
+      <% pubItems.forEach(item => { %>
+        <div class="col-md-6 col-lg-4">
+          <a class="service-card" href="<%= item.href %>" <%= item.kind === "layout" ? "target="_blank"" : "" %>>
+            <span class="badge bg-light text-dark border mb-2"><%= item.category || "General" %></span>
+            <h3><%= item.name %></h3>
+            <% if (item.summary) { %><p><%= item.summary %></p><% } %>
+            <dl>
+              <div><dt>Fee</dt><dd><%= item.fee %></dd></div>
+              <div><dt>Availability</dt><dd><%= item.time %></dd></div>
+            </dl>
+            <span class="more-link"><%= item.cta %> <i class="fa-solid fa-arrow-right"></i></span>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+<% } %>
+
+<% const pubItems = [
+  ...(typeof pubTemplates !== "undefined" ? pubTemplates : []).map(t => ({ kind: "template", id: t.id, name: t.name, category: t.category, summary: t.public_summary, fee: Number(t.fee || 0) > 0 ? "PHP " + Number(t.fee).toFixed(2) : "Free", time: t.processing_time || "—", href: user ? (user.role === "resident" ? "/portal?tab=request&tpl=" + t.id : "/dashboard") : "/login", cta: "Request in Portal" })),
+  ...(typeof pubLayouts !== "undefined" ? pubLayouts : []).map(f => ({ kind: "layout", id: f.id, name: f.name, category: f.category, summary: f.public_summary, fee: "Free", time: "Downloadable", href: "/forms/public/" + f.id + "/print", cta: "View / Print Form" }))
+]; %>
+<% if (pubItems.length) { %><section class="mb-5" id="downloadable-forms"><h2 class="gov-title">Downloadable Forms &amp; Online Applications</h2><div class="row g-4"><% pubItems.forEach(item => { %><div class="col-md-6 col-lg-4"><a class="service-card" href="<%= item.href %>" <%= item.kind === "layout" ? "target=\"_blank\"" : "" %>><span class="badge bg-light text-dark border mb-2"><%= item.category || "General" %></span><h3><%= item.name %></h3><% if (item.summary) { %><p><%= item.summary %></p><% } %><dl><div><dt>Fee</dt><dd><%= item.fee %></dd></div><div><dt>Availability</dt><dd><%= item.time %></dd></div></dl><span class="more-link"><%= item.cta %> <i class="fa-solid fa-arrow-right"></i></span></a></div><% }) %></div></section><% } %>
 <section class="mt-5" id="document-requests"><div class="vm-card"><h3><i class="fa-solid fa-file-lines me-2"></i>Document &amp; Permit Requests</h3><p class="text-muted">Requests for clearances, certificates, and permits are tracked in the resident portal, where you also get notified when they are ready.</p><a class="btn btn-gold fw-semibold px-4" href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/login' %>"><i class="fa-solid fa-right-to-bracket me-1"></i>Open My Portal</a><p class="small text-muted mt-3 mb-0">No account yet? <a href="/register">Register as a resident</a>.</p></div></section>
 </div>
 <script>document.getElementById('svcSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.service-card').forEach(c=>{c.parentElement.style.display=c.textContent.toLowerCase().includes(q)?'':'none';});});</script>

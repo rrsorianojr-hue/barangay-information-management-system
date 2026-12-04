@@ -34,6 +34,13 @@
           <% c.subs.forEach((s) => { %><option value="<%= c.name %>|<%= s %>" <%= f.category === c.name && f.subcategory === s ? 'selected' : '' %>>&nbsp;&nbsp;› <%= s %></option><% }) %>
         <% }) %>
       </select>
+      <label class="form-label small mb-0">Form Scope</label>
+      <select class="form-select form-select-sm mb-2" id="fScope">
+        <% [["issuance","Official Issuance"],["resident_application","Resident Application"],["public_downloadable","Public Downloadable"],["internal","Internal"]].forEach(([k,l]) => { %><option value="<%= k %>" <%= (f.form_scope || "public_downloadable") === k ? "selected" : "" %>><%= l %></option><% }) %>
+      </select>
+      <label class="form-label small mb-0">Public Summary</label>
+      <input class="form-control form-control-sm mb-2" id="fSum" value="<%= f.public_summary || "" %>" placeholder="Short description for website">
+      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="fPub" <%= f.publish_public ? "checked" : "" %>><label class="form-check-label small" for="fPub">Publish on Website</label></div>
       <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addBtn"><i class="fa-solid fa-plus me-1"></i>Add box (then click on the page)</button>
       <div id="boxPanel" class="border rounded p-2 bg-light" style="display:none">
         <div class="small fw-semibold mb-1">Selected box</div>
@@ -132,7 +139,7 @@
 
   document.getElementById('saveBtn').addEventListener('click', async () => {
     const [category, subcategory] = document.getElementById('fCat').value.split('|');
-    const r = await fetch(location.pathname.replace(/\/edit$/, ''), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ fields, name: document.getElementById('fName').value, category, subcategory }) });
+    const r = await fetch(location.pathname.replace(/\/edit$/, ''), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ fields, name: document.getElementById('fName').value, category, subcategory, form_scope: document.getElementById('fScope').value, public_summary: document.getElementById('fSum').value, publish_public: document.getElementById('fPub').checked ? 1 : 0 }) });
     const out = await r.json().catch(() => ({}));
     document.getElementById('saveMsg').textContent = out.ok ? 'Saved.' : 'Not saved: ' + (out.error || 'error');
   });

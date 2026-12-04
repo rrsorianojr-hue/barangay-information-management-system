@@ -286,8 +286,20 @@ router.get('/services', async (req, res) => {
   const services = await content.list('service');
   const fees = {};
   for (const t of await db.q('SELECT id, fee FROM templates')) fees[t.id] = t.fee;
+  const pubTemplates = await db.q("SELECT id, name, category, fee, form_scope, processing_time, public_summary FROM templates WHERE active AND publish_public ORDER BY category, name");
+  const pubLayouts = await db.q("SELECT id, name, category, form_scope, public_summary, pages FROM form_layouts WHERE active AND publish_public ORDER BY category, name");
   const groups = content.SERVICE_CATEGORIES.map((c) => [c, services.filter((s) => s.category === c)]).filter(([, l]) => l.length);
-  res.render('site/services', { title: 'Barangay Services', groups, fees });
+  res.render('site/services', { title: 'Barangay Services', groups, fees, pubTemplates, pubLayouts });
+});
+
+router.get('/forms/public/:id/print', async (req, res, next) => {
+  const f = await db.one('SELECT * FROM form_layouts WHERE id=$1 AND active AND publish_public', [u.toInt(req.params.id)]);
+  if (!f) return next();
+  try { f.pagesList = JSON.parse(f.pages || '[]'); } catch (e) { f.pagesList = []; }
+  try { f.fieldList = JSON.parse(f.fields || '[]'); } catch (e) { f.fieldList = []; }
+  const settings = await u.getSettings();
+  const values = { barangay: settings.barangay, municipality: settings.municipality, province: settings.province, captain: settings.captain, secretary: settings.secretary, treasurer: settings.treasurer };
+  res.render('forms/layout-print', { title: f.name, f, values, resident: null, residents: [], publicView: true });
 });
 
 router.get('/services/:id', async (req, res, next) => {

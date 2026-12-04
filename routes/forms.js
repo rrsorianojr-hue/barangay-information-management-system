@@ -83,7 +83,7 @@ router.get('/forms-library', async (req, res) => {
   const settings = await u.getSettings();
   const cats = categories(settings);
   const items = [];
-  for (const t of await db.q('SELECT id, name, category, subcategory, fee, active, layout FROM templates ORDER BY name')) {
+  for (const t of await db.q('SELECT id, name, category, subcategory, fee, active, layout, form_scope, publish_public, processing_time FROM templates ORDER BY name')) {
     const original = /"original_layout":true/.test(t.layout || '');
     const isPermit = String(t.category).toLowerCase() === 'permit' || /permit/i.test(t.name || '');
     items.push({
@@ -91,13 +91,13 @@ router.get('/forms-library', async (req, res) => {
       type: original ? 'uploaded' : (isPermit ? 'permit' : 'certificate'),
       ref: 'template:' + t.id, name: t.name, category: templateCategory(t, cats), subcategory: t.subcategory || '',
       open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: isPermit ? `/permits/new?template=${t.id}` : `/documents/new?template=${t.id}`,
-      active: t.active !== false,
+      active: t.active !== false, scope: t.form_scope || "issuance", publish_public: !!t.publish_public, fee: Number(t.fee || 0), processing_time: t.processing_time || "",
     });
   }
   for (const f of await db.q('SELECT id, name, category, subcategory, active FROM form_layouts ORDER BY name')) {
     items.push({
       kind: 'Uploaded form (original look)', type: 'uploaded', ref: 'layout:' + f.id, name: f.name, category: f.category || 'Others', subcategory: f.subcategory || '',
-      open: `/forms-library/layout/${f.id}/print`, edit: `/forms-library/layout/${f.id}/edit`, use: `/forms-library/layout/${f.id}/print`, active: f.active !== false,
+      open: `/forms-library/layout/${f.id}/print`, edit: `/forms-library/layout/${f.id}/edit`, use: `/forms-library/layout/${f.id}/print`, active: f.active !== false, scope: f.form_scope || "internal", publish_public: !!f.publish_public, fee: 0,
     });
   }
   const kpCat = cats.find((c) => /kp|lupon/i.test(c.name));
@@ -342,8 +342,8 @@ router.post('/forms-library/layout/:id', express.json({ limit: '1mb' }), layoutO
     size: Math.max(6, Math.min(28, Number(f.size) || 11)),
     align: ['left', 'center', 'right'].includes(f.align) ? f.align : 'left',
   }));
-  await db.q('UPDATE form_layouts SET fields=$1, name=$2, category=$3, subcategory=$4, updated_at=now() WHERE id=$5', [
-    JSON.stringify(fields), (u.clean(req.body.name) || req.layout.name).slice(0, 120), u.clean(req.body.category) || req.layout.category, u.clean(req.body.subcategory) || null, req.layout.id,
+  await db.q('UPDATE form_layouts SET fields=$1, name=$2, category=$3, subcategory=$4, form_scope=$5, public_summary=$6, publish_public=$7, updated_at=now() WHERE id=$8', [
+    JSON.stringify(fields), (u.clean(req.body.name) || req.layout.name).slice(0, 120), u.clean(req.body.category) || req.layout.category, u.clean(req.body.subcategory) || null, ["internal","public_downloadable","resident_application"].includes(req.body.form_scope) ? req.body.form_scope : "internal", u.clean(req.body.public_summary) || null, !!req.body.publish_public, req.layout.id,
   ]);
   await u.audit(req, 'updated', 'form layout', req.layout.id, `${fields.length} box(es)`);
   res.json({ ok: true });

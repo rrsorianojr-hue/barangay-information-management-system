@@ -161,7 +161,7 @@ router.get('/', async (req, res) => {
     db.q("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC", [rid]),
     db.q('SELECT * FROM permits WHERE resident_id=$1 AND id NOT IN (SELECT permit_id FROM requests WHERE permit_id IS NOT NULL) ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
-    db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY category, name'),
+    db.q('SELECT id, name, category, fee, form_scope FROM templates WHERE active ORDER BY category, name'),
     db.q('SELECT tracking_no, type, subject, status, anonymous, created_at FROM feedback WHERE user_id=$1 ORDER BY id DESC', [req.user.id]),
     db.q('SELECT id, case_no, type, status, incident_date FROM incidents WHERE reported_by=$1 ORDER BY id DESC', [req.user.id]),
     portalConfig.show_doc_history
@@ -179,7 +179,7 @@ router.get('/', async (req, res) => {
     .filter((a) => !a.sitio_ids || String(a.sitio_ids).split(',').includes(mySitio))
     .map((a) => ({ ...a, isNew: !seenAt || new Date(a.created_at) > new Date(seenAt) }));
 
-  const requestable = allTemplates.filter((t) => !isKpTemplate(t));
+  const requestable = allTemplates.filter((t) => !isKpTemplate(t) && t.form_scope !== 'internal');
   const templates = Array.isArray(portalConfig.allowed_template_ids)
     ? requestable.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
     : requestable;

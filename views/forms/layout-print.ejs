@@ -25,14 +25,14 @@
 </head>
 <body>
 <div class="bar d-flex flex-wrap align-items-center gap-2">
-  <a class="btn btn-sm btn-outline-light" href="/forms-library"><i class="fa-solid fa-arrow-left me-1"></i>Back</a>
+  <a class="btn btn-sm btn-outline-light" href="<%= typeof publicView !== 'undefined' && publicView ? '/services' : '/forms-library' %>"><i class="fa-solid fa-arrow-left me-1"></i>Back</a>
   <b class="me-2"><%= f.name %></b>
-  <form method="get" class="d-flex gap-2 align-items-center m-0">
+  <% if (typeof publicView === 'undefined' || !publicView) { %><form method="get" class="d-flex gap-2 align-items-center m-0">
     <input class="form-control form-control-sm" list="resList" id="resPick" placeholder="Type a resident's name..." style="width:260px" value="<%= resident ? [resident.last_name, resident.first_name].filter(Boolean).join(', ') : '' %>">
     <datalist id="resList"><% residents.forEach((r) => { %><option data-id="<%= r.id %>" value="<%= [r.last_name, r.first_name].filter(Boolean).join(', ') %><%= r.middle_name ? ' ' + r.middle_name : '' %> #<%= r.id %>"></option><% }) %></datalist>
     <input type="hidden" name="resident" id="resId" value="<%= resident ? resident.id : '' %>">
     <button class="btn btn-sm btn-light">Fill in</button>
-  </form>
+  </form><% } %>
   <span class="small ms-2 opacity-75">Click any filled text to change it before printing.</span>
   <button class="btn btn-sm btn-warning fw-semibold ms-auto" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print / Save as PDF</button>
 </div>
@@ -48,7 +48,7 @@
 <% }) %>
 
 <script>
-document.getElementById('resPick').addEventListener('change', (e) => {
+document.getElementById('resPick')?.addEventListener('change', (e) => {
   const m = /#(\d+)$/.exec(e.target.value);
   document.getElementById('resId').value = m ? m[1] : '';
   if (m) e.target.form.submit();
