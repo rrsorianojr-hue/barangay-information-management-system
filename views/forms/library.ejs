@@ -5,22 +5,32 @@
     <p class="text-muted small mb-0">Central directory for issuance templates, resident forms, and downloadable forms.</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    <% if (user.role === 'admin') { %>
-      <a class="btn btn-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
-      <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="fa-solid fa-upload me-1"></i>Upload form</button>
+    <% if (canIssue) { %><a class="btn btn-primary" href="/documents/new"><i class="fa-solid fa-file-circle-plus me-1"></i>Issue a Document</a><% } %>
+    <% if (isAdmin) { %>
+      <a class="btn btn-outline-primary" href="/templates/new"><i class="fa-solid fa-plus me-1"></i>New template</a>
+      <a class="btn btn-outline-primary" href="/forms-library/upload"><i class="fa-solid fa-upload me-1"></i>Upload form</a>
       <a class="btn btn-outline-secondary" href="/forms-library/bin"><i class="fa-solid fa-trash-can me-1"></i>Recycle bin<% if (binCount) { %> <span class="badge text-bg-secondary"><%= binCount %></span><% } %></a>
     <% } %>
   </div>
 </div>
 
 <div class="row g-3 align-items-start">
-  <div class="col-lg-7">
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-      <div class="input-group flex-grow-1" style="min-width:220px">
+  <section class="col-lg-7">
+    <ul class="nav nav-pills mb-2 flex-wrap gap-1 small" aria-label="Form and template categories">
+      <% [['', 'All'], ['certificate', 'Certificates & clearances'], ['permit', 'Permits'], ['uploaded', 'Uploaded forms'], ['kp', 'KP / Barangay forms']].forEach(([type, label]) => { %>
+        <li class="nav-item">
+          <button type="button" class="nav-link py-1 lib-type<%= type ? '' : ' active' %>" data-type="<%= type %>" aria-pressed="<%= !type %>">
+            <%= label %> <span class="badge text-bg-light"><%= type ? items.filter((it) => it.type === type).length : items.length %></span>
+          </button>
+        </li>
+      <% }) %>
+    </ul>
+    <div class="d-flex gap-2 align-items-center mb-2">
+      <div class="input-group flex-grow-1" style="min-width:0">
         <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-        <input class="form-control" id="flSearch" placeholder="Search name, category, scope...">
+        <input type="search" class="form-control" id="flSearch" aria-label="Search forms and templates" placeholder="Search forms and templates">
       </div>
-      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#flFilterBox" aria-expanded="false">
+      <button type="button" class="btn btn-outline-secondary flex-shrink-0" data-bs-toggle="collapse" data-bs-target="#flFilterBox" aria-expanded="false" aria-controls="flFilterBox">
         <i class="fa-solid fa-sliders me-1"></i>Filters <span class="badge text-bg-primary ms-1 d-none" id="flFilterBadge">0</span>
       </button>
     </div>
@@ -30,8 +40,9 @@
           <div class="col-6 col-md-3">
             <select class="form-select form-select-sm" id="flKind">
               <option value="">All types</option>
-              <option value="template">Word/HTML Templates</option>
+              <option value="template">Templates / Word forms</option>
               <option value="layout">PDF/Scan Forms</option>
+              <option value="kp">Official KP forms</option>
             </select>
           </div>
           <div class="col-6 col-md-3">
@@ -46,7 +57,7 @@
           <div class="col-6 col-md-3">
             <select class="form-select form-select-sm" id="flCat">
               <option value="">All categories</option>
-              <% cats.forEach((c) => { %><option value="<%= c.name %>"><%= c.name %></option><% }) %>
+              <% filterCategories.forEach((category) => { %><option value="<%= category %>"><%= category %></option><% }) %>
             </select>
           </div>
           <div class="col-6 col-md-3">
@@ -63,8 +74,9 @@
         </div>
       </div>
     </div>
-    <% if (user.role === 'admin') { %>
-      <form method="post" action="/forms-library/bulk-delete" id="bulkForm" class="d-none mb-2 p-2 bg-warning-subtle border border-warning rounded align-items-center justify-content-between" onsubmit="return confirm('Move the selected item(s) to the Recycle bin?');">
+    <% if (isAdmin) { %>
+      <form method="post" action="/forms-library/bulk-delete" id="bulkForm" class="d-none flex-wrap gap-2 mb-2 p-2 bg-warning-subtle border border-warning rounded align-items-center justify-content-between" onsubmit="return confirm('Move the selected item(s) to the Recycle bin?');">
+        <input type="hidden" name="refs" id="flRefs">
         <span class="small fw-semibold"><span id="bulkCount">0</span> selected</span>
         <div class="d-flex gap-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="bulkClear">Clear</button>
@@ -72,11 +84,11 @@
         </div>
       </form>
     <% } %>
-    <div class="card table-responsive">
-      <table class="table table-hover align-middle mb-0" id="flTable">
+    <div class="card">
+      <table class="table table-hover align-middle mb-0 text-break" id="flTable">
         <thead>
           <tr>
-            <% if (user.role === 'admin') { %><th style="width:32px"><input type="checkbox" class="form-check-input" id="flAll"></th><% } %>
+            <% if (isAdmin) { %><th style="width:32px"><input type="checkbox" class="form-check-input" id="flAll" aria-label="Select all shown"></th><% } %>
             <th>Form / Template</th>
             <th>Category &amp; Scope</th>
             <th class="text-end">Actions</th>
@@ -85,12 +97,14 @@
         <tbody>
           <% const scopeLabels = { issuance: ['Official Issuance', 'primary'], resident_application: ['Resident Application', 'info'], public_downloadable: ['Public Downloadable', 'success'], internal: ['Internal', 'secondary'] }; %>
           <% items.forEach((it) => { const sc = scopeLabels[it.scope] || scopeLabels.issuance; %>
-            <tr class="fl-row" data-kind="<%= it.kind %>" data-scope="<%= it.scope %>" data-cat="<%= it.category %>" data-pub="<%= it.publish_public ? 'public' : 'private' %>" data-text="<%= (it.name + ' ' + it.category + ' ' + (it.subcategory || '') + ' ' + sc[0]).toLowerCase() %>">
-              <% if (user.role === 'admin') { %><td><input type="checkbox" class="form-check-input fl-chk" value="<%= it.kind %>:<%= it.id %>"></td><% } %>
+            <tr class="fl-row" data-type="<%= it.type %>" data-source="<%= it.source %>" data-scope="<%= it.scope %>" data-cat="<%= it.category %>" data-pub="<%= it.publish_public ? 'public' : 'private' %>" data-text="<%= [it.name, it.kind, it.category, it.subcategory, sc[0]].join(' ').toLowerCase() %>" data-title="<%= it.name %>" data-kind="<%= it.kind %>" data-preview="<%= it.open || '' %>">
+              <% if (isAdmin) { %><td><% if (it.ref) { %><input type="checkbox" class="form-check-input fl-chk" value="<%= it.ref %>" aria-label="Select <%= it.name %>"><% } %></td><% } %>
               <td>
-                <a href="<%= it.open %>" class="fw-semibold text-decoration-none fl-prev" data-url="<%= it.open %>" data-title="<%= it.name %>"><%= it.name %></a>
+                <% if (it.open) { %>
+                  <a href="<%= it.open %>" class="fw-semibold text-decoration-none fl-prev"><%= it.name %></a>
+                <% } else { %><span class="fw-semibold"><%= it.name %></span><% } %>
                 <div class="small text-muted">
-                  <%= it.kind === 'template' ? 'Word/HTML Template' : 'Uploaded PDF/Scan' %>
+                  <%= it.kind %>
                   <% if (it.fee > 0) { %> &middot; PHP <%= it.fee.toFixed(2) %><% } %>
                   <% if (!it.active) { %> &middot; <span class="text-warning-emphasis">Archived</span><% } %>
                 </div>
@@ -98,73 +112,198 @@
               <td>
                 <div class="small fw-medium"><%= it.category %><% if (it.subcategory) { %> <span class="text-muted">/ <%= it.subcategory %></span><% } %></div>
                 <div class="d-flex flex-wrap gap-1 mt-1">
-                  <span class="badge text-bg-<%= sc[1] %> bg-opacity-10 text-<%= sc[1] %> border border-<%= sc[1] %>-subtle"><%= sc[0] %></span>
+                  <span class="badge text-wrap text-bg-<%= sc[1] %> bg-opacity-10 text-<%= sc[1] %> border border-<%= sc[1] %>-subtle"><%= sc[0] %></span>
                   <% if (it.publish_public) { %><span class="badge text-bg-light border text-success"><i class="fa-solid fa-globe me-1"></i>Website</span><% } %>
                 </div>
               </td>
-              <td class="text-end text-nowrap">
-                <a class="btn btn-sm btn-outline-secondary fl-prev" href="<%= it.open %>" data-url="<%= it.open %>" data-title="<%= it.name %>" title="Preview"><i class="fa-solid fa-eye"></i></a>
-                <% if (user.role === 'admin') { %><a class="btn btn-sm btn-outline-primary" href="<%= it.edit %>" title="Edit"><i class="fa-solid fa-pen-nib"></i></a><% } %>
-                <a class="btn btn-sm btn-primary" href="<%= it.use %>">Use</a>
+              <td>
+                <div class="d-flex flex-wrap justify-content-end gap-1">
+                  <% if (it.open) { %><a class="btn btn-sm btn-outline-secondary fl-prev" href="<%= it.open %>" title="Preview" aria-label="Preview"><i class="fa-solid fa-eye"></i></a><% } %>
+                  <% if (isAdmin && it.edit) { %><a class="btn btn-sm btn-outline-primary fl-edit" href="<%= it.edit %>" title="Edit" aria-label="Edit"><i class="fa-solid fa-pen"></i></a><% } %>
+                  <a class="btn btn-sm btn-primary fl-use" href="<%= it.use %>">Use</a>
+                </div>
               </td>
             </tr>
           <% }) %>
+          <tr id="flEmpty" class="d-none"><td colspan="<%= isAdmin ? 4 : 3 %>" class="text-center text-muted py-4">Nothing matches.</td></tr>
         </tbody>
       </table>
     </div>
-  </div>
-  <div class="col-lg-5" style="position:sticky;top:1rem">
-    <div class="card">
-      <div class="card-header d-flex justify-content-between align-items-center py-2">
-        <span class="fw-semibold small text-truncate" id="flPrevTitle"><%= items[0] ? items[0].name : 'Document preview' %></span>
-        <a class="btn btn-sm btn-outline-secondary" id="flPrevTab" href="<%= items[0] ? items[0].open : '#' %>" target="_blank"><i class="fa-solid fa-up-right-from-square"></i></a>
+  </section>
+  <aside class="col-lg-5">
+    <div class="card p-3 sticky-top" style="top:1rem">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <div class="text-truncate"><div class="small text-muted" id="libPrevKind">Live Document Preview</div><strong id="libPrevTitle">Click any form or template</strong></div>
+        <div class="d-none gap-1 flex-shrink-0" id="libPrevActions">
+          <a class="btn btn-sm btn-outline-secondary" id="libPrevOpen" target="_blank" rel="noopener" title="Full View" aria-label="Full View"><i class="fa-solid fa-up-right-from-square"></i></a>
+          <a class="btn btn-sm btn-outline-secondary" id="libPrevEdit" title="Edit" aria-label="Edit"><i class="fa-solid fa-pen"></i></a>
+          <a class="btn btn-sm btn-primary" id="libPrevUse">Use</a>
+        </div>
       </div>
-      <iframe id="flFrame" src="<%= items[0] ? items[0].open : 'about:blank' %>" style="width:100%;height:640px;border:0"></iframe>
+      <div class="border rounded bg-light position-relative" style="height:640px">
+        <div id="libPrevEmpty" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted small p-4 text-center"><i class="fa-regular fa-file-lines fa-2x mb-2"></i>Click any row on the left to preview the document side-by-side and check its title and layout.</div>
+        <div id="libPrevState" class="position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-muted small bg-light rounded d-none" style="z-index:1" role="status"><i class="fa-solid fa-spinner fa-spin me-2"></i>Loading preview...</div>
+        <iframe id="libPrevFrame" class="w-100 h-100 border-0 rounded bg-white d-none" title="Document preview"></iframe>
+      </div>
     </div>
-  </div>
+  </aside>
 </div>
-<div class="modal fade" id="uploadModal" tabindex="-1"><div class="modal-dialog"><form class="modal-content" method="post" action="/forms-library/upload" enctype="multipart/form-data">
-  <div class="modal-header"><h5 class="modal-title">Upload Form or Template</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-  <div class="modal-body">
-    <div class="mb-2"><label class="form-label">Name</label><input class="form-control" name="name" required></div>
-    <div class="mb-2"><label class="form-label">Category</label><select class="form-select" name="category"><% cats.forEach((c) => { %><option><%= c.name %></option><% }) %></select></div>
-    <div class="mb-2"><label class="form-label">File (.docx, .pdf, .png, .jpg)</label><input class="form-control" type="file" name="file" accept=".docx,.pdf,.png,.jpg,.jpeg" required></div>
-  </div>
-  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Upload</button></div>
-</form></div></div>
+<style>
+  #flTable { table-layout: fixed; }
+  #flTable th:last-child { width: 25%; }
+  #flTable .fl-row { cursor: pointer; }
+</style>
 <script>
 (() => {
   const rows = [...document.querySelectorAll('.fl-row')];
-  const s = document.getElementById('flSearch'), k = document.getElementById('flKind'), sc = document.getElementById('flScope'), ct = document.getElementById('flCat'), pb = document.getElementById('flPub');
-  function apply() {
-    const q = s.value.trim().toLowerCase();
-    let vis = 0;
-    rows.forEach((r) => {
-      const ok = (!q || r.dataset.text.includes(q)) && (!k.value || r.dataset.kind === k.value) && (!sc.value || r.dataset.scope === sc.value) && (!ct.value || r.dataset.cat === ct.value) && (!pb.value || r.dataset.pub === pb.value);
-      r.classList.toggle('d-none', !ok);
-      if (ok) vis++;
-    });
-    const active = [k.value, sc.value, ct.value, pb.value].filter(Boolean).length;
-    const b = document.getElementById('flFilterBadge');
-    b.textContent = active; b.classList.toggle('d-none', !active);
-    document.getElementById('flCount').textContent = `Showing ${vis} of ${rows.length}`;
+  const tabs = [...document.querySelectorAll('.lib-type')];
+  const $ = (id) => document.getElementById(id);
+  const search = $('flSearch');
+  const filters = {
+    source: $('flKind'), scope: $('flScope'), cat: $('flCat'), pub: $('flPub'),
+  };
+  const bulkForm = $('bulkForm');
+  const checks = [...document.querySelectorAll('.fl-chk')];
+  const selectAll = $('flAll');
+  let type = '';
+
+  function shownChecks() {
+    return checks.filter((c) => !c.closest('tr').classList.contains('d-none'));
   }
-  [s, k, sc, ct, pb].forEach((el) => el.addEventListener('input', apply));
-  document.getElementById('flReset').onclick = () => { s.value = k.value = sc.value = ct.value = pb.value = ''; apply(); };
-  document.querySelectorAll('.fl-prev').forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById('flFrame').src = a.dataset.url; document.getElementById('flPrevTitle').textContent = a.dataset.title; document.getElementById('flPrevTab').href = a.dataset.url; });
-  apply();
-  const bf = document.getElementById('bulkForm'), chks = [...document.querySelectorAll('.fl-chk')], all = document.getElementById('flAll');
+
   function syncBulk() {
-    if (!bf) return;
-    const sel = chks.filter((c) => c.checked);
-    document.getElementById('bulkCount').textContent = sel.length;
-    bf.classList.toggle('d-none', !sel.length); bf.classList.toggle('d-flex', !!sel.length);
-    bf.querySelectorAll('input[name="items"]').forEach((i) => i.remove());
-    sel.forEach((c) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'items'; i.value = c.value; bf.appendChild(i); });
+    if (!bulkForm) return;
+    const selected = checks.filter((c) => c.checked);
+    const shown = shownChecks();
+    const selectedShown = shown.filter((c) => c.checked).length;
+    $('bulkCount').textContent = selected.length;
+    $('flRefs').value = selected.map((c) => c.value).join(',');
+    bulkForm.classList.toggle('d-none', !selected.length);
+    bulkForm.classList.toggle('d-flex', !!selected.length);
+    selectAll.disabled = !shown.length;
+    selectAll.checked = !!shown.length && selectedShown === shown.length;
+    selectAll.indeterminate = selectedShown > 0 && !selectAll.checked;
   }
-  if (all) all.onchange = () => { chks.filter((c) => !c.closest('tr').classList.contains('d-none')).forEach((c) => c.checked = all.checked); syncBulk(); };
-  chks.forEach((c) => c.onchange = syncBulk);
-  const clr = document.getElementById('bulkClear'); if (clr) clr.onclick = () => { chks.forEach((c) => c.checked = false); if (all) all.checked = false; syncBulk(); };
+
+  function apply() {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const activeFilters = Object.entries(filters).filter(([, control]) => control.value);
+    const matching = rows.filter((row) =>
+      words.every((word) => row.dataset.text.includes(word)) &&
+      activeFilters.every(([key, control]) => row.dataset[key] === control.value));
+    tabs.forEach((tab) => {
+      const tabType = tab.dataset.type;
+      tab.querySelector('.badge').textContent = tabType
+        ? matching.filter((row) => row.dataset.type === tabType).length
+        : matching.length;
+      tab.classList.toggle('active', tabType === type);
+      tab.setAttribute('aria-pressed', tabType === type);
+    });
+    const shown = new Set(matching.filter((row) => !type || row.dataset.type === type));
+    rows.forEach((row) => row.classList.toggle('d-none', !shown.has(row)));
+    $('flFilterBadge').textContent = activeFilters.length;
+    $('flFilterBadge').classList.toggle('d-none', !activeFilters.length);
+    $('flCount').textContent = `Showing ${shown.size} of ${rows.length}`;
+    $('flEmpty').classList.toggle('d-none', !!shown.size);
+    syncBulk();
+  }
+  search.addEventListener('input', apply);
+  Object.values(filters).forEach((control) => control.addEventListener('change', apply));
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    type = tab.dataset.type;
+    apply();
+  }));
+  $('flReset').addEventListener('click', () => {
+    search.value = type = '';
+    Object.values(filters).forEach((control) => { control.value = ''; });
+    apply();
+  });
+  if (bulkForm) {
+    selectAll.addEventListener('change', () => {
+      shownChecks().forEach((c) => { c.checked = selectAll.checked; });
+      syncBulk();
+    });
+    checks.forEach((c) => c.addEventListener('change', syncBulk));
+    $('bulkClear').addEventListener('click', () => {
+      checks.forEach((c) => { c.checked = false; });
+      syncBulk();
+    });
+  }
+  apply();
+
+  const frame = $('libPrevFrame');
+  const empty = $('libPrevEmpty');
+  const state = $('libPrevState');
+  let selectedRow;
+
+  function fitPreview() {
+    const doc = frame.contentDocument;
+    const sheet = doc?.querySelector('.paper, .pg, .kp-sheet');
+    if (!sheet || !frame.clientWidth) return;
+    const width = Math.max(...Array.from(doc.querySelectorAll('.paper, .pg, .kp-sheet'), (page) => page.offsetWidth));
+    doc.documentElement.style.zoom = Math.min(1, (frame.clientWidth - 8) / width);
+  }
+
+  frame.addEventListener('load', () => {
+    if (!selectedRow?.dataset.preview) return;
+    const doc = frame.contentDocument;
+    const sheet = doc?.querySelector('.paper, .pg, .kp-sheet');
+    state.classList.replace('d-flex', 'd-none');
+    if (!sheet) {
+      frame.classList.add('d-none');
+      empty.lastChild.textContent = 'Preview unavailable. Open Full View to see this document.';
+      empty.classList.replace('d-none', 'd-flex');
+      return;
+    }
+    const style = doc.createElement('style');
+    style.textContent = `
+      .no-print, .kp-bar, .kp-hint, .print-toolbar, body > .bar { display: none !important; }
+      body { background: #fff; }
+      .paper { max-width: none; }
+    `;
+    doc.head.appendChild(style);
+    fitPreview();
+    frame.style.visibility = '';
+  });
+  new ResizeObserver(fitPreview).observe(frame.parentElement);
+
+  function showPreview(row) {
+    selectedRow?.classList.remove('table-active');
+    selectedRow = row;
+    row.classList.add('table-active');
+    const { title, kind, preview } = row.dataset;
+    $('libPrevTitle').textContent = title;
+    $('libPrevKind').textContent = kind;
+    $('libPrevOpen').href = preview || row.querySelector('.fl-use').href;
+    $('libPrevUse').href = row.querySelector('.fl-use').href;
+    const edit = row.querySelector('.fl-edit');
+    $('libPrevEdit').classList.toggle('d-none', !edit);
+    if (edit) $('libPrevEdit').href = edit.href;
+    $('libPrevOpen').classList.toggle('d-none', !preview);
+    $('libPrevActions').classList.replace('d-none', 'd-flex');
+
+    empty.classList.toggle('d-none', !!preview);
+    empty.classList.toggle('d-flex', !preview);
+    state.classList.toggle('d-none', !preview);
+    state.classList.toggle('d-flex', !!preview);
+    frame.classList.toggle('d-none', !preview);
+    if (preview) {
+      frame.style.visibility = 'hidden';
+      frame.src = preview;
+    } else {
+      empty.lastChild.textContent = 'Open a case from Incidents to use this form.';
+    }
+  }
+
+  rows.forEach((row) => row.addEventListener('click', (event) => {
+    if (event.target.closest('.fl-prev')) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+    } else if (event.target.closest('a, button, input, select, label')) {
+      return;
+    }
+    showPreview(row);
+  }));
 })();
 </script>
 <%- include('../partials/foot') %>
