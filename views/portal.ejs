@@ -324,7 +324,12 @@
                     <% permitTypes.forEach(t => { %><option value="<%= t.id %>" data-kind="permit" <%= locals.preselect === t.id ? 'selected' : '' %>><%= t.name %> · <%= peso(t.fee) %></option><% }) %>
                   </optgroup>
                 <% } %>
+                <option value="other" data-kind="other">— Other (Specify) —</option>
               </select>
+              <div data-kind-show="other" hidden>
+                <label class="form-label small fw-semibold mb-1">Document title *</label>
+                <input class="form-control mb-2" name="custom_title" placeholder="e.g. Affidavit of Residency, Indigency (Other purpose)" <%= verified ? '' : 'disabled' %>>
+              </div>
               <div data-kind-show="certificate">
                 <label class="form-label small fw-semibold mb-1">Purpose *</label>
                 <input class="form-control mb-2" name="purpose" placeholder="e.g. Employment, scholarship, medical assistance" <%= verified ? '' : 'disabled' %>>

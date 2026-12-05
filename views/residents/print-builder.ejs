@@ -688,7 +688,7 @@
             <button type="button" class="btn btn-sm btn-link p-0" id="uncheckAllCols">None</button>
           </span>
         </h2>
-        <p class="small text-muted mb-2">Tick fields to include and <b>drag any row up or down</b>. Add custom columns to the left or right side below.</p>
+
 
         <input type="search" class="form-control form-control-sm mb-2" id="fieldSearchInput" placeholder="Search fields..."><div class="d-flex gap-2 mb-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="addColLeftBtn">+ Add column on Left</button>
@@ -893,6 +893,25 @@
 </div></div></div>
 </div>
 </form>
+
+<div id="pbPvPane" class="d-none mt-3">
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center bg-light">
+      <span class="fw-semibold"><i class="fa-solid fa-magnifying-glass me-1"></i>Live Preview</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="pbClosePreview">
+        <i class="fa-solid fa-xmark me-1"></i>Close
+      </button>
+    </div>
+    <div class="card-body p-0">
+      <div id="pbPreviewContent" class="p-3" style="min-height: 400px;">
+        <div class="text-center text-muted py-5">
+          <i class="fa-solid fa-print fa-2x mb-2"></i>
+          <div>Click \"Preview & Print\" to generate a preview</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
   (function () {
@@ -1425,6 +1444,89 @@
     });
 
     syncCardAndStickerLinks();
+
+  // Live Preview functionality
+  const builderForm = document.getElementById('printBuilderForm');
+  const previewBtn = builderForm?.querySelector('button[type="submit"][formaction="/residents/print/report"]');
+  const previewPane = document.getElementById('pbPvPane');
+  const previewContent = document.getElementById('pbPreviewContent');
+  const mobileToggle = document.getElementById('pbMobileToggle');
+  const closePreviewBtn = document.getElementById('pbClosePreview');
+
+  async function loadPreview() {
+    if (!builderForm || !previewContent) return;
+    previewContent.innerHTML = `
+      <div class="text-center text-muted py-5">
+        <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+        <div class="mt-2">Generating preview...</div>
+      </div>
+    `;
+    previewPane.style.display = 'block';
+    previewPane.classList.add('d-block');
+    previewPane.classList.remove('d-none');
+
+    try {
+      const formData = new FormData(builderForm);
+      formData.append('preview', '1');
+
+      const res = await fetch(builderForm.action, {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin'
+      });
+
+      if (!res.ok) throw new Error('Preview failed: ' + res.status);
+      const html = await res.text();
+      previewContent.innerHTML = html;
+    } catch (e) {
+      previewContent.innerHTML = `
+        <div class="text-center text-danger py-5">
+          <i class="fa-solid fa-triangle-exclamation fa-2x mb-2"></i>
+          <div>Failed to load preview: ${e.message}</div>
+        </div>
+      `;
+    }
+  }
+
+  function closePreview() {
+    if (previewPane) {
+      previewPane.style.display = 'none';
+      previewPane.classList.remove('d-block');
+      previewPane.classList.add('d-none');
+    }
+  }
+
+  if (previewBtn) {
+    previewBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      loadPreview();
+    });
+  }
+
+  if (mobileToggle) {
+    mobileToggle.addEventListener('click', (e) => {
+      const isHidden = previewPane.style.display === 'none' || !previewPane.classList.contains('d-block');
+      if (isHidden) {
+        loadPreview();
+        mobileToggle.textContent = 'Settings';
+      } else {
+        closePreview();
+        mobileToggle.textContent = 'Preview';
+      }
+    });
+  }
+
+  if (closePreviewBtn) {
+    closePreviewBtn.addEventListener('click', () => {
+      closePreview();
+      if (mobileToggle) mobileToggle.textContent = 'Preview';
+    });
+  }
+
+  // Hide preview on mobile by default
+  if (window.innerWidth < 992) {
+    previewPane?.classList.add('d-none');
+  }
   })();
 </script>
 <%- include('../partials/foot') %>

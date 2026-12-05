@@ -82,6 +82,57 @@
          <% if (canHandle && r.status === 'approved') { %><form method="post" action="/requests/<%= r.id %>/release"><button class="btn btn-sm btn-success">Mark as released</button></form><% } %>
       </div>
     </div>
+
+    <% if (canHandle && r.status === 'pending' && !r.template_id) { %>
+      <hr class="my-2">
+      <div class="row g-2 align-items-end" id="classify-<%= r.id %>">
+        <div class="col-sm-5">
+          <label class="form-label small mb-0">Classify this request</label>
+          <select class="form-select form-select-sm" name="template_id" id="classifySelect<%= r.id %>">
+            <option value="">— Choose template —</option>
+            <% if (locals.allTemplates) { %>
+              <% allTemplates.forEach(t => { %>
+                <option value="<%= t.id %>"><%= t.name %> (<%= t.category %>) · PHP <%= Number(t.fee).toFixed(2) %></option>
+              <% }) %>
+            <% } %>
+            <option value="new">➕ Create new template</option>
+          </select>
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label small mb-0">AI Suggestion</label>
+          <button type="button" class="btn btn-sm btn-outline-info w-100" data-request-id="<%= r.id %>" onclick="getAiSuggestion(this)">
+            <i class="fa-solid fa-robot me-1"></i>Get AI suggestion
+          </button>
+        </div>
+        <div class="col-sm-4 d-none" id="aiResult<%= r.id %>">
+          <div class="alert alert-light border small p-2 mb-0">
+            <div id="aiSuggestionText<%= r.id %>"></div>
+            <div class="mt-1 d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-primary" onclick="applyAiSuggestion(<%= r.id %>)"><i class="fa-solid fa-check me-1"></i>Apply</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="dismissAiSuggestion(<%= r.id %>)"><i class="fa-solid fa-xmark me-1"></i>Dismiss</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form class="row g-2 align-items-end mt-2" method="post" action="/requests/<%= r.id %>/classify">
+        <div class="col-sm-5">
+          <select class="form-select form-select-sm" name="template_id" required>
+            <option value="">— Choose template to classify as —</option>
+            <% if (locals.allTemplates) { %>
+              <% allTemplates.forEach(t => { %>
+                <option value="<%= t.id %>"><%= t.name %> (<%= t.category %>) · PHP <%= Number(t.fee).toFixed(2) %></option>
+              <% }) %>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-sm-3">
+          <button class="btn btn-sm btn-primary w-100">Classify & Approve</button>
+        </div>
+        <div class="col-sm-4">
+          <a class="btn btn-sm btn-outline-secondary w-100" href="/templates/new?fromRequest=<%= r.id %>" target="_blank"><i class="fa-solid fa-plus me-1"></i>Create new template</a>
+        </div>
+      </form>
+    <% } %>
      <% if (canHandle && (r.status === 'pending' || r.status === 'approved')) { %>
       <form class="row g-2 align-items-end mt-1" method="post" action="/requests/<%= r.id %>/stage">
         <div class="col-sm-4"><label class="form-label small mb-0">Send a status update to the resident</label>
@@ -128,4 +179,93 @@
     <% if (page * size < total) { %><a class="btn btn-sm btn-outline-secondary" href="<%= pageHref(page + 1) %>">Next</a><% } %>
   </nav>
 <% } %>
+<script>
+async function getAiSuggestion(btn) {
+  const requestId = btn.getAttribute('data-request-id');
+  const card = document.getElementById('classify-' + requestId);
+  if (!card) return;
+
+  // Get the custom title and purpose from the request
+  const purposeText = card.closest('.req-card').querySelector('span:has(+ .text-muted)');
+  // We need to extract title and purpose from the displayed text
+  const purposeEl = card.closest('.req-card').querySelector('.text-muted');
+  const fullText = card.closest('.req-card').innerText;
+
+  // Try to extract title and purpose from the display
+  // Format: "Title — Purpose" or "Purpose: ..."
+  let customTitle = '', customPurpose = '';
+  const lines = fullText.split('\n').map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    if (line.startsWith('Purpose:') || line.includes(' — ')) {
+      const parts = line.split(' — ');
+      if (parts.length >= 2) {
+        customTitle = parts[0].replace(/^.*?:\s*/, '').trim();
+        customPurpose = parts.slice(1).join(' — ').trim();
+        break;
+      } else if (line.startsWith('Purpose:')) {
+        customPurpose = line.replace('Purpose:', '').trim();
+      }
+    }
+  }
+
+  if (!customTitle || !customPurpose) {
+    alert('Could not extract request details. Please try manually.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Thinking...';
+
+  try {
+    const res = await fetch('/services/requests/ai-classify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ customTitle, customPurpose })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      const resultDiv = document.getElementById('aiResult' + requestId);
+      const textDiv = document.getElementById('aiSuggestionText' + requestId);
+      textDiv.innerHTML = `
+        <strong>Suggested:</strong> ${data.suggested_template_name || 'New template needed'}<br>
+        <strong>Confidence:</strong> ${data.confidence}%<br>
+        <strong>Reason:</strong> ${data.reason}<br>
+        <strong>Category:</strong> ${data.suggested_category}<br>
+        <strong>Est. Fee:</strong> PHP ${data.suggested_fee}
+      `;
+      resultDiv.classList.remove('d-none');
+      resultDiv.dataset.suggestion = JSON.stringify(data);
+    } else {
+      alert('AI suggestion failed: ' + (data.error || 'Unknown error'));
+    }
+  } catch (e) {
+    alert('Error getting AI suggestion: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-robot me-1"></i>Get AI suggestion';
+  }
+}
+
+function applyAiSuggestion(requestId) {
+  const resultDiv = document.getElementById('aiResult' + requestId);
+  if (!resultDiv || !resultDiv.dataset.suggestion) return;
+  const data = JSON.parse(resultDiv.dataset.suggestion);
+  if (data.suggested_template_id) {
+    const select = document.getElementById('classifySelect' + requestId);
+    if (select) {
+      select.value = data.suggested_template_id;
+      // Also set the hidden form select
+      const formSelect = resultDiv.closest('.req-card').querySelector('form[action*="/classify"] select[name="template_id"]');
+      if (formSelect) formSelect.value = data.suggested_template_id;
+    }
+  }
+  dismissAiSuggestion(requestId);
+}
+
+function dismissAiSuggestion(requestId) {
+  const resultDiv = document.getElementById('aiResult' + requestId);
+  if (resultDiv) resultDiv.classList.add('d-none');
+}
+</script>
 <%- include('../partials/foot') %>

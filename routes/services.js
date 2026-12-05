@@ -202,6 +202,23 @@ async function handleAiTemplateSuggest(req, res) {
 
 router.post(['/templates/ai-suggest', '/templates/ai-format'], u.requireAdmin, express.json(), handleAiTemplateSuggest);
 
+// AI suggestion for classifying "Other" document requests
+async function handleAiRequestClassification(req, res) {
+  try {
+    const { customTitle, customPurpose } = req.body || {};
+    if (!customTitle || !customPurpose) {
+      return res.status(400).json({ ok: false, error: 'Both custom title and purpose are required.' });
+    }
+    const templates = await db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY name');
+    const result = await ai.suggestRequestClassification({ customTitle, customPurpose, availableTemplates: templates });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Could not generate classification suggestion.' });
+  }
+}
+
+router.post('/requests/ai-classify', u.requireAdmin, express.json(), handleAiRequestClassification);
+
 // Upload an existing Barangay template (.docx, .html, .txt) and auto-convert dynamic fields into {{placeholders}}
 router.post('/templates/ai-import-file', u.requireAdmin, (req, res) => {
   templateFileUpload(req, res, async (err) => {
@@ -690,9 +707,10 @@ router.get('/requests', async (req, res) => {
       FROM residents WHERE (photo_pending_id IS NOT NULL OR signature_pending_id IS NOT NULL)
       AND ($1::int[] IS NULL OR sitio_id=ANY($1::int[])) ORDER BY photo_pending_at NULLS LAST, id LIMIT 50`, [scope])
     : [];
+  const allTemplates = await db.q('SELECT id, name, category, fee FROM templates WHERE active ORDER BY name');
   res.render('requests/list', {
     title: 'Online requests', rows, status, search, canHandle, pagination: { page, size: LIST_PAGE_SIZE, total: rows[0]?.matching_total ?? 0 },
-    STAGES: stages.STAGES.filter(([key]) => stages.allowedForRequest(status, key) && key !== 'released'), STAGE_LABEL: stages.LABEL, pendingPhotos,
+    STAGES: stages.STAGES.filter(([key]) => stages.allowedForRequest(status, key) && key !== 'released'), STAGE_LABEL: stages.LABEL, pendingPhotos, allTemplates,
   });
 });
 
@@ -738,6 +756,38 @@ router.post('/requests/:id/stage', requireRequestEdit, async (req, res, next) =>
     u.flash(req, 'warning', 'Status saved, but the resident notification could not be sent.');
   }
   res.redirect('/requests?status=' + (stage === 'released' ? 'released' : r.status));
+});
+
+// Classify an "Other" request and optionally approve it
+router.post('/requests/:id/classify', requireRequestEdit, async (req, res, next) => {
+  const id = u.toInt(req.params.id);
+  const templateId = u.toInt(req.body.template_id);
+  if (!id || !templateId) return next();
+
+  const effects = [];
+  const finish = await db.transaction(async () => {
+    const r = await db.one('SELECT * FROM requests WHERE id=$1 FOR UPDATE', [id]);
+    if (!r) return null;
+    const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
+    if (!resident || !u.canEditSitio(req.user, resident.sitio_id)) return null;
+    if (r.status !== 'pending') {
+      effects.push(() => u.flash(req, 'info', 'This request was already handled.'));
+      return () => res.redirect('/requests?status=' + encodeURIComponent(r.status));
+    }
+    const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [templateId]);
+    if (!template) {
+      effects.push(() => u.flash(req, 'danger', 'The selected template does not exist or is not active.'));
+      return () => res.redirect('/requests?status=' + encodeURIComponent(r.status));
+    }
+    // Update the request with the template
+    await db.upd('requests', id, { template_id: templateId, kind: String(template.category || '').toLowerCase() === 'permit' ? 'permit' : 'document' });
+    await u.audit(req, 'classified request', 'request', id, `Classified as "${template.name}"`);
+    // Auto-approve if the admin wants to (they clicked "Classify & Approve")
+    // We'll check if they also want to approve - for now just classify
+    effects.push(() => u.flash(req, 'success', 'Request classified as "' + template.name + '". You can now approve it.'));
+    return () => res.redirect('/requests?status=pending');
+  });
+  if (finish) finish();
 });
 
 router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) => {

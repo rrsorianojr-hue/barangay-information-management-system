@@ -18,6 +18,9 @@
     <a class="small" href="<%= mod.backUrl %>">← Back to <%= mod.name %></a>
     <h1>Print <%= mod.name %></h1>
   </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-sm btn-outline-primary d-lg-none" id="ubMobileToggle">Preview</button>
+  </div>
 </div>
 
 <form method="post" action="/print-report/<%= mod.key %>" target="_blank">
@@ -206,7 +209,7 @@
             <button type="button" class="btn btn-sm btn-link p-0" id="uUncheckAll">None</button>
           </span>
         </h2>
-        <p class="small text-muted mb-2">Tick columns to print and <b>drag any row up or down</b> to set column order from left to right.</p>
+
 
         <div class="d-flex gap-2 mb-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="uAddColLeft">+ Add blank column on Left</button>
@@ -240,6 +243,26 @@
     </div>
   </div>
 </form>
+
+<!-- Live Preview Pane -->
+<div id="ubPvPane" class="d-none d-lg-block mt-3" style="display: none;">
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center bg-light">
+      <span class="fw-semibold"><i class="fa-solid fa-magnifying-glass me-1"></i>Live Preview</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="ubClosePreview">
+        <i class="fa-solid fa-xmark me-1"></i>Close Preview
+      </button>
+    </div>
+    <div class="card-body p-0">
+      <div id="ubPreviewContent" class="p-3" style="min-height: 400px;">
+        <div class="text-center text-muted py-5">
+          <i class="fa-solid fa-print fa-2x mb-2"></i>
+          <div>Click "Live Preview" to generate a preview</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -326,6 +349,90 @@
   document.getElementById('uUncheckAll').addEventListener('click', () => {
     list.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
   });
+
+  // Live Preview functionality
+  const form = document.querySelector('form[action^="/print-report/"]');
+  const previewBtn = document.querySelector('button.btn-primary.btn-lg');
+  const previewPane = document.getElementById('ubPvPane');
+  const previewContent = document.getElementById('ubPreviewContent');
+  const mobileToggle = document.getElementById('ubMobileToggle');
+  const closePreviewBtn = document.getElementById('ubClosePreview');
+
+  async function loadPreview() {
+    if (!form || !previewContent) return;
+    previewContent.innerHTML = `
+      <div class="text-center text-muted py-5">
+        <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+        <div class="mt-2">Generating preview...</div>
+      </div>
+    `;
+    previewPane.style.display = 'block';
+    previewPane.classList.add('d-block');
+    previewPane.classList.remove('d-none');
+
+    try {
+      const formData = new FormData(form);
+      // Add a flag to indicate this is a preview request
+      formData.append('preview', '1');
+
+      const res = await fetch(form.action, {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin'
+      });
+
+      if (!res.ok) throw new Error('Preview failed: ' + res.status);
+      const html = await res.text();
+      previewContent.innerHTML = html;
+    } catch (e) {
+      previewContent.innerHTML = `
+        <div class="text-center text-danger py-5">
+          <i class="fa-solid fa-triangle-exclamation fa-2x mb-2"></i>
+          <div>Failed to load preview: ${e.message}</div>
+        </div>
+      `;
+    }
+  }
+
+  function closePreview() {
+    if (previewPane) {
+      previewPane.style.display = 'none';
+      previewPane.classList.remove('d-block');
+      previewPane.classList.add('d-none');
+    }
+  }
+
+  if (previewBtn) {
+    previewBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      loadPreview();
+    });
+  }
+
+  if (mobileToggle) {
+    mobileToggle.addEventListener('click', (e) => {
+      const isHidden = previewPane.style.display === 'none' || !previewPane.classList.contains('d-block');
+      if (isHidden) {
+        loadPreview();
+        mobileToggle.textContent = 'Settings';
+      } else {
+        closePreview();
+        mobileToggle.textContent = 'Preview';
+      }
+    });
+  }
+
+  if (closePreviewBtn) {
+    closePreviewBtn.addEventListener('click', () => {
+      closePreview();
+      if (mobileToggle) mobileToggle.textContent = 'Preview';
+    });
+  }
+
+  // Hide preview on mobile by default
+  if (window.innerWidth < 992) {
+    previewPane?.classList.add('d-none');
+  }
 })();
 </script>
 <%- include('../partials/foot') %>

@@ -289,7 +289,30 @@ router.post('/requests', async (req, res) => {
   }
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
-  const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(req.body.template_id)]);
+
+  const templateId = req.body.template_id;
+  if (templateId === 'other') {
+    // Handle "Other" document request
+    const customTitle = u.clean(req.body.custom_title, 120);
+    const customPurpose = u.clean(req.body.purpose, 500);
+    if (!customTitle) {
+      u.flash(req, 'danger', 'Please specify the document title.');
+      return res.redirect('/portal?tab=request');
+    }
+    if (!customPurpose) {
+      u.flash(req, 'danger', 'Please state the purpose of the document.');
+      return res.redirect('/portal?tab=request');
+    }
+    await db.q(
+      `INSERT INTO requests (resident_id, kind, template_id, purpose, status, created_at)
+       VALUES ($1, 'document', NULL, $2, 'pending', now())`,
+      [resident.id, customTitle + ' — ' + customPurpose]
+    );
+    u.flash(req, 'success', 'Your request for "' + customTitle + '" has been submitted. The barangay will review and classify it.');
+    return res.redirect('/portal?tab=request');
+  }
+
+  const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(templateId)]);
   if (!canRequestTemplate(template, portalConfig)) {
     u.flash(req, 'danger', 'That document or permit is not available for online portal requests.');
     return res.redirect('/portal?tab=request');

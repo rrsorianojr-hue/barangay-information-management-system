@@ -3,7 +3,7 @@
 // transparent, the ink is kept dark, and the picture is cropped to the signature. Result: a PNG (data URL).
 // Use: BimsSignature.open({ title, onDone: (dataUrl) => ... })
 (function () {
-  const W = 900; const H = 300;
+  const W = 1000; const H = 400;
   let modal; let els = {}; let state = {};
 
   function build() {
