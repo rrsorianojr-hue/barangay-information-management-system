@@ -280,7 +280,7 @@ async function renderTemplateSample(req, res, t, back) {
   const q = req.query || {};
   const picked = u.toInt(q.resident) ? await db.one('SELECT * FROM residents WHERE id=$1', [u.toInt(q.resident)]) : null;
   const sample = picked || { first_name: 'Juan', middle_name: 'Santos', last_name: 'Dela Cruz', birthdate: '1990-01-15', sex: 'Male', civil_status: 'Married', citizenship: 'Filipino', occupation: 'Driver', address: '123 Rizal Street' };
-  const isPermit = String(t.category || '').toLowerCase() === 'permit' || /permit/i.test(t.name || '');
+  const isPermit = String(t.category || '').toLowerCase() === 'permit';
   const appName = picked ? u.fullName(picked) : (u.clean(q.applicant_name) || 'Juan S. Dela Cruz');
   const body = isPermit
     ? await docs.permitBody({ applicant_name: appName, business_name: u.clean(q.business_name) || 'Dela Cruz Sari-sari Store', address: u.clean(q.business_address) || '123 Rizal Street', details: u.clean(q.purpose) || 'Retail of basic goods', permit_no: 'PMT-0000-00000', valid_until: `${docs.year()}-12-31`, or_no: '0000000' }, t)

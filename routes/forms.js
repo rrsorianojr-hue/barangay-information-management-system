@@ -42,15 +42,21 @@ function categories(settings) {
   return DEFAULT_CATEGORIES;
 }
 
-// Where an existing template belongs when it was made before categories existed.
-function templateCategory(t, cats) {
-  const names = cats.map((c) => c.name);
-  if (t.category && names.includes(t.category)) return t.category;
-  const c = String(t.category || '').toLowerCase();
-  if (c === 'permit') return names.find((n) => /permit/i.test(n)) || 'Others';
-  if (c === 'certificate' || !c) return names.find((n) => /certif/i.test(n)) || 'Others';
-  if (/lupon|kp|katarungan/.test(c)) return names.find((n) => /kp|lupon/i.test(n)) || 'Others';
-  return names.find((n) => n.toLowerCase() === c) || 'Others';
+const KP_CATEGORY = /^(?:lupon|kp|katarungang pambarangay)$/i;
+const KP_TEMPLATE = /^(?:lupon|kp|katarungang pambarangay|kp \/ lupon forms|summons \/ kp notice)$/i;
+
+// Normalize legacy type values while honoring categories already stored on records.
+function libraryCategory(value, cats, legacy = true) {
+  const label = String(value || '').trim();
+  const configured = cats.find((c) => c.name.toLowerCase() === label.toLowerCase());
+  if (configured) return configured.name;
+  if (legacy) {
+    const group = /^permit$/i.test(label) ? 'Permits'
+      : /^certificate$/i.test(label) ? 'Certificates & Clearances'
+      : KP_CATEGORY.test(label) ? 'KP / Lupon Forms' : '';
+    if (group) return cats.find((c) => c.name.toLowerCase() === group.toLowerCase())?.name || group;
+  }
+  return label || 'Others';
 }
 
 // Labels for barangay-level details (the resident matcher only knows resident fields).
@@ -83,33 +89,47 @@ router.get('/forms-library', async (req, res) => {
   const settings = await u.getSettings();
   const cats = categories(settings);
   const items = [];
-  for (const t of await db.q('SELECT id, name, category, subcategory, fee, active, layout, form_scope, publish_public, processing_time FROM templates ORDER BY name')) {
-    const original = /"original_layout":true/.test(t.layout || '');
-    const isPermit = String(t.category).toLowerCase() === 'permit' || /permit/i.test(t.name || '');
+  for (const t of await db.q('SELECT id, name, category, subcategory, fee, active, layout, form_scope, publish_public FROM templates ORDER BY name')) {
+    const original = docs.layoutOf(t).original_layout === true;
+    const isPermit = String(t.category).toLowerCase() === 'permit';
+    const storedCategory = String(t.category || '').trim();
+    const isKp = KP_TEMPLATE.test(storedCategory);
+    const type = original ? 'uploaded' : isKp ? 'kp' : isPermit ? 'permit' : 'certificate';
+    const open = `/templates/${t.id}/preview`;
+    const kind = original ? 'Word form' : isKp ? 'KP template' : isPermit ? 'Permit template'
+      : /^clearance$/i.test(storedCategory) ? 'Clearance template'
+      : /^(?:certificate|certification|residency|indigency)?$/i.test(storedCategory) ? 'Certificate template' : 'Document template';
     items.push({
-      kind: original ? 'Word form' : (isPermit ? 'Permit template' : 'Certificate template'),
-      type: original ? 'uploaded' : (isPermit ? 'permit' : 'certificate'),
-      ref: 'template:' + t.id, name: t.name, category: templateCategory(t, cats), subcategory: t.subcategory || '',
-      open: `/templates/${t.id}/preview`, edit: `/templates/${t.id}/edit`, use: isPermit ? `/permits/new?template=${t.id}` : `/documents/new?template=${t.id}`,
-      active: t.active !== false, scope: t.form_scope || "issuance", publish_public: !!t.publish_public, fee: Number(t.fee || 0), processing_time: t.processing_time || "",
+      kind, type, source: 'template',
+      ref: 'template:' + t.id, name: t.name, category: libraryCategory(storedCategory || (original ? '' : 'certificate'), cats), subcategory: t.subcategory || '',
+      open, edit: `/templates/${t.id}/edit`,
+      use: KP_CATEGORY.test(t.category || '') ? open : `${isPermit ? '/permits/new' : '/documents/new'}?template=${t.id}`,
+      active: t.active !== false, scope: t.form_scope || 'issuance', publish_public: !!t.publish_public, fee: Number(t.fee || 0),
     });
   }
-  for (const f of await db.q('SELECT id, name, category, subcategory, active FROM form_layouts ORDER BY name')) {
+  for (const f of await db.q('SELECT id, name, category, subcategory, active, form_scope, publish_public FROM form_layouts ORDER BY name')) {
+    const open = `/forms-library/layout/${f.id}/print`;
     items.push({
-      kind: 'Uploaded form (original look)', type: 'uploaded', ref: 'layout:' + f.id, name: f.name, category: f.category || 'Others', subcategory: f.subcategory || '',
-      open: `/forms-library/layout/${f.id}/print`, edit: `/forms-library/layout/${f.id}/edit`, use: `/forms-library/layout/${f.id}/print`, active: f.active !== false, scope: f.form_scope || "internal", publish_public: !!f.publish_public, fee: 0,
+      kind: 'Uploaded PDF/scan form', type: 'uploaded', source: 'layout',
+      ref: 'layout:' + f.id, name: f.name, category: libraryCategory(f.category, cats, false), subcategory: f.subcategory || '',
+      open, edit: `/forms-library/layout/${f.id}/edit`, use: open,
+      active: f.active !== false, scope: f.form_scope || 'internal', publish_public: !!f.publish_public,
     });
   }
-  const kpCat = cats.find((c) => /kp|lupon/i.test(c.name));
-  if (kpCat) {
-    for (const [key, m] of Object.entries(kp.KP_ADMIN_FORMS)) {
-      items.push({ kind: 'Official KP form', type: 'kp', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[0] || '', open: `/barangay-forms/kp/${key}`, use: `/barangay-forms/kp/${key}` });
-    }
-    for (const m of Object.values(kp.KP_CASE_FORMS)) {
-      items.push({ kind: 'Official KP form (from a case)', type: 'kp', ref: null, name: `${m.code}: ${m.title}`, category: kpCat.name, subcategory: kpCat.subs[1] || '', open: '/incidents', use: '/incidents' });
-    }
+  const kpCat = cats.find((c) => /\bkp\b|lupon/i.test(c.name)) || DEFAULT_CATEGORIES[2];
+  const kpItem = { type: 'kp', source: 'kp', active: true, scope: 'internal', category: kpCat.name };
+  for (const [key, m] of Object.entries(kp.KP_ADMIN_FORMS)) {
+    const open = `/barangay-forms/kp/${key}`;
+    items.push({ ...kpItem, kind: 'Official KP form', name: `${m.code}: ${m.title}`, subcategory: kpCat.subs[0] || '', open, use: open });
   }
-  res.render('forms/library', { title: 'Forms & Templates', cats, items, isAdmin: req.user.role === 'admin', binCount: await require('../lib/recycle').count() });
+  for (const m of Object.values(kp.KP_CASE_FORMS)) {
+    items.push({ ...kpItem, kind: 'Official KP form (from a case)', name: `${m.code}: ${m.title}`, subcategory: kpCat.subs[1] || '', use: '/incidents' });
+  }
+  const filterCategories = [...new Set([...cats.map((c) => c.name), ...items.map((item) => item.category)])];
+  res.render('forms/library', {
+    title: 'Forms & Templates', items, filterCategories, isAdmin: req.user.role === 'admin',
+    canIssue: u.canEditModule(req.user, 'documents'), binCount: await require('../lib/recycle').count(),
+  });
 });
 
 // Tick several templates / uploaded forms and move them to the Recycle bin at once.
