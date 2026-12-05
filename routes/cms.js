@@ -61,12 +61,15 @@ router.get('/website', async (req, res) => {
   for (const r of await db.q('SELECT type, count(*)::int n FROM content GROUP BY type')) counts[r.type] = r.n;
   const homePhotos = parseJsonSetting(res.locals.settings.home_photos, []);
   const homeQuickLinks = parseJsonSetting(res.locals.settings.home_quick_links, []);
+  let advisory = {};
+  try { advisory = JSON.parse(res.locals.settings.public_advisory || '{}') || {}; } catch { /* Leave invalid legacy settings untouched. */ }
   res.render('admin/website', {
     title: 'Website',
     collections: COLLECTIONS,
     counts,
     homePhotos,
     homeQuickLinks,
+    advisory,
   });
 });
 
@@ -787,5 +790,16 @@ router.post(["/concerns/:id/ai-triage", "/website/feedback/:id/ai-triage"], u.re
   }
 });
 
-router.post('/website/advisory', async (req, res) => { await saveSetting('public_advisory', JSON.stringify(req.body)); u.flash(req, 'success', 'Advisory updated.'); res.redirect('/website'); });
+router.post('/website/advisory', async (req, res) => {
+  const message = (u.clean(req.body.message) || '').slice(0, 250);
+  const enabled = req.body.enabled === '1' ? '1' : '';
+  if (enabled && !message) {
+    u.flash(req, 'warning', 'Enter a message before making the advisory visible.');
+    return res.redirect('/website#advisory');
+  }
+  const level = ['notice', 'important', 'emergency'].includes(req.body.level) ? req.body.level : 'notice';
+  await saveSetting('public_advisory', JSON.stringify({ message, enabled, level }));
+  u.flash(req, 'success', 'Advisory updated.');
+  res.redirect('/website#advisory');
+});
 module.exports = router;

@@ -93,11 +93,11 @@ router.get('/api/offline/bootstrap', async (req, res) => {
           ? await db.q(`SELECT id, household_no, address, purok, sitio_id, head_resident_id FROM households WHERE sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY household_no LIMIT 5000`)
           : []);
 
-    const residents = allowedSitios === null
+    const residents = !u.canViewModule(req.user, 'residents') ? [] : allowedSitios === null
       ? await db.q(`
           SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                  citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                 relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                  relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at, updated_at::text AS offline_version,
                  EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
                  EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
           FROM residents WHERE status='active' ORDER BY last_name, first_name LIMIT 10000
@@ -106,7 +106,7 @@ router.get('/api/offline/bootstrap', async (req, res) => {
           ? await db.q(`
               SELECT id, first_name, middle_name, last_name, suffix, birthdate, place_of_birth, sex, civil_status,
                      citizenship, occupation, blood_type, phone, email, address, purok, sitio_id, household_id,
-                     relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at,
+                     relation_to_head, voter, is_pwd, is_4ps, is_solo_parent, status, remarks, extra, barangay_id_no, updated_at, updated_at::text AS offline_version,
                      EXISTS (SELECT 1 FROM households hh WHERE hh.head_resident_id = residents.id) AS is_head,
                  EXISTS (SELECT 1 FROM families ff WHERE ff.head_resident_id = residents.id) AS is_family_head
               FROM residents WHERE status='active' AND sitio_id IN (${allowedSitios.map(Number).join(',')}) ORDER BY last_name, first_name LIMIT 10000
@@ -193,6 +193,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
 
     const stg = await u.getSettings();
     const orgCats = require('../lib/stats').orgCategories(stg.org_categories);
+    const activeFields = await fields.active();
     const results = [];
 
     for (const item of items) {
@@ -205,21 +206,32 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         continue;
       }
 
-      const existingReceipt = await db.one('SELECT * FROM offline_sync_receipts WHERE client_uuid=$1', [uuid]);
-      if (existingReceipt) {
-        results.push({ client_uuid: uuid, ok: true, duplicate: true, server_id: existingReceipt.server_id });
-        continue;
-      }
-
+      const start = results.length;
+      const residentWrite = ['resident_create', 'resident_update'].includes(type);
       try {
+        const apply = async () => {
+        const claim = residentWrite && await db.one(`INSERT INTO offline_sync_receipts (client_uuid,entity_type,username)
+          VALUES ($1,$2,$3) ON CONFLICT (client_uuid) DO NOTHING RETURNING client_uuid`, [uuid, type, req.user.username]);
+        if (!claim) {
+          const existingReceipt = await db.one('SELECT * FROM offline_sync_receipts WHERE client_uuid=$1', [uuid]);
+          if (existingReceipt) {
+            if (existingReceipt.username !== req.user.username || existingReceipt.entity_type !== type) {
+              throw new Error('This queued record belongs to a different account or workflow.');
+            }
+            results.push({ client_uuid: uuid, ok: true, duplicate: true, server_id: existingReceipt.server_id });
+            return;
+          }
+        }
         // Organizations and emergency contact typed in the field app go into the resident's extra data.
-        const withFieldExtras = async (extra, p, cats = []) => {
-          let out = { ...(extra || {}) };
-          if (p.is_osy !== undefined) { if (p.is_osy) out._is_osy = true; else delete out._is_osy; }
-          if (p.pwd_id_no !== undefined) { const v = u.clean(p.pwd_id_no); if (v) out._pwd_id_no = v; else delete out._pwd_id_no; }
-          if (p.four_ps_hh_no !== undefined) { const v = u.clean(p.four_ps_hh_no); if (v) out._four_ps_hh_no = v; else delete out._four_ps_hh_no; }
-          if (p.senior_id_no !== undefined) { const v = u.clean(p.senior_id_no); if (v) out._senior_id_no = v; else delete out._senior_id_no; }
-          
+        const withFieldExtras = (extra, p, resident) => {
+          const raw = p.extra && typeof p.extra === 'object' && !Array.isArray(p.extra) ? p.extra : {};
+          const submitted = activeFields.filter((f) => Object.hasOwn(raw, f.id));
+          const values = Object.fromEntries(submitted.map((f) => [f.key, raw[f.id]]));
+          let out = fields.classificationExtras(p, resident, fields.fromForm(submitted, values, extra));
+          if (Array.isArray(p.org_memberships)) {
+            const allowed = new Set([...orgCats.map((c) => typeof c === 'string' ? c : c.name), ...(out._orgs || [])]);
+            out._orgs = [...new Set(p.org_memberships.filter((name) => typeof name === 'string' && allowed.has(name)))];
+          }
           if (p.ec_name !== undefined || p.ec_phone !== undefined) {
             out = require('../lib/emergency').setContact(out, { name: p.ec_name, relationship: p.ec_relationship, phone: p.ec_phone });
           }
@@ -234,13 +246,21 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           const lastName = u.clean(payload.last_name);
           if (!firstName || !lastName) throw new Error('First name and last name are required.');
 
-          const extraObj = await withFieldExtras(payload.extra && typeof payload.extra === 'object' ? payload.extra : {}, payload, orgCats);
+          const birthdate = u.checkBirthdate(payload.birthdate, true);
+          const is_pwd = fields.flag(payload.is_pwd);
+          const is_4ps = fields.flag(payload.is_4ps);
+          const householdId = u.toInt(payload.household_id) || null;
+          if (householdId) {
+            const target = await db.one('SELECT sitio_id FROM households WHERE id=$1', [householdId]);
+            if (!target || !u.canEditSitio(req.user, target.sitio_id)) throw new Error(u.SITIO_DENIED);
+          }
+          const extraObj = withFieldExtras({}, payload, { birthdate, is_pwd, is_4ps });
           const row = await db.ins('residents', {
             first_name: firstName,
             middle_name: u.clean(payload.middle_name),
             last_name: lastName,
             suffix: u.clean(payload.suffix),
-            birthdate: u.checkBirthdate(payload.birthdate),
+            birthdate,
             place_of_birth: u.clean(payload.place_of_birth),
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : null,
             civil_status: u.clean(payload.civil_status),
@@ -252,11 +272,11 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
             address: u.clean(payload.address),
             purok: u.clean(payload.purok),
             sitio_id: sitioId,
-            household_id: u.toInt(payload.household_id) || null,
+            household_id: householdId,
             relation_to_head: u.clean(payload.relation_to_head),
-            voter: !!payload.voter,
-            is_pwd: !!payload.is_pwd,
-            is_4ps: !!payload.is_4ps,
+            voter: fields.flag(payload.voter),
+            is_pwd,
+            is_4ps,
             status: 'active',
             remarks: u.clean(payload.remarks),
             extra: Object.keys(extraObj).length ? JSON.stringify(extraObj) : null,
@@ -281,68 +301,65 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           } else if (role === 'member') {
             let hid = u.toInt(payload.household_id) || null;
             if (!hid && payload.household_ref) {
-              const rec = await db.one("SELECT server_id FROM offline_sync_receipts WHERE client_uuid=$1 AND entity_type='resident_create'", [String(payload.household_ref)]);
+              const rec = await db.one("SELECT server_id FROM offline_sync_receipts WHERE client_uuid=$1 AND entity_type='resident_create' AND username=$2", [String(payload.household_ref), req.user.username]);
               const head = rec ? await db.one('SELECT household_id FROM residents WHERE id=$1', [rec.server_id]) : null;
               hid = head ? head.household_id : null;
+              if (!hid) throw new Error('Sync the head of this household before adding members.');
             }
             const h = hid ? await db.one('SELECT id, sitio_id, head_resident_id FROM households WHERE id=$1', [hid]) : null;
             if (h) {
+              if (!u.canEditSitio(req.user, h.sitio_id)) throw new Error(u.SITIO_DENIED);
               const fam = await db.one('SELECT id FROM families WHERE household_id=$1 ORDER BY (head_resident_id = $2) DESC, id LIMIT 1', [h.id, h.head_resident_id || 0]);
               await db.q('UPDATE residents SET household_id=$1, family_id=$2, relation_to_head=$3, sitio_id=coalesce($4, sitio_id) WHERE id=$5',
                 [h.id, fam ? fam.id : null, u.clean(payload.relation_to_head), h.sitio_id, row.id]);
             }
           }
 
-          await db.ins('offline_sync_receipts', {
-            client_uuid: uuid,
-            entity_type: type,
-            server_id: row.id,
-            username: req.user.username,
-          });
+          await db.q('UPDATE offline_sync_receipts SET server_id=$2 WHERE client_uuid=$1', [uuid, row.id]);
           await u.audit(req, 'synced offline', 'resident', row.id, `${u.fullName(row)} (field app)`);
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === 'resident_update') {
           if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to update residents.');
           const resId = u.toInt(payload.id);
-          const existing = resId ? await db.one('SELECT * FROM residents WHERE id=$1', [resId]) : null;
+          const existing = resId ? await db.one('SELECT *, updated_at::text AS offline_version FROM residents WHERE id=$1 FOR UPDATE', [resId]) : null;
           if (!existing) throw new Error('Resident record not found on server.');
           if (!u.canEditSitio(req.user, existing.sitio_id)) throw new Error('Sitio access denied.');
+          if (!payload.base_version || payload.base_version !== existing.offline_version) {
+            throw new Error('This edit is based on an older snapshot. Download current data and review the queued values before re-entering them.');
+          }
+          const targetSitio = payload.sitio_id !== undefined ? (u.toInt(payload.sitio_id) || null) : existing.sitio_id;
+          if (targetSitio !== existing.sitio_id) throw new Error('Use the online resident form to change a resident’s sitio or household.');
 
           const updates = {
             first_name: u.clean(payload.first_name) || existing.first_name,
             middle_name: payload.middle_name !== undefined ? u.clean(payload.middle_name) : existing.middle_name,
             last_name: u.clean(payload.last_name) || existing.last_name,
             suffix: payload.suffix !== undefined ? u.clean(payload.suffix) : existing.suffix,
-            birthdate: u.checkBirthdate(payload.birthdate) || existing.birthdate,
+            birthdate: payload.birthdate !== undefined ? u.checkBirthdate(payload.birthdate, true) : existing.birthdate,
             place_of_birth: payload.place_of_birth !== undefined ? u.clean(payload.place_of_birth) : existing.place_of_birth,
             sex: ['Male', 'Female'].includes(payload.sex) ? payload.sex : existing.sex,
             civil_status: payload.civil_status !== undefined ? u.clean(payload.civil_status) : existing.civil_status,
+            citizenship: payload.citizenship !== undefined ? u.clean(payload.citizenship) : existing.citizenship,
             occupation: payload.occupation !== undefined ? u.clean(payload.occupation) : existing.occupation,
             blood_type: payload.blood_type !== undefined ? require('../lib/emergency').cleanBloodType(payload.blood_type) : existing.blood_type,
             phone: payload.phone !== undefined ? u.clean(payload.phone) : existing.phone,
             email: payload.email !== undefined ? u.clean(payload.email) : existing.email,
             address: payload.address !== undefined ? u.clean(payload.address) : existing.address,
-            sitio_id: payload.sitio_id !== undefined ? (u.toInt(payload.sitio_id) || null) : existing.sitio_id,
-            voter: payload.voter !== undefined ? !!payload.voter : existing.voter,
-            is_pwd: payload.is_pwd !== undefined ? !!payload.is_pwd : existing.is_pwd,
-            is_4ps: payload.is_4ps !== undefined ? !!payload.is_4ps : existing.is_4ps,
+            voter: payload.voter !== undefined ? fields.flag(payload.voter) : existing.voter,
+            is_pwd: payload.is_pwd !== undefined ? fields.flag(payload.is_pwd) : existing.is_pwd,
+            is_4ps: payload.is_4ps !== undefined ? fields.flag(payload.is_4ps) : existing.is_4ps,
             remarks: payload.remarks !== undefined ? u.clean(payload.remarks) : existing.remarks,
             updated_at: new Date(),
           };
           {
             let ex = {};
             try { ex = existing.extra ? JSON.parse(existing.extra) : {}; } catch (e) { ex = {}; }
-            const merged = await withFieldExtras(ex, payload, orgCats);
+            const merged = withFieldExtras(ex, payload, updates);
             if (JSON.stringify(merged) !== JSON.stringify(ex)) updates.extra = JSON.stringify(merged);
           }
           await db.upd('residents', resId, updates);
-          await db.ins('offline_sync_receipts', {
-            client_uuid: uuid,
-            entity_type: type,
-            server_id: resId,
-            username: req.user.username,
-          });
+          await db.q('UPDATE offline_sync_receipts SET server_id=$2 WHERE client_uuid=$1', [uuid, resId]);
           await u.audit(req, 'synced offline update', 'resident', resId, `${updates.first_name} ${updates.last_name}`);
           results.push({ client_uuid: uuid, ok: true, server_id: resId });
 
@@ -463,7 +480,7 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else if (type === "evacuation_checkin") {
           let active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
           if (!active) active = await db.ins("disaster_events", { title: "BDRRMC Evacuation Operations", alert_level: "Active Monitoring", evacuation_center: u.clean(payload.evacuation_center, 140) || "Mandaug Elementary School", status: "active", created_by: req.user.id });
-          await db.q("ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT, ADD COLUMN IF NOT EXISTS family_hh_no TEXT, ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false");
+          await db.execScript("ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT; ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS family_hh_no TEXT; ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false");
           const items = Array.isArray(payload.members) && payload.members.length ? payload.members : [payload];
           let lastId = null;
           for (const m of items) {
@@ -477,7 +494,11 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
         } else {
           results.push({ client_uuid: uuid, ok: false, error: `Unknown sync type: ${type}` });
         }
+        };
+        if (residentWrite) await db.transaction(apply);
+        else await apply();
       } catch (itemErr) {
+        results.length = start;
         results.push({ client_uuid: uuid, ok: false, error: itemErr.message });
       }
     }

@@ -28,6 +28,13 @@ async function ensureDocKind() {
 
 // RBAC Guard: Only authenticated Barangay Staff / Admins may access bulk printing, IDs, and stickers
 router.use(['/residents/print', '/residents/form-fill', '/residents/:id/barangay-id'], u.requireStaff);
+// These pages expose resident records, so they follow the same Print permission as the Residents module.
+router.use(['/residents/print', '/residents/form-fill', '/residents/:id/barangay-id'], (req, res, next) => {
+  if (u.canPrintModule(req.user, 'residents')) return next();
+  const msg = 'Your role does not have permission to print resident records. Ask an administrator to update your permissions under Users.';
+  if (/application\/json/.test(req.get('accept') || '')) return res.status(403).json({ ok: false, error: msg });
+  return res.status(403).render('error', { title: 'Access Restricted', message: msg });
+});
 
 function getUserAllowedSitios(user) {
   if (!user || user.role === 'admin') return null; // null = unrestricted

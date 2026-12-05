@@ -39,7 +39,7 @@
 
 <% f.pagesList.forEach((p, i) => { %>
   <div class="pg" style="width:<%= p.w %>in;height:<%= p.h %>in">
-    <img src="/files/<%= p.file %>" alt="">
+    <img src="<%= typeof publicView !== 'undefined' && publicView ? '/forms/public/' : '/forms-library/layout/' %><%= f.id %>/print/page/<%= i %>" alt="">
     <% f.fieldList.filter((fd) => fd.page === i).forEach((fd) => { const v = fd.text || (fd.key ? values[fd.key] : '') || ''; %>
       <div class="fv" contenteditable="true" spellcheck="false"
            style="left:<%= fd.x %>%;top:<%= fd.y %>%;width:<%= fd.w %>%;height:<%= fd.h %>%;font-size:<%= fd.size || 11 %>pt;justify-content:<%= fd.align === 'center' ? 'center' : fd.align === 'right' ? 'flex-end' : 'flex-start' %>"><%= v %></div>

@@ -1,24 +1,26 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: 'Barangay Services', sub: 'Requirements, fees, processing time and how to apply' }) %>
-<% const feeOf = s => s.fee || (s.template && fees[s.template] != null ? (Number(fees[s.template]) > 0 ? 'PHP ' + Number(fees[s.template]).toFixed(2) : 'Free') : '—'); %>
+<% const peso = fee => Number(fee) > 0 ? 'PHP ' + Number(fee).toFixed(2) : 'Free';
+   const portalLink = path => user ? path : '/login?next=' + encodeURIComponent(path);
+   const canUsePortal = !user || user.role === 'resident'; %>
 <div class="container py-5">
   <div class="info-bar mb-5">
     <div><i class="fa-regular fa-clock"></i><span><b>Office hours</b><%= settings.office_hours || 'Monday to Friday, 8:00 AM to 5:00 PM' %></span></div>
     <div><i class="fa-solid fa-receipt"></i><span><b>Payment</b>Fees are paid at the barangay hall upon release</span></div>
   </div>
-  <div class="row g-2 mb-4"><div class="col-md-8"><input id="svcSearch" class="form-control" placeholder="Search services, certificates, permits..."></div><div class="col-md-4 text-md-end"><button onclick="window.print()" class="btn btn-outline-primary"><i class="fa-solid fa-print me-1"></i>Print Citizen's Charter</button></div></div>
+  <div class="row g-2 mb-4 no-print"><div class="col-md-8"><input type="search" id="svcSearch" class="form-control" aria-label="Search barangay services" placeholder="Search services, certificates, permits..."></div><div class="col-md-4 text-md-end"><button type="button" onclick="window.print()" class="btn btn-outline-primary"><i class="fa-solid fa-print me-1"></i>Print Citizen's Charter</button></div></div>
 <% groups.forEach(([cat, list]) => { %>
     <section class="mb-5">
       <h2 class="gov-title"><%= cat %></h2>
       <div class="row g-4">
-        <% list.forEach(s => { %>
+        <% list.forEach(s => { const template = templatesById[s.template]; %>
           <div class="col-md-6 col-lg-4">
             <a class="service-card" href="/services/<%= s.id %>">
               <h3><%= s.name %></h3>
               <% if (s.summary) { %><p><%= s.summary %></p><% } %>
               <dl>
-                <div><dt>Fee</dt><dd><%= feeOf(s) %></dd></div>
-                <div><dt>Processing time</dt><dd><%= s.processing_time || '—' %></dd></div>
+                <div><dt>Fee</dt><dd><%= template ? peso(template.fee) : s.fee || '—' %></dd></div>
+                <div><dt>Processing time</dt><dd><%= template?.processing_time || s.processing_time || '—' %></dd></div>
               </dl>
               <span class="more-link">Requirements and steps <i class="fa-solid fa-arrow-right"></i></span>
             </a>
@@ -30,8 +32,8 @@
   <% if (!groups.length) { %><p class="text-muted">Services will be listed soon.</p><% } %>
 
 <% const pubItems = [
-  ...(typeof pubTemplates !== "undefined" ? pubTemplates : []).map(t => ({ kind: "template", id: t.id, name: t.name, category: t.category, summary: t.public_summary, fee: Number(t.fee || 0) > 0 ? "PHP " + Number(t.fee).toFixed(2) : "Free", time: t.processing_time || "—", href: user ? (user.role === "resident" ? "/portal?tab=request&tpl=" + t.id : "/dashboard") : "/login", cta: "Request in Portal" })),
-  ...(typeof pubLayouts !== "undefined" ? pubLayouts : []).map(f => ({ kind: "layout", id: f.id, name: f.name, category: f.category, summary: f.public_summary, fee: "Free", time: "Downloadable", href: "/forms/public/" + f.id + "/print", cta: "View / Print Form" }))
+  ...pubTemplates.map(t => ({ name: t.name, category: t.category, summary: t.public_summary, fee: peso(t.fee), label: 'Processing time', time: t.processing_time || '—', href: canUsePortal && portalLink('/portal?tab=request&template=' + t.id), cta: 'Request in Portal' })),
+  ...pubLayouts.map(f => ({ name: f.name, category: f.category, summary: f.public_summary, fee: 'Free', label: 'Availability', time: 'Downloadable', href: '/forms/public/' + f.id + '/print', cta: 'View / Print Form', download: true }))
 ]; %>
 <% if (pubItems.length) { %>
   <section class="mb-5" id="downloadable-forms">
@@ -39,28 +41,26 @@
     <div class="row g-4">
       <% pubItems.forEach(item => { %>
         <div class="col-md-6 col-lg-4">
-          <a class="service-card" href="<%= item.href %>" <%= item.kind === "layout" ? "target="_blank"" : "" %>>
+          <% if (item.href) { %><a class="service-card" href="<%= item.href %>" <% if (item.download) { %>target="_blank" rel="noopener"<% } %>>
+          <% } else { %><div class="service-card"><% } %>
             <span class="badge bg-light text-dark border mb-2"><%= item.category || "General" %></span>
             <h3><%= item.name %></h3>
             <% if (item.summary) { %><p><%= item.summary %></p><% } %>
             <dl>
               <div><dt>Fee</dt><dd><%= item.fee %></dd></div>
-              <div><dt>Availability</dt><dd><%= item.time %></dd></div>
+              <div><dt><%= item.label %></dt><dd><%= item.time %></dd></div>
             </dl>
-            <span class="more-link"><%= item.cta %> <i class="fa-solid fa-arrow-right"></i></span>
-          </a>
+            <% if (item.href) { %><span class="more-link"><%= item.cta %> <i class="fa-solid fa-arrow-right"></i></span></a>
+            <% } else { %></div><% } %>
         </div>
       <% }) %>
     </div>
   </section>
 <% } %>
 
-<% const pubItems = [
-  ...(typeof pubTemplates !== "undefined" ? pubTemplates : []).map(t => ({ kind: "template", id: t.id, name: t.name, category: t.category, summary: t.public_summary, fee: Number(t.fee || 0) > 0 ? "PHP " + Number(t.fee).toFixed(2) : "Free", time: t.processing_time || "—", href: user ? (user.role === "resident" ? "/portal?tab=request&tpl=" + t.id : "/dashboard") : "/login", cta: "Request in Portal" })),
-  ...(typeof pubLayouts !== "undefined" ? pubLayouts : []).map(f => ({ kind: "layout", id: f.id, name: f.name, category: f.category, summary: f.public_summary, fee: "Free", time: "Downloadable", href: "/forms/public/" + f.id + "/print", cta: "View / Print Form" }))
-]; %>
-<% if (pubItems.length) { %><section class="mb-5" id="downloadable-forms"><h2 class="gov-title">Downloadable Forms &amp; Online Applications</h2><div class="row g-4"><% pubItems.forEach(item => { %><div class="col-md-6 col-lg-4"><a class="service-card" href="<%= item.href %>" <%= item.kind === "layout" ? "target=\"_blank\"" : "" %>><span class="badge bg-light text-dark border mb-2"><%= item.category || "General" %></span><h3><%= item.name %></h3><% if (item.summary) { %><p><%= item.summary %></p><% } %><dl><div><dt>Fee</dt><dd><%= item.fee %></dd></div><div><dt>Availability</dt><dd><%= item.time %></dd></div></dl><span class="more-link"><%= item.cta %> <i class="fa-solid fa-arrow-right"></i></span></a></div><% }) %></div></section><% } %>
-<section class="mt-5" id="document-requests"><div class="vm-card"><h3><i class="fa-solid fa-file-lines me-2"></i>Document &amp; Permit Requests</h3><p class="text-muted">Requests for clearances, certificates, and permits are tracked in the resident portal, where you also get notified when they are ready.</p><a class="btn btn-gold fw-semibold px-4" href="<%= user ? (user.role === 'resident' ? '/portal' : '/dashboard') : '/login' %>"><i class="fa-solid fa-right-to-bracket me-1"></i>Open My Portal</a><p class="small text-muted mt-3 mb-0">No account yet? <a href="/register">Register as a resident</a>.</p></div></section>
+<% if (allowOnline && canUsePortal) { %>
+<section class="mt-5" id="document-requests"><div class="vm-card"><h3><i class="fa-solid fa-file-lines me-2"></i>Document &amp; Permit Requests</h3><p class="text-muted">Track requests and receive status updates in the resident portal.</p><a class="btn btn-gold fw-semibold px-4" href="<%= portalLink('/portal?tab=request') %>"><i class="fa-solid fa-right-to-bracket me-1"></i>Open My Portal</a><% if (!user) { %><p class="small text-muted mt-3 mb-0">No account yet? <a href="/register">Register as a resident</a>.</p><% } %></div></section>
+<% } %>
 </div>
 <script>document.getElementById('svcSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.service-card').forEach(c=>{c.parentElement.style.display=c.textContent.toLowerCase().includes(q)?'':'none';});});</script>
 <%- include('_foot') %>

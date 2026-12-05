@@ -1,9 +1,11 @@
 <%- include('../partials/head') %>
 <div class="page-head">
   <h1>Blotter and incidents</h1>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-outline-primary" href="/barangay-forms"><i class="fa-solid fa-folder-open me-1"></i>Barangay Forms (KP 1–6)</a>
-    <a class="btn btn-outline-secondary" href="/print-report/incidents"><i class="fa-solid fa-print me-1"></i>Custom Print</a>
+    <% if (typeof canPrintReport !== 'undefined' && canPrintReport) { %>
+      <a class="btn btn-outline-secondary" href="/print-report/incidents?status=<%= encodeURIComponent(status || '') %>"><i class="fa-solid fa-print me-1"></i>Blotter &amp; KP Report</a>
+    <% } %>
     <a class="btn btn-primary" href="/incidents/new"><i class="fa-solid fa-plus me-1"></i>New blotter entry</a>
     <a class="btn btn-outline-secondary" href="/incidents/roster"><i class="fa-solid fa-people-group me-1"></i>Lupon &amp; Tanods</a>
     <% if (user.role === 'admin') { %><a class="btn btn-outline-secondary" href="/incidents/notices"><i class="fa-solid fa-comment-sms me-1"></i>Notice texts</a><% } %>
@@ -19,11 +21,6 @@
       </select>
     </div>
     <div class="col-auto"><button class="btn btn-outline-primary">Search</button></div>
-  </form>
-  <form class="col-lg-5 row g-2 justify-content-lg-end" method="get" action="/incidents/report" target="_blank">
-    <div class="col-auto"><input class="form-control" type="date" name="from" value="<%= today.slice(0, 4) %>-01-01" aria-label="From"></div>
-    <div class="col-auto"><input class="form-control" type="date" name="to" value="<%= today %>" aria-label="To"></div>
-    <div class="col-auto"><button class="btn btn-outline-secondary"><i class="fa-solid fa-print me-1"></i>Blotter report</button></div>
   </form>
 </div>
 <div class="card table-responsive">

@@ -79,10 +79,10 @@
           <a class="btn btn-sm btn-outline-primary" href="/permits/<%= r.permit_id %>/print">Print permit</a>
           <a class="btn btn-sm btn-outline-secondary" href="/documents?tab=permits" title="View in Issued Documents"><i class="fa-solid fa-list-check me-1"></i>Issued Permits</a>
         <% } %>
-        <% if (r.status === 'approved') { %><form method="post" action="/requests/<%= r.id %>/release"><button class="btn btn-sm btn-success">Mark as released</button></form><% } %>
+         <% if (canHandle && r.status === 'approved') { %><form method="post" action="/requests/<%= r.id %>/release"><button class="btn btn-sm btn-success">Mark as released</button></form><% } %>
       </div>
     </div>
-    <% if (r.status === 'pending' || r.status === 'approved') { %>
+     <% if (canHandle && (r.status === 'pending' || r.status === 'approved')) { %>
       <form class="row g-2 align-items-end mt-1" method="post" action="/requests/<%= r.id %>/stage">
         <div class="col-sm-4"><label class="form-label small mb-0">Send a status update to the resident</label>
           <select class="form-select form-select-sm" name="stage" required>
@@ -93,7 +93,7 @@
         <div class="col-sm-2"><button class="btn btn-sm btn-outline-primary w-100"><i class="fa-solid fa-paper-plane me-1"></i>Send</button></div>
       </form>
     <% } %>
-    <% if (r.status === 'pending') { %>
+     <% if (canHandle && r.status === 'pending') { %>
       <hr>
       <div class="row g-3">
         <form class="col-lg-7 row g-2 align-items-end" method="post" action="/requests/<%= r.id %>/approve">

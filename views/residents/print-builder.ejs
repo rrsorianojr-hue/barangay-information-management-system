@@ -508,6 +508,7 @@
           <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="aiSuggestTitleBtn">
             <i class="fa-solid fa-wand-magic-sparkles me-1"></i>AI Suggest Title
           </button>
+          <span id="aiPrintTitleStatus" class="small text-muted" role="status"></span>
         </div>
         <div class="row g-2">
           <div class="col-12">
@@ -643,7 +644,8 @@
         <div class="mb-2">
           <div class="d-flex justify-content-between align-items-center mb-1">
             <label class="form-label small mb-0">Disclosure / certification line before signatories</label>
-            <button type="button" class="btn btn-sm btn-link p-0" id="presetDisclosureBtn">Insert sample certification</button>
+            <button type="button" class="btn btn-sm btn-link p-0" id="presetDisclosureBtn"
+              data-sample="I hereby certify that the above resident information is true, accurate, and verified based on the official records of <%= settings.barangay ? 'Barangay ' + settings.barangay : 'this Barangay' %>.">Insert sample certification</button>
           </div>
           <textarea class="form-control form-control-sm" name="disclosure" id="disclosureInput" rows="2" placeholder="Optional statement printed directly above the signatories..."><%= c.disclosure %></textarea>
         </div>
@@ -971,8 +973,7 @@
       c.classList.toggle('d-none', showPv); p.classList.toggle('d-none', !showPv); p.classList.toggle('d-block', showPv);
       e.target.textContent = showPv ? 'Settings' : 'Preview';
     });
-    if (window.innerWidth < 992) document.getElementById('pbPvPane')?.classList.add('d-none'); });
-    }
+    if (window.innerWidth < 992) document.getElementById('pbPvPane')?.classList.add('d-none');
 
     const resetBtn = document.getElementById('resetWhoFiltersBtn');
     if (resetBtn) resetBtn.addEventListener('click', resetWhoFilters);
@@ -1070,7 +1071,7 @@
 
         const activeFilters = {};
         if (sitioText) activeFilters['Sitio / Purok'] = sitioText;
-        if (hhText) activeFilters['Household'] = hhText;
+        if (hhText) activeFilters['Household'] = 'One selected household';
         if (statusText) activeFilters['Record Status'] = statusText;
         if (roleText) activeFilters['Household Role'] = roleText;
         if (sectors.length) activeFilters['Sectors'] = sectors.join(', ');
@@ -1084,7 +1085,7 @@
         document.querySelectorAll('.extra-field-filter').forEach((el) => {
           if (!el.value) return;
           const lbl = el.closest('.col-sm-6')?.querySelector('label')?.textContent?.trim() || el.name;
-          activeFilters[lbl] = el.value;
+          activeFilters[lbl] = 'Custom filter applied';
         });
 
         const selectedCols = Array.from(document.querySelectorAll('#colOrderList input[name="cols"]:checked'))
@@ -1098,13 +1099,15 @@
         const filtersSummary = Object.entries(activeFilters).map(([k, v]) => `${k}: ${v}`).join(' | ');
 
         const origHtml = aiTitleBtn.innerHTML;
+        const status = document.getElementById('aiPrintTitleStatus');
+        status.textContent = 'Generating a title…';
         aiTitleBtn.disabled = true;
         aiTitleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Generating...';
 
         try {
           const res = await fetch('/residents/print/ai-title', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({
               moduleName: 'Resident Registry & Masterlist',
               activeFilters,
@@ -1112,12 +1115,13 @@
               columnsSummary: selectedCols.join(', '),
             }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!data.ok) throw new Error(data.error || 'Could not generate title.');
           if (data.title) document.getElementById('docTitleInput').value = data.title;
           if (data.subtitle) document.getElementById('docSubtitleInput').value = data.subtitle;
+          status.textContent = 'Title inserted. You can edit it before printing.';
         } catch (err) {
-          alert(err.message);
+          status.textContent = err.message;
         } finally {
           aiTitleBtn.disabled = false;
           aiTitleBtn.innerHTML = origHtml;
@@ -1395,9 +1399,11 @@
       }
     }
 
-    document.getElementById('presetDisclosureBtn').addEventListener('click', () => {
-      document.getElementById('disclosureInput').value = 'I hereby certify that the above resident information is true, accurate, and verified based on the official records of Barangay <%= settings.barangay %>.';
-      autoEnableSignatories();
+    document.getElementById('presetDisclosureBtn').addEventListener('click', ({ currentTarget }) => {
+      const input = document.getElementById('disclosureInput');
+      input.value = currentTarget.dataset.sample;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
     });
 
     document.getElementById('disclosureInput').addEventListener('input', autoEnableSignatories);

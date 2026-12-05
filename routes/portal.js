@@ -8,6 +8,7 @@ const feedback = require('../lib/feedback');
 const fields = require('../lib/resident-fields');
 const { FEEDBACK_TYPES } = require('../lib/content');
 const { pad, year } = require('../lib/docs');
+const { portalSettings, canRequestTemplate } = require('../lib/service-availability');
 
 const INCIDENT_TYPES = ['Complaint', 'Dispute', 'Noise / disturbance', 'Theft', 'Physical injury', 'Property damage', 'Domestic', 'Other'];
 
@@ -30,24 +31,12 @@ const DEFAULT_PORTAL_CONFIG = {
 };
 
 function getPortalConfig(settingsObj) {
-  const raw = settingsObj && settingsObj.portal_config;
-  if (!raw) return { ...DEFAULT_PORTAL_CONFIG };
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PORTAL_CONFIG };
-    return {
-      ...DEFAULT_PORTAL_CONFIG,
-      ...parsed,
-      visible_fields: Array.isArray(parsed.visible_fields)
-        ? parsed.visible_fields.map((x) => String(x))
-        : [...DEFAULT_PORTAL_CONFIG.visible_fields],
-      allowed_template_ids: Array.isArray(parsed.allowed_template_ids)
-        ? parsed.allowed_template_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
-        : null,
-    };
-  } catch (e) {
-    return { ...DEFAULT_PORTAL_CONFIG };
-  }
+  const saved = portalSettings(settingsObj);
+  return {
+    ...DEFAULT_PORTAL_CONFIG,
+    ...saved,
+    visible_fields: Array.isArray(saved.visible_fields) ? saved.visible_fields.map(String) : [...DEFAULT_PORTAL_CONFIG.visible_fields],
+  };
 }
 
 async function myResident(req) {
@@ -149,7 +138,30 @@ async function buildPortalEidCard(resident, settings, baseUrl) {
   };
 }
 
-const isKpTemplate = (t) => /lupon|katarungang|\bkp\b|blotter|summons|pangkat/i.test(`${t.category || ''} ${t.name || ''}`) || /^kp[\s-]*(form)?\s*(no\.?)?\s*\d/i.test(String(t.name || ''));
+async function submitTemplateRequest(req, resident, template, application) {
+  const result = await db.transaction(async () => {
+    await db.one('SELECT id FROM residents WHERE id=$1 FOR UPDATE', [resident.id]);
+    const existing = await db.one(`SELECT id FROM requests WHERE resident_id=$1 AND template_id=$2
+      AND coalesce(kind,'document')=$3 AND purpose=$4 AND status IN ('pending','approved') ORDER BY id DESC LIMIT 1`,
+    [resident.id, template.id, application.kind, application.purpose]);
+    if (existing) return { id: existing.id, duplicate: true };
+    const row = await db.ins('requests', {
+      resident_id: resident.id, template_id: template.id, ...application, status: 'pending',
+    });
+    await u.audit(req, 'requested', 'request', row.id, template.name);
+    return row;
+  });
+  if (result.duplicate) {
+    u.flash(req, 'info', `Request #${result.id} is already being handled. You can track it under My Requests.`);
+    return;
+  }
+  try {
+    await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${result.id}). We will let you know when it is ready.`);
+    u.flash(req, 'success', `Your request for ${template.name} was submitted.`);
+  } catch {
+    u.flash(req, 'warning', `Request #${result.id} was submitted. The confirmation could not be sent; you can track it here.`);
+  }
+}
 
 router.get('/', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);
@@ -158,7 +170,11 @@ router.get('/', async (req, res) => {
   const baseUrl = `${req.protocol}://${req.get('host')}`;
 
   const [requests, legacyPermits, notifications, allTemplates, concerns, incidents, issuedDocuments, activeFieldDefs, eidCard] = await Promise.all([
-    db.q("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.resident_id=$1 ORDER BY r.id DESC", [rid]),
+    db.q(`SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card'
+        ELSE coalesce(d.template_name,p.type,t.name,'Unavailable template') END AS template_name,
+        coalesce(d.amount,p.fee,t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id
+      LEFT JOIN documents d ON d.id=r.document_id LEFT JOIN permits p ON p.id=r.permit_id
+      WHERE r.resident_id=$1 ORDER BY r.id DESC`, [rid]),
     db.q('SELECT * FROM permits WHERE resident_id=$1 AND id NOT IN (SELECT permit_id FROM requests WHERE permit_id IS NOT NULL) ORDER BY id DESC', [rid]),
     db.q('SELECT * FROM notifications WHERE user_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]),
     db.q('SELECT id, name, category, fee, form_scope FROM templates WHERE active ORDER BY category, name'),
@@ -179,10 +195,7 @@ router.get('/', async (req, res) => {
     .filter((a) => !a.sitio_ids || String(a.sitio_ids).split(',').includes(mySitio))
     .map((a) => ({ ...a, isNew: !seenAt || new Date(a.created_at) > new Date(seenAt) }));
 
-  const requestable = allTemplates.filter((t) => !isKpTemplate(t) && t.form_scope !== 'internal');
-  const templates = Array.isArray(portalConfig.allowed_template_ids)
-    ? requestable.filter((t) => portalConfig.allowed_template_ids.includes(Number(t.id)))
-    : requestable;
+  const templates = allTemplates.filter((t) => canRequestTemplate(t, portalConfig));
 
   const customRecordFields = [];
   if (resident && portalConfig.show_custom_fields) {
@@ -225,7 +238,7 @@ router.get('/', async (req, res) => {
     incidentTypes: INCIDENT_TYPES,
     today: u.today(),
     tab: String(req.query.tab || ''),
-    preselect: u.toInt(req.query.template) || 0,
+    preselect: u.toInt(req.query.template || req.query.tpl) || 0,
   });
 });
 
@@ -277,34 +290,19 @@ router.post('/requests', async (req, res) => {
   const resident = await myResident(req);
   if (notVerified(req, resident)) return res.redirect('/portal');
   const template = await db.one('SELECT * FROM templates WHERE id=$1 AND active', [u.toInt(req.body.template_id)]);
-  if (template && isKpTemplate(template)) {
-    u.flash(req, 'danger', 'This form is made by the barangay for a case and cannot be requested here.');
-    return res.redirect('/portal?tab=request');
-  }
-  if (!template) {
-    u.flash(req, 'danger', 'Please choose a document or permit.');
-    return res.redirect('/portal?tab=request');
-  }
-  if (Array.isArray(portalConfig.allowed_template_ids) && !portalConfig.allowed_template_ids.includes(Number(template.id))) {
+  if (!canRequestTemplate(template, portalConfig)) {
     u.flash(req, 'danger', 'That document or permit is not available for online portal requests.');
     return res.redirect('/portal?tab=request');
   }
 
   const isPermit = String(template.category || '').toLowerCase() === 'permit';
   if (!isPermit) {
-    if (!u.clean(req.body.purpose)) {
+    const purpose = u.clean(req.body.purpose);
+    if (!purpose) {
       u.flash(req, 'danger', 'Please state the purpose of the document.');
       return res.redirect('/portal?tab=request');
     }
-    const r = await db.ins('requests', {
-      resident_id: resident.id,
-      template_id: template.id,
-      kind: 'document',
-      purpose: await require('../lib/ai').cleanPurposeGrammar(u.clean(req.body.purpose)),
-    });
-    await u.audit(req, 'requested', 'request', r.id, template.name);
-    await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);
-    u.flash(req, 'success', `Your request for ${template.name} was submitted. You will be notified here once it is ready.`);
+    await submitTemplateRequest(req, resident, template, { kind: 'document', purpose });
   } else {
     const address = u.clean(req.body.address);
     if (!address) {
@@ -313,19 +311,10 @@ router.post('/requests', async (req, res) => {
     }
     const businessName = u.clean(req.body.business_name);
     const details = u.clean(req.body.details || req.body.purpose);
-    const summaryPurpose = [businessName, address, details].filter(Boolean).join(' — ');
-    const r = await db.ins('requests', {
-      resident_id: resident.id,
-      template_id: template.id,
-      kind: 'permit',
-      purpose: summaryPurpose || template.name,
-      business_name: businessName,
-      address,
-      details,
+    await submitTemplateRequest(req, resident, template, {
+      kind: 'permit', purpose: [businessName, address, details].filter(Boolean).join(' — '),
+      business_name: businessName, address, details,
     });
-    await u.audit(req, 'requested', 'request', r.id, `${template.name} (permit)`);
-    await u.notifyResident(resident.id, `We received your request for ${template.name} (request no. ${r.id}). We will let you know when it is ready.`);
-    u.flash(req, 'success', `Your request for ${template.name} was submitted. You will be notified here once it is ready.`);
   }
   res.redirect('/portal?tab=request');
 });
@@ -364,11 +353,16 @@ router.post('/complaints', async (req, res) => {
 
 // Formal Barangay Blotter incident reports (requires verified resident complainant; never anonymous)
 router.post("/renew-document/:id", async (req, res) => {
-  const resObj = await myResident(req); if (!resObj) return res.redirect("/portal");
-  const doc = await db.one("SELECT * FROM documents WHERE id=$1 AND resident_id=$2", [u.toInt(req.params.id), resObj.id]);
-  if (!doc || !doc.template_id) { u.flash(req, "warning", "Cannot auto-renew."); return res.redirect("/portal?tab=record"); }
-  const r = await db.ins("requests", { resident_id: resObj.id, template_id: doc.template_id, purpose: "Renewal of " + (doc.control_no || doc.template_name), status: "pending" });
-  u.flash(req, "success", "Renewal request #" + r.id + " submitted."); res.redirect("/portal?tab=requests");
+  const resident = await myResident(req);
+  if (notVerified(req, resident)) return res.redirect('/portal');
+  const doc = await db.one('SELECT template_id, control_no, template_name FROM documents WHERE id=$1 AND resident_id=$2', [u.toInt(req.params.id), resident.id]);
+  const template = doc?.template_id && await db.one('SELECT * FROM templates WHERE id=$1 AND active', [doc.template_id]);
+  if (!canRequestTemplate(template, getPortalConfig(res.locals.settings)) || String(template.category).toLowerCase() === 'permit') {
+    u.flash(req, 'warning', 'This document is not available for online renewal.');
+    return res.redirect('/portal?tab=record');
+  }
+  await submitTemplateRequest(req, resident, template, { kind: 'document', purpose: `Renewal of ${doc.control_no || doc.template_name}` });
+  res.redirect('/portal?tab=requests');
 });
 router.post('/incidents', async (req, res) => {
   const portalConfig = getPortalConfig(res.locals.settings);

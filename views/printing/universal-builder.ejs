@@ -46,7 +46,7 @@
               <label class="form-label small mb-0">Status</label>
               <select class="form-select" name="status">
                 <option value="">All statuses</option>
-                <% filters.statuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %>
+                <% filters.statuses.forEach(st => { %><option value="<%= st %>" <%= initialFilters.status === st ? 'selected' : '' %>><%= st %></option><% }) %>
               </select>
             </div>
             <div class="col-sm-4">
@@ -85,16 +85,23 @@
               <label class="form-label small mb-0">Case Status</label>
               <select class="form-select" name="status">
                 <option value="">All statuses</option>
-                <% filters.statuses.forEach(st => { %><option value="<%= st %>"><%= st %></option><% }) %>
+                <% filters.statuses.forEach(st => { %><option value="<%= st %>" <%= initialFilters.status === st ? 'selected' : '' %>><%= st %></option><% }) %>
               </select>
             </div>
             <div class="col-sm-4">
               <label class="form-label small mb-0">Filed From</label>
-              <input class="form-control" type="date" name="date_from">
+              <input class="form-control" type="date" name="date_from" value="<%= initialFilters.from %>">
             </div>
             <div class="col-sm-4">
               <label class="form-label small mb-0">Filed To</label>
-              <input class="form-control" type="date" name="date_to" value="<%= today %>">
+              <input class="form-control" type="date" name="date_to" value="<%= initialFilters.to %>">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small mb-0" for="reportCaseType">Case classification</label>
+              <select class="form-select" id="reportCaseType" name="case_type">
+                <option value="">All classifications</option>
+                <% filters.kinds.forEach(kind => { %><option value="<%= kind %>"><%= kind %></option><% }) %>
+              </select>
             </div>
           <% } %>
         </div>
@@ -170,7 +177,10 @@
       </div>
 
       <div class="card p-3">
-        <h2 class="h6 text-navy"><span class="step-num">3</span>Signatories & Certification <button type="button" class="btn btn-sm btn-link p-0 ms-2" onclick="const t=this.closest('.card,div').querySelector('[name=disclosure]');if(t)t.value='I hereby certify that the above report and official records are true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.';">Insert sample certification</button></h2>
+        <h2 class="h6 text-navy"><span class="step-num">3</span>Signatories &amp; Certification
+          <button type="button" class="btn btn-sm btn-link p-0 ms-2" id="uSampleCertification"
+            data-sample="I hereby certify that the information in this report is based on the official records of <%= settings.barangay ? 'Barangay ' + settings.barangay : 'this Barangay' %>.">Insert sample certification</button>
+        </h2>
         <textarea class="form-control form-control-sm mb-2" name="disclosure" rows="2" placeholder="Optional certification statement above signatories..."></textarea>
         <div class="row g-1 mb-1">
           <div class="col-4"><input class="form-control form-control-sm" name="sig_label" value="Prepared by:" placeholder="Label"></div>
@@ -219,8 +229,13 @@
         </div>
       </div>
 
-      <div class="mt-3">
-        <button class="btn btn-primary btn-lg w-100"><i class="fa-solid fa-print me-1"></i>Preview & Print Report</button>
+      <div class="mt-3 d-grid gap-2">
+        <button class="btn btn-primary btn-lg"><i class="fa-solid fa-print me-1"></i>Preview & Print Report</button>
+        <% if (mod.key === 'documents') { %>
+          <button class="btn btn-outline-success" formaction="/print-report/documents/excel" formtarget="_self" formnovalidate>
+            <i class="fa-solid fa-file-excel me-1"></i>Export Excel (.xlsx)
+          </button>
+        <% } %>
       </div>
     </div>
   </div>
@@ -231,6 +246,11 @@
   const list = document.getElementById('uColList');
   let dragged = null;
   let customIdx = 1;
+  document.getElementById('uSampleCertification').addEventListener('click', ({ currentTarget }) => {
+    const input = currentTarget.form.elements.disclosure;
+    input.value = currentTarget.dataset.sample;
+    input.focus();
+  });
 
   function renumber() {
     list.querySelectorAll('.col-order-item').forEach((el, i) => {

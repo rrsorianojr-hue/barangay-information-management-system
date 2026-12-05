@@ -271,23 +271,7 @@ function syncLegacyFlagsFromExtra(data, extraObj) {
 }
 
 function applyStructuredExtra(b, data, extraObj) {
-  const out = { ...(extraObj || {}) };
-
-  if (parseBoolInput(b.is_osy)) out._is_osy = true;
-  else delete out._is_osy;
-
-  const pwdId = u.clean(b.pwd_id_no);
-  if (data.is_pwd && pwdId) out._pwd_id_no = pwdId;
-  else delete out._pwd_id_no;
-
-  const fourPsHh = u.clean(b.four_ps_hh_no);
-  if (data.is_4ps && fourPsHh) out._four_ps_hh_no = fourPsHh;
-  else delete out._four_ps_hh_no;
-
-  const isSenior = data.birthdate && u.age(data.birthdate) >= 60;
-  const seniorId = u.clean(b.senior_id_no);
-  if (isSenior && seniorId) out._senior_id_no = seniorId;
-  else delete out._senior_id_no;
+  const out = require('../lib/resident-fields').classificationExtras(b, data, extraObj);
 
   const rawOrgs = Array.isArray(b.org_memberships)
     ? b.org_memberships
@@ -2784,7 +2768,10 @@ router.get('/incidents', async (req, res) => {
      ORDER BY i.id DESC LIMIT 300`,
     [status, search]
   );
-  res.render('incidents/list', { title: 'Blotter and incidents', rows, status, search, statuses: INCIDENT_STATUSES, today: u.today() });
+  res.render('incidents/list', {
+    title: 'Blotter and incidents', rows, status, search, statuses: INCIDENT_STATUSES, today: u.today(),
+    canPrintReport: u.canPrintModule(req.user, 'incidents'),
+  });
 });
 
 router.get('/incidents/new', async (req, res) => {
@@ -2911,12 +2898,7 @@ router.get('/incidents/report', async (req, res) => {
   const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : `${year()}-01-01`;
   const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : u.today();
   const status = INCIDENT_STATUSES.includes(req.query.status) ? req.query.status : '';
-  const rows = await db.q(
-    `SELECT * FROM incidents WHERE coalesce(incident_date, to_char(created_at,'YYYY-MM-DD')) BETWEEN $1 AND $2 AND ($3='' OR status=$3)
-     ORDER BY coalesce(incident_date, to_char(created_at,'YYYY-MM-DD')), id`,
-    [from, to, status]
-  );
-  res.render('incidents/report', { title: 'Blotter report', rows, from, to, status });
+  res.redirect('/print-report/incidents?' + new URLSearchParams({ from, to, status }));
 });
 
 router.get('/incidents/:id', async (req, res, next) => {

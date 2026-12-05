@@ -1,15 +1,15 @@
 <%- include('_head') %>
 <%- include('_banner', { heading: s.name, parent: ['/services', 'Services'], sub: s.summary }) %>
-<% const fee = s.fee || (t ? (Number(t.fee) > 0 ? 'PHP ' + Number(t.fee).toFixed(2) : 'Free') : '—');
+<% const fee = t ? (Number(t.fee) > 0 ? 'PHP ' + Number(t.fee).toFixed(2) : 'Free') : (s.fee || '—');
    const lines = v => String(v || '').split('\n').filter(Boolean);
    const requestUrl = t ? '/portal?tab=request&template=' + t.id : '/portal';
-   const portal = user ? (user.role === 'resident' ? requestUrl : '/documents/new?template=' + (t ? t.id : '')) : '/login?next=' + encodeURIComponent(requestUrl); %>
+   const portal = user ? requestUrl : '/login?next=' + encodeURIComponent(requestUrl); %>
 <div class="container py-5">
   <div class="row g-4 g-lg-5">
     <div class="col-lg-8">
       <div class="facts mb-5">
         <div><small>Fee</small><b><%= fee %></b></div>
-        <div><small>Processing time</small><b><%= s.processing_time || '—' %></b></div>
+        <div><small>Processing time</small><b><%= t?.processing_time || s.processing_time || '—' %></b></div>
         <div><small>Who may apply</small><b><%= s.who || 'Residents' %></b></div>
         <div><small>Office hours</small><b><%= settings.office_hours || 'Weekdays' %></b></div>
       </div>
@@ -29,7 +29,7 @@
     <aside class="col-lg-4">
       <div class="side-card mb-4">
         <h3>Apply</h3>
-        <% if (t) { %>
+        <% if (canApplyOnline && (!user || user.role === 'resident')) { %>
           <p class="small">You can request this online. Sign in to the resident portal and choose <b><%= t.name %></b>.</p>
           <a class="btn btn-gold w-100 mb-2" href="<%= portal %>"><i class="fa-solid fa-file-circle-plus me-1"></i>Request online</a>
         <% } else { %>

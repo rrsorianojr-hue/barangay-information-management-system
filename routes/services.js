@@ -522,10 +522,31 @@ router.post('/documents/:id/notify', requireDocumentEdit, async (req, res, next)
   const back = '/documents?tab=' + docTabFor(d);
   if (!stages.valid(stage) || !d.resident_id) { u.flash(req, 'danger', d.resident_id ? 'Choose the status to send.' : 'This document is not linked to a resident.'); return res.redirect(back); }
   const note = (u.clean(req.body.note) || '').slice(0, 300);
-  await db.upd('documents', d.id, { stage, stage_at: new Date() });
-  await u.notifyResident(d.resident_id, stages.message(d.template_name || 'document', d.control_no ? `control no. ${d.control_no}` : '', stage, note, 0));
-  await u.audit(req, 'sent status update', 'document', d.id, `${d.template_name}: ${stages.LABEL[stage]}`);
-  u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
+  const result = await db.transaction(async () => {
+    const request = await db.one('SELECT * FROM requests WHERE document_id=$1 ORDER BY id DESC LIMIT 1 FOR UPDATE', [d.id]);
+    const document = await db.one('SELECT d.*, r.sitio_id FROM documents d JOIN residents r ON r.id=d.resident_id WHERE d.id=$1 FOR UPDATE OF d', [d.id]);
+    if (!document || !u.canEditSitio(req.user, document.sitio_id)) return 'unavailable';
+    if (request && !stages.allowedForRequest(request.status, stage)) return 'invalid';
+    if (request) {
+      if (request.stage === stage && (request.stage_note || '') === note && stage !== 'released') return 'unchanged';
+      await updateRequestProgress(req, request, stage, note);
+    } else {
+      await db.upd('documents', d.id, { stage, stage_at: new Date() });
+    }
+    await u.audit(req, 'sent status update', 'document', d.id, `${d.template_name}: ${stages.LABEL[stage]}`);
+    return 'saved';
+  });
+  if (result === 'unavailable') return next();
+  if (result !== 'saved') {
+    u.flash(req, 'info', result === 'invalid' ? 'That update does not apply to the linked request.' : 'This status update was already saved.');
+    return res.redirect(back);
+  }
+  try {
+    await u.notifyResident(d.resident_id, stages.message(d.template_name || 'document', d.control_no ? `control no. ${d.control_no}` : '', stage, note, d.amount));
+    u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
+  } catch {
+    u.flash(req, 'warning', 'Status saved, but the resident notification could not be sent.');
+  }
   res.redirect(back);
 });
 
@@ -636,20 +657,23 @@ router.get('/requests', async (req, res) => {
   const status = ['pending', 'approved', 'released', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
   const search = String(req.query.q || '').trim().slice(0, 200);
   const page = listPage(req.query.page);
+  const scope = u.getUserSitioIds(req.user);
   const rows = await db.q(
-    `SELECT q.*, CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS template_name,
-       coalesce(t.fee,0) AS fee, t.validity_value, t.validity_unit,
+    `SELECT q.*, CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card'
+         ELSE coalesce(d.template_name,p.type,t.name,'Unavailable template') END AS template_name,
+       coalesce(d.amount,p.fee,t.fee,0) AS fee, t.validity_value, t.validity_unit,
        r.first_name, r.middle_name, r.last_name, r.suffix, count(*) OVER ()::int AS matching_total
      FROM requests q LEFT JOIN templates t ON t.id=q.template_id JOIN residents r ON r.id=q.resident_id
-     WHERE q.status=$1 AND (
+     LEFT JOIN documents d ON d.id=q.document_id LEFT JOIN permits p ON p.id=q.permit_id
+     WHERE q.status=$1 AND ($5::int[] IS NULL OR r.sitio_id=ANY($5::int[])) AND (
        $2='' OR q.id::text=$2
        OR concat_ws(' ', r.first_name, nullif(r.middle_name,''), r.last_name, r.suffix) ILIKE '%'||$2||'%'
        OR concat_ws(' ', r.first_name, r.last_name) ILIKE '%'||$2||'%'
        OR coalesce(q.purpose,'') ILIKE '%'||$2||'%'
-       OR (CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE coalesce(t.name,'') END) ILIKE '%'||$2||'%'
+        OR (CASE WHEN q.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE coalesce(d.template_name,p.type,t.name,'') END) ILIKE '%'||$2||'%'
      )
      ORDER BY q.id DESC LIMIT $3 OFFSET $4`,
-    [status, search, LIST_PAGE_SIZE, (page - 1) * LIST_PAGE_SIZE]
+     [status, search, LIST_PAGE_SIZE, (page - 1) * LIST_PAGE_SIZE, scope]
   );
   const validity = require('../lib/validity');
   const today = u.today();
@@ -660,29 +684,60 @@ router.get('/requests', async (req, res) => {
   }
   const stages = require('../lib/stages');
   // Photos residents uploaded in the portal, waiting for approval (only sitios this account handles).
-  const scope = u.getUserSitioIds(req.user);
-  const pendingPhotos = (await db.q('SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at, signature_pending_id FROM residents WHERE photo_pending_id IS NOT NULL OR signature_pending_id IS NOT NULL ORDER BY photo_pending_at NULLS LAST, id LIMIT 50'))
-    .filter((p) => scope === null || scope.includes(p.sitio_id));
-  res.render('requests/list', { title: 'Online requests', rows, status, search, pagination: { page, size: LIST_PAGE_SIZE, total: rows[0]?.matching_total ?? 0 }, STAGES: stages.STAGES, STAGE_LABEL: stages.LABEL, pendingPhotos });
+  const canHandle = u.canEditModule(req.user, 'requests');
+  const pendingPhotos = u.canEditModule(req.user, 'residents')
+    ? await db.q(`SELECT id, first_name, middle_name, last_name, suffix, sitio_id, photo_pending_id, photo_pending_at, signature_pending_id
+      FROM residents WHERE (photo_pending_id IS NOT NULL OR signature_pending_id IS NOT NULL)
+      AND ($1::int[] IS NULL OR sitio_id=ANY($1::int[])) ORDER BY photo_pending_at NULLS LAST, id LIMIT 50`, [scope])
+    : [];
+  res.render('requests/list', {
+    title: 'Online requests', rows, status, search, canHandle, pagination: { page, size: LIST_PAGE_SIZE, total: rows[0]?.matching_total ?? 0 },
+    STAGES: stages.STAGES.filter(([key]) => stages.allowedForRequest(status, key) && key !== 'released'), STAGE_LABEL: stages.LABEL, pendingPhotos,
+  });
 });
+
+async function updateRequestProgress(req, request, stage, note) {
+  const stageAt = new Date();
+  const released = stage === 'released';
+  if (request.document_id) await db.upd('documents', request.document_id, { stage, stage_at: stageAt });
+  await db.upd('requests', request.id, {
+    stage, stage_at: stageAt, stage_note: note || null,
+    ...(released ? { status: 'released', handled_by: req.user.id, handled_at: stageAt } : {}),
+  });
+}
 
 // Tell the resident how their request is going (received, being prepared, waiting for signature, needs more
 // information, ready for pickup, released). Shown in their portal and sent by text / email.
 router.post('/requests/:id/stage', requireRequestEdit, async (req, res, next) => {
   const stages = require('../lib/stages');
   const id = u.toInt(req.params.id);
-  const r = await db.one("SELECT r.*, CASE WHEN r.kind='barangay_id' THEN 'Printed Barangay ID card' ELSE t.name END AS doc_name, coalesce(t.fee,0) AS fee FROM requests r LEFT JOIN templates t ON t.id=r.template_id WHERE r.id=$1", [id]);
-  if (!r) return next();
   const stage = req.body.stage;
-  if (!stages.valid(stage)) { u.flash(req, 'danger', 'Choose the status to send.'); return res.redirect('/requests?status=' + r.status); }
   const note = (u.clean(req.body.note) || '').slice(0, 300);
-  const patch = { stage, stage_note: note || null, stage_at: new Date() };
-  if (stage === 'released' && r.status === 'approved') Object.assign(patch, { status: 'released', handled_by: req.user.id, handled_at: new Date() });
-  await db.upd('requests', id, patch);
-  await u.notifyResident(r.resident_id, stages.message(r.doc_name, `request no. ${r.id}`, stage, note, r.fee));
-  await u.audit(req, 'sent status update', 'request', id, `${r.doc_name}: ${stages.LABEL[stage]}`);
-  u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
-  res.redirect('/requests?status=' + (patch.status || r.status));
+  const r = await db.transaction(async () => {
+    const row = await db.one(`SELECT q.*, r.sitio_id, coalesce(d.template_name,p.type,t.name,'document') AS doc_name,
+        coalesce(d.amount,p.fee,t.fee,0) AS fee
+      FROM requests q JOIN residents r ON r.id=q.resident_id LEFT JOIN templates t ON t.id=q.template_id
+      LEFT JOIN documents d ON d.id=q.document_id LEFT JOIN permits p ON p.id=q.permit_id
+      WHERE q.id=$1 FOR UPDATE OF q`, [id]);
+    if (!row || !u.canEditSitio(req.user, row.sitio_id)) return null;
+    if (!stages.allowedForRequest(row.status, stage)) return { ...row, invalid: true };
+    if (row.stage === stage && (row.stage_note || '') === note && stage !== 'released') return { ...row, unchanged: true };
+    await updateRequestProgress(req, row, stage, note);
+    await u.audit(req, 'sent status update', 'request', id, `${row.doc_name}: ${stages.LABEL[stage]}`);
+    return row;
+  });
+  if (!r) return next();
+  if (r.invalid || r.unchanged) {
+    u.flash(req, 'info', r.invalid ? 'That update does not apply to this request.' : 'This status update was already saved.');
+    return res.redirect('/requests?status=' + r.status);
+  }
+  try {
+    await u.notifyResident(r.resident_id, stages.message(r.doc_name, `request no. ${r.id}`, stage, note, r.fee));
+    u.flash(req, 'success', `Status sent to the resident: ${stages.LABEL[stage]}.`);
+  } catch {
+    u.flash(req, 'warning', 'Status saved, but the resident notification could not be sent.');
+  }
+  res.redirect('/requests?status=' + (stage === 'released' ? 'released' : r.status));
 });
 
 router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) => {
@@ -690,13 +745,12 @@ router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) 
   const action = req.params.action;
   if (!id || !['approve', 'reject', 'release'].includes(action)) return next();
 
-  const preview = action === 'approve' && await db.one('SELECT status, kind, purpose FROM requests WHERE id=$1', [id]);
-  const cleanedPurpose = preview?.status === 'pending' && !['permit', 'barangay_id'].includes(preview.kind)
-    ? await require('../lib/ai').cleanPurposeGrammar(preview.purpose) : null;
   const effects = [];
   const finish = await db.transaction(async () => {
     const r = await db.one('SELECT * FROM requests WHERE id=$1 FOR UPDATE', [id]);
     if (!r) return null;
+    const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
+    if (!resident || !u.canEditSitio(req.user, resident.sitio_id)) return null;
     const requiredStatus = action === 'release' ? 'approved' : 'pending';
     if (r.status !== requiredStatus) {
       effects.push(() => u.flash(req, 'info', 'This request was already handled.'));
@@ -707,14 +761,16 @@ router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) 
     const template = isId
       ? { name: 'Printed Barangay ID card', fee: 0 }
       : await db.one('SELECT * FROM templates WHERE id=$1', [r.template_id]);
-    if (!template) {
+    if (!template && action === 'approve') {
       effects.push(() => u.flash(req, 'danger', 'The document or permit template for this request no longer exists. Reject the request or ask the resident to request again.'));
       return () => res.redirect('/requests');
     }
     const handled = { handled_by: req.user.id, handled_at: new Date() };
+    const name = template?.name || (r.permit_id
+      ? (await db.one('SELECT type FROM permits WHERE id=$1', [r.permit_id]))?.type
+      : r.document_id && (await db.one('SELECT template_name FROM documents WHERE id=$1', [r.document_id]))?.template_name) || 'document';
 
     if (isId && action === 'approve' && r.status === 'pending') {
-      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
       const settings = await u.getSettings();
       const validity = require('../lib/validity');
       const idv = validity.idValidity(settings);
@@ -746,7 +802,6 @@ router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) 
     }
 
     if (isPermit && action === 'approve' && r.status === 'pending') {
-      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
       const cases = await docs.unsettledCases(resident.id);
       if (cases.length && !req.body.override) {
         effects.push(() => u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`));
@@ -780,14 +835,12 @@ router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) 
     }
 
     if (action === 'approve' && r.status === 'pending') {
-      const resident = await db.one('SELECT * FROM residents WHERE id=$1', [r.resident_id]);
       const cases = await docs.unsettledCases(resident.id);
       if (cases.length && !req.body.override) {
         effects.push(() => u.flash(req, 'danger', `${u.fullName(resident)} has an unsettled case (${cases.map((c) => c.case_no).join(', ')}). Tick the override box to approve anyway.`));
         return () => res.redirect('/requests');
       }
-      const cleanReqPurp = preview?.purpose === r.purpose ? (cleanedPurpose || r.purpose) : r.purpose;
-      const doc = await docs.issueDocument(req, { resident, template, purpose: cleanReqPurp, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no) });
+      const doc = await docs.issueDocument(req, { resident, template, purpose: r.purpose, or_no: u.clean(req.body.or_no), ctc_no: u.clean(req.body.ctc_no), stage: 'ready' });
       await db.upd('requests', id, { status: 'approved', document_id: doc.id, stage: 'ready', stage_at: new Date(), ...handled });
       effects.push(() => u.notifyResident(r.resident_id, `Your ${template.name} is ready for pickup at the barangay hall.${Number(template.fee) > 0 ? ` Fee: PHP ${Number(template.fee).toFixed(2)}.` : ''}`));
       effects.push(() => u.flash(req, 'success', 'Request approved and document prepared.'));
@@ -795,17 +848,17 @@ router.post('/requests/:id/:action', requireRequestEdit, async (req, res, next) 
     }
     if (action === 'reject' && r.status === 'pending') {
       const memo = u.clean(req.body.memo) || 'No reason given';
-      await db.upd('requests', id, { status: 'rejected', memo, ...handled });
+      await db.upd('requests', id, { status: 'rejected', memo, stage: null, stage_note: null, stage_at: null, ...handled });
       await u.audit(req, 'rejected', 'request', id, memo);
-      effects.push(() => u.notifyResident(r.resident_id, `Your request for ${template.name} was not approved: ${memo}`));
+      effects.push(() => u.notifyResident(r.resident_id, `Your request for ${name} was not approved: ${memo}`));
       effects.push(() => u.flash(req, 'success', 'Request rejected.'));
     }
     if (action === 'release' && r.status === 'approved') {
-      await db.upd('requests', id, { status: 'released', stage: 'released', stage_at: new Date(), ...handled });
-      await u.audit(req, 'released', 'request', id, template.name);
-      effects.push(() => u.notifyResident(r.resident_id, `Your ${template.name} has been released. Thank you.`));
+      await updateRequestProgress(req, r, 'released');
+      await u.audit(req, 'released', 'request', id, name);
+      effects.push(() => u.notifyResident(r.resident_id, `Your ${name} has been released. Thank you.`));
       effects.push(() => u.flash(req, 'success', 'Marked as released.'));
-      return () => res.redirect('/requests?status=approved');
+      return () => res.redirect('/requests?status=released');
     }
     return () => res.redirect('/requests');
   });

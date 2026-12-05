@@ -380,6 +380,11 @@ router.post('/forms-library/layout/:id/delete', u.requireAdmin, layoutOr404, asy
 
 /* ---------- Fill in and print ---------- */
 
+router.get('/forms-library/layout/:id/print/page/:page', layoutOr404, (req, res, next) => {
+  if (!req.layout) return next();
+  return files.sendFormPage(req, res, next, req.layout.pagesList);
+});
+
 router.get('/forms-library/layout/:id/print', layoutOr404, async (req, res, next) => {
   if (!req.layout) return next();
   const settings = await u.getSettings();

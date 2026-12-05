@@ -8,6 +8,7 @@ const feedback = require('../lib/feedback');
 const committees = require('../lib/committees');
 const orgCharts = require('../lib/org-charts');
 const ai = require('../lib/ai');
+const { portalSettings, canRequestTemplate } = require('../lib/service-availability');
 
 const count = async (sql, params) => (await db.one(sql, params)).n;
 
@@ -284,19 +285,38 @@ router.get(['/officials/structure','/structure'], async (req, res) => {
 
 router.get('/services', async (req, res) => {
   const services = await content.list('service');
-  const fees = {};
-  for (const t of await db.q('SELECT id, fee FROM templates')) fees[t.id] = t.fee;
-  const pubTemplates = await db.q("SELECT id, name, category, fee, form_scope, processing_time, public_summary FROM templates WHERE active AND publish_public ORDER BY category, name");
-  const pubLayouts = await db.q("SELECT id, name, category, form_scope, public_summary, pages FROM form_layouts WHERE active AND publish_public ORDER BY category, name");
+  const templates = await db.q("SELECT id, name, category, fee, form_scope, processing_time, public_summary, publish_public FROM templates WHERE active AND coalesce(form_scope,'issuance')<>'internal' ORDER BY category, name");
+  const linked = new Set(services.map((s) => Number(s.template)));
+  const config = portalSettings(res.locals.settings);
+  const pubTemplates = templates.filter((t) => t.publish_public && !linked.has(Number(t.id)) && canRequestTemplate(t, config));
+  const pubLayouts = await db.q("SELECT id, name, category, public_summary FROM form_layouts WHERE active AND publish_public AND form_scope='public_downloadable' ORDER BY category, name");
   const groups = content.SERVICE_CATEGORIES.map((c) => [c, services.filter((s) => s.category === c)]).filter(([, l]) => l.length);
-  res.render('site/services', { title: 'Barangay Services', groups, fees, pubTemplates, pubLayouts });
+  res.render('site/services', {
+    title: 'Barangay Services', groups, pubTemplates, pubLayouts,
+    templatesById: Object.fromEntries(templates.map((t) => [t.id, t])),
+    allowOnline: config.allow_requests !== false,
+  });
 });
 
-router.get('/forms/public/:id/print', async (req, res, next) => {
-  const f = await db.one('SELECT * FROM form_layouts WHERE id=$1 AND active AND publish_public', [u.toInt(req.params.id)]);
+async function loadPublishedForm(req, res, next) {
+  const f = await db.one("SELECT * FROM form_layouts WHERE id=$1 AND active AND publish_public AND form_scope='public_downloadable'", [u.toInt(req.params.id)]);
   if (!f) return next();
   try { f.pagesList = JSON.parse(f.pages || '[]'); } catch (e) { f.pagesList = []; }
+  if (!Array.isArray(f.pagesList)) f.pagesList = [];
+  req.publicForm = f;
+  return next();
+}
+
+router.get('/forms/public/:id/print/page/:page', loadPublishedForm, (req, res, next) => {
+  if (!req.publicForm) return next();
+  return require('../lib/files').sendFormPage(req, res, next, req.publicForm.pagesList);
+});
+
+router.get('/forms/public/:id/print', loadPublishedForm, async (req, res, next) => {
+  const f = req.publicForm;
+  if (!f) return next();
   try { f.fieldList = JSON.parse(f.fields || '[]'); } catch (e) { f.fieldList = []; }
+  if (!Array.isArray(f.fieldList)) f.fieldList = [];
   const settings = await u.getSettings();
   const values = { barangay: settings.barangay, municipality: settings.municipality, province: settings.province, captain: settings.captain, secretary: settings.secretary, treasurer: settings.treasurer };
   res.render('forms/layout-print', { title: f.name, f, values, resident: null, residents: [], publicView: true });
@@ -305,9 +325,9 @@ router.get('/forms/public/:id/print', async (req, res, next) => {
 router.get('/services/:id', async (req, res, next) => {
   const s = await content.get('service', req.params.id);
   if (!s || s.active === false) return next();
-  const t = s.template ? await db.one('SELECT id, name, fee FROM templates WHERE id=$1', [u.toInt(s.template)]) : null;
+  const t = s.template ? await db.one("SELECT id, name, category, fee, processing_time, form_scope FROM templates WHERE id=$1 AND active AND coalesce(form_scope,'issuance')<>'internal'", [u.toInt(s.template)]) : null;
   const others = (await content.list('service')).filter((x) => x.id !== s.id).slice(0, 6);
-  res.render('site/service', { title: s.name, s, t, others });
+  res.render('site/service', { title: s.name, s, t, others, canApplyOnline: canRequestTemplate(t, portalSettings(res.locals.settings)) });
 });
 
 /* ---------- Frequently Asked Questions & AI Helpdesk ---------- */

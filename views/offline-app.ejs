@@ -179,9 +179,13 @@
             <input class="form-check-input" type="checkbox" name="is_osy" id="chkOsy">
             <label class="form-check-label" for="chkOsy">Out of School Youth (OSY)</label>
           </div>
-          <div id="offPwdIdWrap" style="display:none;"><input class="form-control form-control-sm" name="pwd_id_no" placeholder="PWD ID No."></div>
+          <div id="offPwdIdWrap" style="display:none;">
+            <input class="form-control form-control-sm" name="pwd_id_no" aria-label="PWD ID number" placeholder="PWD ID No. (if issued)">
+            <input class="form-control form-control-sm mt-1" name="disability_information" aria-label="Disability information" placeholder="Disability information (optional)" maxlength="300">
+          </div>
           <div id="off4psIdWrap" style="display:none;"><input class="form-control form-control-sm" name="four_ps_hh_no" placeholder="4Ps Household No."></div>
-          <div id="offSeniorIdWrap" style="display:none;"><input class="form-control form-control-sm" name="senior_id_no" placeholder="Senior Citizen ID No. (60+)"></div>
+          <div id="offSeniorIdWrap" style="display:none;"><input class="form-control form-control-sm" name="senior_id_no" aria-label="Senior citizen ID number" placeholder="Senior Citizen ID No. (if issued)"></div>
+          <div class="row g-2" id="offlineCreateFields"></div>
         </div>
 
         <div class="col-12">
@@ -492,6 +496,7 @@
       </div>
       <div class="modal-body row g-2">
         <input type="hidden" name="id" id="editResId">
+        <input type="hidden" name="base_version" id="editResVersion">
         <div class="col-6">
           <label class="form-label small mb-0">First Name</label>
           <input class="form-control form-control-sm" name="first_name" id="editResFirst" required>
@@ -508,6 +513,33 @@
           <label class="form-label small mb-0">Occupation</label>
           <input class="form-control form-control-sm" name="occupation" id="editResOcc">
         </div>
+        <div class="col-6">
+          <label for="editResBirthdate" class="form-label small mb-0">Birthdate</label>
+          <input class="form-control form-control-sm" type="date" name="birthdate" id="editResBirthdate" min="1900-01-01">
+        </div>
+        <div class="col-6">
+          <label for="editResCitizenship" class="form-label small mb-0">Citizenship</label>
+          <input class="form-control form-control-sm" name="citizenship" id="editResCitizenship">
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-3">
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="is_pwd" value="1"> Person with disability</label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="is_4ps" value="1"> 4Ps beneficiary</label>
+        </div>
+        <div class="col-12" id="editResPwd" hidden>
+          <label class="form-label small mb-0">PWD ID and disability information</label>
+          <input class="form-control form-control-sm" name="pwd_id_no" aria-label="PWD ID number" placeholder="PWD ID No. (if issued)">
+          <input class="form-control form-control-sm mt-1" name="disability_information" aria-label="Disability information" maxlength="300">
+        </div>
+        <div class="col-6" id="editRes4ps" hidden>
+          <label class="form-label small mb-0" for="editRes4psId">4Ps household number</label>
+          <input class="form-control form-control-sm" name="four_ps_hh_no" id="editRes4psId">
+        </div>
+        <div class="col-6" id="editResSenior" hidden>
+          <label class="form-label small mb-0" for="editResSeniorId">Senior citizen ID (if issued)</label>
+          <input class="form-control form-control-sm" name="senior_id_no" id="editResSeniorId">
+          <span class="form-text" id="editSeniorEligibility"></span>
+        </div>
+        <div class="col-12"><div class="row g-2" id="offlineEditFields"></div></div>
         <div class="col-6">
           <label class="form-label small mb-0">Blood type</label>
           <select class="form-select form-select-sm" name="blood_type" id="editResBlood"><option value="">Unknown</option><% ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].forEach((bt) => { %><option><%= bt %></option><% }) %></select>
@@ -547,11 +579,56 @@
   let cachedSitios = [];
   let cachedResidents = [];
   let cachedTemplates = [];
+  let customFields = [];
   let deferredInstallPrompt = null;
 
   function showAlert(type, msg) {
     const box = document.getElementById('offlineAlertBox');
-    box.innerHTML = `<div class="alert alert-${type} alert-dismissible fade show py-2">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+    const alert = document.createElement('div');
+    alert.className = `alert alert-${type} alert-dismissible fade show py-2`;
+    alert.textContent = msg;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn-close';
+    close.dataset.bsDismiss = 'alert';
+    close.setAttribute('aria-label', 'Dismiss');
+    alert.appendChild(close);
+    box.replaceChildren(alert);
+  }
+
+  function seniorEligible(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+    const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const current = Object.fromEntries(local.map(({ type, value }) => [type, value]));
+    const [year, month, day] = value.split('-');
+    return Number(current.year) - Number(year) - Number(`${current.month}-${current.day}` < `${month}-${day}`) >= 60;
+  }
+
+  function showCustomFields(container, values = {}) {
+    container.replaceChildren(...customFields.map((field) => {
+      const group = document.createElement('div');
+      group.className = 'col-sm-6';
+      const options = field.type === 'yesno' ? ['Yes', 'No'] : field.type === 'select' ? field.optionList || [] : null;
+      const input = document.createElement(options ? 'select' : 'input');
+      input.className = `${options ? 'form-select' : 'form-control'} form-control-sm`;
+      input.name = `cf_${field.id}`;
+      input.id = `${container.id}_${field.id}`;
+      if (options) input.add(new Option('Choose…', ''));
+      if (options) options.forEach((option) => input.add(new Option(option, option)));
+      else input.type = ['date', 'number'].includes(field.type) ? field.type : 'text';
+      if (input.type === 'number') input.step = 'any';
+      input.value = values[field.id] ?? '';
+      const label = document.createElement('label');
+      label.className = 'form-label small mb-0';
+      label.htmlFor = input.id;
+      label.textContent = field.label + (field.unit ? ` (${field.unit})` : '');
+      group.append(label, input);
+      return group;
+    }));
+  }
+
+  function customValues(data) {
+    return Object.fromEntries([...data].filter(([name]) => /^cf_\d+$/.test(name)).map(([name, value]) => [name.slice(3), value]));
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -595,6 +672,11 @@
     if (!window.BimsOffline) return;
 
     const info = await BimsOffline.getBootstrapInfo();
+    const freshFields = info?.custom_fields || [];
+    if (JSON.stringify(freshFields) !== JSON.stringify(customFields)) {
+      customFields = freshFields;
+      showCustomFields(document.getElementById('offlineCreateFields'));
+    }
     cachedSitios = await BimsOffline.getSitios();
     const households = await BimsOffline.getHouseholds();
     cachedResidents = await BimsOffline.getResidents();
@@ -752,15 +834,18 @@
       is_osy: !!fd.get('is_osy'),
       citizenship: fd.get('citizenship') || 'Filipino',
       pwd_id_no: fd.get('pwd_id_no'),
+      disability_information: fd.get('disability_information'),
       four_ps_hh_no: fd.get('four_ps_hh_no'),
       senior_id_no: fd.get('senior_id_no'),
       org_other: fd.get('org_other'),
       remarks: fd.get('remarks'),
+      extra: customValues(fd),
     };
     if (!payload.sitio_id) { showAlert('warning', 'Please choose the sitio.'); return; }
     if (['member','family_head'].includes(payload.hh_role) && !payload.household_id && !payload.household_ref) { showAlert('warning', 'Choose which household this resident belongs to.'); return; }
     await BimsOffline.enqueue('resident_create', `${payload.last_name}, ${payload.first_name}`, payload);
     e.target.reset();
+    updateCreateClassifications();
     document.getElementById('resHhRole').dispatchEvent(new Event('change'));
     refreshUI();
     showAlert('success', navigator.onLine
@@ -769,10 +854,18 @@
   });
 
   document.getElementById('resHhRole').addEventListener('change', (e) => {
-    const role=e.target.value,member=role==='member',pick=member||role==='family_head';document.getElementById('resHhPickWrap').style.display=pick?'':'none';document.getElementById('resRelWrap').style.display=member?'':'none';});document.getElementById('chkPwd')?.addEventListener('change',e=>document.getElementById('offPwdIdWrap').style.display=e.target.checked?'':'none');document.getElementById('chk4ps')?.addEventListener('change',e=>document.getElementById('off4psIdWrap').style.display=e.target.checked?'':'none');document.querySelector('#offlineResidentForm [name=birthdate]')?.addEventListener('change',e=>{const v=e.target.value;let a=0;if(/^\d{4}-\d{2}-\d{2}$/.test(v)){const [y,m,d]=v.split('-').map(Number),t=new Date();a=t.getFullYear()-y-((t.getMonth()+1<m||(t.getMonth()+1===m&&t.getDate()<d))?1:0);}document.getElementById('offSeniorIdWrap').style.display=a>=60?'':'none';});document.addEventListener('change',e=>{if(e.target.matches('.offline-org-other-chk')){const tx=e.target.closest('label')?.querySelector('.offline-org-other-txt');if(tx){tx.style.display=e.target.checked?'':'none';if(e.target.checked)tx.focus();}}});if(false
-    document.getElementById('resHhPickWrap').style.display = member ? '' : 'none';
+    const member = e.target.value === 'member';
+    const pick = member || e.target.value === 'family_head';
+    document.getElementById('resHhPickWrap').style.display = pick ? '' : 'none';
     document.getElementById('resRelWrap').style.display = member ? '' : 'none';
   });
+  const createForm = document.getElementById('offlineResidentForm');
+  function updateCreateClassifications() {
+    document.getElementById('offPwdIdWrap').style.display = createForm.elements.is_pwd.checked ? '' : 'none';
+    document.getElementById('off4psIdWrap').style.display = createForm.elements.is_4ps.checked ? '' : 'none';
+    document.getElementById('offSeniorIdWrap').style.display = seniorEligible(createForm.elements.birthdate.value) ? '' : 'none';
+  }
+  createForm.addEventListener('change', updateCreateClassifications);
 
     document.getElementById('offlineIncidentForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -867,7 +960,12 @@
       const id = Number(editBtn.dataset.id);
       const r = cachedResidents.find((x) => x.id === id);
       if (!r) return;
+      if (!r.offline_version || r._pending_sync) {
+        showAlert('warning', 'Sync any queued edit and download the latest record before editing again.');
+        return;
+      }
       document.getElementById('editResId').value = r.id;
+      document.getElementById('editResVersion').value = r.offline_version;
       document.getElementById('editResFirst').value = r.first_name || '';
       document.getElementById('editResLast').value = r.last_name || '';
       document.getElementById('editResPhone').value = r.phone || '';
@@ -876,6 +974,17 @@
       document.getElementById('editResEmail').value = r.email || '';
       let rex = {};
       try { rex = typeof r.extra === 'string' ? JSON.parse(r.extra || '{}') : (r.extra || {}); } catch (err) { rex = {}; }
+      const form = document.getElementById('editOfflineResForm');
+      form.elements.birthdate.value = String(r.birthdate || '').slice(0, 10);
+      form.elements.citizenship.value = r.citizenship || '';
+      form.elements.is_pwd.checked = !!r.is_pwd;
+      form.elements.is_4ps.checked = !!r.is_4ps;
+      form.elements.pwd_id_no.value = rex._pwd_id_no || '';
+      form.elements.disability_information.value = rex._disability_information || '';
+      form.elements.four_ps_hh_no.value = rex._four_ps_hh_no || '';
+      form.elements.senior_id_no.value = rex._senior_id_no || '';
+      showCustomFields(document.getElementById('offlineEditFields'), rex);
+      updateEditClassifications();
       const ec = rex._ec || {};
       document.getElementById('editResEcName').value = ec.name || (rex._emergency_contact || '');
       document.getElementById('editResEcRel').value = ec.relationship || '';
@@ -893,10 +1002,23 @@
     }
   });
 
+  const editForm = document.getElementById('editOfflineResForm');
+  function updateEditClassifications() {
+    const fields = editForm.elements;
+    document.getElementById('editResPwd').hidden = !fields.is_pwd.checked && !fields.pwd_id_no.value && !fields.disability_information.value;
+    document.getElementById('editRes4ps').hidden = !fields.is_4ps.checked && !fields.four_ps_hh_no.value;
+    const eligible = seniorEligible(fields.birthdate.value);
+    document.getElementById('editResSenior').hidden = !eligible && !fields.senior_id_no.value;
+    document.getElementById('editSeniorEligibility').textContent = eligible ? 'Age-eligible (60+).' : 'Existing ID kept independently of eligibility.';
+  }
+  editForm.addEventListener('change', updateEditClassifications);
   document.getElementById('editOfflineResForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const payload = Object.fromEntries(fd.entries());
+    const payload = Object.fromEntries([...fd].filter(([name]) => !name.startsWith('cf_')));
+    payload.is_pwd = fd.has('is_pwd');
+    payload.is_4ps = fd.has('is_4ps');
+    payload.extra = customValues(fd);
     if (payload.orgs_present) { payload.org_memberships = fd.getAll('org_memberships'); delete payload.orgs_present; }
     await BimsOffline.enqueue('resident_update', `Update: ${payload.last_name}, ${payload.first_name}`, payload);
     bootstrap.Modal.getInstance(document.getElementById('editOfflineResModal'))?.hide();

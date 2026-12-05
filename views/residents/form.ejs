@@ -240,7 +240,7 @@
         <option value="0" <%= fourPsVal === '0' ? 'selected' : '' %>>No</option>
         <option value="1" <%= fourPsVal === '1' ? 'selected' : '' %>>Yes</option>
       </select>
-      <div class="mt-2" id="fourPsIdWrap" style="<%= fourPsVal === '1' ? '' : 'display:none;' %>">
+      <div class="mt-2" id="fourPsIdWrap" data-has-record="<%= !!fourPsHhNo %>" style="<%= fourPsVal === '1' || fourPsHhNo ? '' : 'display:none;' %>">
         <label class="form-label small mb-1 text-primary">4Ps Household Number</label>
         <input class="form-control form-control-sm" name="four_ps_hh_no" value="<%= fourPsHhNo %>" placeholder="Enter 4Ps Household ID / No.">
       </div>
@@ -252,18 +252,22 @@
         <option value="0" <%= pwdVal === '0' ? 'selected' : '' %>>No</option>
         <option value="1" <%= pwdVal === '1' ? 'selected' : '' %>>Yes</option>
       </select>
-      <div class="mt-2" id="pwdIdWrap" style="<%= pwdVal === '1' ? '' : 'display:none;' %>">
+      <div class="mt-2" id="pwdIdWrap" data-has-record="<%= !!(pwdIdNo || extraValues._disability_information) %>" style="<%= pwdVal === '1' || pwdIdNo || extraValues._disability_information ? '' : 'display:none;' %>">
         <label class="form-label small mb-1 text-primary">PWD ID Number <span class="text-muted">(if issued)</span></label>
         <input class="form-control form-control-sm" name="pwd_id_no" value="<%= pwdIdNo %>" placeholder="Enter PWD ID No.">
+        <label class="form-label small mt-2 mb-1" for="disabilityInformation">Disability information (if applicable)</label>
+        <input class="form-control form-control-sm" id="disabilityInformation" name="disability_information" maxlength="300"
+          value="<%= r.disability_information ?? extraValues._disability_information ?? '' %>">
       </div>
     </div>
 
-    <div class="col-md-4" id="seniorIdWrap" style="display:none;">
+    <div class="col-md-4" id="seniorIdWrap" data-has-record="<%= !!seniorIdNo %>" style="display:none;">
       <div class="border rounded p-2 bg-light">
         <label class="form-label small fw-semibold text-navy mb-1">
-          <i class="fa-solid fa-id-badge me-1"></i>Senior Citizen ID Number <span class="text-muted fw-normal">(Auto-detected 60+)</span>
+          <i class="fa-solid fa-id-badge me-1"></i>Senior Citizen ID Number <span class="text-muted fw-normal">(if issued)</span>
         </label>
         <input class="form-control form-control-sm" name="senior_id_no" value="<%= seniorIdNo %>" placeholder="Enter OSCA / Senior Citizen ID No.">
+        <div class="form-text" id="seniorEligibility"></div>
       </div>
     </div>
 
@@ -464,7 +468,7 @@
   const isPwdEl = document.getElementById('isPwdSelect');
   const pwdWrap = document.getElementById('pwdIdWrap');
   function syncPwd() {
-    pwdWrap.style.display = isPwdEl.value === '1' ? '' : 'none';
+    pwdWrap.style.display = isPwdEl.value === '1' || pwdWrap.dataset.hasRecord === 'true' ? '' : 'none';
   }
   isPwdEl.addEventListener('change', syncPwd);
   syncPwd();
@@ -473,16 +477,15 @@
   const seniorWrap = document.getElementById('seniorIdWrap');
   function syncSeniorFromBirthdate() {
     const val = bdayEl.value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-      seniorWrap.style.display = 'none';
-      return;
-    }
+    const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const part = (type) => Number(now.find((item) => item.type === type)?.value);
     const [y, m, d] = val.split('-').map(Number);
-    const today = new Date();
-    let age = today.getFullYear() - y;
-    const mDiff = (today.getMonth() + 1) - m;
-    if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) age--;
-    seniorWrap.style.display = age >= 60 ? '' : 'none';
+    const beforeBirthday = part('month') < m || (part('month') === m && part('day') < d);
+    const eligible = /^\d{4}-\d{2}-\d{2}$/.test(val) && part('year') - y - Number(beforeBirthday) >= 60;
+    seniorWrap.style.display = eligible || seniorWrap.dataset.hasRecord === 'true' ? '' : 'none';
+    document.getElementById('seniorEligibility').textContent = eligible
+      ? 'Age-eligible (60+). Enter an ID only if one has been issued.'
+      : 'A recorded ID is kept independently of the birthdate.';
   }
   bdayEl.addEventListener('change', syncSeniorFromBirthdate);
   bdayEl.addEventListener('input', syncSeniorFromBirthdate);

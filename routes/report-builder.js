@@ -131,7 +131,7 @@ const MODULES = {
       ['remarks', 'Remarks'],
     ],
     guard: (req, res) => {
-      if (req.user.role === 'admin' || !u.canAccessModule || u.canAccessModule(req.user, 'inventory')) return true;
+      if (u.canPrintModule(req.user, 'inventory')) return true;
       res.status(403).render('error', { title: 'Access Denied', message: 'You do not have permission to print inventory reports.' });
       return false;
     },
@@ -181,26 +181,36 @@ const MODULES = {
       ['resolution', 'Resolution / Settlement'],
     ],
     guard: (req, res) => {
-      if (req.user.role === 'admin' || !u.canAccessModule || u.canAccessModule(req.user, 'incidents')) return true;
+      if (u.canPrintModule(req.user, 'incidents')) return true;
       res.status(403).render('error', { title: 'Access Denied', message: 'You do not have permission to print Blotter/KP reports.' });
       return false;
     },
-    async loadFilters() {
+    async loadFilters(req) {
+      const kinds = await db.q(`SELECT DISTINCT i.type FROM incidents i
+        LEFT JOIN residents c ON c.id=i.complainant_resident_id LEFT JOIN residents r ON r.id=i.respondent_resident_id
+        WHERE nullif(i.type,'') IS NOT NULL AND ($1::int[] IS NULL OR coalesce(c.sitio_id,r.sitio_id)=ANY($1::int[]))
+        ORDER BY i.type`, [u.getUserSitioIds(req.user)]);
       return {
         statuses: ['reported', 'open', 'mediation', 'settled', 'resolved', 'referred', 'dismissed'],
+        kinds: kinds.map((row) => row.type),
       };
     },
-    async queryRows(b) {
+    async queryRows(b, req) {
       const status = String(b.status || '').trim();
       const from = /^\d{4}-\d{2}-\d{2}$/.test(b.date_from || '') ? b.date_from : '';
       const to = /^\d{4}-\d{2}-\d{2}$/.test(b.date_to || '') ? b.date_to : '';
+      const kind = String(b.case_type || '').trim().slice(0, 120);
       const rows = await db.q(
-        `SELECT * FROM incidents
-         WHERE ($1 = '' OR status = $1)
-           AND ($2 = '' OR incident_date >= $2)
-           AND ($3 = '' OR incident_date <= $3)
-         ORDER BY incident_date DESC, id DESC LIMIT 2000`,
-        [status, from, to]
+        `SELECT i.case_no, coalesce(i.incident_date,to_char(i.created_at,'YYYY-MM-DD')) AS incident_date,
+           i.incident_time, i.type, i.complainant, i.respondent, i.location, i.status, i.details, i.resolution
+         FROM incidents i LEFT JOIN residents c ON c.id=i.complainant_resident_id LEFT JOIN residents r ON r.id=i.respondent_resident_id
+         WHERE ($1 = '' OR i.status = $1)
+           AND ($2 = '' OR coalesce(i.incident_date,to_char(i.created_at,'YYYY-MM-DD')) >= $2)
+           AND ($3 = '' OR coalesce(i.incident_date,to_char(i.created_at,'YYYY-MM-DD')) <= $3)
+           AND ($4 = '' OR i.type = $4)
+           AND ($5::int[] IS NULL OR coalesce(c.sitio_id,r.sitio_id)=ANY($5::int[]))
+         ORDER BY incident_date DESC, i.id DESC`,
+        [status, from, to, kind, u.getUserSitioIds(req.user)]
       );
       return rows.map((r) => ({
         ...r,
@@ -389,6 +399,11 @@ router.get('/print-report/:module', async (req, res, next) => {
     fonts: FONTS,
     settings,
     today: u.today(),
+    initialFilters: mod.key === 'incidents' ? {
+      status: filters.statuses.includes(req.query.status) ? req.query.status : '',
+      from: /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : `${u.today().slice(0, 4)}-01-01`,
+      to: /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : u.today(),
+    } : {},
   });
 });
 
@@ -399,10 +414,10 @@ router.post('/print-report/:module', async (req, res, next) => {
 
   const b = req.body || {};
   const rawCols = Array.isArray(b.cols) ? b.cols : b.cols ? [b.cols] : [];
-  const cols = rawCols.map((k) => String(k || '').trim()).filter(Boolean);
-  const selectedCols = cols.length ? cols : mod.defaultCols;
-
   const baseLabels = Object.fromEntries(mod.columns);
+  const cols = [...new Set(rawCols.map((k) => String(k || '').trim()))]
+    .filter((key) => Object.hasOwn(baseLabels, key) || /^cc_\d+_\d+$/.test(key));
+  const selectedCols = cols.length ? cols : mod.defaultCols;
   const labels = {};
   for (const k of selectedCols) {
     if (k.startsWith('cc_')) {

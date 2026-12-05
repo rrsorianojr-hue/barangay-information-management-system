@@ -364,9 +364,6 @@ async function ensureMigrations() {
       created_at TIMESTAMPTZ DEFAULT now()
     )`,
     'ALTER TABLE incidents ADD COLUMN IF NOT EXISTS pangkat TEXT',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'done\'',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_to INT',
-    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ',
     // Service of KP notices (officer's return): who received a summons / notice / subpoena, when and how.
     `CREATE TABLE IF NOT EXISTS kp_service (
       id SERIAL PRIMARY KEY,
@@ -384,6 +381,9 @@ async function ensureMigrations() {
       created_by INT,
       created_at TIMESTAMPTZ DEFAULT now()
     )`,
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'done\'',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_to INT',
+    'ALTER TABLE kp_service ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ',
     // The resident a text was meant for (a number can be shared by family members).
     'ALTER TABLE sms_queue ADD COLUMN IF NOT EXISTS resident_id INT',
     // Signatures (drawn or uploaded, background removed): officials by name, and each resident's own.

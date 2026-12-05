@@ -23,6 +23,15 @@
             <label class="form-label small fw-semibold mb-0">Describe exactly what you want <span class="text-muted fw-normal">(the most important box)</span></label>
             <textarea class="form-control form-control-sm" name="request" rows="3" placeholder="e.g. An infographic on the 5 steps to get a Barangay Clearance, with an icon for each step, in blue and white."></textarea>
           </div>
+          <div class="col-12">
+            <label for="imgPromptReference" class="form-label small fw-semibold mb-1">Reference photo (optional)</label>
+            <input type="file" class="form-control form-control-sm" id="imgPromptReference" accept="image/jpeg,image/png,image/webp" aria-describedby="imgPromptReferenceHelp">
+            <div class="form-text" id="imgPromptReferenceHelp">JPEG, PNG, or WebP up to 2 MB. The photo is sent to the configured AI provider only when you write the prompt.</div>
+            <div id="imgPromptReferenceTools" class="d-flex flex-wrap gap-2 align-items-start mt-2" hidden>
+              <img id="imgPromptReferencePreview" class="rounded border" style="max-height:128px;max-width:100%" alt="Selected reference photo">
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="imgPromptReferenceRemove">Remove photo</button>
+            </div>
+          </div>
           <div class="col-12" data-for="tarpaulin poster infographic social other">
             <label class="form-label small mb-0">Title (exact words, if any)</label>
             <input class="form-control form-control-sm" name="headline" placeholder="e.g. PAANO KUMUHA NG BARANGAY CLEARANCE">
@@ -84,7 +93,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <span class="small text-danger me-auto" id="imgPromptErr"></span>
+        <span class="small text-danger me-auto" id="imgPromptErr" role="status"></span>
         <span data-ai-lang-slot title="Language of the words that appear on the picture"></span>
         <button type="button" class="btn btn-outline-secondary" id="imgPromptCopy" style="display:none"><i class="fa-regular fa-copy me-1"></i>Copy prompt</button>
         <button type="button" class="btn btn-primary" id="imgPromptGo"><i class="fa-solid fa-sparkles me-1"></i>Write the prompt</button>
@@ -116,21 +125,59 @@
     }
     const src = opener.dataset.subjectFrom && document.querySelector(`[name="${opener.dataset.subjectFrom}"]`);
     if (src && src.value && !form.headline.value) form.headline.value = src.value;
-    if (form.request && !form.request.value && src && src.value) form.request.value = '';
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
   });
 
   const go = document.getElementById('imgPromptGo');
   const copy = document.getElementById('imgPromptCopy');
   const err = document.getElementById('imgPromptErr');
+  const photo = document.getElementById('imgPromptReference');
+  const preview = document.getElementById('imgPromptReferencePreview');
+  const remove = document.getElementById('imgPromptReferenceRemove');
+  const photoTools = document.getElementById('imgPromptReferenceTools');
+  let photoUrl = '';
+  function clearPhoto() {
+    photo.value = '';
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = '';
+    preview.removeAttribute('src');
+    photoTools.classList.add('d-none');
+  }
+  clearPhoto();
+  photoTools.hidden = false;
+  photo.addEventListener('change', () => {
+    err.textContent = '';
+    const selected = photo.files[0];
+    if (!selected || !['image/jpeg', 'image/png', 'image/webp'].includes(selected.type) || selected.size > 2 * 1024 * 1024) {
+      clearPhoto();
+      if (selected) err.textContent = 'Choose a JPEG, PNG, or WebP image up to 2 MB.';
+      return;
+    }
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(selected);
+    preview.src = photoUrl;
+    photoTools.classList.remove('d-none');
+  });
+  remove.addEventListener('click', clearPhoto);
+  modalEl.addEventListener('hidden.bs.modal', clearPhoto);
+  function dataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('The reference photo could not be read.'));
+      reader.readAsDataURL(file);
+    });
+  }
   go.addEventListener('click', async () => {
     err.textContent = '';
     const body = Object.fromEntries(new FormData(form).entries());
-    go.disabled = true;
+    const selected = photo.files[0];
+    go.disabled = photo.disabled = remove.disabled = true;
     go.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Writing...';
     try {
+      if (selected) body.reference_photo = await dataUrl(selected);
       const r = await fetch('/website/ai/image-prompt-builder', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
       if (!data.ok) throw new Error(data.error || 'Could not write the prompt.');
       document.getElementById('imgPromptText').value = data.prompt || '';
       document.getElementById('imgPromptNeg').textContent = data.negative_prompt ? 'Avoid: ' + data.negative_prompt : '';
@@ -140,14 +187,21 @@
     } catch (e2) {
       err.textContent = e2.message;
     } finally {
-      go.disabled = false;
+      go.disabled = photo.disabled = remove.disabled = false;
       go.innerHTML = '<i class="fa-solid fa-sparkles me-1"></i>Write the prompt';
     }
   });
-  copy.addEventListener('click', () => {
+  copy.addEventListener('click', async () => {
     const t = document.getElementById('imgPromptText');
     const neg = document.getElementById('imgPromptNeg').textContent;
-    navigator.clipboard.writeText(t.value + (neg ? '\n\n' + neg : ''));
+    try {
+      await navigator.clipboard.writeText(t.value + (neg ? '\n\n' + neg : ''));
+    } catch {
+      t.focus();
+      t.select();
+      err.textContent = 'Could not copy automatically. Copy the selected prompt manually.';
+      return;
+    }
     copy.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
     setTimeout(() => { copy.innerHTML = '<i class="fa-regular fa-copy me-1"></i>Copy prompt'; }, 1600);
   });

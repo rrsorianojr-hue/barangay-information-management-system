@@ -144,6 +144,7 @@ document.querySelectorAll('input[type=file][data-logo]').forEach(function (input
 // Sitio access checkboxes: "All sitios" turns the individual ones off.
 document.querySelectorAll('[data-access]').forEach(function (box) {
   var all = box.querySelector('input[name=all_sitios]');
+  if (!all) return;
   var each = box.querySelectorAll('input[name=sitio_ids]');
   var sync = function () { each.forEach(function (c) { c.disabled = all.checked; }); };
   all.addEventListener('change', sync);
@@ -369,7 +370,7 @@ document.querySelectorAll('tr[data-href]').forEach(function (row) {
       });
     });
   }
-  var pageHasSearch = !!document.querySelector('main input[name="q"], #libSearch');
+  var pageHasSearch = !!document.querySelector('main input[name="q"], #libSearch, #flSearch, #svcSearch');
   if (!pageHasSearch) {
     document.querySelectorAll('main table.table').forEach(function (table) {
       var body = table.tBodies[0];

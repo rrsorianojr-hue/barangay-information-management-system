@@ -1,31 +1,48 @@
 <%- include('../partials/head') %>
 <div class="page-head">
-  <h1>Website</h1>
-  <a class="btn btn-outline-primary" href="/" target="_blank"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>View website</a>
+  <h1>Website Management</h1>
+  <a class="btn btn-outline-primary" href="/" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>View website</a>
 </div>
-<p class="text-muted">Manage public portal content.</p>
 
+<% const sections = [
+  ['Home', [['Welcome message', '/website/pages#homepage'], ['Featured photos', '#home-photos'], ['Quick links', '#home-links'], ['Advisory banner', '#advisory']]],
+  ['About', [['Profile, history and map', '/website/pages#about-the-barangay'], 'official']],
+  ['Services', ['service', 'faq']],
+  ["Citizen's Corner", [['Resident portal and available applications', '/settings#portal']]],
+  ['Community', ['post', 'photo']],
+  ['Transparency', ['disclosure', 'project']],
+  ['Emergency', [['Procedures and preparedness', '/website/pages#emergency-information'], 'hotline', 'evacuation', 'hazard']],
+  ['Contact', [['Office details and hours', '/settings#website'], ['Official social media', '/website/pages#official-social-media'], ['Privacy and accessibility', '/website/pages#policies']]],
+]; %>
 <div class="row g-3 mb-4">
-  <div class="col-md-6 col-xl-4">
-    <a class="card p-3 h-100 d-block admin-tile" href="/website/pages">
-      <div class="d-flex gap-3"><i class="fa-solid fa-file-pen"></i><div><b>Page content</b><div class="small text-muted">Welcome message, history, vision and mission, profile, map, organizational chart, emergency procedures, social media and policies</div></div></div>
-    </a>
-  </div>
-  <% Object.entries(collections).forEach(([key, c]) => { %>
-    <div class="col-md-6 col-xl-4">
-      <a class="card p-3 h-100 d-block admin-tile" href="/website/<%= key %>">
-        <div class="d-flex gap-3"><i class="fa-solid <%= c.icon %>"></i><div><b><%= c.label %></b><div class="small text-muted"><%= counts[key] || 0 %> item<%= counts[key] === 1 ? '' : 's' %></div></div></div>
-      </a>
-    </div>
+  <% sections.forEach(([name, links]) => { %>
+    <section class="col-md-6 col-xl-4">
+      <div class="card p-3 h-100">
+        <h2 class="h6 mb-2"><%= name %></h2>
+        <ul class="list-unstyled mb-0 d-grid gap-1">
+          <% links.forEach((item) => { const [label, href] = Array.isArray(item)
+            ? item : [collections[item].label, '/website/' + item]; %>
+            <li><a href="<%= href %>"><%= label %></a><% if (!Array.isArray(item)) { %> <span class="small text-muted">(<%= counts[item] || 0 %>)</span><% } %></li>
+          <% }) %>
+        </ul>
+      </div>
+    </section>
   <% }) %>
-  <div class="col-md-6 col-xl-4">
-    <a class="card p-3 h-100 d-block admin-tile" href="/settings">
-      <div class="d-flex gap-3"><i class="fa-solid fa-landmark"></i><div><b>Barangay details</b><div class="small text-muted">Name, logos, motto, address, office hours, hotline and email (in Settings)</div></div></div>
-    </a>
-  </div>
 </div>
 
-<div class="card p-4 mb-4"><h2 class="h5">Dynamic Public Advisory Banner</h2><form method="post" action="/website/advisory" class="row g-2"><div class="col-md-2"><select name="enabled" class="form-select form-select-sm"><option value="">Hidden</option><option value="1">Visible</option></select></div><div class="col-md-2"><select name="level" class="form-select form-select-sm"><option value="notice">Notice</option><option value="important">Important</option><option value="emergency">Emergency</option></select></div><div class="col-md-6"><input name="message" class="form-control form-control-sm" placeholder="Advisory message"></div><div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Save</button></div></form></div>
+<section class="card p-4 mb-4" id="advisory">
+  <h2 class="h5">Public advisory banner</h2>
+  <form method="post" action="/website/advisory" class="row g-2 align-items-end">
+    <div class="col-md-2"><label class="form-label small mb-1" for="advisoryVisible">Visibility</label><select name="enabled" id="advisoryVisible" class="form-select form-select-sm">
+      <option value="">Hidden</option><option value="1" <%= String(advisory.enabled) === '1' || advisory.enabled === true ? 'selected' : '' %>>Visible</option>
+    </select></div>
+    <div class="col-md-2"><label class="form-label small mb-1" for="advisoryLevel">Level</label><select name="level" id="advisoryLevel" class="form-select form-select-sm">
+      <% ['notice', 'important', 'emergency'].forEach(level => { %><option value="<%= level %>" <%= advisory.level === level ? 'selected' : '' %>><%= level[0].toUpperCase() + level.slice(1) %></option><% }) %>
+    </select></div>
+    <div class="col-md-6"><label class="form-label small mb-1" for="advisoryMessage">Message</label><input name="message" id="advisoryMessage" class="form-control form-control-sm" maxlength="250" value="<%= advisory.message || '' %>"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Save advisory</button></div>
+  </form>
+</section>
 <!-- HOMEPAGE PHOTO SHOWCASE -->
 <div class="card p-4 mb-4" id="home-photos">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
@@ -39,7 +56,7 @@
   <form method="post" action="/website/home-photos" enctype="multipart/form-data" class="row g-2 align-items-end border rounded p-3 bg-light mb-3">
     <div class="col-md-5">
       <label class="form-label small fw-semibold mb-1">Select one or more images (JPG, PNG, WebP)</label>
-      <input class="form-control form-control-sm" type="file" name="photo" multiple accept="image/png,image/jpeg,image/webp" multiple data-compress required>
+      <input class="form-control form-control-sm" type="file" name="photo" multiple accept="image/png,image/jpeg,image/webp" data-compress required>
     </div>
     <div class="col-md-5">
       <label class="form-label small fw-semibold mb-1">Caption / description (optional)</label>
@@ -216,47 +233,6 @@
         if (iconEl) iconEl.className = 'fa-solid ' + cls + ' icon-preview';
       }
     });
-
-    const genBtn = document.getElementById('aiImgGenerateBtn');
-    const copyBtn = document.getElementById('aiImgCopyBtn');
-    if (genBtn) {
-      genBtn.addEventListener('click', async () => {
-        const topic = document.getElementById('aiImgTopic').value.trim();
-        if (!topic) return alert('Please describe the image subject first.');
-        genBtn.disabled = true;
-        genBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Generating...';
-        try {
-          const res = await fetch('/website/ai/image-prompt', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              topic,
-              style: document.getElementById('aiImgStyle').value,
-              aspect: document.getElementById('aiImgAspect').value,
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to generate image prompt.');
-          document.getElementById('aiImgPromptOut').value = data.prompt || '';
-          document.getElementById('aiImgNegOut').textContent = data.negative_prompt ? 'Avoid: ' + data.negative_prompt : '';
-          document.getElementById('aiImgOutputWrap').style.display = '';
-        } catch (err) {
-          alert(err.message);
-        } finally {
-          genBtn.disabled = false;
-          genBtn.innerHTML = '<i class="fa-solid fa-sparkles me-1"></i>Generate Prompt';
-        }
-      });
-    }
-    if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
-        const out = document.getElementById('aiImgPromptOut');
-        out.select();
-        navigator.clipboard?.writeText(out.value);
-        copyBtn.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
-        setTimeout(() => { copyBtn.innerHTML = '<i class="fa-regular fa-copy me-1"></i>Copy Prompt'; }, 1600);
-      });
-    }
   })();
 </script>
 <%- include('../partials/foot') %>
