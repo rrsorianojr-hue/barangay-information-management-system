@@ -1,0 +1,26 @@
+
+<%
+  const sigLayout = typeof layout !== 'undefined' ? layout : 'grid';
+  const gridGap = sigLayout === 'grid' ? '24px' : '16px';
+  const gridMinWidth = sigLayout === 'grid' ? '200px' : '180px';
+  const gridMaxWidth = sigLayout === 'grid' ? '260px' : '220px';
+  const flexDir = sigLayout === 'row' ? 'row' : 'row';
+%>
+
+<% if (disclosure || (signatories && signatories.length)) { %>
+  <div class="unified-signatories-section" style="margin-top: 28px; break-inside: avoid;">
+    <% if (disclosure) { %><p class="fst-italic mb-3" style="text-indent: 24px; font-size: 0.9em;"><%= disclosure %></p><% } %>
+    <% if (signatories && signatories.length) { %>
+      <div class="unified-sig-grid" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: <%= gridGap %>;">
+        <% signatories.forEach(s => { %>
+          <div class="unified-sig-box" style="flex: 1 1 <%= gridMinWidth %>; max-width: <%= gridMaxWidth %>; text-align: center;">
+            <% if (s.label) { %><div class="unified-sig-label" style="font-size: 0.85em; color: #555; margin-bottom: 4px;"><%= s.label %></div><% } %>
+            <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display: block; max-height: 46px; max-width: 180px; margin: 0 auto -18px; position: relative;"><% } %>
+            <div class="unified-sig-line" style="border-top: 1px solid #000; margin-top: 32px; padding-top: 4px; font-weight: 700; text-transform: uppercase; font-size: 0.9em;"><%= s.name || '\u00A0' %></div>
+            <% if (s.title) { %><div class="unified-sig-title" style="font-size: 0.75em; color: #666; margin-top: 2px;"><%= s.title %></div><% } %>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+<% } %>

@@ -1,0 +1,51 @@
+
+<%
+  const extraMetaItems = typeof extraMeta !== 'undefined' && Array.isArray(extraMeta) ? extraMeta : [];
+  const subtitleSafe = typeof subtitle !== 'undefined' ? subtitle : '';
+  const s = settings || {};
+  const fallbackLh = {
+    mode: 'auto', logo_layout: 'sides', align: headerAlign || 'center', border: headerBorder || 'thick', margin_bottom: headerMarginBottom || '14',
+    leftLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '64' }] : [],
+    rightLogos: [],
+    centerLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '76' }] : [],
+    lines: [
+      { text: 'Republic of the Philippines', font: 'serif', size: '11', bold: false, italic: false, upper: false },
+      { text: [s.province ? 'Province of ' + s.province : '', s.municipality ? 'Municipality of ' + s.municipality : ''].filter(Boolean).join(' · '), font: 'serif', size: '11', bold: false, italic: false, upper: false },
+      { text: s.barangay ? 'BARANGAY ' + String(s.barangay).toUpperCase() : '', font: 'serif', size: '13', bold: true, italic: false, upper: true },
+    ],
+  };
+  const lhConfig = lh || fallbackLh;
+  const lhFonts = { serif: '"Times New Roman", Times, Georgia, serif', sans: 'Arial, Helvetica, sans-serif', calibri: 'Calibri, "Segoe UI", Tahoma, sans-serif', mono: '"Courier New", Courier, monospace' };
+  const lhBorders = { thick: '3px solid #000', thin: '1px solid #000', double: '3px double #000', none: 'none' };
+  const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
+  const borderCss = lhBorders[lhConfig.border] || '3px solid #000';
+  const mbCss = (lhConfig.margin_bottom || '14') + 'px';
+  const align = lhConfig.align || 'center';
+%>
+
+<% if (showOfficialHeader !== false && lhConfig.mode !== 'delete' && lhConfig.mode !== 'hide') { %>
+  <% if (lhConfig.logo_layout === 'center') { %>
+    <div class="report-head unified-report-head-center" style="border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>; text-align: <%= align %>;">
+      <% if (lhConfig.centerLogos && lhConfig.centerLogos.length) { %><div class="unified-report-head-logos" style="justify-content: center; margin-bottom: 6px;"><% lhConfig.centerLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '76' %>px; height: <%= img.size || '76' %>px; object-fit: contain;"><% }) %></div><% } %>
+      <div class="unified-report-head-lines" style="text-align: <%= align %>;"><% (lhConfig.lines || []).forEach(line => { if (!line.text) return; %><div style="font-family: <%= lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div><% }) %></div>
+    </div>
+  <% } else { %>
+    <div class="report-head unified-report-head" style="justify-content: <%= justifyMap[align] || 'center' %>; border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>;">
+      <% if (lhConfig.leftLogos && lhConfig.leftLogos.length) { %><div class="unified-report-head-logos"><% lhConfig.leftLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;"><% }) %></div><% } %>
+      <div class="unified-report-head-lines" style="text-align: <%= align %>;"><% (lhConfig.lines || []).forEach(line => { if (!line.text) return; %><div style="font-family: <%= lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div><% }) %></div>
+      <% if (lhConfig.rightLogos && lhConfig.rightLogos.length) { %><div class="unified-report-head-logos"><% lhConfig.rightLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;"><% }) %></div><% } %>
+    </div>
+  <% } %>
+<% } %>
+
+<!-- Document Title Block -->
+<div class="unified-doc-header-block" style="text-align: <%= align %>; margin-bottom: 16px;">
+  <div class="unified-print-title" style="font-size: 1.35em; font-weight: 700; margin: 4px 0; text-transform: uppercase;"><%= title %></div>
+  <% if (subtitleSafe) { %><div class="unified-print-subtitle" style="font-size: 1.05em; margin: 2px 0; color: #333;"><%= subtitleSafe %></div><% } %>
+  <div class="unified-print-date" style="margin: 2px 0; font-size: 0.9em; color: #555;"><%= printDate || (new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) %></div>
+  <% if (extraMetaItems && extraMetaItems.length > 0) { %>
+    <div class="unified-print-meta" style="display: flex; flex-wrap: wrap; justify-content: <%= align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start') %>; gap: 4px 16px; margin-top: 8px; font-size: 0.85em; color: #444;">
+      <% extraMetaItems.forEach(m => { %><div><strong><%= m.label %>:</strong> <%= m.value %></div><% }) %>
+    </div>
+  <% } %>
+</div>

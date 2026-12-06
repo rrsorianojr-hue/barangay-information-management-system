@@ -4,7 +4,9 @@
    const docWmLabel = c.wm_doc_text || title || 'Resident Record';
    const dateWmLabel = printDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
    const hasTopWm = (c.wm_date && c.wm_date_pos.startsWith('top-')) || (c.wm_doc && c.wm_doc_pos.startsWith('top-')) || (c.wm_link && c.wm_link_pos.startsWith('top-'));
-   const hasBottomWm = (c.wm_date && c.wm_date_pos.startsWith('bottom-')) || (c.wm_doc && c.wm_doc_pos.startsWith('bottom-')) || (c.wm_link && c.wm_link_pos.startsWith('bottom-')); %>
+   const hasBottomWm = (c.wm_date && c.wm_date_pos.startsWith('bottom-')) || (c.wm_doc && c.wm_doc_pos.startsWith('bottom-')) || (c.wm_link && c.wm_link_pos.startsWith('bottom-'));
+   // Unified header meta
+   const unifiedMeta = customFields.length ? customFields.map(cf => ({label: cf.label, value: cf.value})) : []; %>
 
 <style>
   @page {
@@ -178,21 +180,19 @@
     </div>
   <% } %>
 
-  <!-- OPTIONAL FORMATTED DOCUMENT HEADER -->
-  <% if (title || subtitle || printDate || customFields.length) { %>
-    <div class="doc-header-block">
-      <% if (title) { %><div class="custom-print-title"><%= title %></div><% } %>
-      <% if (subtitle) { %><div class="custom-print-subtitle"><%= subtitle %></div><% } %>
-      <% if (printDate) { %><div class="custom-print-date"><%= printDate %></div><% } %>
-      <% if (customFields.length) { %>
-        <div class="custom-header-meta">
-          <% customFields.forEach(cf => { %>
-            <div><% if (cf.label) { %><strong><%= cf.label %>:</strong> <% } %><%= cf.value %></div>
-          <% }) %>
-        </div>
-      <% } %>
-    </div>
-  <% } %>
+  <!-- UNIFIED DOCUMENT HEADER -->
+  <%- include('../partials/unified-print-header', {
+    title: title,
+    subtitle: subtitle,
+    printDate: printDate,
+    lh: lh,
+    settings: settings,
+    extraMeta: unifiedMeta,
+    showOfficialHeader: true,
+    headerAlign: c.header_align,
+    headerBorder: c.header_border,
+    headerMarginBottom: c.header_border === 'none' ? 0 : 14
+  }) %>
 
   <!-- 1. ONE SHEET PER PERSON -->
   <% if (layout === 'sheets') { %>
@@ -413,20 +413,7 @@
 
   <!-- DISCLOSURE & SIGNATORIES (END OF DOCUMENT) -->
   <% if (hasSignatories && c.sig_placement === 'end') { %>
-    <div class="sig-section">
-      <% if (disclosure) { %><div class="sig-disclosure"><%= disclosure %></div><% } %>
-      <% if (signatories.length) { %>
-        <div class="sig-grid">
-          <% signatories.forEach(s => { %>
-            <div class="sig-box">
-              <div class="sig-label"><%= s.label || '\u00A0' %></div>
-              <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display:block;max-height:46px;max-width:180px;margin:0 auto -26px;position:relative"><% } %><div class="sig-line"><%= s.name || '\u00A0' %></div>
-              <% if (s.title) { %><div><%= s.title %></div><% } %>
-            </div>
-          <% }) %>
-        </div>
-      <% } %>
-    </div>
+    <%- include('../partials/unified-print-signatories', { signatories, disclosure }) %>
   <% } %>
 
   <!-- OPTIONAL BOTTOM WATERMARKS (BELOW LEFT / BELOW RIGHT) -->
@@ -452,20 +439,7 @@
       <tfoot>
         <tr>
           <td>
-            <div class="sig-section">
-              <% if (disclosure) { %><div class="sig-disclosure"><%= disclosure %></div><% } %>
-              <% if (signatories.length) { %>
-                <div class="sig-grid">
-                  <% signatories.forEach(s => { %>
-                    <div class="sig-box">
-                      <div class="sig-label"><%= s.label || '\u00A0' %></div>
-                      <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display:block;max-height:46px;max-width:180px;margin:0 auto -26px;position:relative"><% } %><div class="sig-line"><%= s.name || '\u00A0' %></div>
-                      <% if (s.title) { %><div><%= s.title %></div><% } %>
-                    </div>
-                  <% }) %>
-                </div>
-              <% } %>
-            </div>
+            <%- include('../partials/unified-print-signatories', { signatories, disclosure }) %>
           </td>
         </tr>
       </tfoot>

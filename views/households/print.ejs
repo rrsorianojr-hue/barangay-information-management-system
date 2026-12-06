@@ -1,27 +1,37 @@
 <%- include('../partials/print-head') %>
 <% const scopeLabel = { heads: 'Household heads', families: 'Family heads', members: 'Household members', all: 'All household members' }[scope];
    let lastHh = null, lastSitio = undefined, n = 0; %>
-<h2 class="report-title"><%= scopeLabel %><%= sitioName ? ' — Sitio ' + sitioName : '' %></h2>
-<p class="report-sub">As of <%= fmtDate(new Date()) %> · <%= rows.length %> name<%= rows.length === 1 ? '' : 's' %></p>
+<%- include('../partials/unified-print-header', {
+  title: scopeLabel + (sitioName ? ' — Sitio ' + sitioName : ''),
+  subtitle: '',
+  printDate: fmtDate(new Date()),
+  extraMeta: [{label: 'Total Names', value: rows.length}],
+  headerAlign: 'center',
+  headerBorder: 'thick',
+  headerMarginBottom: '14',
+  lh: locals.lh,
+  settings: locals.settings,
+  showOfficialHeader: true
+}) %>
 <table class="report-table">
   <thead><tr><th>#</th><th>Household no.</th><th>Name</th><th>Role / relationship</th><th>Age</th><th>Sex</th><th>Civil status</th></tr></thead>
   <tbody>
     <% rows.forEach(r => {
          const role = r.role;
          if (!sitioName && r.sitio !== lastSitio) { lastSitio = r.sitio; %>
-      <tr class="group-row"><td colspan="7">Sitio <%= r.sitio || '(none)' %></td></tr>
-    <% } %>
-      <tr class="<%= r.hid !== lastHh ? 'hh-start' : '' %>">
-        <td><%= ++n %></td>
-        <td><%= r.hid !== lastHh ? r.household_no : '' %></td>
-        <td><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></td>
-        <td><%= role %></td>
-        <td><%= age(r.birthdate) %></td>
-        <td><%= r.sex %></td>
-        <td><%= r.civil_status %></td>
-      </tr>
-    <% lastHh = r.hid; }) %>
-    <% if (!rows.length) { %><tr><td colspan="7" class="text-center">No names to list.</td></tr><% } %>
+       <tr class="group-row"><td colspan="7">Sitio <%= r.sitio || '(none)' %></td></tr>
+     <% } %>
+       <tr class="<%= r.hid !== lastHh ? 'hh-start' : '' %>">
+         <td><%= ++n %></td>
+         <td><%= r.hid !== lastHh ? r.household_no : '' %></td>
+         <td><%= r.last_name %>, <%= r.first_name %> <%= r.middle_name || '' %> <%= r.suffix || '' %></td>
+         <td><%= role %></td>
+         <td><%= age(r.birthdate) %></td>
+         <td><%= r.sex %></td>
+         <td><%= r.civil_status %></td>
+       </tr>
+     <% lastHh = r.hid; }) %>
+     <% if (!rows.length) { %><tr><td colspan="7" class="text-center">No names to list.</td></tr><% } %>
   </tbody>
 </table>
 <%- include('../partials/print-foot') %>

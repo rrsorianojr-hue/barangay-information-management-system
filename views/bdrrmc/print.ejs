@@ -1,9 +1,16 @@
-<%- include('../partials/print-head') %>
-<div class="text-center mb-3">
-  <h2 class="mb-0">BDRRMC PRIORITY RESCUE &amp; EVACUATION ROSTER</h2>
-  <div class="fw-semibold"><%= sitio ? 'Sitio: ' + sitio.name : 'All Sitios — Barangay Mandaug' %></div>
-  <div class="small text-muted">Total Priority Persons: <%= roster.length %></div>
-</div>
+<%- include('../partials/print-head', { lh: locals.lh }) %>
+<%- include('../partials/unified-print-header', {
+  title: 'BDRRMC PRIORITY RESCUE &amp; EVACUATION ROSTER',
+  subtitle: sitio ? 'Sitio: ' + sitio.name : 'All Sitios',
+  printDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+  lh: locals.lh,
+  settings: locals.settings,
+  extraMeta: [{label: 'Total Priority Persons', value: roster.length}],
+  showOfficialHeader: true,
+  headerAlign: 'center',
+  headerBorder: 'thick',
+  headerMarginBottom: '14'
+}) %>
 <table class="table table-bordered table-sm align-middle">
   <thead><tr><th>#</th><th>Sitio</th><th>HH #</th><th>Full Name</th><th>Age/Sex</th><th>Vulnerability</th><th>Contact</th><th>Evacuated</th></tr></thead>
   <tbody>
@@ -16,7 +23,11 @@
     <% }) %>
   </tbody>
 </table>
-<div class="sig-disclosure fst-italic mt-3 mb-2">I hereby certify that the above priority rescue roster is true, accurate, and verified based on the official records of Barangay <%= settings.barangay || "" %>.</div>
-<div class="row g-4 mt-4 pt-2"><div class="col text-center"><div class="small text-muted mb-4">Prepared by:</div><div class="fw-bold"><%= (user && user.full_name) || settings.secretary || "" %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="max-width:260px">BDRRMC / Barangay Staff</div></div>
-<div class="col text-center"><div class="small text-muted mb-4">Noted / Approved by:</div><div class="fw-bold"><%= settings.captain || "" %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="max-width:260px">Punong Barangay</div></div></div>
+<%- include('../partials/unified-print-signatories', {
+  disclosure: 'I hereby certify that the above priority rescue roster is true, accurate, and verified based on the official records of Barangay ' + (settings.barangay || ""),
+  signatories: [
+    { label: 'Prepared by', name: (user && user.full_name) || settings.secretary || '', title: 'BDRRMC / Barangay Staff' },
+    { label: 'Noted / Approved by', name: settings.captain || '', title: 'Punong Barangay' }
+  ]
+}) %>
 <%- include('../partials/print-foot') %>

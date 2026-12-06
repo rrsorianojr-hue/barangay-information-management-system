@@ -23,34 +23,34 @@
       if (k === 'code') return r.code + ' · ' + r.secret;
       return '';
     };
+    const pageWidth = W + 'in';
+    const pageHeight = H + 'in';
+    const isLandscape = opts.orient === 'landscape';
+    const margin = 0.4;
+    const fontSize = opts.font;
+    const fontCss = 'Arial, Helvetica, sans-serif';
+    const printDate = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' });
+    const customTitle = opts.heading;
+    const subtitle = when || opts.note || '';
   %>
   <style>
-    body { background: #e5e7eb; }
-    .paper { background: #fff; width: <%= W %>in; min-height: <%= H %>in; margin: 16px auto; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: <%= opts.font %>pt; color: #111; font-family: Arial, sans-serif; }
-    .head { display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center; line-height: 1.25; }
-    .head img { width: 64px; height: 64px; object-fit: contain; }
-    .head .brgy { font-size: 1.15em; }
-    h1.sheet-title { font-size: 1.35em; text-align: center; margin: 12px 0 2px; letter-spacing: .04em; font-weight: 700; }
-    .ev { text-align: center; margin-bottom: 4px; }
-    .ev b { font-size: 1.08em; }
-    table.att { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    table.att th, table.att td { border: 1px solid #333; padding: 3px 5px; vertical-align: middle; }
-    table.att th { background: #f1f5f9; text-align: left; }
-    table.att td.sig { min-width: 1.4in; }
-    table.att tr { height: 1.9em; page-break-inside: avoid; }
-    tr.group td { background: #f8fafc; font-weight: 700; }
-    .signs { display: flex; justify-content: space-between; gap: 24px; margin-top: 28px; }
-    .signs div { flex: 1; text-align: center; }
-    .signs .line { border-top: 1px solid #111; margin-top: 30px; padding-top: 2px; font-weight: 700; }
-    .verify { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: .78em; color: #333; }
-    .verify img { width: 74px; height: 74px; }
+    @page {
+      size: <%= pageWidth %> <%= pageHeight %>;
+      margin: <%= margin %>in;
+    }
+    body, .report-table, .report-table th, .report-table td {
+      font-family: <%- fontCss %> !important;
+      font-size: <%= fontSize %>pt !important;
+    }
+    .report { width: <%= pageWidth %>; max-width: calc(100% - 24px); min-height: <%= pageHeight %>; padding: <%= margin %>in; box-sizing: border-box; }
+    @media print { .report { width: 100%; max-width: none; min-height: 0; padding: 0; margin: 0; box-shadow: none; } }
+    .report { margin: 20px auto 32px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.16); }
+    .report-table { table-layout: auto; width: 100%; }
+    .report-table th, .report-table td { padding: 3px 5px; font-size: calc(<%= fontSize %>pt - 1pt) !important; word-break: break-word; }
+    .report-table th { white-space: nowrap; }
     .opts { max-width: <%= Math.max(W, 8.5) %>in; margin: 16px auto 0; }
-    @page { size: <%= opts.paper === 'a4' ? 'A4' : opts.paper %> <%= opts.orient %>; }
     @media print {
-      body { background: #fff; }
       .no-print { display: none !important; }
-      .paper { box-shadow: none; margin: 0; width: auto; min-height: 0; }
-      table.att th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
 <script src="/js/print-inline-edit.js"></script>
@@ -90,25 +90,29 @@
     <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
       <button class="btn btn-sm btn-outline-primary">Update preview</button>
       <button class="btn btn-sm btn-outline-secondary" formmethod="post" formaction="/events/print-defaults" name="event_id" value="<%= ev.id %>">Save as default for all events</button>
-      <span class="ms-auto"><%- include('../partials/print-tools', { sheet: '.paper', defaults: [0.5, 0.5, 0.5, 0.5], docName: 'attendance-' + ev.id }) %></span>
+      <span class="ms-auto"><%- include('../partials/print-tools', { sheet: '.report', defaults: [0.5, 0.5, 0.5, 0.5], docName: 'attendance-' + ev.id }) %></span>
     </div>
   </form>
 </div>
 
-<div class="paper">
-  <% if (opts.show_header) { %>
-    <div class="head">
-      <% if (settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt=""><% } %>
-      <div>Republic of the Philippines<br>Province of <%= settings.province %><br>Municipality of <%= settings.municipality %><br>
-        <b class="brgy">BARANGAY <%= String(settings.barangay || '').toUpperCase() %></b></div>
-      <% if (settings.logo_municipal) { %><img src="<%= settings.logo_municipal %>" alt=""><% } %>
-    </div>
-  <% } %>
-  <% if (opts.heading) { %><h1 class="sheet-title"><%= opts.heading %></h1><% } %>
+<%- include('../partials/unified-print-header', {
+  title: customTitle || ev.title,
+  subtitle: subtitle,
+  printDate: printDate,
+  lh: locals.lh,
+  settings: settings,
+  headerAlign: 'center',
+  headerBorder: 'thick',
+  headerMarginBottom: '14',
+  disclosure: opts.disclosure || '',
+  showSignatories: false
+}) %>
+
+<div class="report">
   <div class="ev"><b><%= ev.title %></b><% if (when) { %><br><%= when %><% } %><% if (opts.note) { %><br><i><%= opts.note %></i><% } %></div>
   <div class="small text-center">Total attendees: <b><%= rows.length %></b></div>
 
-  <table class="att">
+  <table class="report-table att">
     <thead><tr><% cols.forEach(([k, label]) => { %><th><%= label %></th><% }) %></tr></thead>
     <tbody>
       <% let lastSitio = null; rows.forEach((r, i) => { %>
@@ -141,6 +145,9 @@
     </div>
   <% } %>
 </div>
+
+<%- include('../partials/unified-print-signatories', { signatories: [], settings: settings }) %>
+
 <script>
   // Changing a choice refreshes the preview right away.
   document.querySelectorAll('#optForm select, #optForm input[type=checkbox]').forEach((el) => el.addEventListener('change', () => document.getElementById('optForm').requestSubmit()));

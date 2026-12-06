@@ -10,7 +10,7 @@
 %>
 <% sitioList.forEach(([sitioName, sitioGroups], sIdx) => { %>
   <div style="<%= sIdx > 0 ? 'page-break-before: always; break-before: page;' : '' %>">
-    <% if (sIdx > 0) { %><%- include('./official-header', { settings }) %><% if (title || subtitle || printDate) { %><div class="doc-header-block"><% if (title) { %><div class="custom-print-title"><%= title %></div><% } %><% if (subtitle) { %><div class="custom-print-subtitle"><%= subtitle %></div><% } %><% if (printDate) { %><div class="custom-print-date"><%= printDate %></div><% } %></div><% } %><% } %>
+    <% if (sIdx > 0) { %><%- include('./unified-print-header', { title: title || '', subtitle: subtitle || '', printDate: printDate || '', lh: locals.lh, settings: settings, showOfficialHeader: true, extraMeta: [] }) %><% } %>
     <div class="fw-bold text-uppercase mb-1" style="font-size:105%;">SITIO: <%= sitioName %></div>
     <table class="report-table">
       <thead><tr><% dataCols.forEach(k => { %><th><%= labels[k] %></th><% }) %></tr></thead>

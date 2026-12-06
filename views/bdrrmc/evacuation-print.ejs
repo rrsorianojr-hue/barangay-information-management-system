@@ -1,4 +1,4 @@
-<%- include('../partials/print-head') %>
+<%- include('../partials/print-head', { landscape, lh }) %>
 <style>
   @page { size: <%= pageSizeCss || "letter portrait" %>; }
   .evac-report-body { font-size: <%= fontSize %>; }
@@ -17,13 +17,23 @@
 <div class="evac-report-body">
   <% groups.forEach((grp, gIdx) => { const grpPax = grp.items.reduce((a, b) => a + Number(b.headcount || 1), 0); %>
   <div class="<%= sitioPageBreak ? 'sitio-sheet' : '' %>">
-    <% if (sitioPageBreak && gIdx > 0) { %><%- include('../partials/official-header', { lh: locals.lh, settings: locals.settings }) %><% } %>
-    <div class="text-center mb-3">
-      <h3 class="mb-0 fw-bold custom-print-title"><%= customTitle %><%= grp.label ? ' — SITIO ' + grp.label.toUpperCase() : '' %></h3>
-      <% if (subtitle || scopeLabel) { %><div class="small fw-semibold text-secondary custom-print-subtitle"><%= [scopeLabel, subtitle].filter(Boolean).join(' · ') %></div><% } %>
-      <div class="fw-semibold"><%= activeDisaster ? activeDisaster.title : 'BDRRMC Operations' %> — Center: <%= activeDisaster ? activeDisaster.evacuation_center : 'Evacuation Center' %></div>
-      <div class="small text-muted custom-print-date"><%= isHeadMode ? (scope === 'hh_heads' ? 'Households: ' : 'Families: ') : 'Entries: ' %><%= grp.items.length %> · Total Evacuated Pax: <%= grpPax %><%= hhFilter ? ' · HH #' + hhFilter : '' %></div>
-    </div>
+    <%- include('../partials/unified-print-header', {
+      title: customTitle + (grp.label ? ' — SITIO ' + grp.label.toUpperCase() : ''),
+      subtitle: [scopeLabel, subtitle].filter(Boolean).join(' · '),
+      printDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      lh: lh,
+      settings: settings,
+      extraMeta: [
+        {label: activeDisaster ? 'Disaster' : 'Operation', value: activeDisaster ? activeDisaster.title : 'BDRRMC Operations'},
+        {label: 'Evacuation Center', value: activeDisaster ? activeDisaster.evacuation_center : 'Evacuation Center'},
+        {label: isHeadMode ? (scope === 'hh_heads' ? 'Households' : 'Families') : 'Entries', value: grp.items.length},
+        {label: 'Total Evacuated Pax', value: grpPax}
+      ].concat(hhFilter ? [{label: 'HH #', value: hhFilter}] : []),
+      showOfficialHeader: true,
+      headerAlign: 'center',
+      headerBorder: 'thick',
+      headerMarginBottom: '14'
+    }) %>
     <table class="table table-bordered table-sm align-middle" style="font-size:inherit">
       <thead class="text-center"><tr>
         <th text-center style="text-align:center;">#</th>
@@ -67,7 +77,6 @@
     </table>
   </div>
   <% }) %>
-  <% if (locals.disclosure) { %><div class="small fst-italic mt-4 mb-2" style="text-indent:24px;"><%= disclosure %></div><% } %>
-  <% if (locals.signatories && signatories.length) { %><div class="row g-4 mt-4 pt-2"><% signatories.forEach(sig => { %><div class="col text-center"><div class="small text-muted mb-4"><%= sig.label %></div><div class="fw-bold mx-auto" style="min-width:220px;max-width:300px;"><%= sig.name %></div><div class="border-top border-dark mx-auto pt-1 small text-muted" style="min-width:220px;max-width:300px;"><%= sig.title %></div></div><% }) %></div><% } %>
+  <%- include('../partials/unified-print-signatories', { signatories, disclosure }) %>
   <%- include('../partials/print-foot') %>
 </div>

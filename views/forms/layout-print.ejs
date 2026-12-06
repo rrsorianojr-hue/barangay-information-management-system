@@ -6,25 +6,41 @@
   <title><%= title %></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
-  <% const p0 = f.pagesList[0] || { w: 8.5, h: 11 }; %>
+  <%
+    const p0 = f.pagesList[0] || { w: 8.5, h: 11 };
+    const pageWidth = p0.w + 'in';
+    const pageHeight = p0.h + 'in';
+    const margin = 0.4;
+    const fontSize = 11;
+    const fontCss = 'Arial, Helvetica, sans-serif';
+    const printDate = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' });
+    const customTitle = f.name;
+    const subtitle = f.category ? (f.subcategory ? f.category + ' / ' + f.subcategory : f.category) : '';
+  %>
   <style>
-    @page { size: <%= p0.w %>in <%= p0.h %>in; margin: 0; }
-    body { background: #e2e8f0; margin: 0; }
+    @page { size: <%= pageWidth %> <%= pageHeight %>; margin: <%= margin %>in; }
+    body, .report-table, .report-table th, .report-table td {
+      font-family: <%- fontCss %> !important;
+      font-size: <%= fontSize %>pt !important;
+    }
+    .report { width: <%= pageWidth %>; max-width: calc(100% - 24px); min-height: <%= pageHeight %>; padding: <%= margin %>in; box-sizing: border-box; }
+    @media print { .report { width: 100%; max-width: none; min-height: 0; padding: 0; margin: 0; box-shadow: none; } }
+    .report { margin: 20px auto 32px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.16); }
     .bar { position: sticky; top: 0; z-index: 10; background: #0f2a4a; color: #fff; padding: 8px 14px; }
-    .pg { position: relative; margin: 16px auto; background: #fff; box-shadow: 0 6px 20px rgba(15,23,42,.18); overflow: hidden; }
+    .pg { position: relative; background: #fff; overflow: hidden; page-break-after: always; break-after: page; }
+    .pg:last-child { page-break-after: auto; break-after: auto; }
     .pg img { position: absolute; inset: 0; width: 100%; height: 100%; }
     .fv { position: absolute; font-family: Arial, Helvetica, sans-serif; color: #000; line-height: 1.1; white-space: nowrap; overflow: visible; display: flex; align-items: flex-end; padding: 0 2px; }
     .fv:focus { outline: 2px dashed #2563eb; background: rgba(219,234,254,.6); }
     @media print {
       body { background: #fff; }
       .bar { display: none !important; }
-      .pg { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
-      .pg:last-child { break-after: auto; page-break-after: auto; }
+      .pg { margin: 0; box-shadow: none; }
     }
   </style>
 </head>
 <body>
-<div class="bar d-flex flex-wrap align-items-center gap-2">
+<div class="bar d-flex flex-wrap align-items-center gap-2 no-print">
   <a class="btn btn-sm btn-outline-light" href="<%= typeof publicView !== 'undefined' && publicView ? '/services' : '/forms-library' %>"><i class="fa-solid fa-arrow-left me-1"></i>Back</a>
   <b class="me-2"><%= f.name %></b>
   <% if (typeof publicView === 'undefined' || !publicView) { %><form method="get" class="d-flex gap-2 align-items-center m-0">
@@ -37,15 +53,32 @@
   <button class="btn btn-sm btn-warning fw-semibold ms-auto" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print / Save as PDF</button>
 </div>
 
-<% f.pagesList.forEach((p, i) => { %>
-  <div class="pg" style="width:<%= p.w %>in;height:<%= p.h %>in">
-    <img src="<%= typeof publicView !== 'undefined' && publicView ? '/forms/public/' : '/forms-library/layout/' %><%= f.id %>/print/page/<%= i %>" alt="">
-    <% f.fieldList.filter((fd) => fd.page === i).forEach((fd) => { const v = fd.text || (fd.key ? values[fd.key] : '') || ''; %>
-      <div class="fv" contenteditable="true" spellcheck="false"
-           style="left:<%= fd.x %>%;top:<%= fd.y %>%;width:<%= fd.w %>%;height:<%= fd.h %>%;font-size:<%= fd.size || 11 %>pt;justify-content:<%= fd.align === 'center' ? 'center' : fd.align === 'right' ? 'flex-end' : 'flex-start' %>"><%= v %></div>
-    <% }) %>
-  </div>
-<% }) %>
+<%- include('../partials/unified-print-header', {
+  title: customTitle,
+  subtitle: subtitle,
+  printDate: printDate,
+  lh: locals.lh,
+  settings: settings,
+  headerAlign: 'center',
+  headerBorder: 'thick',
+  headerMarginBottom: '14',
+  disclosure: '',
+  showSignatories: false
+}) %>
+
+<div class="report">
+  <% f.pagesList.forEach((p, i) => { %>
+    <div class="pg" style="width:<%= p.w %>in;height:<%= p.h %>in">
+      <img src="<%= typeof publicView !== 'undefined' && publicView ? '/forms/public/' : '/forms-library/layout/' %><%= f.id %>/print/page/<%= i %>" alt="">
+      <% f.fieldList.filter((fd) => fd.page === i).forEach((fd) => { const v = fd.text || (fd.key ? values[fd.key] : '') || ''; %>
+        <div class="fv" contenteditable="true" spellcheck="false"
+             style="left:<%= fd.x %>%;top:<%= fd.y %>%;width:<%= fd.w %>%;height:<%= fd.h %>%;font-size:<%= fd.size || 11 %>pt;justify-content:<%= fd.align === 'center' ? 'center' : fd.align === 'right' ? 'flex-end' : 'flex-start' %>"><%= v %></div>
+      <% }) %>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('../partials/unified-print-signatories', { signatories: [], settings: settings }) %>
 
 <script>
 document.getElementById('resPick')?.addEventListener('change', (e) => {

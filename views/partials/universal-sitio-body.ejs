@@ -11,7 +11,6 @@
 %>
 <% sections.forEach((sec, sIdx) => { %>
   <div style="<%= sitioPageBreak && sIdx > 0 ? 'page-break-before: always; break-before: page;' : '' %>">
-    <% if (sitioPageBreak && sIdx > 0) { %><%- include('./official-header', { lh: locals.lh, settings: locals.settings }) %><% } %>
     <div class="u-report-header">
       <div class="u-report-title"><%= title %><%= sec.label ? ' — SITIO ' + sec.label.toUpperCase() : '' %></div>
       <% if (subtitle) { %><div><%= subtitle %></div><% } %>

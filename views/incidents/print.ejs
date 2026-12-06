@@ -1,14 +1,18 @@
 <%- include('../partials/print-head') %>
-<h2 class="report-title">Barangay Blotter Entry</h2>
-<p class="report-sub">Case No. <b><%= inc.case_no %></b> · Status: <%= inc.status %></p>
-<table class="report-table kv">
-  <tr><th>Nature of incident</th><td><%= inc.type %></td></tr>
-  <tr><th>Date and time</th><td><%= fmtDate(inc.incident_date) %> <%= inc.incident_time || '' %></td></tr>
-  <tr><th>Place of incident</th><td><%= inc.location || '' %></td></tr>
-  <tr><th>Complainant</th><td><%= inc.complainant %></td></tr>
-  <tr><th>Respondent</th><td><%= inc.respondent || '' %></td></tr>
-  <tr><th>Date recorded</th><td><%= fmtDate(inc.created_at, true) %></td></tr>
-</table>
+<%- include('../partials/unified-print-header', {
+  title: 'Barangay Blotter Entry',
+  subtitle: 'Case No. ' + inc.case_no + ' · Status: ' + inc.status,
+  printDate: fmtDate(inc.created_at, true),
+  extraMeta: [
+    {label: 'Nature of Incident', value: inc.type},
+    {label: 'Date and Time', value: fmtDate(inc.incident_date) + ' ' + (inc.incident_time || '')},
+    {label: 'Place of Incident', value: inc.location || ''},
+    {label: 'Complainant', value: inc.complainant},
+    {label: 'Respondent', value: inc.respondent || ''},
+    {label: 'Date Recorded', value: fmtDate(inc.created_at, true)}
+  ]
+}) %>
+<table class="report-table kv" style="display: none;">
 <h3 class="report-h3">Narrative</h3>
 <div class="report-box"><%= inc.details %></div>
 <% if (inc.resolution) { %><h3 class="report-h3">Resolution / action taken</h3><div class="report-box"><%= inc.resolution %></div><% } %>
@@ -18,10 +22,12 @@
     <% keyLogs.forEach(l => { %><tr><td class="text-nowrap"><%= fmtDate(l.created_at, true) %></td><td><%= l.action %></td><td><%= l.note || '' %></td><td><%= l.username %></td></tr><% }) %>
   </tbody></table>
 <% } %>
-<div class="report-signs">
-  <div><div class="line"></div>Complainant</div>
-  <div><div class="line"></div>Respondent</div>
-  <div><div class="line"><b><%= settings.secretary ? settings.secretary.toUpperCase() : '' %></b></div>Recorded by (Barangay Secretary)</div>
-  <div><div class="line"><b><%= settings.captain.toUpperCase() %></b></div>Punong Barangay</div>
-</div>
+<%- include('../partials/unified-print-signatories', {
+  signatories: [
+    { label: 'Complainant', name: inc.complainant, title: '' },
+    { label: 'Respondent', name: inc.respondent || '', title: '' },
+    { label: 'Recorded by (Barangay Secretary)', name: settings.secretary ? settings.secretary.toUpperCase() : '', title: '' },
+    { label: 'Punong Barangay', name: settings.captain.toUpperCase(), title: '' }
+  ]
+}) %>
 <%- include('../partials/print-foot') %>

@@ -1,6 +1,10 @@
 <%- include('../partials/print-head', { landscape: true }) %>
-<h2 class="report-title">Barangay Blotter Report</h2>
-<p class="report-sub"><%= fmtDate(from) %> to <%= fmtDate(to) %><%= status ? ' · Status: ' + status : '' %> · <%= rows.length %> entr<%= rows.length === 1 ? 'y' : 'ies' %></p>
+<%- include('../partials/unified-print-header', {
+  title: 'Barangay Blotter Report',
+  subtitle: fmtDate(from) + ' to ' + fmtDate(to) + (status ? ' · Status: ' + status : ''),
+  printDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+  extraMeta: [{label: 'Total Entries', value: rows.length}]
+}) %>
 <table class="report-table">
   <thead><tr><th>Case no.</th><th>Date</th><th>Nature</th><th>Complainant</th><th>Respondent</th><th>Place</th><th>Status</th><th>Resolution</th></tr></thead>
   <tbody>
@@ -10,8 +14,10 @@
     <% if (!rows.length) { %><tr><td colspan="8" class="text-center">No blotter entries in this period.</td></tr><% } %>
   </tbody>
 </table>
-<div class="report-signs">
-  <div><div class="line"><b><%= settings.secretary ? settings.secretary.toUpperCase() : '' %></b></div>Prepared by (Barangay Secretary)</div>
-  <div><div class="line"><b><%= settings.captain.toUpperCase() %></b></div>Noted by (Punong Barangay)</div>
-</div>
+<%- include('../partials/unified-print-signatories', {
+  signatories: [
+    { label: 'Prepared by (Barangay Secretary)', name: settings.secretary ? settings.secretary.toUpperCase() : '', title: '' },
+    { label: 'Noted by (Punong Barangay)', name: settings.captain.toUpperCase(), title: '' }
+  ]
+}) %>
 <%- include('../partials/print-foot') %>
