@@ -1,0 +1,24 @@
+name: Sample BIMS availability
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekdays 07:53 to 16:53 Philippine time
+    - cron: '53 23 * * 0-4'
+    - cron: '3,13,23,33,43,53 0-8 * * 1-5'
+permissions: {}
+concurrency: sample-bims-readiness
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check HTTPS and app readiness
+        run: |
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -sS --max-time 15 --connect-timeout 8 -o /dev/null -w '%{http_code}' https://bims-ru4e.onrender.com/bims-ready) || code=000
+            echo "Attempt $attempt returned HTTP $code"
+            if [ "$code" = 204 ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Sample BIMS did not become ready"
+          exit 1
