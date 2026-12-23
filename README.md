@@ -8,7 +8,7 @@
 2. Click the button. Review the free Singapore web service. Set DATABASE_URL and a unique ADMIN_PASSWORD (16 or more characters, up to 72 bytes) privately in Render. Never paste them in GitHub or chat. Confirm the deployment. The template does not provision a database.
 3. Open the assigned HTTPS address. Sign in as admin with the initial password. Change the password inside BIMS. ADMIN_PASSWORD is for initialization only. Fill in the blank barangay profile through Settings.
 4. Keep BIMS_SITE_SECRET private and stable across redeployments. The startup check refuses existing public tables without a matching installation marker. Preserve the secret separately with encrypted backups. Never share secrets between sites.
-5. Test with fictional records, including logins, forms, printing, offline sync, restart persistence and backup restoration before any real data. Review changes before manual deployment from bims-render. Free hosting can sleep or be suspended. Each installation is independently managed. No central console is included.
+5. Test with fictional records, including logins, forms, printing, offline sync, restart persistence and backup restoration before any real data. The Blueprint requests automatic deployment on every commit to bims-render. Review and test changes before merging. Confirm On Commit in Render Settings. Public URL-only services require a connected Git provider for automatic deployment. Free hosting can sleep or be suspended. Each installation is independently managed. No central console is included.
 
 ## Original project documentation
 
