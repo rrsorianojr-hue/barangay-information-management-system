@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: bims
+    runtime: node
+    plan: free
+    region: singapore
+    branch: bims-render
+    autoDeployTrigger: "off"
+    buildCommand: npm install --omit=dev
+    startCommand: node deploy/render-start.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HTTPS
+        value: "true"
+      - key: NODE_VERSION
+        value: ">=22.0.0 <23.0.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BIMS_SITE_SECRET
+        generateValue: true
