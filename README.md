@@ -1,3 +1,19 @@
+# BIMS for a separate barangay account
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rrsorianojr-hue/barangay-information-management-system/tree/bims-render)
+
+## Pilot setup
+
+1. Sign into the barangay's own Render workspace. Prepare a dedicated PostgreSQL database with an empty public schema, a trusted TLS certificate and a user allowed to create tables. Never reuse Mandaug's database. Disable public Data API access to BIMS tables if your provider offers it. Use the direct or session pooler connection, with URI-encoded credentials. For a private CA configure NODE_EXTRA_CA_CERTS with the provider certificate file before startup.
+2. Click the button. Review the free Singapore web service. Set DATABASE_URL and a unique ADMIN_PASSWORD (16 or more characters, up to 72 bytes) privately in Render. Never paste them in GitHub or chat. Confirm the deployment. The template does not provision a database.
+3. Open the assigned HTTPS address. Sign in as admin with the initial password. Change the password inside BIMS. ADMIN_PASSWORD is for initialization only. Fill in the blank barangay profile through Settings.
+4. Keep BIMS_SITE_SECRET private and stable across redeployments. The startup check refuses existing public tables without a matching installation marker. Preserve the secret separately with encrypted backups. Never share secrets between sites.
+5. Test with fictional records, including logins, forms, printing, offline sync, restart persistence and backup restoration before any real data. Review changes before manual deployment from bims-render. Free hosting can sleep or be suspended. Each installation is independently managed. No central console is included.
+
+## Original project documentation
+
+The following notes describe the original installation. Use the steps above for separate Render accounts.
+
 # Barangay Information Management System (BIMS)
 
 **Live System:** [https://mandaug.onrender.com](https://mandaug.onrender.com)
