@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     branch: bims-render
-    autoDeployTrigger: "off"
+    autoDeployTrigger: commit
     buildCommand: npm install --omit=dev
     startCommand: node deploy/render-start.js
     envVars:
