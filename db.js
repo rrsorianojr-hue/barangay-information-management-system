@@ -28,7 +28,7 @@ async function connect() {
     const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
     const pool = new Pool({
       connectionString: cleanUrl,
-      ssl: local ? false : { rejectUnauthorized: false },
+      ssl: process.env.BIMS_RENDER_TLS === 'verify' ? { rejectUnauthorized: true } : local ? false : { rejectUnauthorized: false },
       connectionTimeoutMillis: 20000,
       max: 5,
     });
