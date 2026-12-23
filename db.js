@@ -24,7 +24,7 @@ async function connect() {
     const url = found[0];
     let host = '?';
     try { host = new URL(url).hostname; } catch (e) { throw new Error('DATABASE_URL is not a valid connection string. Copy it again from the database dashboard.'); }
-    const local = /^(localhost|127\.0\.0\.1)$/.test(host);
+    const local = (process.env.BIMS_ISOLATED === "1" && host === "db") || /^(localhost|127\.0\.0\.1)$/.test(host);
     const cleanUrl = url.replace(/[?&](sslmode|channel_binding)=[^&]*/g, '').replace(/\?&/, '?').replace(/[?&]$/, '');
     const pool = new Pool({
       connectionString: cleanUrl,
