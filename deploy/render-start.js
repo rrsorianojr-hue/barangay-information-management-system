@@ -38,7 +38,7 @@ async function claim(client,secret) {
 
 async function start(){
   const connectionString=validate(process.env);
-  const client=new (require('pg').Client)({connectionString,ssl:{rejectUnauthorized:true},connectionTimeoutMillis:20000});
+  const client=new (require('pg').Client)({connectionString,ssl:require('./database-tls')(new URL(connectionString).hostname),connectionTimeoutMillis:20000});
   await client.connect();
   try {await claim(client,process.env.BIMS_SITE_SECRET);} finally {await client.end();}
   process.env.DATABASE_URL=connectionString;
