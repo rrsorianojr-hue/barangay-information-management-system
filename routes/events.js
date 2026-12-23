@@ -55,7 +55,8 @@ router.post('/events', async (req, res) => {
 
 router.get('/events/scan', async (req, res) => {
   // The scanner page; it also works offline after being opened once online.
-  res.render('events/scan', { title: 'Scan attendance', bare: false, eventId: u.toInt(req.query.event) || 0 });
+  if(req.query.shell==='field') res.set('X-BIMS-Field','1');
+  res.render('events/scan', { fieldShell:req.query.shell==='field', title: 'Scan attendance', bare: false, eventId: u.toInt(req.query.event) || 0 });
 });
 
 /* ---------- Printable QR cards for residents (for scanning when they have no printed ID yet) ---------- */

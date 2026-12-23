@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barangay services</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f7;color:#102e48;font:16px/1.5 system-ui,sans-serif}
+main{max-width:660px;margin:8vh auto;padding:22px}article{background:white;border-radius:20px;overflow:hidden;box-shadow:0 14px 45px #112f4814}
+header{background:#103858;color:white;padding:32px;border-bottom:5px solid #ebba52}
+small{font-weight:700;letter-spacing:.14em;color:#ffe29c}h1{font: bold 34px/1.18 Georgia,serif;margin:18px 0 6px}
+section{padding:28px}p{margin:0 0 18px}nav{display:flex;flex-wrap:wrap;gap:10px}
+a,button{background:#eaf2f7;color:#103858;border:0;border-radius:8px;text-decoration:none;cursor:pointer;font:600 15px system-ui;padding:13px}
+button{background:#103858;color:white}footer{font-size:14px;color:#526579;margin-top:22px}
+</style></head><body><main><article><header><small>BARANGAY SERVICES</small>
+<h1><%= name ? 'Barangay '+name : 'Welcome to BIMS' %></h1><%= place %></header>
+<section><p id="status" role="status">Connecting to the barangay office…</p>
+<nav><button onclick="location.reload()">Try again</button><a href="/services">Services</a><a href="/track">Track request</a><a href="/login">Sign in</a></nav>
+<footer>Saved public information · <%= stamp %><br>Live services require a connection.</footer>
+<a id="field" hidden href="/offline-app">Open downloaded field tools</a></section></article></main>
+<script>
+const statusLine=document.getElementById('status');
+let attempts=0, timer;
+async function check(){
+ clearTimeout(timer);
+ if(!navigator.onLine){statusLine.textContent='You are offline. This page will reconnect automatically.';return}
+ if(++attempts>18){statusLine.textContent='The office is taking longer to connect. Please try again.';return}
+ statusLine.textContent='Opening live services. This can take about a minute after inactivity.';
+ const ctrl=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),4500);
+ try {
+   const r=await fetch('/bims-ready',{cache:'no-store',credentials:'omit',signal:ctrl.signal});
+   if(r.status===204 && r.headers.get('X-BIMS-Ready')==='1'){
+     if(location.pathname==='/bims-start') location.replace('/');
+     else if(sessionStorage.getItem('bims-retry') && Date.now()-Number(sessionStorage.getItem('bims-retry'))<15000)
+       statusLine.textContent='The service is awake. Select Try again to reload.';
+     else {sessionStorage.setItem('bims-retry',Date.now());location.reload()}
+     return
+   }
+ }catch{}finally{clearTimeout(timeout)}
+ timer=setTimeout(check,4000);
+}
+if('caches' in window)caches.open('bims-field-v11').then(c=>c.match('/offline-app')).then(r=>{
+ if(r && location.pathname!=='/offline-app')document.getElementById('field').hidden=false;
+}).catch(()=>{});
+addEventListener('online',()=>{attempts=0;check()});check();
+</script></body></html>

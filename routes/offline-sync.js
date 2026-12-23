@@ -70,7 +70,8 @@ async function ensureSyncTable() {
 
 router.get('/offline-app', async (req, res) => {
   const settings = await u.getSettings();
-  res.render('offline-app', {
+  if(req.query.shell==='field') res.set('X-BIMS-Field','1');
+  res.render('offline-app', { fieldShell:req.query.shell==='field',
     title: 'Offline Field App',
     settings,
   });

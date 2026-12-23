@@ -1,4 +1,4 @@
-<%- include('partials/head') %>
+<%- include('partials/' + (locals.fieldShell ? 'field-head' : 'head')) %>
 <div class="page-head">
   <div>
     <h1 class="mb-0"><i class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Offline Field App</h1>
@@ -1210,4 +1210,4 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
-<%- include('partials/foot') %>
+<%- include('partials/' + (locals.fieldShell ? 'field-foot' : 'foot')) %>

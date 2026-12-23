@@ -425,12 +425,20 @@
       });
 
       if ('caches' in window) {
-        try {
-          const cache = await caches.open('bims-offline-v10');
-          await cache.add('/offline-app');
-          await cache.add('/events/scan').catch(() => {});
-          await cache.add('https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js').catch(() => {});
-        } catch (e) { /* ignore */ }
+        const cache = await caches.open('bims-field-v11');
+        for (const path of ['/offline-app','/events/scan']) {
+          const r=await fetch(path+'?shell=field',{cache:'no-store'});
+          if(!r.ok || r.redirected || r.headers.get('X-BIMS-Field')!=='1')
+            throw Error('Field tools unavailable. Sign in and download again.');
+          await cache.put(path,r);
+        }
+        const assets=await caches.open('bims-public-v11');
+        for(const path of ['/js/offline-sync.js','/css/style.css',
+          '/field-assets/bootstrap.min.css',
+          '/field-assets/bootstrap.bundle.min.js',
+          '/field-assets/html5-qrcode.min.js']){
+          if(!await assets.match(path)) await assets.add(path);
+        }
       }
 
       window.dispatchEvent(new CustomEvent('bims-offline-updated'));

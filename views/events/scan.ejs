@@ -1,4 +1,4 @@
-<%- include('../partials/head') %>
+<%- include('../partials/' + (locals.fieldShell ? 'field-head' : 'head')) %>
 <style>
   #qrReader { width: 100%; max-width: 460px; margin: 0 auto; border-radius: 10px; overflow: hidden; background: #000; }
   .scan-flash { font-size: 1.15rem; padding: 12px 14px; border-radius: 10px; margin-top: 10px; display: none; }
@@ -66,7 +66,7 @@
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
+<script src="/field-assets/html5-qrcode.min.js" crossorigin="anonymous"></script>
 <script>
 // Runs after the page (and the offline helper loaded at the bottom) is ready.
 document.addEventListener('DOMContentLoaded', async function () {
@@ -239,4 +239,4 @@ document.addEventListener('DOMContentLoaded', async function () {
   refresh();
 });
 </script>
-<%- include('../partials/foot') %>
+<%- include('../partials/' + (locals.fieldShell ? 'field-foot' : 'foot')) %>

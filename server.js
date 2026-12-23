@@ -23,6 +23,19 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   app.set('views', path.join(__dirname, 'views'));
   app.disable('x-powered-by');
 
+  // Cheap readiness check without a session or per-request database query.
+  app.get('/bims-ready', (req,res)=>res.set({'X-BIMS-Ready':'1','Cache-Control':'no-store'}).status(204).end());
+  app.get('/bims-start', async (req,res)=>{
+    const s=await u.getSettings();
+    res.set({'X-BIMS-Start':'1','Cache-Control':'no-store'}).render('start',{
+      name:s.barangay,place:[s.municipality,s.province].filter(Boolean).join(', '),
+      stamp:new Date().toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium'})
+    });
+  });
+  app.use((req,res,next)=>{res.set('X-BIMS-Page','1');next();});
+  app.get('/field-assets/bootstrap.min.css',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','bootstrap/dist/css/bootstrap.min.css')));
+  app.get('/field-assets/bootstrap.bundle.min.js',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','bootstrap/dist/js/bootstrap.bundle.min.js')));
+  app.get('/field-assets/html5-qrcode.min.js',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','html5-qrcode/html5-qrcode.min.js')));
   app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, file) => {
       // The Android app file and its version note are never cached, so phones get the newest one.
