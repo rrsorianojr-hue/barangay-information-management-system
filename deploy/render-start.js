@@ -1,9 +1,9 @@
 const {createHash}=require('node:crypto');
 
 function validate(env) {
-  if (!env.ADMIN_PASSWORD?.trim() || env.ADMIN_PASSWORD.trim().length < 16 ||
+  if (!env.ADMIN_PASSWORD?.trim() || env.ADMIN_PASSWORD.trim().length < 8 ||
       Buffer.byteLength(env.ADMIN_PASSWORD)>72)
-    throw Error('Choose an admin password of at least 16 characters and at most 72 bytes.');
+    throw Error('Choose an admin password of at least 8 characters and at most 72 bytes.');
   if (!env.BIMS_SITE_SECRET || !env.SESSION_SECRET || env.HTTPS!=='true' || env.NODE_ENV!=='production')
     throw Error('Incomplete Render configuration.');
   let url;
