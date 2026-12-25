@@ -24,7 +24,7 @@
       lh: lh,
       settings: settings,
       extraMeta: [
-        {label: activeDisaster ? 'Disaster' : 'Operation', value: activeDisaster ? activeDisaster.title : 'BDRRMC Operations'},
+        {label: activeDisaster ? 'Disaster' : 'Operation', value: activeDisaster ? [activeDisaster.type_name,activeDisaster.title].filter(Boolean).join(' · ') : 'BDRRMC Operations'},
         {label: 'Evacuation Center', value: activeDisaster ? activeDisaster.evacuation_center : 'Evacuation Center'},
         {label: isHeadMode ? (scope === 'hh_heads' ? 'Households' : 'Families') : 'Entries', value: grp.items.length},
         {label: 'Total Evacuated Pax', value: grpPax}

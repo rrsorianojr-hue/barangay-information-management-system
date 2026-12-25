@@ -7,25 +7,28 @@
   .scan-flash.bad { background: #fee2e2; color: #7f1d1d; display: block; }
 </style>
 <div class="page-head">
-  <div><a class="small" href="/events">← Events</a><h1 class="mb-0">Scan attendance</h1>
-    <span class="small text-muted">Point the camera at the QR code on a Barangay ID or e-ID. Works without internet: scans are saved on this device and sent automatically when online.</span></div>
+  <div><h1 class="mb-1">QR scanner</h1><p class="text-muted mb-0">What are you recording?</p></div>
   <span class="badge" id="netBadge"></span>
 </div>
-
+<nav aria-label="Scanner purpose" class="nav nav-pills gap-2 mb-3">
+  <button class="nav-link border" id="attendanceMode" type="button" aria-pressed="false">Event attendance</button>
+  <a class="nav-link border" href="/bdrrmc/evacuation">Evacuation</a>
+</nav>
+<div id="attendancePanel" hidden>
 <div class="row g-3">
   <div class="col-lg-7">
     <div class="card p-3">
-      <label class="form-label fw-semibold mb-1">Event</label>
+      <label class="form-label fw-semibold mb-1" for="eventSelect">Choose an open event</label>
       <select class="form-select mb-3" id="eventSelect"><option value="">Loading events...</option></select>
       <div id="qrReader"></div>
       <div class="d-flex flex-wrap gap-2 justify-content-center mt-2">
-        <button class="btn btn-primary" id="startBtn"><i class="fa-solid fa-camera me-1"></i>Start camera</button>
+        <button class="btn btn-primary" id="startBtn" disabled><i class="fa-solid fa-camera me-1"></i>Start camera</button>
         <button class="btn btn-outline-secondary" id="stopBtn" style="display:none">Stop</button>
       </div>
       <div class="scan-flash" id="flash"></div>
       <hr>
       <label class="form-label small fw-semibold mb-1">No ID with them? Add by name</label>
-      <input class="form-control" id="nameSearch" list="nameList" placeholder="Type a resident's name...">
+      <input class="form-control" id="nameSearch" disabled list="nameList" placeholder="Type a resident's name...">
       <datalist id="nameList"></datalist>
       <div class="small text-muted mt-1" id="dataNote"></div>
     </div>
@@ -66,6 +69,7 @@
   </div>
 </div>
 
+</div>
 <script src="/field-assets/html5-qrcode.min.js" crossorigin="anonymous"></script>
 <script>
 // Runs after the page (and the offline helper loaded at the bottom) is ready.
@@ -74,7 +78,20 @@ document.addEventListener('DOMContentLoaded', async function () {
   const sel = document.getElementById('eventSelect');
   const flash = document.getElementById('flash');
   const recent = document.getElementById('recentList');
-  const wanted = <%- JSON.stringify(String(eventId || '')) %>;
+  const query=new URLSearchParams(location.search);
+  const wanted=query.get('event') || <%- JSON.stringify(String(eventId || '')) %>;
+  const start=document.getElementById('startBtn');
+  const manual=document.getElementById('nameSearch');
+  const mode=document.getElementById('attendanceMode');
+  const panel=document.getElementById('attendancePanel');
+  function openAttendance(){
+    mode.classList.add('active');
+    mode.setAttribute('aria-pressed','true');
+    panel.hidden=false;
+    sel.focus();
+  }
+  mode.addEventListener('click',openAttendance);
+  if(wanted || query.get('mode')==='attendance') openAttendance();
   let residents = [];
   let byCode = new Map();
 
@@ -97,10 +114,10 @@ document.addEventListener('DOMContentLoaded', async function () {
     const evs = (info && info.events) || [];
     residents = await B.getResidents();
     byCode = new Map(residents.filter((r) => r.barangay_id_no).map((r) => [String(r.barangay_id_no).toUpperCase(), r]));
-    sel.innerHTML = evs.length
-      ? evs.map((e) => `<option value="${e.id}">${e.title}${e.event_date ? ' (' + e.event_date + ')' : ''}</option>`).join('')
-      : '<option value="">No open events. Create one first (online).</option>';
-    if (wanted && evs.some((e) => String(e.id) === wanted)) sel.value = wanted;
+    sel.replaceChildren(new Option(evs.length?'Choose an event':'No open events. Create one online first.',''));
+    for(const e of evs) sel.add(new Option([e.title,e.event_date,e.venue,'#'+e.id].filter(Boolean).join(' · '),String(e.id)));
+    if(wanted && evs.some(e=>String(e.id)===wanted)) sel.value=wanted;
+    else if(wanted) show('bad','This event is unavailable. Choose an open event.');
     document.getElementById('nameList').innerHTML = residents.slice(0, 5000).map((r) => `<option value="${[r.last_name, r.first_name].filter(Boolean).join(', ')} #${r.id}">`).join('');
     document.getElementById('dataNote').textContent = info && info.downloaded_at
       ? `Resident list on this device: ${residents.length} (updated ${new Date(info.downloaded_at).toLocaleString()}).`
@@ -113,6 +130,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   const remember = (list) => { try { localStorage.setItem(key(), JSON.stringify(list.slice(-500))); } catch (e) { /* storage blocked */ } };
 
   async function syncServerState() {
+    const target=sel.value;
     if (!navigator.onLine || !sel.value) return;
     try {
       const out = await B.getOutbox();
@@ -121,7 +139,7 @@ document.addEventListener('DOMContentLoaded', async function () {
       const resp = await fetch(`/events/${encodeURIComponent(sel.value)}/attendees-state`, { credentials: 'same-origin' });
       if (!resp.ok) return;
       const data = await resp.json();
-      if (data && Array.isArray(data.keys)) {
+      if (target===sel.value && data && Array.isArray(data.keys)) {
         const active = new Set(data.keys);
         const filtered = seen().filter((x) => active.has(x.key));
         remember(filtered);
@@ -151,7 +169,13 @@ document.addEventListener('DOMContentLoaded', async function () {
     recent.innerHTML = list.slice().reverse().slice(0, 30).map((x) => `<li class="list-group-item px-0 d-flex justify-content-between"><span>${x.name}</span><span class="text-muted">${new Date(x.at).toLocaleTimeString()}</span></li>`).join('') || '<li class="list-group-item px-0 text-muted">No scans yet.</li>';
     document.getElementById('openEvent').href = '/events/' + (sel.value || '');
   }
-  sel.addEventListener('change', refresh);
+  sel.addEventListener('change', () => {
+    start.disabled=manual.disabled=!sel.value;
+    document.getElementById('openEvent').hidden=!sel.value;
+    if(sel.value) show('ok','Attendance · '+sel.selectedOptions[0].text);
+    else if(!wanted) flash.className='scan-flash';
+    refresh();
+  });
   // Update the counts whenever the background auto-sync finishes.
   window.addEventListener('bims-offline-updated', () => refresh().catch(() => {}));
   document.getElementById('problemBox').addEventListener('click', async (e) => {
@@ -166,7 +190,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   }
 
   async function record({ code, resident, method }) {
-    if (!sel.value) { show('bad', 'Choose the event first.'); return; }
+    if (panel.hidden || !sel.value) { show('bad', 'Choose the event first.'); return; }
     const r = resident || byCode.get(code);
     const name = r ? [r.first_name, r.last_name].filter(Boolean).join(' ') : code;
     const idKey = r ? 'r' + r.id : 'c' + code;
@@ -174,9 +198,19 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (list.some((x) => x.key === idKey)) { show('dup', `${name} is already recorded for this event.`); return; }
     list.push({ key: idKey, name, at: new Date().toISOString() });
     remember(list);
-    await B.enqueue('attendance', `Attendance: ${name}`, {
+    const destination=sel.value;
+    try {
+    await B.enqueue('attendance', `Attendance: ${name} · ${sel.selectedOptions[0].text}`, {
       event_id: Number(sel.value), code, resident_id: r && typeof r.id === 'number' ? r.id : null, scanned_at: new Date().toISOString(), method,
     });
+    } catch (err) {
+      if (destination===sel.value) {
+        remember(seen().filter(x=>x.key!==idKey));
+        show('bad','Scan could not be saved. Try again.');
+      }
+      return;
+    }
+    if(destination!==sel.value) return;
     show('ok', r ? `✓ ${name} recorded${navigator.onLine ? '' : ' (will send when online)'}` : `✓ ID ${code} saved; the name will be checked when online.`);
     refresh();
   }
@@ -185,10 +219,15 @@ document.addEventListener('DOMContentLoaded', async function () {
   let scanner = null;
   let last = { code: '', at: 0 };
   document.getElementById('startBtn').addEventListener('click', async () => {
+    if (panel.hidden || !sel.value || sel.disabled) return;
     if (!window.Html5Qrcode) { show('bad', 'The scanner could not load. Open this page once while online.'); return; }
-    scanner = scanner || new Html5Qrcode('qrReader');
+    sel.disabled=start.disabled=true;
+    const destination=sel.value;
+    last={code:'',at:0};
     try {
+      scanner = scanner || new Html5Qrcode('qrReader');
       await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, (text) => {
+        if (!sel.disabled || destination!==sel.value) return;
         const code = codeOf(text);
         if (!code || (code === last.code && Date.now() - last.at < 3000)) return;
         last = { code, at: Date.now() };
@@ -197,11 +236,13 @@ document.addEventListener('DOMContentLoaded', async function () {
       document.getElementById('startBtn').style.display = 'none';
       document.getElementById('stopBtn').style.display = '';
     } catch (e) {
+      sel.disabled=start.disabled=false;
       show('bad', 'Camera not available: ' + (e.message || e) + '. Allow camera access in the browser.');
     }
   });
   document.getElementById('stopBtn').addEventListener('click', async () => {
     if (scanner) await scanner.stop().catch(() => {});
+    sel.disabled=start.disabled=false;
     document.getElementById('startBtn').style.display = '';
     document.getElementById('stopBtn').style.display = 'none';
   });
@@ -222,7 +263,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     const r = m && residents.find((x) => String(x.id) === m[1]);
     e.target.value = '';
     if (!r) return;
-    if (!sel.value) { show('bad', 'Choose the event first.'); return; }
+    if (panel.hidden || !sel.value) { show('bad', 'Choose the event first.'); return; }
     const fullName = [r.first_name, r.middle_name, r.last_name, r.suffix].filter(Boolean).join(' ');
     const meta = [r.barangay_id_no ? 'ID: ' + r.barangay_id_no : 'No Barangay ID', r.sitio || ''].filter(Boolean).join(' · ');
     if (manualModal) {
@@ -235,8 +276,8 @@ document.addEventListener('DOMContentLoaded', async function () {
     }
   });
 
-  await loadData();
-  refresh();
+  try { await loadData(); }
+  catch (_) { show('bad','Could not load event data. Reconnect and reload the scanner.'); }
 });
 </script>
 <%- include('../partials/' + (locals.fieldShell ? 'field-foot' : 'foot')) %>

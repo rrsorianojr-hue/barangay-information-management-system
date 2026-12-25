@@ -238,6 +238,10 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           }
           return out;
         };
+        if ((type === 'attendance' && payload.disaster_id != null) ||
+            (type === 'evacuation_checkin' && payload.event_id != null)) {
+          throw new Error('Scanner destination mismatch. Review this scan manually.');
+        }
         if (type === 'resident_create') {
           if (!u.canEditModule(req.user, 'residents')) throw new Error('No permission to add residents.');
           const sitioId = u.toInt(payload.sitio_id) || null;

@@ -3,7 +3,7 @@
   <div><h1 class="mb-0">Events &amp; Attendance</h1><span class="text-muted small">Manage events and QR attendance.</span></div>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-secondary" href="/events/qr-cards"><i class="fa-solid fa-id-badge me-1"></i>Print resident QR cards</a>
-    <a class="btn btn-outline-primary" href="/events/scan"><i class="fa-solid fa-qrcode me-1"></i>Open scanner</a>
+    <a class="btn btn-outline-primary" href="/events/scan?mode=attendance"><i class="fa-solid fa-qrcode me-1"></i>Scan attendance</a>
     <a class="btn btn-primary" href="/events/new"><i class="fa-solid fa-plus me-1"></i>New event</a>
   </div>
 </div>
@@ -17,7 +17,7 @@
           <td class="text-nowrap"><%= e.event_date ? fmtDate(e.event_date) : '—' %><%= e.start_time ? ' · ' + e.start_time : '' %></td>
           <td><%= e.venue || '—' %></td>
           <td class="text-end fw-semibold"><%= e.attendees %></td>
-          <td class="text-end text-nowrap"><a class="btn btn-sm btn-primary" href="/events/scan?event=<%= e.id %>"><i class="fa-solid fa-qrcode me-1"></i>Scan</a></td>
+          <td class="text-end text-nowrap"><% if(e.active !== false){ %><a class="btn btn-sm btn-primary" href="/events/scan?event=<%= e.id %>"><i class="fa-solid fa-qrcode me-1"></i>Scan</a><% } else { %><a href="/events/<%= e.id %>">View list</a><% } %></td>
         </tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-muted py-4">No events yet. Click "New event".</td></tr><% } %>

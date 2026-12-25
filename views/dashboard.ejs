@@ -9,7 +9,7 @@
 <div class="page-head">
   <div><h1 class="mb-0">Dashboard</h1><span class="text-muted">Welcome, <%= user.full_name || user.username %> <span class="badge text-bg-light text-dark border ms-1"><%= roleTitle %></span> · <%= fmtDate(new Date()) %></span></div>
   <div class="d-flex flex-wrap gap-2">
-    <% if (canView('events')) { %><a href="/events/scan" class="btn btn-sm btn-primary"><i class="fa-solid fa-qrcode me-1"></i>Scan</a><% } %>
+    <% if (canView('events')) { %><a href="/events/scan" class="btn btn-sm btn-primary"><i class="fa-solid fa-qrcode me-1"></i>QR scanner</a><% } else { %><a class="btn btn-sm btn-primary" href="/bdrrmc/evacuation">Evacuation check-in</a><% } %>
     <% if (canView('inbox')) { %><a href="/inbox" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-inbox me-1"></i>Inbox<% if (unreadCount) { %> <span class="badge text-bg-danger ms-1"><%= unreadCount %></span><% } %></a><% } %>
     <div class="btn-group"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-print me-1"></i>Print Data</button><ul class="dropdown-menu dropdown-menu-end shadow-sm">
       <li><a class="dropdown-item" href="#" data-page-print><i class="fa-solid fa-desktop me-2 text-primary"></i>Current Dashboard</a></li>
@@ -19,7 +19,7 @@
       <li><a class="dropdown-item" href="/sitios/all?view=heads&print=1"><i class="fa-solid fa-house-user me-2 text-primary"></i>Households &amp; Families</a></li>
       <li><a class="dropdown-item" href="/sitios"><i class="fa-solid fa-map-pin me-2 text-primary"></i>Sitio &amp; Purok Breakdown</a></li>
       <li><a class="dropdown-item" href="/bdrrmc/print" target="_blank"><i class="fa-solid fa-kit-medical me-2 text-danger"></i>BDRRMC Priority Rescue Roster</a></li>
-      <li><a class="dropdown-item" href="/bdrrmc/evacuation/print" target="_blank"><i class="fa-solid fa-house-flood-water me-2 text-danger"></i>Evacuation Center Master Log</a></li>
+      <li><a class="dropdown-item" href="/bdrrmc/evacuation?print=1" target="_blank"><i class="fa-solid fa-house-flood-water me-2 text-danger"></i>Evacuation roster by disaster</a></li>
       <li><a class="dropdown-item" href="/incidents"><i class="fa-solid fa-scale-balanced me-2 text-danger"></i>KP Blotter &amp; Incidents</a></li>
       <% if (canHealth) { %><li><a class="dropdown-item" href="/health"><i class="fa-solid fa-heart-pulse me-2 text-danger"></i>Health &amp; Sanitation Registry</a></li><% } %>
       <li><a class="dropdown-item" href="/events"><i class="fa-solid fa-calendar-check me-2 text-info"></i>Events &amp; Attendance Logs</a></li>

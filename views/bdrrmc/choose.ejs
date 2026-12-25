@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<div class="mx-auto py-3" style="max-width:680px">
+  <a href="/bdrrmc">← BDRRM</a>
+  <h1 class="h3 mt-3"><%= printing ? 'Print evacuation roster' : 'Evacuation check-in' %></h1>
+  <% if (!printing && locals.canViewModule && canViewModule('events')) { %>
+    <nav class="nav nav-pills mb-3" aria-label="Scanner purpose">
+      <a class="nav-link" href="/events/scan?mode=attendance">Event attendance</a>
+      <span class="nav-link active" aria-current="page">Evacuation</span>
+    </nav>
+  <% } %>
+  <% if (expired) { %><div class="alert alert-warning">That operation is closed or unavailable. Choose another disaster.</div><% } %>
+  <div class="card card-body shadow-sm">
+  <% if (operations.length) { %>
+    <form action="<%= printing?'/bdrrmc/evacuation/print':'/bdrrmc/evacuation' %>" method="get">
+      <label class="form-label fw-semibold" for="disasterChoice">Which disaster are you handling?</label>
+      <select class="form-select mb-3" name="disaster_id" id="disasterChoice" required>
+        <option value="" selected disabled>Choose an active disaster</option>
+        <% operations.forEach(o=>{ %>
+          <option value="<%= o.id %>"><%= o.type_name || 'Unclassified' %> · <%= o.title %> · <%= o.evacuation_center %> · #<%= o.id %></option>
+        <% }) %>
+      </select>
+      <button class="btn btn-primary"><%= printing?'Open print settings':'Continue to check-in' %></button>
+    </form>
+  <% } else { %>
+    <h2 class="h5">No active disaster</h2>
+    <p><%= isManager?'Start an operation with a disaster type, name and evacuation center.':'Ask the administrator to start a disaster operation.' %></p>
+  <% } %>
+  </div>
+  <a class="btn btn-link px-0 mt-2" href="/bdrrmc/disasters"><%= isManager?'Manage disaster types and operations':'View disaster history' %></a>
+</div>
+<%- include('../partials/foot') %>

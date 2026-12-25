@@ -9,6 +9,7 @@
     tabs = [['/dashboard', 'fa-house', 'Home']];
     if (can('residents')) tabs.push(['/residents', 'fa-users', 'Residents']);
     if (can('events')) tabs.push(['/events/scan', 'fa-qrcode', 'Scan']);
+    else tabs.push(['/bdrrmc/evacuation','fa-qrcode','Evacuate']);
     if (user.role === 'admin') tabs.push(['/inbox', 'fa-comments', 'Inbox', locals.inboxUnread]);
     else if (can('requests')) tabs.push(['/requests', 'fa-inbox', 'Requests']);
     else if (can('incidents')) tabs.push(['/incidents', 'fa-scale-balanced', 'Blotter']);

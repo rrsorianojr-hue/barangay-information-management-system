@@ -15,9 +15,9 @@ function harness(name='bdrrmc'){
   const libs={'express':{Router:()=>router,json:()=>()=>{}},'../db':db,'../lib/util':u,
     '../lib/stats':{orgCategories:()=>[]},'../lib/resident-fields':{active:async()=>[]},'../lib/audience':{orgNames:async()=>[]}};
   new Function('require','module',read('routes/'+name+'.js'))(k=>libs[k]||{},{});
-  async function run(path,body={},params={}){
+  async function run(path,body={},params={},query={}){
     let output;
-    await routes[path].at(-1)({user:{role:'admin',id:7},body,query:{},params},{
+    await routes[path].at(-1)({user:{role:'admin',id:7},body,query,params},{
       redirect:url=>output=url,render:(p,data)=>output=data,json:obj=>output=obj});
     return output;
   }
@@ -30,7 +30,7 @@ test('disaster administration endpoints require admin',()=>{
 });
 test('opening check-in does not create an operation',async()=>{
   const h=harness();
-  assert.equal(await h.run('GET /bdrrmc/evacuation'),base);
+  assert.deepEqual((await h.run('GET /bdrrmc/evacuation')).operations,[]);
   assert.equal(h.writes.length,0);
 });
 test('empty and duplicate disaster types give feedback',async()=>{
@@ -45,7 +45,7 @@ test('disaster type normalized and recorded',async()=>{
   assert.equal(h.audit[0][2],8);
 });
 const op={type:3,title:'Practice',center:'Hall'};
-test('start requires valid type and no active disaster',async()=>{
+test('start requires valid type and rejects duplicate active name and type',async()=>{
   const h=harness();
   await h.run(base+'/save',op);
   h.db.one=async()=>({id:3});
@@ -56,7 +56,7 @@ test('start requires valid type and no active disaster',async()=>{
   assert.equal(h.writes[0][1].disaster_type_id,3);
 });
 test('classify legacy operation without creating another',async()=>{
-  const h=harness();h.db.one=async(sql,args)=>({id:args[0]});
+  const h=harness();h.db.one=async(sql,args)=>sql.includes('lower(title)')?null:{id:args[0]};
   await h.run(base+'/save',{...op,id:4});
   assert.deepEqual(h.writes[0],['disaster_events',4,{title:'Practice',evacuation_center:'Hall',disaster_type_id:3}]);
 });
@@ -110,4 +110,41 @@ test('operation management hidden for staff, rows escaped',()=>{
 test('report builder inline script parses',()=>{
   const src=read('views/residents/print-builder.ejs').match(/<script>([\s\S]+?)<\/script>/)[1];
   new Function(src);
+});
+test('evacuation requires explicit choice even with one open operation',async()=>{
+  const h=harness();
+  h.db.q=async()=>[{id:3}];
+  const page=await h.run('GET /bdrrmc/evacuation');
+  assert.equal(page.activeDisaster,undefined);
+  assert.equal(page.operations.length,1);
+});
+test('selected disaster scopes the roster, never defaults to newest',async()=>{
+  const h=harness(), ids=[];
+  h.db.q=async(sql,args)=>{
+    if(sql.includes('FROM disaster_events d'))return [{id:8},{id:4}];
+    if(sql.includes('FROM disaster_evacuations')) ids.push(args[0]);
+    return [];
+  };
+  for(const id of ['4','8','9']){
+    const page=await h.run('GET /bdrrmc/evacuation',{},{},{disaster_id:id});
+    if(id==='9') assert.equal(page.expired,true);
+    else assert.equal(page.activeDisaster.id,+id);
+  }
+  assert.deepEqual(ids,[4,8]);
+});
+test('check-in redirect preserves operation and mixed destination fails',async()=>{
+  const h=harness();
+  h.db.one=async sql=>sql.includes('FOR UPDATE')?{id:8}:null;
+  assert.equal(await h.run(check,{disaster_id:8,code:'Visitor'}),'/bdrrmc/evacuation?disaster_id=8');
+  assert.equal(await h.run(check,{disaster_id:8,code:'Visitor',event_id:8}),base);
+  assert.equal(h.writes.length,1);
+});
+test('offline sync rejects mixed destinations',async()=>{
+  const h=harness('offline-sync');h.db.one=async sql=>sql.includes('SELECT * FROM offline_sync_receipts')?null:{id:8};
+  const out=await h.run('/api/offline/sync',{items:['attendance','evacuation_checkin'].map(type=>({client_uuid:type,type,payload:{disaster_id:8,event_id:9}}))});
+  for(const item of out.results)assert.match(item.error,/mismatch/);
+  assert.equal(h.writes.length,0);
+});
+test('print link without a disaster goes to the picker',async()=>{
+  assert.equal(await harness().run('GET /bdrrmc/evacuation/print'),'/bdrrmc/evacuation?print=1');
 });

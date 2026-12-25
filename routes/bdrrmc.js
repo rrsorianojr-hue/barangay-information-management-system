@@ -51,10 +51,10 @@ async function queryVulnerableRoster(sitioId) {
 }
 router.get('/bdrrmc', async (req, res) => {
   const sitioId = u.toInt(req.query.sitio_id) || 0;
-  const [sitios, roster, activeDisaster] = await Promise.all([
+  const [sitios, roster] = await Promise.all([
     db.q('SELECT id, name FROM sitios ORDER BY name'),
     queryVulnerableRoster(sitioId),
-    db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1"),
+
   ]);
   const summary = {
     total: roster.length,
@@ -64,7 +64,7 @@ router.get('/bdrrmc', async (req, res) => {
     infants: roster.filter((r) => r.tags.includes('Infant / Toddler (≤2)')).length,
     households: new Set(roster.map((r) => r.household_no).filter(Boolean)).size,
   };
-  res.render('bdrrmc/index', { title: 'BDRRMC Vulnerability & Evacuation', sitios, sitioId, roster, summary, activeDisaster });
+  res.render('bdrrmc/index', { title: 'BDRRMC Vulnerability & Evacuation', sitios, sitioId, roster, summary });
 });
 router.get('/bdrrmc/print', async (req, res) => {
   const sitioId = u.toInt(req.query.sitio_id) || 0;
@@ -134,13 +134,15 @@ manage('/save', async req => {
   const type=await db.one('SELECT id FROM disaster_types WHERE id=$1',[u.toInt(b.type)||0]);
   if (!type || !title || !center || title.length>140 || center.length>140) return 'Select a type and enter an operation and center.';
   const data={title, evacuation_center:center, disaster_type_id:type.id};
+  if (await db.one(`SELECT id FROM disaster_events WHERE status='active' AND lower(title)=lower($1)
+      AND disaster_type_id=$2 AND id<>$3`,[title,type.id,id||0])) return 'This operation is already open. Choose a different name.';
   if (b.id) {
     const row=await db.one('SELECT id FROM disaster_events WHERE id=$1',[id||0]);
     if (!row) return 'Operation unavailable.';
     await db.upd('disaster_events',row.id,data);
     await u.audit(req,'updated','disaster',row.id,title);
   } else {
-    if (await db.one("SELECT id FROM disaster_events WHERE status='active'")) return 'Close the current operation first.';
+
     const row=await db.ins('disaster_events',{...data,created_by:req.user.id});
     await u.audit(req,'added','disaster',row.id,title);
   }
@@ -165,13 +167,22 @@ function forActive(action) {
       }
       return action(req,active);
     });
-    res.redirect(url || '/bdrrmc/evacuation');
+    if (url === historyUrl) return res.redirect(historyUrl);
+    res.redirect('/bdrrmc/evacuation?disaster_id='+u.toInt(req.body.disaster_id));
   };
 }
 
 router.get('/bdrrmc/evacuation', async (req, res) => {
-  let activeDisaster = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
-  if (!activeDisaster) return res.redirect('/bdrrmc/disasters');
+  const operations = await db.q(`SELECT d.id,d.title,d.evacuation_center,d.created_at,t.name AS type_name
+    FROM disaster_events d LEFT JOIN disaster_types t ON t.id=d.disaster_type_id
+    WHERE d.status='active' ORDER BY t.name,d.title,d.id DESC`);
+  const activeDisaster = operations.find(o => String(o.id)===req.query.disaster_id);
+  if (!activeDisaster) {
+    return res.render('bdrrmc/choose', {
+      title:'Choose a disaster', operations, expired:!!req.query.disaster_id,
+      printing:req.query.print==='1', isManager:req.user.role==='admin'
+    });
+  }
   const evacCenters = await getEvacCenters(activeDisaster.evacuation_center);
   const [evacuees, sitios, rosterList, hhRows] = await Promise.all([
     db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relationship_to_head FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC', [activeDisaster.id]),
@@ -211,6 +222,10 @@ router.post('/bdrrmc/evacuation/centers', u.requireAdmin, forActive(async (req,a
 router.post('/bdrrmc/evacuation/checkin', forActive(async (req,active) => {
 
   const center = u.clean(req.body.evacuation_center, 140) || active.evacuation_center;
+  if (req.body.event_id != null) {
+    u.flash(req,'danger','Use the event scanner for attendance.');
+    return historyUrl;
+  }
   const memberIds = [].concat(req.body.member_ids || []).map((x) => u.toInt(x)).filter(Boolean);
   if (memberIds.length) {
     let added = 0;
@@ -252,6 +267,7 @@ router.post('/bdrrmc/evacuation/:id/checkout', forActive(async (req,active) => {
   u.flash(req,row?'success':'warning',row?'Checked out.':'Check-in no longer active.');
 }));
 router.get('/bdrrmc/evacuation/print', async (req, res) => {
+  if (!/^[1-9]\d*$/.test(req.query.disaster_id||'')) return res.redirect('/bdrrmc/evacuation?print=1');
   const data = await require('../lib/evac-print-helper').buildEvacPrintData(req, res);
   if (!data.activeDisaster || (req.query.disaster_id && u.toInt(req.query.disaster_id)!==data.activeDisaster.id)) {
     u.flash(req,'warning','Operation changed. Reopen check-in to print.');

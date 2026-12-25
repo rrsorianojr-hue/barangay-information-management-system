@@ -213,6 +213,7 @@ router.get('/events/:id/attendees-state', async (req, res) => {
 
 // Online scan or manual add. Returns JSON for the scanner page.
 router.post('/events/:id/attend', express.json(), async (req, res) => {
+  if (req.body.disaster_id != null) return res.status(400).json({ok:false,error:'Use evacuation check-in for disasters.'});
   const out = await events.record({
     eventId: u.toInt(req.params.id), code: req.body.code, residentId: req.body.resident_id,
     scannedAt: req.body.scanned_at, userId: req.user.id, user: req.user, method: req.body.method,

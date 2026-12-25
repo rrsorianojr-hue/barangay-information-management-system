@@ -1,9 +1,9 @@
 <%- include('../partials/head') %>
-<% const current = operations.find(o=>o.status==='active'); %>
+<% const current = operations.some(o=>o.status==='active'); %>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <a href="/bdrrmc" class="btn btn-outline-secondary">Back to BDRRMC</a>
   <h1 class="h4 me-auto mb-0">Disaster operations</h1>
-  <% if(current){ %><a href="/bdrrmc/evacuation" class="btn btn-primary">Check in · <%= current.title %></a><% } %>
+  <% if(current){ %><a href="/bdrrmc/evacuation" class="btn btn-primary">Choose disaster for check-in</a><% } %>
 </div>
 <% if(isManager){ %>
 <div class="card card-body mb-3">
@@ -11,7 +11,7 @@
     <label>New disaster type<input class="form-control" required maxlength="80" name="name" placeholder="e.g. Flood"></label>
     <button class="btn btn-outline-primary">Add type</button>
   </form>
-  <% if(types.length && (detail || !current)){ %>
+  <% if(types.length){ %>
   <hr>
   <h2 class="h5"><%= detail ? 'Edit operation' : 'Start an operation' %></h2>
   <form method="post" action="/bdrrmc/disasters/save" class="row g-2 align-items-end">
@@ -23,7 +23,7 @@
     <label class="col-md-3">Evacuation center<input required class="form-control" maxlength="140" name="center" value="<%= detail ? detail.evacuation_center : '' %>"></label>
     <div class="col-md-3"><button class="btn btn-primary"><%= detail?'Save changes':'Start operation' %></button></div>
   </form>
-  <% } else if(current){ %><p class="mt-3 mb-0">Open the current operation to assign its type or close it.</p><% } %>
+  <% } else { %><p class="mt-3 mb-0">Add a disaster type first, then start a named operation.</p><% } %>
 </div>
 <% } else if(!current){ %><p>An administrator must start an operation before check-in.</p><% } %>
 <% if(detail){ %>
@@ -51,11 +51,14 @@
     <button class="btn btn-outline-primary">Filter</button>
   </form>
   <div class="table-responsive"><table class="table align-middle">
-  <thead><tr><th>Started</th><th>Type</th><th>Operation</th><th>Center</th><th>Check-ins</th><th>People present</th><th>Status</th></tr></thead>
+  <thead><tr><th>Started</th><th>Type</th><th>Operation</th><th>Center</th><th>Check-ins</th><th>People present</th><th>Status</th><th>Actions</th></tr></thead>
   <tbody><% operations.filter(o=>!filter||o.disaster_type_id===filter).forEach(o=>{ %><tr>
     <td><%= new Date(o.created_at).toLocaleDateString('en-PH',{timeZone:'Asia/Manila'}) %></td><td><%= o.type_name || 'Unclassified' %></td>
     <td><a href="/bdrrmc/disasters?operation=<%= o.id %>"><%= o.title %></a></td><td><%= o.evacuation_center %></td>
-    <td><%= o.visits %></td><td><%= o.present %></td><td><%= o.status %></td>
+    <td><%= o.visits %></td><td><%= o.present %></td><td><%= o.status %></td><td><% if(o.status==='active'){ %>
+      <a class="btn btn-sm btn-primary" href="/bdrrmc/evacuation?disaster_id=<%= o.id %>">Check in</a>
+      <a class="btn btn-sm btn-outline-secondary" href="/bdrrmc/evacuation/print?disaster_id=<%= o.id %>">Print roster</a>
+    <% } else { %><a href="/bdrrmc/disasters?operation=<%= o.id %>">View history</a><% } %></td>
   </tr><% }) %></tbody></table></div>
   <% if(!operations.length){ %><p>No operations recorded yet.</p><% } %>
 </div>
