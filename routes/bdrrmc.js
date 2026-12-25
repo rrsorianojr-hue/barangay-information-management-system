@@ -4,6 +4,10 @@ const u = require('../lib/util');
 const sms = require('../lib/sms');
 let bdrrmcReady = false;
 
+async function ensureDisasterTypes() {
+  await db.q('CREATE TABLE IF NOT EXISTS disaster_types (id SERIAL PRIMARY KEY, name TEXT NOT NULL)');
+  await db.q('CREATE UNIQUE INDEX IF NOT EXISTS disaster_types_name_idx ON disaster_types (lower(trim(name)))');
+}
 async function ensureBdrrmcTables() {
   if (bdrrmcReady) return;
   await db.q(`CREATE TABLE IF NOT EXISTS disaster_events (
@@ -11,8 +15,7 @@ async function ensureBdrrmcTables() {
     evacuation_center TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
     notes TEXT, created_by INT REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
   )`);
-  await db.q('CREATE TABLE IF NOT EXISTS disaster_types (id SERIAL PRIMARY KEY, name TEXT NOT NULL)');
-  await db.q('CREATE UNIQUE INDEX IF NOT EXISTS disaster_types_name_idx ON disaster_types (lower(trim(name)))');
+  await ensureDisasterTypes();
   await db.q('ALTER TABLE disaster_events ADD COLUMN IF NOT EXISTS disaster_type_id INT REFERENCES disaster_types(id)');
   await db.q(`CREATE TABLE IF NOT EXISTS disaster_evacuations (
     id SERIAL PRIMARY KEY, disaster_id INT NOT NULL REFERENCES disaster_events(id) ON DELETE CASCADE,
@@ -108,7 +111,7 @@ router.get(historyUrl, async (req, res) => {
   const detail = operations.find(o => o.id === u.toInt(req.query.operation));
   const visits = detail ? await db.q('SELECT * FROM disaster_evacuations WHERE disaster_id=$1 ORDER BY id DESC', [detail.id]) : [];
   res.render('bdrrmc/disasters', { title:'Disaster operations', isManager:req.user.role==='admin',
-    types, filter, operations, detail, visits });
+    types, filter, operations, detail, visits, savedCenters: await getEvacCenters() });
 });
 
 function manage(path, action) {
@@ -118,7 +121,7 @@ function manage(path, action) {
       return action(req);
     });
     u.flash(req, error ? 'warning' : 'success', error || 'Saved.');
-    res.redirect(historyUrl);
+    res.redirect(path === '/types' && req.body.source === 'settings' ? '/settings#operations' : historyUrl);
   });
 }
 manage('/types', async req => {
@@ -207,17 +210,34 @@ router.get('/bdrrmc/evacuation', async (req, res) => {
   const sitioStats = [...bySitioMap.values()].map((s) => ({ sitio: s.sitio, evacuees: s.evacuees, families: s.families.size, vulnerable: s.vulnerable, reliefPacks: s.families.size })).sort((a, b) => b.evacuees - a.evacuees);
   res.render('bdrrmc/evacuation', { title: 'Evacuation Center QR Check-In', evacCenters, sitios, hhRows, householdStats, residentsJson, activeDisaster, evacuees, sitioStats, totals: { evacuees: totalHeadcount, families: familiesSet.size, vulnerable: vulnerableCount, reliefPacks: familiesSet.size } });
 });
+router.setupLists = async () => {
+  if (!bdrrmcReady) await ensureDisasterTypes();
+  return {disasterTypes:await db.q('SELECT * FROM disaster_types ORDER BY lower(name)'),savedCenters:await getEvacCenters()};
+};
+router.post('/settings/centers', u.requireAdmin, async (req,res) => {
+  const name = (u.clean(req.body.center_name,140) || '').trim();
+  const action = req.body.action;
+  if (name && name.length <= 140 && ['add','remove'].includes(action)) {
+    await db.transaction(async () => {
+      await db.q("INSERT INTO settings (key,value) VALUES ('evacuation_centers','[]') ON CONFLICT DO NOTHING");
+      const row = await db.one("SELECT value FROM settings WHERE key='evacuation_centers' FOR UPDATE");
+      const list = JSON.parse(row.value || '[]');
+      const next = action === 'remove' ? list.filter(c => c !== name) : [...new Set([...list,name])];
+      await db.q("UPDATE settings SET value=$1 WHERE key='evacuation_centers'",[JSON.stringify(next)]);
+      await u.audit(req,action,'evacuation center',null,name);
+    });
+    u.clearSettingsCache();
+    u.flash(req,'success','Evacuation centers updated.');
+  } else u.flash(req,'warning','Enter a valid center name.');
+  res.redirect('/settings#operations');
+});
 router.post('/bdrrmc/evacuation/centers', u.requireAdmin, forActive(async (req,active) => {
-  const act = req.body.action || 'add', name = u.clean(req.body.center_name, 140);
-
-  let l = await getEvacCenters(active && active.evacuation_center);
-  if (act === 'remove' && name) l = l.filter((c) => c !== name);
-  else if (name && !l.includes(name)) l.push(name);
-  await db.q("INSERT INTO settings (key, value) VALUES ('evacuation_centers', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(l)]);
-  if (u.clearSettingsCache) u.clearSettingsCache();
-  if (act === 'set_active' && name && active) await db.q("UPDATE disaster_events SET evacuation_center=$1 WHERE id=$2", [name, active.id]);
-  u.flash(req, 'success', 'Evacuation centers updated.');
-
+  const name = u.clean(req.body.center_name,140);
+  if (req.body.action !== 'set_active' || !(await getEvacCenters(active.evacuation_center)).includes(name)) {
+    return u.flash(req,'warning','Manage saved centers in Settings.');
+  }
+  await db.q("UPDATE disaster_events SET evacuation_center=$1 WHERE id=$2", [name, active.id]);
+  u.flash(req, 'success', 'Active center updated.');
 }));
 router.post('/bdrrmc/evacuation/checkin', forActive(async (req,active) => {
 

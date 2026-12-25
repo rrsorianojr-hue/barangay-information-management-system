@@ -3,3 +3,6 @@
 <script src="/js/print-setup.js" defer data-mode="<%= locals.setupMode || 'paper' %>"></script>
 
 <% if (!locals.isReleased) { %><script defer src="/js/print-signers.js"></script><% } %>
+<% if (!['id','label'].includes(locals.setupMode)) { %>
+<script defer src="/js/print-logos.js" data-admin="<%= locals.user?.role === 'admin' %>"></script>
+<% } %>

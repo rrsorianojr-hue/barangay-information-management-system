@@ -6,7 +6,7 @@
   const fallbackLh = {
     mode: 'auto', logo_layout: 'sides', align: locals.headerAlign || 'center', border: locals.headerBorder || 'thick', margin_bottom: locals.headerMarginBottom || '14',
     leftLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '64' }] : [],
-    rightLogos: [],
+    rightLogos: s.logo_municipal ? [{ src: s.logo_municipal, size: '64' }] : [],
     centerLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '76' }] : [],
     lines: [
       { text: 'Republic of the Philippines', font: 'serif', size: '11', bold: false, italic: false, upper: false },
@@ -14,7 +14,7 @@
       { text: s.barangay ? 'BARANGAY ' + String(s.barangay).toUpperCase() : '', font: 'serif', size: '13', bold: true, italic: false, upper: true },
     ],
   };
-  const lhConfig = locals.lh || fallbackLh;
+  const lhConfig = locals.lh || locals.globalLh || fallbackLh;
   const lhFonts = { serif: '"Times New Roman", Times, Georgia, serif', sans: 'Arial, Helvetica, sans-serif', calibri: 'Calibri, "Segoe UI", Tahoma, sans-serif', mono: '"Courier New", Courier, monospace' };
   const lhBorders = { thick: '3px solid #000', thin: '1px solid #000', double: '3px double #000', none: 'none' };
   const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
@@ -23,17 +23,17 @@
   const align = lhConfig.align || 'center';
 %>
 
-<% if (locals.showOfficialHeader !== false && lhConfig.mode !== 'delete' && lhConfig.mode !== 'hide') { %>
+<% if (locals.showOfficialHeader !== false && lhConfig.enabled !== false && lhConfig.mode !== 'delete' && lhConfig.mode !== 'hide') { %>
   <% if (lhConfig.logo_layout === 'center') { %>
-    <div class="report-head unified-report-head-center" style="border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>; text-align: <%= align %>;">
-      <% if (lhConfig.centerLogos && lhConfig.centerLogos.length) { %><div class="unified-report-head-logos" style="justify-content: center; margin-bottom: 6px;"><% lhConfig.centerLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '76' %>px; height: <%= img.size || '76' %>px; object-fit: contain;"><% }) %></div><% } %>
+    <div class="report-head unified-report-head-center" style="display:block; border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>; text-align: <%= align %>;">
+      <%- include('./print-logos', {position:'center'}) %>
       <div class="unified-report-head-lines" style="text-align: <%= align %>;"><% (lhConfig.lines || []).forEach(line => { if (!line.text) return; %><div style="font-family: <%= lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div><% }) %></div>
     </div>
   <% } else { %>
-    <div class="report-head unified-report-head" style="justify-content: <%= justifyMap[align] || 'center' %>; border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>;">
-      <% if (lhConfig.leftLogos && lhConfig.leftLogos.length) { %><div class="unified-report-head-logos"><% lhConfig.leftLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;"><% }) %></div><% } %>
+    <div class="report-head unified-report-head bims-heading" style="justify-content: <%= justifyMap[align] || 'center' %>; border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>;">
+      <%- include('./print-logos', {position:'left'}) %>
       <div class="unified-report-head-lines" style="text-align: <%= align %>;"><% (lhConfig.lines || []).forEach(line => { if (!line.text) return; %><div style="font-family: <%= lhFonts[line.font] || lhFonts.serif %>; font-size: <%= line.size || '11' %>pt; font-weight: <%= line.bold ? '700' : '400' %>; font-style: <%= line.italic ? 'italic' : 'normal' %>; text-transform: <%= line.upper ? 'uppercase' : 'none' %>;"><%= line.text %></div><% }) %></div>
-      <% if (lhConfig.rightLogos && lhConfig.rightLogos.length) { %><div class="unified-report-head-logos"><% lhConfig.rightLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '64' %>px; height: <%= img.size || '64' %>px; object-fit: contain;"><% }) %></div><% } %>
+      <%- include('./print-logos', {position:'right'}) %>
     </div>
   <% } %>
 <% } %>

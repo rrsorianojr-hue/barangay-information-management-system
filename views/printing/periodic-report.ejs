@@ -142,12 +142,12 @@
 </div>
 
 <div class="report-paper">
-  <div class="lh-block">
+  <div class="lh-block"><div class="bims-heading"><%- include('../partials/print-logos', {position:'left'}) %><div><%- include('../partials/print-logos', {position:'center'}) %>
     <div>Republic of the Philippines</div>
     <div>Province of <%= settings.province || '________________' %></div>
     <div>Municipality/City of <%= settings.municipality || '________________' %></div>
     <div style="font-weight:bold; font-size:13pt; text-transform:uppercase;">BARANGAY <%= (settings.barangay || '________________').toUpperCase() %></div>
-    <div style="font-weight:bold; margin-top:4px;">OFFICE OF THE PUNONG BARANGAY</div>
+    <div style="font-weight:bold; margin-top:4px;">OFFICE OF THE PUNONG BARANGAY</div></div><%- include('../partials/print-logos', {position:'right'}) %></div>
   </div>
 
   <div class="text-center mb-3">

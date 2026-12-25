@@ -24,7 +24,7 @@
   <button class="btn btn-primary btn-sm" onclick="window.print()">Print / Save as PDF</button>
 </div>
 <div class="sheet">
-  <div class="head">Republic of the Philippines<br>Province of <%= settings.province || '________' %><br><%= settings.municipality || '________' %><br>Barangay <%= settings.barangay || '________' %><br><b>OFFICE OF THE LUPONG TAGAPAMAYAPA</b></div>
+  <div class="head"><div class="bims-heading"><%- include('../partials/print-logos', {position:'left'}) %><div><%- include('../partials/print-logos', {position:'center'}) %>Republic of the Philippines<br>Province of <%= settings.province || '________' %><br><%= settings.municipality || '________' %><br>Barangay <%= settings.barangay || '________' %><br><b>OFFICE OF THE LUPONG TAGAPAMAYAPA</b></div><%- include('../partials/print-logos', {position:'right'}) %></div></div>
   <div class="d-flex justify-content-between mt-3"><div><%= inc.complainant %><br><i>Complainant/s</i><br>— against —<br><%= inc.respondent %><br><i>Respondent/s</i></div>
     <div class="text-end">Barangay Case No. <b><%= inc.case_no %></b><br>For: <b><%= inc.type || '' %></b></div></div>
   <h1>OFFICER'S RETURN</h1>

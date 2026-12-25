@@ -663,6 +663,7 @@ router.get('/settings', async (req, res) => {
     portalStandardFields: PORTAL_STANDARD_FIELDS,
     sitios,
     statutes,
+    ...await require("./bdrrmc").setupLists(),
   });
 });
 

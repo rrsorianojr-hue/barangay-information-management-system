@@ -148,3 +148,25 @@ test('offline sync rejects mixed destinations',async()=>{
 test('print link without a disaster goes to the picker',async()=>{
   assert.equal(await harness().run('GET /bdrrmc/evacuation/print'),'/bdrrmc/evacuation?print=1');
 });
+
+test('admin manages suggested centers without opening or changing an operation',async()=>{
+  const h=harness();
+  assert.equal(h.routes['/settings/centers'][0],h.u.requireAdmin);
+  let list=['Hall'];
+  h.u.clearSettingsCache=()=>{};
+  h.db.one=async()=>({value:JSON.stringify(list)});
+  h.db.q=async (sql,args)=>{
+    assert.doesNotMatch(sql,/disaster_events|disaster_evacuations/);
+    if(sql.includes('UPDATE settings')) list=JSON.parse(args[0]);
+  };
+  for(const action of ['add','add','remove']){
+    const url=await h.run('/settings/centers',{action,center_name:'Gym'});
+    assert.equal(url,'/settings#operations');
+    assert.deepEqual(list,action==='add'?['Hall','Gym']:['Hall']);
+  }
+});
+test('disaster type setup returns to its Settings section',async()=>{
+  const h=harness();
+  h.db.one=async()=>({id:9});
+  assert.equal(await h.run('/bdrrmc/disasters/types',{name:'Storm',source:'settings'}),'/settings#operations');
+});

@@ -29,9 +29,12 @@
 
 <ul class="nav nav-pills settings-tabs mb-3 flex-wrap gap-1" role="tablist">
   <% [
+    ['setup', 'fa-magnifying-glass', 'All settings'],
     ['general', 'fa-landmark', 'Barangay & officials'],
     ['sitios', 'fa-hashtag', 'Sitios & numbering'],
     ['website', 'fa-globe', 'Website & privacy'],
+    ['logos', 'fa-images', 'Logos & letterhead'],
+    ['operations', 'fa-house-flood-water', 'BDRRM & blotter'],
     ['documents', 'fa-file-lines', 'Documents & printing'],
     ['portal', 'fa-user-gear', 'Resident portal'],
     ['connections', 'fa-plug', 'AI & connections'],
@@ -41,6 +44,87 @@
   <% }) %>
 </ul>
 
+<section class="settings-panel" data-panel="setup" id="manage-directory">
+  <input type="search" class="form-control mb-3" id="setupSearch" aria-label="Search settings" placeholder="Find a setting, e.g. logo, ID, SMS or evacuation">
+  <% const setupGroups = [
+    ['Barangay and staff', [
+      ['#general','Barangay & officials','Location, signatories, designations and language'],
+      ['/org-charts','Organization charts','Officials and reporting structure'],
+      ['/users','Users & permissions','Accounts, modules and sitio access'],
+      ['/settings/import-info','Import barangay details','Set up from a file']]],
+    ['Residents and operations', [
+      ['#sitios','Sitios & numbering','Puroks, household numbers and resident IDs'],
+      ['/resident-fields','Resident fields','Custom fields and organization categories'],
+      ['#operations','BDRRM & blotter','Disaster types, evacuation centers and offenses']]],
+    ['Documents and printing', [
+      ['#logos','Logos & letterhead','Seals, extra images, sizes, positions and header lines'],
+      ['#documents','IDs & document numbers','Validity and control number format'],
+      ['/forms-library','Forms library','Uploaded forms and field placement'],
+      ['/templates','Forms & templates','Certificates, layouts, fees and availability'],
+      ['/settings/signatures','Signatures','Manage electronic signatures']]],
+    ['Public website and communication', [
+      ['#website','Website & privacy','Office details, contact and privacy'],
+      ['/website','Pages & content','Homepage, officials, photos, news and emergency information'],
+      ['/website/service','Online services','Descriptions linked to templates'],
+      ['#portal','Resident portal','Fields, applications, requests and history'],
+      ['/settings/connections','Messaging','SMS, email, Facebook and notifications'],
+      ['#connections','AI & connections','API keys, models and testing']]],
+    ['Maintenance', [
+      ['/settings/db-health','Database health','Inspect database status'],
+      ['#data','Data & reset','Control number counter and reset options']]]
+  ]; %>
+  <% for (const [heading,links] of setupGroups) { %>
+  <section class="mb-4" data-group>
+    <h2 class="h6"><%= heading %></h2>
+    <div class="row g-2"><% for(const [url,label,description] of links) { %>
+      <div class="col-sm-6 col-xl-4" data-entry>
+        <a class="card p-3 h-100 text-decoration-none" href="<%= url %>"><strong><%= label %></strong><span class="small text-muted"><%= description %></span></a>
+      </div>
+    <% } %></div>
+  </section>
+  <% } %>
+  <p hidden id="noSettings">No matching settings. Try a shorter search.</p>
+</section>
+<section class="settings-panel" data-panel="operations">
+  <div class="row g-3">
+    <div class="col-lg-6"><div class="card p-3 h-100">
+      <h2 class="h5">Disaster types</h2>
+      <form method="post" action="/bdrrmc/disasters/types" class="input-group">
+        <input type="hidden" name="source" value="settings">
+        <input class="form-control" name="name" aria-label="New disaster type" placeholder="e.g. Flood" required maxlength="80">
+        <button class="btn btn-primary">Add type</button>
+      </form>
+      <ul class="list-group list-group-flush"><% for(const item of locals.disasterTypes || []) { %><li class="list-group-item"><%= item.name %></li><% } %></ul>
+      <a class="mt-3" href="/bdrrmc/disasters">Open disaster operations</a>
+    </div></div>
+    <div class="col-lg-6"><div class="card p-3 h-100">
+      <h2 class="h5">Evacuation centers</h2>
+      <form method="post" action="/settings/centers" class="input-group">
+        <input class="form-control" name="center_name" aria-label="Center name" placeholder="Building or room" maxlength="140" required>
+        <button class="btn btn-primary" name="action" value="add">Add center</button>
+      </form>
+      <p class="small text-muted mt-2">Removing a suggestion keeps existing operations and check-ins intact.</p>
+      <% for(const center of locals.savedCenters || []) { %>
+        <form method="post" action="/settings/centers" class="d-flex justify-content-between align-items-center mb-2">
+          <input type="hidden" name="center_name" value="<%= center %>"><span><%= center %></span>
+          <button class="btn btn-sm btn-outline-danger" name="action" value="remove">Remove</button>
+        </form>
+      <% } %>
+    </div></div>
+    <div class="col-12"><div class="card p-3" id="blotter">
+      <h2 class="h5">Blotter statutes and offenses</h2>
+      <form method="post" action="/settings/statutes" class="d-flex gap-2 flex-wrap">
+        <input class="form-control w-auto" name="code" placeholder="Code" aria-label="Code" maxlength="40">
+        <input class="form-control w-auto" name="title" placeholder="Offense title" aria-label="Offense title" maxlength="150" required>
+        <input class="form-control w-auto" name="description" placeholder="Description" aria-label="Description" maxlength="500">
+        <button class="btn btn-primary">Add offense</button>
+      </form>
+      <% for(const item of locals.statutes || []) { %>
+        <div class="border-top mt-2 pt-2"><strong><%= item.code %> <%= item.title %></strong> <%= item.description %></div>
+      <% } %>
+    </div></div>
+  </div>
+</section>
 <form class="card p-4" method="post" action="/settings" style="max-width:940px" id="settingsForm">
   <div class="row g-3">
     <div class="col-12 settings-panel" data-panel="general"><div class="row g-3">
@@ -160,13 +244,21 @@
     <div class="col-md-6"><label class="form-label">Next control number</label><div class="form-control bg-light"><%= controlSample %></div>
       <div class="form-text">Change where the count continues with the form below.</div></div>
 
-    <% [['logo_barangay', 'Barangay logo'], ['logo_municipal', 'Municipal logo']].forEach(([key, label]) => { %>
+    </div></div>
+    <div class="col-12 settings-panel" data-panel="logos"><div class="row g-3">
+    <input type="hidden" name="lh_logo_slots_configured" value="1">
+    <div class="col-12"><h2 class="h5">Official seals</h2>
+      <p class="small mb-0">Upload seals for IDs and documents. Add extra logos below for printed letterheads. Original Word forms keep their own layout.</p>
+    </div>
+    <% [['logo_barangay', 'Barangay logo'], ['logo_municipal', 'Municipal logo']].forEach(([key, label]) => {
+      const seal = settings[key] || (key === 'logo_barangay' ? (settings.logo_id ? '/files/' + settings.logo_id : settings.logo) : '') || '';
+    %>
       <div class="col-md-6">
         <label class="form-label"><%= label %> <span class="text-muted">(PNG, JPG, or WebP)</span></label>
         <input class="form-control" type="file" accept="image/png,image/jpeg,image/webp" data-logo="<%= key %>">
         <input type="hidden" name="<%= key %>" id="<%= key %>" value="">
         <div class="mt-2 d-flex align-items-center gap-3 flex-wrap">
-          <img id="<%= key %>_preview" src="<%= settings[key] %>" alt="" style="max-height:80px;<%= settings[key] ? '' : 'display:none' %>">
+          <img id="<%= key %>_preview" src="<%= seal %>" alt="" style="max-height:80px;<%= seal ? '' : 'display:none' %>">
           <span id="<%= key %>_status" class="small text-success fw-semibold" style="display:none;"><i class="fa-solid fa-circle-check me-1"></i>Ready — click Save settings below</span>
           <% if (settings[key]) { %><button class="btn btn-sm btn-outline-danger" name="<%= key %>" value="remove">Remove logo</button><% } %>
         </div>
@@ -190,13 +282,14 @@
       <label class="form-label small fw-semibold mb-1">Logo placement mode</label>
       <div class="btn-group w-100" role="group">
         <input type="radio" class="btn-check" name="lh_logo_layout" id="lhLayoutSides" value="sides" <%= lh.logo_layout !== 'center' ? 'checked' : '' %>>
-        <label class="btn btn-sm btn-outline-primary" for="lhLayoutSides">Side Logos (Left &amp;/or Right — supports multiple logos)</label>
+        <label class="btn btn-sm btn-outline-primary" for="lhLayoutSides">Left and right</label>
 
         <input type="radio" class="btn-check" name="lh_logo_layout" id="lhLayoutCenter" value="center" <%= lh.logo_layout === 'center' ? 'checked' : '' %>>
-        <label class="btn btn-sm btn-outline-primary" for="lhLayoutCenter">Center Logo Only (Centered above header text)</label>
+        <label class="btn btn-sm btn-outline-primary" for="lhLayoutCenter">Centered above text</label>
       </div>
     </div>
 
+    <p class="small mb-0">Drop PNG, JPG or WebP files into a position or use Add logo. Drag the handle to reorder logos or move them between sides. Removing a position keeps the original seal.</p>
     <!-- Side Logos Panel (Multiple Left & Multiple Right Logos) -->
     <div class="col-12" id="lhSideLogosPanel" style="<%= lh.logo_layout !== 'center' ? '' : 'display:none;' %>">
       <div class="row g-3">
@@ -506,17 +599,6 @@
     <a class="btn btn-outline-primary" href="/settings/import-info">Upload a file</a>
   </div>
 </div>
-<div class="card p-4 mt-3 settings-panel" data-panel="general" style="max-width:940px" id="manage-directory">
-  <h2 class="h6 mb-1"><i class="fa-solid fa-list-check text-primary me-1"></i>Where to manage other barangay settings</h2>
-  <p class="small text-muted mb-3">These settings live on their own pages so records, content and permissions stay in one place.</p>
-  <div class="row g-2">
-    <div class="col-sm-6 col-lg-4"><a class="border rounded p-3 d-block text-decoration-none h-100" href="/website"><span class="fw-semibold text-navy"><i class="fa-solid fa-globe me-1"></i>Public website</span><span class="d-block small text-muted">Pages, news, officials, services shown online</span></a></div>
-    <div class="col-sm-6 col-lg-4"><a class="border rounded p-3 d-block text-decoration-none h-100" href="/users"><span class="fw-semibold text-navy"><i class="fa-solid fa-users-gear me-1"></i>Users &amp; permissions</span><span class="d-block small text-muted">Staff accounts, modules and sitio access</span></a></div>
-    <div class="col-sm-6 col-lg-4"><a class="border rounded p-3 d-block text-decoration-none h-100" href="/templates"><span class="fw-semibold text-navy"><i class="fa-solid fa-file-lines me-1"></i>Forms &amp; templates</span><span class="d-block small text-muted">Formats, categories, fees and availability</span></a></div>
-    <div class="col-sm-6 col-lg-4"><a class="border rounded p-3 d-block text-decoration-none h-100" href="/website/service"><span class="fw-semibold text-navy"><i class="fa-solid fa-hand-holding-heart me-1"></i>Services</span><span class="d-block small text-muted">Service descriptions that sync with templates</span></a></div>
-    <div class="col-sm-6 col-lg-4"><a class="border rounded p-3 d-block text-decoration-none h-100" href="/resident-fields"><span class="fw-semibold text-navy"><i class="fa-solid fa-table-list me-1"></i>Resident fields</span><span class="d-block small text-muted">Extra fields and organization categories</span></a></div>
-  </div>
-</div>
 <div class="card p-4 mt-3 settings-panel" data-panel="documents" style="max-width:940px" id="signatures">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div><h2 class="h6 mb-1"><i class="fa-solid fa-signature text-primary me-1"></i>Signatures of officials</h2>
@@ -634,8 +716,8 @@
       none: 'none',
     };
 
-    const brgyLogoSaved = <%- JSON.stringify(settings.logo_barangay || '') %>;
-    const muniLogoSaved = <%- JSON.stringify(settings.logo_municipal || '') %>;
+    const brgyLogoSaved = document.getElementById('logo_barangay_preview').getAttribute('src') || '';
+    const muniLogoSaved = document.getElementById('logo_municipal_preview').getAttribute('src') || '';
 
     function updateSitioSample(input) {
       const id = input.getAttribute('data-sitio-id');
@@ -672,8 +754,16 @@
     document.getElementById('autoSitioPad2Btn')?.addEventListener('click', () => autoNumberSitios(2));
     document.getElementById('autoSitioPad1Btn')?.addEventListener('click', () => autoNumberSitios(1));
 
-    function prepareLogoDataUrl(file, callback) {
+    let pendingImages = 0;
+    function prepareLogoDataUrl(file, done) {
+      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 12*1024*1024) return done('');
+      pendingImages++;
+      function callback(value) {
+        pendingImages--;
+        done(value && value.length < 680000 ? value : '');
+      }
       const reader = new FileReader();
+      reader.onerror = reader.onabort = () => callback('');
       reader.onload = () => {
         const rawUrl = String(reader.result || '');
         const img = new Image();
@@ -681,7 +771,7 @@
           const maxDim = 360;
           let w = img.naturalWidth || img.width;
           let h = img.naturalHeight || img.height;
-          if (w <= maxDim && h <= maxDim && rawUrl.length < 380000) {
+          if (w <= maxDim && h <= maxDim && rawUrl.length < 145000) {
             return callback(rawUrl);
           }
           if (w > maxDim || h > maxDim) {
@@ -695,11 +785,11 @@
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
           let out = canvas.toDataURL('image/png');
-          if (out.length >= 380000) out = canvas.toDataURL('image/webp', 0.88);
-          if (out.length >= 380000) out = canvas.toDataURL('image/jpeg', 0.85);
+          if (out.length >= 145000) out = canvas.toDataURL('image/webp', 0.88);
+          if (out.length >= 145000) out = canvas.toDataURL('image/jpeg', 0.85);
           callback(out);
         };
-        img.onerror = () => callback(rawUrl);
+        img.onerror = () => callback('');
         img.src = rawUrl;
       };
       reader.readAsDataURL(file);
@@ -710,7 +800,9 @@
         const key = input.getAttribute('data-logo');
         const file = input.files && input.files[0];
         if (!file || !key) return;
+        input.disabled = true;
         prepareLogoDataUrl(file, (dataUrl) => {
+          input.disabled = false;
           if (!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl) || dataUrl.length >= 680000) {
             alert('Please choose a smaller PNG, JPG, or WebP logo image.');
             input.value = '';
@@ -769,7 +861,17 @@
         } else if (type === 'custom') {
           src = row.querySelector('.logo-url-hidden')?.value || '';
         }
-        if (src) imgs.push('<img src="' + src + '" style="width:' + size + 'px; height:' + size + 'px; object-fit:contain;">');
+        const thumb = row.querySelector('.slot-thumbnail');
+        if (thumb) {
+          thumb.hidden = !src;
+          if (src) thumb.src = src;
+        }
+        if (src) {
+          const image = new Image();
+          image.src = src;
+          image.style.cssText = 'width:' + size + 'px;height:' + size + 'px;object-fit:contain;max-width:100%';
+          imgs.push(image.outerHTML);
+        }
       });
       return imgs;
     }
@@ -813,12 +915,12 @@
       } else {
         const leftImgs = resolveSlotImgs('lhLeftLogosList');
         const rightImgs = resolveSlotImgs('lhRightLogosList');
-        const justify = align === 'left' ? 'flex-start' : (align === 'right' ? 'flex-end' : 'center');
+        const columns = leftImgs.length || rightImgs.length ? '1fr 2.2fr 1fr' : '0 1fr 0';
         box.innerHTML =
-          '<div style="display:flex; align-items:center; justify-content:' + justify + '; gap:16px; padding-bottom:10px; border-bottom:' + borderCss + ';">' +
-            (leftImgs.length ? '<div style="display:flex; align-items:center; gap:10px;">' + leftImgs.join('') + '</div>' : '') +
+          '<div style="display:grid;grid-template-columns:' + columns + ';align-items:center;gap:10px; padding-bottom:10px; border-bottom:' + borderCss + ';">' +
+            '<div style="display:flex;align-items:center;gap:6px;min-width:0">' + leftImgs.join('') + '</div>' +
             textBlock +
-            (rightImgs.length ? '<div style="display:flex; align-items:center; gap:10px;">' + rightImgs.join('') + '</div>' : '') +
+            '<div style="display:flex;align-items:center;gap:6px;min-width:0">' + rightImgs.join('') + '</div>' +
           '</div>';
       }
     }
@@ -855,16 +957,86 @@
       return div;
     }
 
-    document.querySelectorAll('.add-logo-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = btn.dataset.slot;
-        const map = { left: 'lhLeftLogosList', right: 'lhRightLogosList', center: 'lhCenterLogosList' };
-        const target = document.getElementById(map[slot]);
-        if (target) {
-          target.appendChild(createLogoRow(slot));
-          renderLivePreview();
-        }
+    let moving;
+    const zones = {left:document.getElementById('lhLeftLogosList'),right:document.getElementById('lhRightLogosList'),center:document.getElementById('lhCenterLogosList')};
+    function place(row, slot, before = null) {
+      row.dataset.slot = slot;
+      row.querySelectorAll('[name]').forEach(input => {
+        input.name = input.name.replace(/^lh_(left|right|center)_/, 'lh_' + slot + '_');
       });
+      zones[slot].insertBefore(row, before);
+    }
+    function decorate(row) {
+      const bar = document.createElement('div');
+      bar.className = 'd-flex align-items-center gap-2 mb-2';
+      bar.innerHTML = '<span draggable="true" style="cursor:grab" title="Drag to move">⠿ Move</span><img class="slot-thumbnail" alt="" width="32" height="32" style="object-fit:contain" hidden>';
+      const handle = bar.firstElementChild;
+      handle.ondragstart = e => { moving = row; e.dataTransfer.setData('text/plain','Logo'); };
+      handle.ondragend = () => { moving = null; };
+      for (const [label,delta] of [['Move up',-1],['Move down',1],['Switch side',0]]) {
+        if (!delta && row.dataset.slot === 'center') continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-light';
+        btn.title = label;
+        btn.setAttribute('aria-label',label);
+        btn.textContent = delta ? (delta < 0 ? '↑' : '↓') : label;
+        btn.onclick = () => {
+          const side = row.dataset.slot;
+          if (!delta) place(row,side === 'left' ? 'right' : 'left');
+          else if (delta < 0 && row.previousElementSibling) place(row,side,row.previousElementSibling);
+          else if (delta > 0 && row.nextElementSibling) place(row,side,row.nextElementSibling.nextElementSibling);
+          renderLivePreview();
+          btn.focus();
+        };
+        bar.append(btn);
+      }
+      row.prepend(bar);
+    }
+    function addSlot(slot) {
+      const row = createLogoRow(slot);
+      row.querySelector('.logo-type-sel').value = 'custom';
+      row.querySelector('.logo-custom-wrap').style.display = '';
+      row.querySelector('.logo-file-input').dataset.newSlot = '1';
+      decorate(row);
+      place(row,slot);
+      return row;
+    }
+    function upload(row,file,added=false) {
+      const input = row.querySelector('.logo-file-input');
+      input.disabled = true;
+      prepareLogoDataUrl(file, value => {
+        input.disabled = false;
+        if (value) row.querySelector('.logo-url-hidden').value = value;
+        else {
+          if (added) row.remove();
+          input.value = '';
+          alert('Use a valid PNG, JPG or WebP file up to 12 MB.');
+        }
+        renderLivePreview();
+      });
+    }
+    document.querySelectorAll('.logo-slot-row').forEach(decorate);
+    for (const [slot,zone] of Object.entries(zones)) {
+      zone.classList.add('logo-zone');
+      zone.ondragover = e => { e.preventDefault(); zone.classList.add('dragging'); };
+      zone.ondragleave = () => zone.classList.remove('dragging');
+      zone.ondrop = e => {
+        e.preventDefault();
+        zone.classList.remove('dragging');
+        if (moving) {
+          const before = [...zone.children].find(child => {
+            const rect = child.getBoundingClientRect();
+            return child !== moving && e.clientY < rect.top + rect.height / 2;
+          });
+          place(moving,slot,before);
+          moving = null;
+          renderLivePreview();
+        } else for (const file of e.dataTransfer.files) upload(addSlot(slot),file,true);
+      };
+    }
+    document.querySelectorAll('.add-logo-btn').forEach(btn => {
+      btn.onclick = () => addSlot(btn.dataset.slot).querySelector('.logo-file-input').focus();
     });
 
     document.getElementById('addHeaderLineBtn').addEventListener('click', () => {
@@ -925,30 +1097,49 @@
       if (e.target.classList.contains('logo-type-sel')) {
         const row = e.target.closest('.logo-slot-row');
         const wrap = row?.querySelector('.logo-custom-wrap');
+        row.querySelector('.logo-file-input').dataset.newSlot = '1';
         if (wrap) wrap.style.display = e.target.value === 'custom' ? '' : 'none';
       }
       if (e.target.classList.contains('logo-file-input')) {
         const fileInput = e.target;
         const f = fileInput.files && fileInput.files[0];
         if (!f) return;
-        prepareLogoDataUrl(f, (dataUrl) => {
-          const hidden = fileInput.closest('.logo-custom-wrap')?.querySelector('.logo-url-hidden');
-          if (hidden) hidden.value = dataUrl;
-          renderLivePreview();
-        });
+        upload(fileInput.closest('.logo-slot-row'), f);
         return;
       }
       renderLivePreview();
     });
 
+    form.addEventListener('submit', event => {
+      const incomplete = [...form.querySelectorAll('.logo-slot-row')].find(row =>
+        row.querySelector('.logo-file-input').dataset.newSlot && row.querySelector('.logo-type-sel').value === 'custom' && !row.querySelector('.logo-url-hidden').value);
+      if (pendingImages) {
+        event.preventDefault();
+        alert('Please wait for logo processing to finish.');
+      } else if (incomplete) {
+        event.preventDefault();
+        document.querySelector('[data-tab="logos"]').click();
+        document.getElementById(incomplete.dataset.slot === 'center' ? 'lhLayoutCenter' : 'lhLayoutSides').click();
+        incomplete.querySelector('.logo-file-input').focus();
+        alert('Choose a file for this custom logo or remove the empty position.');
+      } else if (new URLSearchParams(new FormData(form)).toString().length > 2050000) {
+        event.preventDefault();
+        alert('The settings form exceeds 2 MB. Reduce the number or file size of the logos.');
+      }
+    });
     form.addEventListener('input', renderLivePreview);
     renderLivePreview();
   })();
 </script>
 <style>
+  .logo-zone {border:2px dashed #9eb4cc;padding:10px;border-radius:10px;background:#f4f8fb}
+  .logo-zone::before {content:"Drop logos here";display:block;text-align:center;color:#375476;padding:8px;font-size:.9rem}
+  .logo-zone.dragging {border-color:#1566ae;background:#e1f0ff}
+  #lhLivePreview img {min-width:0}
+  #lhLivePreview > div > div:has(img) {flex-wrap:wrap;justify-content:center;max-width:100%}
   .settings-tabs .nav-link { background: #fff; border: 1px solid #dbe3ef; font-weight: 600; font-size: .92rem; }
   .settings-tabs .nav-link.active { border-color: var(--navy); }
-  .settings-panel[hidden] { display: none !important; }
+  #settingsForm[hidden], .settings-panel[hidden] { display: none !important; }
   .settings-save { position: sticky; bottom: 0; background: #fff; padding: 10px 0; border-top: 1px solid #e5e7eb; z-index: 5; }
 </style>
 <script>
@@ -958,7 +1149,7 @@
   const form = document.getElementById('settingsForm');
   const KEY = 'settings-tab';
   function show(key) {
-    if (!tabs.some((t) => t.dataset.tab === key)) key = 'general';
+    if (!tabs.some((t) => t.dataset.tab === key)) key = 'setup';
     tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === key));
     panels.forEach((p) => { p.hidden = p.dataset.panel !== key; });
     // The main form (with Save settings) only shows when the tab has fields in it.
@@ -975,7 +1166,24 @@
     if (panel) start = panel.dataset.panel;
   }
   if (!start) { try { start = sessionStorage.getItem(KEY) || ''; } catch (e) { start = ''; } }
-  show(start || 'general');
+  show(start || 'setup');
+  window.addEventListener('hashchange', () => {
+    const key = location.hash.slice(1);
+    const target = document.getElementById(key);
+    show(target?.closest('.settings-panel')?.dataset.panel || key);
+    (target || document.querySelector('.settings-tabs')).scrollIntoView({block:'start'});
+  });
+  document.getElementById('setupSearch').oninput = event => {
+    const words = event.target.value.toLowerCase().trim().split(/\s+/);
+    for (const group of document.querySelectorAll('[data-group]')) {
+      for (const entry of group.querySelectorAll('[data-entry]')) {
+        const text = (group.querySelector('h2').textContent + ' ' + entry.textContent).toLowerCase();
+        entry.hidden = !words.every(word => text.includes(word));
+      }
+      group.hidden = !group.querySelector('[data-entry]:not([hidden])');
+    }
+    document.getElementById('noSettings').hidden = !!document.querySelector('[data-group]:not([hidden])');
+  };
   if (hash && document.getElementById(hash)) setTimeout(() => document.getElementById(hash).scrollIntoView({ block: 'start' }), 50);
   // A field that fails the browser's check on a hidden tab: open that tab so the message shows.
   if (form) form.addEventListener('invalid', (e) => { const p = e.target.closest('.settings-panel'); if (p && p.hidden) show(p.dataset.panel); }, true);

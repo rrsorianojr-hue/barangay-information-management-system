@@ -105,7 +105,8 @@
   const head = (office, opts) => {
     opts = opts || {};
     const lgu = opts.city || isCity ? 'City' : 'Municipality';
-    return `<div class="kp-head">Republic of the Philippines<br>Province of ${esc(S.province || '________________')}<br>${lgu} of ${esc(town || '________________')}<br>Barangay ${esc(S.barangay || '________________')}${opts.o0o ? '<br>-o0o-' : ''}</div>`
+    const marks = position => include('../partials/print-logos', {position});
+    return `<div class="kp-head"><div class="bims-heading">${marks('left')}<div>${marks('center')}Republic of the Philippines<br>Province of ${esc(S.province || '________________')}<br>${lgu} of ${esc(town || '________________')}<br>Barangay ${esc(S.barangay || '________________')}${opts.o0o ? '<br>-o0o-' : ''}</div>${marks('right')}</div></div>`
       + (office ? `<div class="kp-office">${office === 'pb' ? 'OFFICE OF THE PUNONG BARANGAY' : 'OFFICE OF THE LUPONG TAGAPAMAYAPA'}</div>` : '')
       + (opts.rule ? '<div class="kp-rule"></div>' : '');
   };

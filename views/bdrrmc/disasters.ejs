@@ -7,10 +7,8 @@
 </div>
 <% if(isManager){ %>
 <div class="card card-body mb-3">
-  <form method="post" action="/bdrrmc/disasters/types" class="d-flex align-items-end flex-wrap gap-2">
-    <label>New disaster type<input class="form-control" required maxlength="80" name="name" placeholder="e.g. Flood"></label>
-    <button class="btn btn-outline-primary">Add type</button>
-  </form>
+  <a href="/settings#operations">Add type or manage centers in Settings</a>
+  <datalist id="savedCenters"><% for (const center of locals.savedCenters || []) { %><option value="<%= center %>"></option><% } %></datalist>
   <% if(types.length){ %>
   <hr>
   <h2 class="h5"><%= detail ? 'Edit operation' : 'Start an operation' %></h2>
@@ -20,7 +18,7 @@
       <% types.forEach(t=>{ %><option value="<%= t.id %>" <%= detail && detail.disaster_type_id===t.id?'selected':'' %>><%= t.name %></option><% }) %>
     </select></label>
     <label class="col-md-3">Operation name<input class="form-control" required maxlength="140" name="title" value="<%= detail ? detail.title : '' %>"></label>
-    <label class="col-md-3">Evacuation center<input required class="form-control" maxlength="140" name="center" value="<%= detail ? detail.evacuation_center : '' %>"></label>
+    <label class="col-md-3">Evacuation center<input required class="form-control" maxlength="140" name="center" list="savedCenters" value="<%= detail ? detail.evacuation_center : '' %>"></label>
     <div class="col-md-3"><button class="btn btn-primary"><%= detail?'Save changes':'Start operation' %></button></div>
   </form>
   <% } else { %><p class="mt-3 mb-0">Add a disaster type first, then start a named operation.</p><% } %>

@@ -1,0 +1,12 @@
+<%
+  const config = locals.lh || locals.globalLh;
+  const center = config?.logo_layout === 'center';
+  const base = locals.settings || {};
+  const fallback = position === 'left' ? base.logo_barangay || (base.logo_id ? '/files/' + base.logo_id : base.logo) : base.logo_municipal;
+  const images = config ? config[position + 'Logos'] || [] : fallback ? [{src:fallback}] : [];
+  if (center === (position === 'center') && config?.enabled !== false && !['delete','hide'].includes(config?.mode) && images.length) {
+%><div class="bims-print-logos unified-report-head-logos marks-<%= position %>" <%= locals.logosVisible === false ? 'hidden' : '' %>>
+  <% images.forEach(img => { const size = Number(img.size) || 64; %>
+    <img src="<%= img.src %>" alt="<%= img.type === 'barangay' ? 'Barangay logo' : img.type === 'municipal' ? 'Municipal logo' : '' %>" style="width:<%= size %>px;height:<%= size %>px;object-fit:contain;max-width:100%;max-height:none">
+  <% }) %>
+</div><% } %>

@@ -95,9 +95,10 @@
 <% } else { %>
 <div class="paper paper-<%= layout.paper %>">
   <% if (layout.watermark && settings.logo_barangay) { %><img class="watermark" src="<%= settings.logo_barangay %>" alt=""><% } %>
-  <div class="paper-head">
-    <div class="logo"><% if (layout.show_logos && settings.logo_barangay) { %><img src="<%= settings.logo_barangay %>" alt="Barangay logo"><% } %></div>
+  <div class="paper-head bims-heading">
+    <%- include('partials/print-logos', {position:'left', logosVisible:layout.show_logos !== false}) %>
     <div class="lines">
+      <%- include('partials/print-logos', {position:'center', logosVisible:layout.show_logos !== false}) %>
       Republic of the Philippines<br>
       Province of <%= settings.province %><br>
       Municipality of <%= settings.municipality %><br>
@@ -105,7 +106,7 @@
       <% if (layout.office_line) { %><br><b><%= layout.office_line %></b><% } %>
       <% if (settings.contact) { %><br><small><%= settings.contact %></small><% } %>
     </div>
-    <div class="logo"><% if (layout.show_logos && settings.logo_municipal) { %><img src="<%= settings.logo_municipal %>" alt="Municipal logo"><% } %></div>
+    <%- include('partials/print-logos', {position:'right', logosVisible:layout.show_logos !== false}) %>
   </div>
 
   <% const hasLeftOfficials = layout.show_left_officials && Array.isArray(locals.leftOfficials) && locals.leftOfficials.length > 0; %>

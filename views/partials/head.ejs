@@ -134,7 +134,8 @@
 <% if (staff && !locals.bare) {
   // Show only the pages this account may open (admins and unrestricted staff see everything).
   const sections = buildNavSections({ user, canViewModule, canMessage, canAccessSensitiveModule, inboxUnread: locals.inboxUnread });
-  const navPath = /^\/permits(?:\/|$)/.test(path) ? '/documents' : path;
+  const setupSection = user.role === 'admin' && /^\/(settings|users|resident-fields|resident-orgs|templates|sitios|website|org-charts|forms-library)(?:\/|$)/.test(path);
+  const navPath = setupSection ? '/settings' : /^\/permits(?:\/|$)/.test(path) ? '/documents' : path;
   const activeHref = sections.flatMap(([, items]) => items.map(([h]) => h)).filter((h) => navPath === h || navPath.startsWith(h + '/')).sort((a, b) => b.length - a.length)[0];
 %>
 <%- include('app-nav', { sections, activeHref, staff: true }) %>
@@ -142,11 +143,20 @@
   <aside class="sidebar">
     <% sections.filter(([, items]) => items.length).forEach(([label, items], idx) => { const hasActive = items.some(([h]) => h === activeHref); %>
       <details class="side-grp" open><summary class="side-label d-flex justify-content-between align-items-center" style="cursor:pointer;list-style:none;"><span><%= label %></span><i class="fa-solid fa-chevron-down small opacity-50"></i></summary>
-      <% items.forEach(([href, icon, text, count]) => { %><a href="<%= href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a><% }) %>
+      <% items.forEach(([href, icon, text, count]) => { %><a href="<%= href === '/settings' ? '/settings#setup' : href %>" class="<%= href === activeHref ? 'active' : '' %>"><i class="fa-solid <%= icon %> fa-fw"></i><span><%= text %></span><% if (count) { %><span class="badge text-bg-danger ms-auto"><%= count %></span><% } %></a><% }) %>
       </details>
     <% }) %>
   </aside>
   <main class="content">
+  <% if (setupSection && path !== '/settings') { %>
+    <nav class="mb-3 d-flex flex-wrap gap-3 align-items-center" aria-label="Settings">
+      <a class="fw-bold" href="/settings#setup">← All settings</a>
+      <a href="/settings#logos">Logos &amp; letterhead</a>
+      <a href="/settings#documents">Documents</a>
+      <a href="/settings#operations">BDRRM &amp; blotter</a>
+      <a href="/settings#connections">Connections</a>
+    </nav>
+  <% } %>
 <% } else { %>
 <% if (!locals.bare) { %><%- include('app-nav', { sections: [], activeHref: '', staff: false }) %><% } %>
 <div>

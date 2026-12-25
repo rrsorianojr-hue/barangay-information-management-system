@@ -41,3 +41,15 @@
 .bims-signers label {display:grid;flex:1 1 210px}
 .bims-signers input {min-width:0;border:1px solid #aab8cc;border-radius:5px;padding:6px}
 @media print {.bims-signers {display:none!important}}
+
+.bims-heading {display:flex;align-items:center;gap:10px;justify-content:center;break-inside:avoid}
+.bims-heading > div:not(.bims-print-logos) {flex:1;min-width:0;overflow-wrap:anywhere}
+.bims-print-logos:not([hidden]) {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px}
+.bims-print-logos[hidden] {display:none!important}
+.bims-heading > .bims-print-logos {max-width:27%}
+.bims-print-logos.marks-center {margin-bottom:6px}
+.bims-heading:has(> .bims-print-logos:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
+.bims-heading > div:not(.bims-print-logos) {grid-column:2;grid-row:1}
+.bims-heading > .marks-left {grid-column:1;grid-row:1;max-width:100%}
+.bims-heading > .marks-right {grid-column:3;grid-row:1;max-width:100%}
+.bims-print-logos img {flex:none}
