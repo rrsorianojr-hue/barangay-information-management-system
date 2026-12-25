@@ -295,6 +295,10 @@
     <% } %>
   </div>
   <form method="get" id="idPrintForm" class="d-flex mt-2 flex-wrap align-items-center gap-2">
+    <% if(locals.wantsRenewal){ %>
+      <input type="hidden" name="renew" value="1">
+      <strong id="renewalNote"><%= locals.renewalNote %></strong>
+    <% } %>
     <% (locals.printFilters || []).forEach(([name, value]) => { %>
       <input type="hidden" name="<%= name %>" value="<%= value %>">
     <% }) %>
@@ -330,11 +334,11 @@
     </label>
     <% } %>
     <noscript><button type="submit">Update preview</button></noscript>
-    <% if (cards.length && !locals.isReleased) { %>
+    <% if (cards.length && !locals.isReleased && !locals.wantsRenewal) { %>
       <small>Print saves the ID dates before opening the print dialog.</small>
     <% } %>
   </form>
-  <p id="printNotice" class="text-danger mb-0 text-center" role="alert"><%= locals.invalid ? 'Expiry must be on or after issue. Adjust the dates.' : '' %></p>
+  <p id="printNotice" class="text-danger mb-0 text-center" role="alert"><%= locals.invalid ? 'Choose a valid expiry after today and on or after the issue date.' : '' %></p>
 </header>
 <div class="sheet">
   <% if (!cards.length && !locals.hasRecords) { %>
@@ -475,7 +479,7 @@
   const print=document.getElementById('printCard');
   const release=document.querySelector('form[action$="/mark-id-released"]');
   const notice=document.getElementById('printNotice');
-  const key='<%= locals.previewKey || "" %>';
+  let key='<%= locals.previewKey || "" %>';
   let busy=false;
   const lock=on=>{
     if(print) print.disabled=on;
@@ -510,6 +514,14 @@
       const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({previewKey:key})});
       const data=await response.json();
       if(!response.ok || !data.ok) throw new Error(data.error || 'Unable to prepare ID.');
+      if(data.preparedKey){
+        key=data.preparedKey;
+        const url=new URL(location.href);
+        url.searchParams.delete('renew');
+        history.replaceState(history.state,'',url.href);
+        form.querySelector('[name=renew]')?.remove();
+        document.getElementById('renewalNote').textContent='ID renewed · Ready for release';
+      }
       done();
     } catch(error){
       notice.textContent=error instanceof SyntaxError?'Reload this page and check your sign-in.':error.message;

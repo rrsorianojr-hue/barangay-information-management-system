@@ -939,17 +939,34 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   if (pickedIssued && pickedValid && pickedValid < pickedIssued) {
     return res.status(400).render('error',{title:'Invalid ID dates',message:'The expiry date must be on or after the issue date.'});
   }
-  const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
+  // The Renew link only requests a preview. Recheck eligibility under lock when printing.
+  const wantsRenewal = req.query.renew === '1' && isSingle && !batchMode && !!explicitResidentId;
+  const currentId = async (r,lock=false) => db.one(`SELECT id, control_no, valid_until, status, stage FROM documents
+    WHERE resident_id=$1 AND doc_kind='barangay_id'
+    ORDER BY id DESC LIMIT 1${lock?' FOR UPDATE':''}`, [r.id]);
+  const source = wantsRenewal && u.canEditModule(req.user,'documents') ? await currentId(targetRows[0]) : null;
+  const canRenew = (r,d) => {
+    const expiry = d?.valid_until || r.id_valid_until;
+    return d?.status === 'valid' && validity.isDate(expiry) && expiry < u.today()
+      && (!r.id_valid_until || r.id_valid_until < u.today())
+      && d.control_no === (r.barangay_id_no || `BRGY-ID-${String(r.id).padStart(6,'0')}`);
+  };
+  const renewing = !!source && canRenew(targetRows[0],source);
+  const isReleased = isSingle && !renewing && (wantsRenewal || !!rf.extraOf(targetRows[0])._id_released);
+  const renewalNote = !wantsRenewal ? '' : renewing
+    ? 'ID renewal · Review the new dates. Printing saves the renewal.'
+    : 'View only · Renewal requires the current expired ID and document edit access. Use the lost ID process for a replacement.';
 
   // Build a read-only preview. Only the explicit print/release action prepares ID records.
   const plan = targetRows.map(r => {
-    const issued = (!isReleased && pickedIssued) || r.id_issued_on || issuedDate;
-    const valid = (!isReleased && pickedValid) || ((isReleased || !pickedIssued) && r.id_valid_until)
+    const issued = (renewing && issuedDate) || (!isReleased && pickedIssued) || r.id_issued_on || issuedDate;
+    const valid = (renewing && validUntil) || (!isReleased && pickedValid) || ((isReleased || !pickedIssued) && r.id_valid_until)
       || validity.addPeriod(issued, idv.value, idv.unit);
     return {id:r.id, code:r.barangay_id_no || `BRGY-ID-${String(r.id).padStart(6,'0')}`, issued, valid};
   });
-  const invalid = plan.some(item=>item.valid < item.issued);
-  const previewKey = crypto.createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+  const invalid = plan.some(item=>item.valid < item.issued || (renewing && item.valid <= u.today()));
+  const keyFor = data => crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex');
+  const previewKey = renewing ? keyFor([source.id,source.valid_until,plan]) : keyFor(plan);
   if (req.method === 'POST') {
     if (invalid || isReleased || !plan.length || req.body?.previewKey !== previewKey) {
       return res.status(409).json({error:'The ID selection or dates changed. Reload the preview.'});
@@ -960,11 +977,22 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
       const rows = new Map(locked.map(r=>[r.id,r]));
       for(const old of targetRows){
         const row=rows.get(old.id);
-        if(!row || rf.extraOf(row)._id_released || row.barangay_id_no!==old.barangay_id_no ||
+        if(!row || (!renewing && rf.extraOf(row)._id_released) || row.barangay_id_no!==old.barangay_id_no ||
            String(row.id_issued_on)!==String(old.id_issued_on) || String(row.id_valid_until)!==String(old.id_valid_until))
           return 'A resident record changed. Refresh the preview before printing.';
       }
-      if(isSingle){
+      if(renewing){
+        const r=locked[0], doc=await currentId(r,true);
+        if(!canRenew(r,doc) || doc.id!==source.id || doc.valid_until!==source.valid_until)
+          return 'The ID record changed. Open the current card again.';
+        const extra={...rf.extraOf(r)};
+        delete extra._id_released;
+        delete extra._id_released_at;
+        await db.q('UPDATE residents SET extra=$1 WHERE id=$2',[JSON.stringify(extra),r.id]);
+        await db.q("UPDATE documents SET valid_until=$1, issued_at=now(), issued_by=$2, stage='ready', stage_at=now() WHERE id=$3",
+          [plan[0].valid,req.user.id,doc.id]);
+        await u.audit(req,'renewed','barangay id',doc.id,`${doc.control_no} · prior expiry ${doc.valid_until || r.id_valid_until}, new expiry ${plan[0].valid}`);
+      } else if(isSingle){
         const r = {...targetRows[0],extra:locked[0].extra};
         const {code:idCode,valid} = plan[0];
         const card={idCode};
@@ -1002,14 +1030,14 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
       await u.audit(req,'prepared','barangay id',isSingle?plan[0].id:null,`Prepared ${plan.length} ID(s) [side=${sideMode}, page=${pageMode}]`);
     });
     if(error) return res.status(409).json({error});
-    return res.json({ok:true});
+    return res.json(renewing ? {ok:true,preparedKey:keyFor(plan)} : {ok:true});
   }
   const cards = await Promise.all(targetRows.map((r,i)=>buildBarangayIdCard(r,s,baseUrl,plan[i].issued,plan[i].valid)));
   const shownIssued=plan[0]?.issued || issuedDate;
   const shownValid=plan[0]?.valid || validUntil;
   const captainSig = (await require('../lib/signatures').byName())[require('../lib/signatures').keyOf((res.locals.settings || {}).captain)] || null;
   res.render('residents/barangay-id-print', {
-    captainSig, previewKey, invalid,
+    captainSig, previewKey, invalid, wantsRenewal, renewalNote,
     title: isSingle ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
     cards,
     isSingle,

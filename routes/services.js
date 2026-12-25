@@ -505,6 +505,13 @@ router.post('/documents', requireDocumentEdit, async (req, res) => {
 
 const loadDoc = (id) => db.one('SELECT * FROM documents WHERE id=$1', [u.toInt(id)]);
 
+// Older Renew actions copied the card title and body but lost doc_kind.
+function isIdDocument(d) {
+  return d.doc_kind === 'barangay_id' ||
+    (!d.template_id && ['Official Barangay ID Card','Barangay Identification Card'].includes(d.template_name)
+      && /^<p>Official Barangay (?:ID Card|Identification Card) /.test(d.body || ''));
+}
+
 function docTabFor(d) {
   if (!d || !d.doc_kind || d.doc_kind === 'certificate') return 'certs';
   if (d.doc_kind === 'barangay_id') return 'ids';
@@ -514,7 +521,13 @@ function docTabFor(d) {
 // Revoke / cancel an issued document (the verification page then shows it is no longer valid), or undo it.
 router.post("/documents/:id/renew", requireDocumentEdit, async (req, res, next) => {
   const o = await db.one("SELECT * FROM documents WHERE id=$1", [u.toInt(req.params.id)]); if (!o) return next();
-  const tpl = o.template_id ? await db.one("SELECT * FROM templates WHERE id=$1", [o.template_id]) : null;
+  if (isIdDocument(o)) {
+    if (!o.resident_id || o.status === 'revoked') {
+      u.flash(req,'warning','This card is revoked or has no linked resident. Review the ID record first.');
+      return res.redirect('/documents?tab=ids');
+    }
+    return res.redirect('/residents/'+o.resident_id+'/barangay-id?renew=1&side=both&page_mode=id');
+  }
   const cn = await docs.nextControlNo();
   const vu = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
   const d = await db.ins("documents", { control_no: cn, template_id: o.template_id, template_name: o.template_name, resident_id: o.resident_id, purpose: o.purpose, amount: o.amount || 0, body: o.body, valid_until: vu, status: "active", issued_by: req.user.id });
@@ -581,7 +594,8 @@ router.post('/documents/:id/validity', requireDocumentEdit, async (req, res, nex
 router.get('/documents/:id/print', async (req, res, next) => {
   const d = await loadDoc(req.params.id);
   if (!d) return next();
-  if (d.doc_kind === 'barangay_id' && d.resident_id) {
+  if (isIdDocument(d)) {
+    if (!d.resident_id) return res.redirect('/documents?tab=ids');
     return res.redirect(`/residents/${d.resident_id}/barangay-id`);
   }
   const template = d.template_id ? await db.one('SELECT * FROM templates WHERE id=$1', [d.template_id]) : null;
