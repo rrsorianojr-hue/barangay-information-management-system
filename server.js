@@ -89,6 +89,14 @@ app.locals.buildNavSections = require('./lib/nav-sections');
       );
       if (!req.user) req.session = null;
     }
+    // Only regular GET documents can be refreshed safely on history traversal.
+    // Keep the downloadable field shells and their offline navigation independent.
+    res.locals.refreshHistory = req.method === 'GET' &&
+      !/^\/(offline-app|events\/scan)\/?$/i.test(req.path);
+    if (res.locals.refreshHistory && (req.get('Sec-Fetch-Dest') === 'document' ||
+        /text\/html/i.test(req.get('Accept') || ''))) {
+      res.set('Cache-Control', req.user ? 'private, no-store' : 'private, no-cache');
+    }
     res.locals.user = req.user;
     res.locals.settings = await u.getSettings();
     const socLib = require('./lib/socials');
