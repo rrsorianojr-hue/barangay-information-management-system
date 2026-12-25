@@ -27,7 +27,7 @@ for(const sideMode of ['front','back','both']) {
     assert.equal((html.match(/class="id-card"/g)||[]).length,sideMode==='both'?2:1);
     assert.equal(html.includes('alt="Verify QR"'),sideMode!=='front');
     assert.equal(html.includes('TEST-01'),sideMode!=='back');
-    assert.equal((html.match(/onclick="window.print\(\)"/g)||[]).length,1);
+    assert.equal((html.match(/id="printCard"/g)||[]).length,1);
     assert.match(html,/\.id-card \+ \.id-card\s*{[^}]*break-before: page/);
   });
 }
@@ -77,10 +77,32 @@ for(const [view, data] of Object.entries(examples)) test(view,async()=>{
   assert.doesNotMatch(html,/bims-margin-bar/);
 });
 
-test('ID setup has no card, print or release action before preview',async()=>{
-  const html=await preview({cards:[],hasRecords:true});
-  assert.match(html,/name="preview" value="1"/);
-  assert.doesNotMatch(html,/class="id-card"|mark-id-released|window.print\(|No matching resident/);
+test('ID preview and format controls open together',async()=>{
+  const html=await preview({});
+  assert.match(html,/id="idPrintForm" class="d-flex/);
+  assert.match(html,/class="id-card"/);
+  assert.match(html,/form.addEventListener\('change',refresh\)/);
+  assert.doesNotMatch(html,/name="preview"|Edit format|Save dates & preview/);
+});
+test('empty ID selection cannot issue or print',async()=>{
+  const html=await preview({cards:[],isSingle:false});
+  assert.doesNotMatch(html,/class="id-card"|action="[^"]*mark-id-released|window.print\(/);
+});
+for(const [labelSize,expected] of [[undefined,'4in 2in'],['4x3','4in 3in'],['100x50','100mm 50mm'],['100x75','100mm 75mm'],['100x100','100mm 100mm'],['unknown','4in 2in']]){
+  test('single sticker stock '+labelSize,async()=>{
+    const html=await render('residents/household-stickers-print',{perPage:'1',labelSize,year:'2026',stickers:[{code:'A'},{code:'B'}]});
+    assert.ok(html.includes('@page { size: '+expected+'; margin: 0; }'));
+    assert.equal((html.match(/class="sticker-grid grid-1"/g)||[]).length,2);
+    assert.match(html,/data-mode="label"/);
+    assert.match(html,/sticker-grid \+ .sticker-grid { break-before: page/);
+    assert.doesNotMatch(html,/size: 8.5in 11in/);
+  });
+}
+test('long and A5 documents preserve page size',async()=>{
+  for(const [paper,dims] of [['long','8.5in 13in'],['a5','148mm 210mm']]){
+    const html=await render('print',{...examples.print,layout:{...examples.print.layout,paper}});
+    assert.ok(html.includes('@page { size: '+dims+';'));
+  }
 });
 test('nine stickers at four per page produce three groups', async()=>{
   const html=await render('residents/household-stickers-print',{year:'2026',perPage:'4',stickers:Array(9).fill({code:'Test'})});

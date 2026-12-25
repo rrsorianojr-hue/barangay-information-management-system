@@ -2,26 +2,32 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %></title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/field-assets/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
   <%
-    const pageWidth = '8.5in';
-    const pageHeight = '11in';
-    const margin = 0.35;
+    const stock = {
+      '4x2':['4in','2in','4 × 2 in'],
+      '4x3':['4in','3in','4 × 3 in'],
+      '100x50':['100mm','50mm','100 × 50 mm'],
+      '100x75':['100mm','75mm','100 × 75 mm'],
+      '100x100':['100mm','100mm','100 × 100 mm']
+    };
+    const label = perPage === '1';
+    const sizeKey = Object.hasOwn(stock,locals.labelSize) ? locals.labelSize : '4x2';
+    const [pageWidth,pageHeight] = label ? stock[sizeKey] : ['8.5in','11in'];
+    const margin = label ? '0' : '0.35in';
     const fontSize = 9;
     const fontCss = 'Arial, Helvetica, sans-serif';
-    const printDate = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' });
-    const customTitle = title;
-    const subtitle = 'Census Year ' + year;
   %>
   <style>
-    @page { size: <%= pageWidth %> <%= pageHeight %>; margin: <%= margin %>in; }
+    @page { size: <%= pageWidth %> <%= pageHeight %>; margin: <%= margin %>; }
     body, .report-table, .report-table th, .report-table td {
       font-family: <%- fontCss %> !important;
       font-size: <%= fontSize %>pt !important;
     }
-    .report { width: <%= pageWidth %>; max-width: calc(100% - 24px); min-height: <%= pageHeight %>; padding: <%= margin %>in; box-sizing: border-box; }
+    .report { width: <%= pageWidth %>; max-width: calc(100% - 24px); min-height: <%= pageHeight %>; padding: <%= margin %>; box-sizing: border-box; }
     @media print { .report { width: 100%; max-width: none; min-height: 0; padding: 0; margin: 0; box-shadow: none; } }
     .report { margin: 20px auto 32px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.16); }
     .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; position: sticky; top: 0; z-index: 50; font-size: 13px; }
@@ -110,12 +116,37 @@
       font-weight: 700;
     }
 
+    .st-year {white-space:nowrap}
+    .st-head > div:first-child {min-width:0}
+    .st-meta div,.st-code,.st-brgy,.st-sub {overflow-wrap:anywhere}
+    <% if (label) { %>
+    .report {width:<%= pageWidth %>;max-width:none;padding:0;box-shadow:none}
+    .grid-1 {display:block;width:<%= pageWidth %>;height:<%= pageHeight %>;break-inside:avoid}
+    .grid-1 .sticker {
+      width:100%;height:100%;background:white;border:0;border-radius:0;
+      padding:2.5mm 3mm;line-height:1.15;overflow:hidden;
+    }
+    .grid-1 .st-head {gap:5px;padding-bottom:3px;margin:0;border-width:1px}
+    .grid-1 .st-brgy {font-size:8.5pt}
+    .grid-1 .st-sub {font-size:6.5pt}
+    .grid-1 .st-year {font-size:8pt;padding:3px 5px}
+    .grid-1 .st-qr {width:22mm;height:22mm;border:0;padding:1mm}
+    .grid-1 .st-body {gap:4px}
+    .grid-1 .st-code {font-size:15pt;margin:2px 0}
+    .grid-1 .st-meta {font-size:7.5pt;line-height:1.17}
+    .grid-1 .st-foot {font-size:6.2pt;margin:0;padding-top:3px;gap:4px}
+    .grid-1 .sticker.compact .st-code {font-size:11pt}
+    .grid-1 .sticker.compact .st-meta {font-size:6.5pt}
+    @media screen { .grid-1 {box-shadow:0 3px 12px #1234} }
+    <% } %>
     @media print {
-      body { background: #fff; }
-      .toolbar { display: none !important; }
+      html,body {background:white;margin:0!important;padding:0!important;}
+      body > :not(.report) {display:none!important}
+      .report {margin:0!important;box-shadow:none!important}
+      .sticker-grid {margin:0!important}
     }
   </style>
-<%- include('../partials/print-setup', { setupMode: 'paper' }) %>
+<%- include('../partials/print-setup', { setupMode: label ? 'label' : 'paper' }) %>
 </head>
 <body>
 
@@ -129,22 +160,32 @@
       <input type="hidden" name="<%= name %>" value="<%= value %>">
     <% }) %>
     <div class="d-flex flex-wrap align-items-center gap-2">
-    <label class="small mb-0">Layout:</label>
-    <select name="per_page" class="form-select form-select-sm" style="width:auto;">
-      <option value="4" <%= perPage === '4' ? 'selected' : '' %>>4 Stickers / Page (Large)</option>
+    <label class="small mb-0" for="stickerLayout">Layout</label>
+    <select id="stickerLayout" name="per_page" class="form-select form-select-sm" style="width:auto;">
+      <option value="1" <%= label ? 'selected' : '' %>>One sticker per label</option>
+      <option value="4"  <%= perPage === '4' ? 'selected' : '' %>>4 Stickers / Page (Large)</option>
       <option value="6" <%= perPage === '6' ? 'selected' : '' %>>6 Stickers / Page (Medium)</option>
       <option value="8" <%= perPage === '8' ? 'selected' : '' %>>8 Stickers / Page (Compact)</option>
     </select>
-    <label class="small mb-0">Census Year:</label>
-    <input type="text" name="year" value="<%= year %>" class="form-control form-control-sm" style="width:75px;">
+    <% if(label){ %>
+      <label for="labelSize">Label size</label>
+      <select id="labelSize" name="label_size" class="form-select form-select-sm w-auto">
+        <% Object.entries(stock).forEach(([key,dims])=>{ %>
+          <option value="<%= key %>" <%= sizeKey===key?'selected':'' %>><%= dims[2] %></option>
+        <% }) %>
+      </select>
+    <% } %>
+    <label class="small mb-0" for="labelYear">Census year</label>
+    <input type="text" id="labelYear" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4" name="year" value="<%= year %>" class="form-control form-control-sm" style="width:75px;">
     <noscript><button type="submit">Apply</button></noscript>
-    <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Stickers</button>
+    <% if(stickers.length){ %><button id="labelPrint" type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print stickers</button><% } %>
     </div>
   </form>
 </div>
 
 
 
+<div class="no-print text-center text-danger my-2" role="alert" id="labelNotice"></div>
 <div class="report">
 
   <% if (!stickers.length) { %>
@@ -192,5 +233,39 @@
 
 
 
+<script>
+(() => {
+  const form=document.getElementById('stickerForm');
+  const print=document.getElementById('labelPrint');
+  const note=document.getElementById('labelNotice');
+  if(!print) return;
+  <% if(label){ %>
+  function update(event){
+    event.preventDefault();
+    if(!form.reportValidity()) return;
+    const url=new URL(location.href);
+    url.search=new URLSearchParams(new FormData(form));
+    url.hash='';
+    location.replace(url.href);
+  }
+  form.addEventListener('input',()=>{print.disabled=true});
+  form.addEventListener('change',update);
+  form.addEventListener('submit',update);
+  <% } %>
+  window.addEventListener('load',async()=>{
+    if(document.fonts) await document.fonts.ready;
+    let clipped=false;
+    for(const item of document.querySelectorAll('.grid-1 .sticker')){
+      const over=()=>item.scrollHeight>item.clientHeight+1 || item.scrollWidth>item.clientWidth+1;
+      if(over()) item.classList.add('compact');
+      if(over()) clipped=true;
+    }
+    if(clipped){
+      note.textContent='Some text is too long for this label. Choose a taller size before printing.';
+      print.disabled=true;
+    }
+  });
+})();
+</script>
 </body>
 </html>

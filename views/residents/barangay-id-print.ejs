@@ -235,6 +235,7 @@
   }
 
   @media print {
+    <% if (locals.isReleased || locals.invalid) { %>.sheet .id-pair { display:none !important; }<% } %>
     html, body {
       background: #fff !important;
       margin: 0 !important;
@@ -288,18 +289,18 @@
     <button type="button" class="btn btn-sm btn-outline-secondary" data-smart-back="/residents"><i class="fa-solid fa-arrow-left me-1"></i>Back</button>
     <strong class="me-auto"><%= title %></strong>
     <% if (cards.length) { %>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="changePreview(document.getElementById('idPrintForm'))">Edit format</button>
+
   <% if (isSingle && !locals.isReleased) { %><form method="post" action="/residents/<%= selectedId %>/mark-id-released" class="d-inline" onsubmit="return confirm('Mark this ID as released? Once released, printing will be disabled and only viewing will be allowed.')"><input type="hidden" name="side" value="<%= sideMode %>"><input type="hidden" name="page_mode" value="<%= activePageMode %>"><button type="submit" class="btn btn-sm btn-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Mark as Released</button></form><% } %>
-    <% if (locals.isReleased) { %><span class="badge text-bg-success py-2 px-2"><i class="fa-solid fa-lock me-1"></i>Released · View Only</span><% } else { %><button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print <%= sideMode === 'front' ? 'Front' : (sideMode === 'back' ? 'Back' : 'Both Sides') %></button><% } %>
+    <% if (locals.isReleased) { %><span class="badge text-bg-success py-2 px-2"><i class="fa-solid fa-lock me-1"></i>Released · View Only</span><% } else { %><button type="button" class="btn btn-sm btn-primary fw-semibold" id="printCard"><i class="fa-solid fa-print me-1"></i>Print <%= sideMode === 'front' ? 'Front' : (sideMode === 'back' ? 'Back' : 'Both Sides') %></button><% } %>
     <% } %>
   </div>
-  <form method="get" id="idPrintForm" class="<%= cards.length ? 'd-none' : 'd-flex' %> flex-wrap align-items-center gap-2">
+  <form method="get" id="idPrintForm" class="d-flex mt-2 flex-wrap align-items-center gap-2">
     <% (locals.printFilters || []).forEach(([name, value]) => { %>
       <input type="hidden" name="<%= name %>" value="<%= value %>">
     <% }) %>
     <% if (batchMode) { %><input type="hidden" name="batch" value="1"><% } %>
     <% if (residentOptions && residentOptions.length > 0 && !batchMode) { %>
-      <select name="id" class="form-select form-select-sm" style="max-width:220px;" onchange="changePreview(this.form)" title="Select single resident">
+      <select name="id" class="form-select form-select-sm" style="max-width:220px;"  title="Select single resident">
         <% residentOptions.forEach(opt => { %>
           <option value="<%= opt.id %>" <%= String(selectedId) === String(opt.id) ? 'selected' : '' %>><%= opt.label %></option>
         <% }) %>
@@ -328,11 +329,12 @@
     <input type="date" id="idValid" name="valid_until" value="<%= validUntil %>" class="form-control form-control-sm" style="width:auto;" data-quick-valid data-from="#idIssued">
     </label>
     <% } %>
-    <% if (locals.hasRecords || cards.length) { %>
-      <button type="submit" class="btn btn-sm btn-primary" name="preview" value="1"><%= locals.isReleased ? 'View ID' : 'Save dates & preview ID' %></button>
-      <% if (!locals.isReleased && isSingle) { %><small>Creates a ready ID record. Mark it released after handover.</small><% } %>
+    <noscript><button type="submit">Update preview</button></noscript>
+    <% if (cards.length && !locals.isReleased) { %>
+      <small>Print saves the ID dates before opening the print dialog.</small>
     <% } %>
   </form>
+  <p id="printNotice" class="text-danger mb-0 text-center" role="alert"><%= locals.invalid ? 'Expiry must be on or after issue. Adjust the dates.' : '' %></p>
 </header>
 <div class="sheet">
   <% if (!cards.length && !locals.hasRecords) { %>
@@ -468,18 +470,60 @@
 </div>
 
 <script>
-  function changePreview(form) {
-    // Changing paper, side or resident must not copy dates from the first card to others.
-    for (const field of form.querySelectorAll('input[type=date]')) field.disabled = true;
-    form.submit();
-  }
-  document.getElementById('idPrintForm').addEventListener('submit', function () {
-    // Untouched defaults must not overwrite individual issue dates on a batch.
-    for (const field of this.querySelectorAll('input[type=date]')) {
-      if (field.value === field.defaultValue) field.disabled = true;
+(() => {
+  const form=document.getElementById('idPrintForm');
+  const print=document.getElementById('printCard');
+  const release=document.querySelector('form[action$="/mark-id-released"]');
+  const notice=document.getElementById('printNotice');
+  const key='<%= locals.previewKey || "" %>';
+  let busy=false;
+  const lock=on=>{
+    if(print) print.disabled=on;
+    if(release) release.querySelector('button').disabled=on;
+  };
+  if(notice.textContent.trim()) lock(true);
+  function refresh(event){
+    event.preventDefault();
+    // Quick validity presets emit a second change from the actual date input.
+    if(busy || event.target.classList.contains('quick-valid')) return;
+    const url=new URL(location.href);
+    const params=new URLSearchParams(new FormData(form));
+    for(const field of form.querySelectorAll('input[type=date]')){
+      if(event.target.name==='id' || (!url.searchParams.has(field.name) && field.value===field.defaultValue))
+        params.delete(field.name);
     }
+    const issued=params.get('issued'), expiry=params.get('valid_until');
+    if(issued && expiry && expiry<issued){
+      lock(true); notice.textContent='Expiry must be on or after issue. Adjust the dates.'; return;
+    }
+    lock(true);
+    url.search=params;
+    location.replace(url.href);
+  }
+  form.addEventListener('change',refresh);
+  form.addEventListener('submit',refresh);
+  async function prepare(done){
+    if(busy) return;
+    busy=true;lock(true);
+    notice.textContent='';
+    try {
+      const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({previewKey:key})});
+      const data=await response.json();
+      if(!response.ok || !data.ok) throw new Error(data.error || 'Unable to prepare ID.');
+      done();
+    } catch(error){
+      notice.textContent=error instanceof SyntaxError?'Reload this page and check your sign-in.':error.message;
+    } finally {busy=false;lock(false);}
+  }
+  <% if(cards.length && !locals.isReleased){ %>
+  print.addEventListener('click',()=>prepare(()=>window.print()));
+  <% } %>
+  release?.addEventListener('submit',event=>{
+    if(event.defaultPrevented) return;
+    event.preventDefault();
+    prepare(()=>release.submit());
   });
-
+})();
 </script>
 
 <script src="/field-assets/bootstrap.bundle.min.js"></script>

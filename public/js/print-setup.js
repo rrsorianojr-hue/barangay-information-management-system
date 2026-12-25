@@ -2,7 +2,7 @@
 // document's settings globally: cards and aligned forms have fixed geometry.
 (function () {
   const mode = document.currentScript.dataset.mode;
-  if (mode === 'id') return; // The server renders the settings step before issuing an ID.
+  if (mode === 'id' || mode === 'label') return; // Fixed media use their own exact @page rule.
   const root = document.documentElement;
   const sheet = document.querySelector('body > :is(.sheet,.report,.paper,.report-paper)');
   if (!sheet || window.self !== window.top) return;
@@ -28,14 +28,19 @@
   if (options) {
     const mark = () => { changed = true; state(true); };
     options.addEventListener('input',mark);
-    options.addEventListener('change',mark);
+    options.addEventListener('change',()=>{
+      mark();
+      if(options.id==='stickerForm') ui.requestSubmit();
+    });
     options.addEventListener('submit',event=>{
       if (event.submitter?.getAttribute('formmethod') === 'post') return;
       event.preventDefault();
       ui.requestSubmit();
     });
   }
-  const sizes = {letter:[8.5,11],a4:[210/25.4,297/25.4],long:[8.5,13],legal:[8.5,14]};
+  const metric = {a3:[297,420],a4:[210,297],a5:[148,210]};
+  const sizes = {letter:[8.5,11],long:[8.5,13],legal:[8.5,14]};
+  for(const [key,mm] of Object.entries(metric)) sizes[key]=mm.map(n=>n/25.4);
   let paper = 'letter', margin = '.4in';
   for (const style of document.querySelectorAll('style')) {
     for (const match of style.textContent.matchAll(/@page\s*\{([^}]*)\}/gi)) {
@@ -62,6 +67,7 @@
   ui.className='no-print';
   ui.innerHTML = `<span class="format-summary">Print setup</span>
     <label>Paper size<select name="paper"><option value="letter">Letter (8.5 × 11 in)</option>
+    <option value="a3">A3 (297 × 420 mm)</option><option value="a5">A5 (148 × 210 mm)</option>
     <option value="a4">A4 (210 × 297 mm)</option><option value="long">Long (8.5 × 13 in)</option>
     <option value="legal">Legal (8.5 × 14 in)</option></select></label>
     <label>Orientation<select name="orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
@@ -105,7 +111,7 @@
     const m=spacing==='original'?initial:spacing==='custom'?inputs.map(i=>i.valueAsNumber):Array(4).fill(Number(spacing));
     if (!m.every(Number.isFinite) || m[0]+m[2]>=height || m[1]+m[3]>=width) return;
     const css=m.map(v=>v+'in').join(' ');
-    const geometry=size==='a4'?(wide?'297mm 210mm':'210mm 297mm'):width+'in '+height+'in';
+    const geometry=metric[size] ? (wide?[...metric[size]].reverse():metric[size]).join('mm ')+'mm' : width+'in '+height+'in';
     window.bimsPageSize=geometry; window.bimsPageMargin=css;
     const stickerGrid = document.querySelector('.sticker-grid');
     if (stickerGrid) {
@@ -165,5 +171,5 @@
   }
   margins();
   const label=apply();
-  state(!restored || !label,label);
+  state((!restored && options?.id!=='stickerForm') || !label,label);
 })();

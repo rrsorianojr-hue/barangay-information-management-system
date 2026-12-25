@@ -35,3 +35,14 @@ test('custom page dimensions and landscape are preserved',()=>{
   assert.equal(run('@page {size: 10in 7in;}').window.bimsPageSize,'10in 7in');
   assert.equal(run('@page {size: legal landscape;}').window.bimsPageSize,'14in 8.5in');
 });
+
+test('A3 and A5 retain metric media without Letter fallback',()=>{
+  for (const [key,size] of [['A3','297mm 420mm'],['A5 landscape','210mm 148mm']]){
+    const page=run('@page { size: '+key+'; margin: 0; }');
+    page.next();
+    assert.equal(page.window.bimsPageSize,size);
+  }
+});
+test('automatic fixed previews leave the card or label page rule alone',()=>{
+  for(const mode of ['id','label']) vm.runInNewContext(js,{document:{currentScript:{dataset:{mode}}}});
+});

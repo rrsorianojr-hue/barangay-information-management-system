@@ -941,83 +941,75 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   }
   const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
 
-  // Opening format settings must not assign dates or create an issuance record.
-  if (req.query.preview !== '1') {
-    const first = targetRows[0];
-    return res.render('residents/barangay-id-print', {
-      cards: [], isSingle, batchMode, residentOptions, printFilters,
-      title: isSingle ? 'Barangay ID — ' + u.fullName(first) : 'Barangay ID Cards (' + targetRows.length + ')',
-      selectedId: isSingle ? first.id : '', pageMode, sideMode, isReleased,
-      issuedDate: first?.id_issued_on || issuedDate, validUntil: first?.id_valid_until || validUntil,
-      hasRecords: targetRows.length > 0
-    });
-  }
-
-  // Each ID keeps its own issue / expiry dates (saved on the resident's record the first time, or when
-  // changed above), so verification shows the same dates as the printed card.
-  await ensureDocKind();
-  const savedValidDates = [];
-  
-  const cards = await Promise.all(targetRows.map(async (r) => {
-    if (rf.extraOf(r)._id_released) {
-      const existingIssued = r.id_issued_on || u.today();
-      const existingValid = r.id_valid_until || validity.addPeriod(existingIssued, idv.value, idv.unit);
-      savedValidDates.push(existingValid);
-      return buildBarangayIdCard(r,s,baseUrl,existingIssued,existingValid);
+  // Build a read-only preview. Only the explicit print/release action prepares ID records.
+  const plan = targetRows.map(r => {
+    const issued = (!isReleased && pickedIssued) || r.id_issued_on || issuedDate;
+    const valid = (!isReleased && pickedValid) || ((isReleased || !pickedIssued) && r.id_valid_until)
+      || validity.addPeriod(issued, idv.value, idv.unit);
+    return {id:r.id, code:r.barangay_id_no || `BRGY-ID-${String(r.id).padStart(6,'0')}`, issued, valid};
+  });
+  const invalid = plan.some(item=>item.valid < item.issued);
+  const previewKey = crypto.createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+  if (req.method === 'POST') {
+    if (invalid || isReleased || !plan.length || req.body?.previewKey !== previewKey) {
+      return res.status(409).json({error:'The ID selection or dates changed. Reload the preview.'});
     }
-    const issued = pickedIssued || r.id_issued_on || u.today();
-    const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
-    savedValidDates.push(valid);
-    if (issued !== r.id_issued_on || valid !== r.id_valid_until) {
-      await db.q('UPDATE residents SET id_issued_on=$1, id_valid_until=$2 WHERE id=$3', [issued, valid, r.id]);
-    }
-    const card = await buildBarangayIdCard(r, s, baseUrl, issued, valid);
-
-    // Log single-resident ID cards into Issued Documents -> IDs if not already recorded under this ID number
-    if (targetRows.length === 1) {
-      const existingDoc = await db.one(
-        "SELECT id FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND control_no=$2 AND status='valid' LIMIT 1",
-        [r.id, card.idCode]
-      );
-      if (!existingDoc) { const prevId=await db.one("SELECT control_no FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid' AND (valid_until IS NULL OR NULLIF(valid_until,'')::date>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[r.id]); const ex0=rf.extraOf(r); if(prevId && (!ex0._id_reissue_allowed || !ex0._id_affidavit_file_id)){ u.flash(req,"danger",`Barangay ID (${prevId.control_no}) is already issued for ${u.fullName(r)}. Re-issuing a new ID requires an Affidavit of Loss.`); return res.redirect("/residents/"+r.id); }
-        await db.ins('documents', {
-          resident_id: r.id,
-          template_id: null,
-          template_name: 'Official Barangay ID Card',
-          doc_kind: 'barangay_id',
-          control_no: card.idCode,
-          purpose: 'Barangay Identification Card',
-          amount: 0,
-          valid_until: valid,
-          body: `<p>Official Barangay ID Card (<b>${u.esc(card.idCode)}</b>) issued to <b>${u.esc(u.fullName(r))}</b>.</p>`,
-          issued_by: req.user.id,
-          stage: 'ready',
-          stage_at: new Date(),
-        });
-        const exR=rf.extraOf(r);if(exR._id_reissue_allowed){delete exR._id_reissue_allowed;await db.q("UPDATE residents SET extra=$1 WHERE id=$2",[JSON.stringify(exR),r.id]);}
-        await u.audit(req,"issued Barangay ID","resident",r.id,`${card.idCode}${exR._id_affidavit_note?" (Affidavit of Loss: "+exR._id_affidavit_note+(exR._id_affidavit_file_id?" [file #"+exR._id_affidavit_file_id+"]":"")+")":""}`);
-      } else if (pickedValid || pickedIssued) {
-        await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2', [valid, existingDoc.id]);
+    await ensureDocKind();
+    const error = await db.transaction(async()=>{
+      const locked = await db.q('SELECT id, extra, id_issued_on, id_valid_until, barangay_id_no FROM residents WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE',[plan.map(v=>v.id)]);
+      const rows = new Map(locked.map(r=>[r.id,r]));
+      for(const old of targetRows){
+        const row=rows.get(old.id);
+        if(!row || rf.extraOf(row)._id_released || row.barangay_id_no!==old.barangay_id_no ||
+           String(row.id_issued_on)!==String(old.id_issued_on) || String(row.id_valid_until)!==String(old.id_valid_until))
+          return 'A resident record changed. Refresh the preview before printing.';
       }
-    }
-    return card;
-  }));
-  const shownIssued = targetRows[0] ? (pickedIssued || targetRows[0].id_issued_on || issuedDate) : issuedDate;
-  const shownValid = savedValidDates[0] || validUntil;
-
-
-
-  await u.audit(
-    req,
-    'previewed',
-    'barangay id',
-    isSingle ? cards[0].id : null,
-    `Generated ${cards.length} Barangay ID card(s) [side=${sideMode}, page=${pageMode}]`
-  );
-
+      if(isSingle){
+        const r = {...targetRows[0],extra:locked[0].extra};
+        const {code:idCode,valid} = plan[0];
+        const card={idCode};
+        const existingDoc=await db.one("SELECT id FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND control_no=$2 AND status='valid' LIMIT 1",[r.id,idCode]);
+        if(!existingDoc){
+          const previous=await db.one("SELECT control_no FROM documents WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid' AND (valid_until IS NULL OR NULLIF(valid_until,'')::date>=CURRENT_DATE) ORDER BY id DESC LIMIT 1",[r.id]);
+          const extra=rf.extraOf(r);
+          if(previous && (!extra._id_reissue_allowed || !extra._id_affidavit_file_id))
+            return 'An ID is already issued. Reissuing requires an Affidavit of Loss.';
+          await db.ins('documents', {
+            resident_id: r.id,
+            template_id: null,
+            template_name: 'Official Barangay ID Card',
+            doc_kind: 'barangay_id',
+            control_no: card.idCode,
+            purpose: 'Barangay Identification Card',
+            amount: 0,
+            valid_until: valid,
+            body: `<p>Official Barangay ID Card (<b>${u.esc(card.idCode)}</b>) issued to <b>${u.esc(u.fullName(r))}</b>.</p>`,
+            issued_by: req.user.id,
+            stage: 'ready',
+            stage_at: new Date(),
+          });
+          const exR=rf.extraOf(r);if(exR._id_reissue_allowed){delete exR._id_reissue_allowed;await db.q("UPDATE residents SET extra=$1 WHERE id=$2",[JSON.stringify(exR),r.id]);}
+          await u.audit(req,"issued Barangay ID","resident",r.id,`${card.idCode}${exR._id_affidavit_note?" (Affidavit of Loss: "+exR._id_affidavit_note+(exR._id_affidavit_file_id?" [file #"+exR._id_affidavit_file_id+"]":"")+")":""}`);
+        } else if (pickedValid || pickedIssued) {
+          await db.q('UPDATE documents SET valid_until=$1 WHERE id=$2',[valid,existingDoc.id]);
+        }
+      }
+      for(const {id,issued,valid} of plan){
+        const row=rows.get(id);
+        if (issued!==row.id_issued_on || valid!==row.id_valid_until)
+          await db.q('UPDATE residents SET id_issued_on=$1, id_valid_until=$2 WHERE id=$3',[issued,valid,id]);
+      }
+      await u.audit(req,'prepared','barangay id',isSingle?plan[0].id:null,`Prepared ${plan.length} ID(s) [side=${sideMode}, page=${pageMode}]`);
+    });
+    if(error) return res.status(409).json({error});
+    return res.json({ok:true});
+  }
+  const cards = await Promise.all(targetRows.map((r,i)=>buildBarangayIdCard(r,s,baseUrl,plan[i].issued,plan[i].valid)));
+  const shownIssued=plan[0]?.issued || issuedDate;
+  const shownValid=plan[0]?.valid || validUntil;
   const captainSig = (await require('../lib/signatures').byName())[require('../lib/signatures').keyOf((res.locals.settings || {}).captain)] || null;
   res.render('residents/barangay-id-print', {
-    captainSig,
+    captainSig, previewKey, invalid,
     title: isSingle ? `Barangay ID — ${cards[0].fullName}` : `Barangay ID Cards (${cards.length})`,
     cards,
     isSingle,
@@ -1051,8 +1043,10 @@ router.post('/residents/:id/emergency-contact', express.json(), async (req, res)
 });
 
 router.get('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
+router.post('/residents/print/barangay-id', (req, res) => renderBarangayIdBatch(req, res, null));
 router.post('/residents/:id/mark-id-released', async (req, res, next) => { const id = u.toInt(req.params.id), r = await db.one('SELECT * FROM residents WHERE id=$1', [id]); if (!r) return next(); const ex = { ...rf.extraOf(r), _id_released: true, _id_released_at: u.today() }; await db.q('UPDATE residents SET extra=$1 WHERE id=$2', [JSON.stringify(ex), id]); await db.q("UPDATE documents SET stage='released', stage_at=now() WHERE resident_id=$1 AND doc_kind='barangay_id' AND status='valid'", [id]); await u.audit(req, 'marked Barangay ID as released', 'resident', id, u.fullName(r)); u.flash(req, 'success', 'Barangay ID marked as released (now view-only).'); res.redirect('/residents/' + id + '/barangay-id?side=' + (req.body.side || 'front') + '&page_mode=' + (req.body.page_mode || 'id')); });
 router.get('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
+router.post('/residents/:id/barangay-id', (req, res) => renderBarangayIdBatch(req, res, u.toInt(req.params.id)));
 
 /* ---------- Household Door / Wall Stickers Generator (Offline QR Code) ---------- */
 
@@ -1106,13 +1100,14 @@ router.get('/residents/print/household-stickers', async (req, res) => {
     })
   );
 
-  await u.audit(req, 'printed', 'household stickers', null, `Generated ${stickers.length} Household Sticker(s)`);
+  await u.audit(req, 'previewed', 'household stickers', null, `Generated ${stickers.length} Household Sticker(s)`);
   res.render('residents/household-stickers-print', {
     title: `Household Stickers (${stickers.length})`,
     stickers,
     stickerFilters: Object.entries(req.query)
       .filter(([name, value]) => ['sitio', 'household'].includes(name) && typeof value === 'string'),
-    perPage: ['4', '6', '8'].includes(String(req.query.per_page)) ? String(req.query.per_page) : '6',
+    perPage: ['4', '6', '8'].includes(String(req.query.per_page)) ? String(req.query.per_page) : '1',
+    labelSize: String(req.query.label_size || '4x2'),
     year: req.query.year || u.today().slice(0, 4),
   });
 });
