@@ -34,4 +34,10 @@
      <% if (!rows.length) { %><tr><td colspan="7" class="text-center">No names to list.</td></tr><% } %>
   </tbody>
 </table>
+<div hidden id="household-signers">
+<%- include('../partials/unified-print-signatories', {signatories:[
+  {label:'Prepared by',name:settings.secretary,title:'Barangay Secretary'},
+  {label:'Noted by',name:settings.captain,title:'Punong Barangay'}
+],disclosure:''}) %>
+</div>
 <%- include('../partials/print-foot') %>

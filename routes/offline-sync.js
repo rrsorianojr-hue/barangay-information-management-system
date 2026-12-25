@@ -208,10 +208,10 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
       }
 
       const start = results.length;
-      const residentWrite = ['resident_create', 'resident_update'].includes(type);
+      const transactionalWrite = ['resident_create', 'resident_update', 'evacuation_checkin'].includes(type);
       try {
         const apply = async () => {
-        const claim = residentWrite && await db.one(`INSERT INTO offline_sync_receipts (client_uuid,entity_type,username)
+        const claim = transactionalWrite && await db.one(`INSERT INTO offline_sync_receipts (client_uuid,entity_type,username)
           VALUES ($1,$2,$3) ON CONFLICT (client_uuid) DO NOTHING RETURNING client_uuid`, [uuid, type, req.user.username]);
         if (!claim) {
           const existingReceipt = await db.one('SELECT * FROM offline_sync_receipts WHERE client_uuid=$1', [uuid]);
@@ -479,24 +479,23 @@ router.post('/api/offline/sync', express.json({ limit: '5mb' }), async (req, res
           results.push({ client_uuid: uuid, ok: true, server_id: row.id });
 
         } else if (type === "evacuation_checkin") {
-          let active = await db.one("SELECT * FROM disaster_events WHERE status='active' ORDER BY id DESC LIMIT 1");
-          if (!active) active = await db.ins("disaster_events", { title: "BDRRMC Evacuation Operations", alert_level: "Active Monitoring", evacuation_center: u.clean(payload.evacuation_center, 140) || "Mandaug Elementary School", status: "active", created_by: req.user.id });
-          await db.execScript("ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS household_id INT; ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS family_hh_no TEXT; ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false");
+          const active = await db.one("SELECT * FROM disaster_events WHERE id=$1 AND status='active' FOR UPDATE",[u.toInt(payload.disaster_id)||0]);
+          if (!active) throw new Error("Operation missing or closed. Review this check-in manually.");
           const items = Array.isArray(payload.members) && payload.members.length ? payload.members : [payload];
           let lastId = null;
           for (const m of items) {
             const resId = u.toInt(m.resident_id) || null;
             const dup = resId ? await db.one("SELECT id FROM disaster_evacuations WHERE disaster_id=$1 AND resident_id=$2 AND checked_out_at IS NULL", [active.id, resId]) : null;
-            const row = dup || await db.ins("disaster_evacuations", { disaster_id: active.id, resident_id: resId, household_id: u.toInt(m.household_id) || null, full_name: u.clean(m.full_name, 160) || "Evacuee", sitio_name: u.clean(m.sitio_name, 80) || "Unassigned", household_no: u.clean(m.household_no, 40) || null, family_hh_no: u.clean(m.family_hh_no, 40) || null, vulnerability_tags: u.clean(m.vulnerability_tags, 120) || null, headcount: Math.max(1, Math.min(30, u.toInt(m.headcount) || 1)), is_visitor: !resId, evacuation_center: u.clean(m.evacuation_center || payload.evacuation_center, 140) || active.evacuation_center || "Mandaug Elementary School", checked_in_by: req.user.id });
+            const row = dup || await db.ins("disaster_evacuations", { disaster_id: active.id, resident_id: resId, household_id: u.toInt(m.household_id) || null, full_name: u.clean(m.full_name, 160) || "Evacuee", sitio_name: u.clean(m.sitio_name, 80) || "Unassigned", household_no: u.clean(m.household_no, 40) || null, family_hh_no: u.clean(m.family_hh_no, 40) || null, vulnerability_tags: u.clean(m.vulnerability_tags, 120) || null, headcount: Math.max(1, Math.min(30, u.toInt(m.headcount) || 1)), is_visitor: !resId, evacuation_center: u.clean(m.evacuation_center || payload.evacuation_center, 140) || active.evacuation_center, checked_in_by: req.user.id });
             lastId = row.id;
           }
-          await db.ins("offline_sync_receipts", { client_uuid: uuid, entity_type: type, server_id: lastId, username: req.user.username });
+          await db.q('UPDATE offline_sync_receipts SET server_id=$2 WHERE client_uuid=$1', [uuid, lastId]);
           results.push({ client_uuid: uuid, ok: true, server_id: lastId });
         } else {
           results.push({ client_uuid: uuid, ok: false, error: `Unknown sync type: ${type}` });
         }
         };
-        if (residentWrite) await db.transaction(apply);
+        if (transactionalWrite) await db.transaction(apply);
         else await apply();
       } catch (itemErr) {
         results.length = start;

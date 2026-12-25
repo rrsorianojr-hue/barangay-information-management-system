@@ -34,3 +34,10 @@
   body > .report table { max-width:100% }
   thead { display:table-header-group }
 }
+
+.bims-signers {max-width:1050px;margin:12px auto;padding:12px 16px;background:#fff;color:#153054;border:1px solid #ced9e6;border-radius:9px;font:14px/1.5 system-ui}
+.bims-signers summary {cursor:pointer;font-weight:600}
+.bims-signers > div {display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+.bims-signers label {display:grid;flex:1 1 210px}
+.bims-signers input {min-width:0;border:1px solid #aab8cc;border-radius:5px;padding:6px}
+@media print {.bims-signers {display:none!important}}

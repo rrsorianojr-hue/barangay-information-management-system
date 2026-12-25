@@ -329,7 +329,8 @@
     </label>
     <% } %>
     <% if (locals.hasRecords || cards.length) { %>
-      <button type="submit" class="btn btn-sm btn-primary" name="preview" value="1">Preview ID</button>
+      <button type="submit" class="btn btn-sm btn-primary" name="preview" value="1"><%= locals.isReleased ? 'View ID' : 'Save dates & preview ID' %></button>
+      <% if (!locals.isReleased && isSingle) { %><small>Creates a ready ID record. Mark it released after handover.</small><% } %>
     <% } %>
   </form>
 </header>

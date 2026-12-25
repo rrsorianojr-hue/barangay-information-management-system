@@ -926,6 +926,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     targetRows = batchMode ? matching.slice(0, 200) : matching.slice(0, 1);
   }
 
+  if (batchMode) targetRows = targetRows.filter(r=>!rf.extraOf(r)._id_released);
   const isSingle = targetRows.length === 1;
   const defaultSide = isSingle ? 'front' : 'both';
   const sideMode = ['front', 'back', 'both'].includes(req.query.side) ? req.query.side : defaultSide;
@@ -935,6 +936,9 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
       'occupation_q','q','age_unit','age_min','age_max','sectors','org','org_role','role'].includes(key) ||
       /^x(f|min|max)\d+$/.test(key))
     .flatMap(([key, values]) => [].concat(values).filter(v => typeof v === 'string').map(v => [key, v]));
+  if (pickedIssued && pickedValid && pickedValid < pickedIssued) {
+    return res.status(400).render('error',{title:'Invalid ID dates',message:'The expiry date must be on or after the issue date.'});
+  }
   const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
 
   // Opening format settings must not assign dates or create an issuance record.
@@ -955,6 +959,12 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   const savedValidDates = [];
   
   const cards = await Promise.all(targetRows.map(async (r) => {
+    if (rf.extraOf(r)._id_released) {
+      const existingIssued = r.id_issued_on || u.today();
+      const existingValid = r.id_valid_until || validity.addPeriod(existingIssued, idv.value, idv.unit);
+      savedValidDates.push(existingValid);
+      return buildBarangayIdCard(r,s,baseUrl,existingIssued,existingValid);
+    }
     const issued = pickedIssued || r.id_issued_on || u.today();
     const valid = pickedValid || (pickedIssued ? null : r.id_valid_until) || validity.addPeriod(issued, idv.value, idv.unit);
     savedValidDates.push(valid);
@@ -981,7 +991,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
           valid_until: valid,
           body: `<p>Official Barangay ID Card (<b>${u.esc(card.idCode)}</b>) issued to <b>${u.esc(u.fullName(r))}</b>.</p>`,
           issued_by: req.user.id,
-          stage: 'released',
+          stage: 'ready',
           stage_at: new Date(),
         });
         const exR=rf.extraOf(r);if(exR._id_reissue_allowed){delete exR._id_reissue_allowed;await db.q("UPDATE residents SET extra=$1 WHERE id=$2",[JSON.stringify(exR),r.id]);}
@@ -999,7 +1009,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
 
   await u.audit(
     req,
-    'printed',
+    'previewed',
     'barangay id',
     isSingle ? cards[0].id : null,
     `Generated ${cards.length} Barangay ID card(s) [side=${sideMode}, page=${pageMode}]`

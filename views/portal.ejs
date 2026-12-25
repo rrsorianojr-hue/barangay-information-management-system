@@ -1,4 +1,5 @@
 <%- include('partials/head') %>
+<script defer src="/js/page-print.js"></script>
 <%
   const cfg = Object.assign({
     layout: 'cards',
@@ -402,7 +403,7 @@
         </div>
         <% if (verified && locals.eidCard) { %>
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
+            <button type="button" class="btn btn-primary btn-sm" data-page-print>
               <i class="fa-solid fa-print me-1"></i>Print / Save e-ID (PDF)
             </button>
             <form method="post" action="/portal/request-eid">

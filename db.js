@@ -333,6 +333,13 @@ async function ensureMigrations() {
     )`,
     'CREATE INDEX IF NOT EXISTS idx_health_cases_status ON health_cases(status)',
     // Added after their tables exist: Gmail account per waiting-list item, filters of scheduled messages.
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS event_date TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS description TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS venue TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS start_time TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS end_time TEXT',
+    'ALTER TABLE events ADD COLUMN IF NOT EXISTS created_by INT',
     'ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN DEFAULT false',
     // A photo the resident uploaded in the portal, waiting for staff to approve it for the ID.
     'ALTER TABLE residents ADD COLUMN IF NOT EXISTS photo_pending_id INT',

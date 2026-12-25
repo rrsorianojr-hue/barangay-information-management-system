@@ -1,4 +1,5 @@
 <%- include('../partials/head') %>
+<a class="btn btn-outline-primary mb-2" href="/bdrrmc/disasters">Disaster types &amp; history</a>
 <div class="page-head">
   <div>
     <h1><i class="fa-solid fa-kit-medical text-danger me-2"></i>BDRRMC Vulnerability &amp; Evacuation Roster</h1>
@@ -26,7 +27,7 @@
   </div></div>
   <div class="col-lg-7"><div class="card p-3 h-100 border-warning"><h2 class="h6 fw-semibold mb-2">Send Typhoon / Storm Surge SMS Advisory</h2>
     <form method="post" action="/bdrrmc/sms-alert"><input type="hidden" name="sitio_id" value="<%= sitioId %>">
-      <textarea name="message" rows="2" class="form-control mb-2" required>BDRRMC ADVISORY (<%= settings.barangay_name || 'Barangay Mandaug' %>): Palihug pangandam sa posibleng pagbakwit padulong sa <%= (activeDisaster && activeDisaster.evacuation_center) || 'Mandaug Elementary School' %>.</textarea>
+      <textarea name="message" rows="2" class="form-control mb-2" required>BDRRMC ADVISORY (<%= settings.barangay_name || 'Barangay' %>): Palihug pangandam sa posibleng pagbakwit padulong sa <%= (activeDisaster && activeDisaster.evacuation_center) || 'inyong gitakdang evacuation center' %>.</textarea>
       <button type="submit" class="btn btn-warning btn-sm fw-semibold">Queue Emergency SMS</button>
     </form>
   </div></div>

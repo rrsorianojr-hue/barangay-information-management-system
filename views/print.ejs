@@ -135,7 +135,7 @@
     </div>
     <div class="signatories">
       <% signatories.forEach(s => { %>
-        <div class="line signer"><% if (s.sig) { %><img class="esig" data-esig="official" src="<%= s.sig %>" alt=""><% } %><div class="sig-name"><%= s.name.toUpperCase() %></div><% if (s.position) { %><div class="sig-pos"><%= s.position %></div><% } %></div>
+        <div class="line signer"><% if (s.sig) { %><img class="esig" data-esig="official" src="<%= s.sig %>" alt=""><% } %><div class="sig-name"><%= (s.name || '').toUpperCase() %></div><div class="sig-pos"><%= s.position || '' %></div></div>
       <% }) %>
     </div>
   </div>

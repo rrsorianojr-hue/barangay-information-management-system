@@ -6,11 +6,9 @@ const db = require('../db');
 let eventScanColsReady = false;
 async function ensureEventScanColumns() {
   if (eventScanColsReady) return;
-  try {
-    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false");
-    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT");
-    await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT");
-  } catch (e) {}
+  await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms BOOLEAN NOT NULL DEFAULT false");
+  await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_lang TEXT");
+  await db.q("ALTER TABLE events ADD COLUMN IF NOT EXISTS scan_sms_text TEXT");
   eventScanColsReady = true;
 }
 
@@ -24,7 +22,7 @@ const eventFromBody = (b) => ({
   start_time: u.clean(b.start_time),
   end_time: u.clean(b.end_time),
   venue: u.clean(b.venue),
-  active: b.active === undefined ? true : !!b.active,
+  active: !!b.active,
   // Text each attendee when their ID is scanned (or they are added by name).
   scan_sms: !!b.scan_sms,
   scan_sms_lang: ['en', 'fil', 'ceb'].includes(b.scan_sms_lang) ? b.scan_sms_lang : null,
@@ -47,9 +45,13 @@ router.post('/events', async (req, res) => {
     u.flash(req, 'danger', 'Please enter the event title.');
     return res.redirect('/events/new');
   }
-  const ev = await ensureEventScanColumns(); await db.ins('events', { ...data, created_by: req.user.id });
-  await u.audit(req, 'added', 'event', ev.id, ev.title);
-  u.flash(req, 'success', 'Event created. You can now scan attendance.');
+  await ensureEventScanColumns();
+  const ev = await db.transaction(async () => {
+    const saved = await db.ins('events', { ...data, created_by: req.user.id });
+    await u.audit(req, 'added', 'event', saved.id, saved.title);
+    return saved;
+  });
+  u.flash(req, 'success', ev.active ? 'Event created. You can now scan attendance.' : 'Inactive event saved.');
   res.redirect('/events/' + ev.id);
 });
 

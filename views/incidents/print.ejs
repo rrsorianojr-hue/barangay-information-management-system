@@ -26,8 +26,8 @@
   signatories: [
     { label: 'Complainant', name: inc.complainant, title: '' },
     { label: 'Respondent', name: inc.respondent || '', title: '' },
-    { label: 'Recorded by (Barangay Secretary)', name: settings.secretary ? settings.secretary.toUpperCase() : '', title: '' },
-    { label: 'Punong Barangay', name: (settings.captain || '').toUpperCase(), title: '' }
+    { label: 'Recorded by', name: settings.secretary ? settings.secretary.toUpperCase() : '', title: 'Barangay Secretary' },
+    { label: 'Noted by', name: (settings.captain || '').toUpperCase(), title: 'Punong Barangay' }
   ]
 }) %>
 <%- include('../partials/print-foot') %>

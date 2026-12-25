@@ -17,7 +17,7 @@
             <% if (s.label) { %><div class="unified-sig-label" style="font-size: 0.85em; color: #555; margin-bottom: 4px;"><%= s.label %></div><% } %>
             <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display: block; max-height: 46px; max-width: 180px; margin: 0 auto -18px; position: relative;"><% } %>
             <div class="unified-sig-line" style="border-top: 1px solid #000; margin-top: 32px; padding-top: 4px; font-weight: 700; text-transform: uppercase; font-size: 0.9em;"><%= s.name || '\u00A0' %></div>
-            <% if (s.title) { %><div class="unified-sig-title" style="font-size: 0.75em; color: #666; margin-top: 2px;"><%= s.title %></div><% } %>
+            <div class="unified-sig-title" style="font-size: 0.75em; color: #666; margin-top: 2px;"><%= s.title || '' %></div>
           </div>
         <% }) %>
       </div>

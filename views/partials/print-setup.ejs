@@ -1,3 +1,5 @@
 <% /* Keep page settings out of the document and out of Excel and Word exports. */ %>
 <link rel="stylesheet" href="/css/print-setup.css">
 <script src="/js/print-setup.js" defer data-mode="<%= locals.setupMode || 'paper' %>"></script>
+
+<% if (!locals.isReleased) { %><script defer src="/js/print-signers.js"></script><% } %>
