@@ -7,12 +7,12 @@
   const flexDir = sigLayout === 'row' ? 'row' : 'row';
 %>
 
-<% if (disclosure || (signatories && signatories.length)) { %>
+<% if (locals.disclosure || (locals.signatories && locals.signatories.length)) { %>
   <div class="unified-signatories-section" style="margin-top: 28px; break-inside: avoid;">
-    <% if (disclosure) { %><p class="fst-italic mb-3" style="text-indent: 24px; font-size: 0.9em;"><%= disclosure %></p><% } %>
-    <% if (signatories && signatories.length) { %>
+    <% if (locals.disclosure) { %><p class="fst-italic mb-3" style="text-indent: 24px; font-size: 0.9em;"><%= locals.disclosure %></p><% } %>
+    <% if (locals.signatories && locals.signatories.length) { %>
       <div class="unified-sig-grid" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: <%= gridGap %>;">
-        <% signatories.forEach(s => { %>
+        <% locals.signatories.forEach(s => { %>
           <div class="unified-sig-box" style="flex: 1 1 <%= gridMinWidth %>; max-width: <%= gridMaxWidth %>; text-align: center;">
             <% if (s.label) { %><div class="unified-sig-label" style="font-size: 0.85em; color: #555; margin-bottom: 4px;"><%= s.label %></div><% } %>
             <% if (s.sig) { %><img data-esig="official" src="<%= s.sig %>" alt="" style="display: block; max-height: 46px; max-width: 180px; margin: 0 auto -18px; position: relative;"><% } %>

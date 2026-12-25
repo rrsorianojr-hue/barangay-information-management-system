@@ -4,7 +4,7 @@
   const subtitleSafe = typeof subtitle !== 'undefined' ? subtitle : '';
   const s = settings || {};
   const fallbackLh = {
-    mode: 'auto', logo_layout: 'sides', align: headerAlign || 'center', border: headerBorder || 'thick', margin_bottom: headerMarginBottom || '14',
+    mode: 'auto', logo_layout: 'sides', align: locals.headerAlign || 'center', border: locals.headerBorder || 'thick', margin_bottom: locals.headerMarginBottom || '14',
     leftLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '64' }] : [],
     rightLogos: [],
     centerLogos: s.logo_barangay ? [{ src: s.logo_barangay, size: '76' }] : [],
@@ -14,7 +14,7 @@
       { text: s.barangay ? 'BARANGAY ' + String(s.barangay).toUpperCase() : '', font: 'serif', size: '13', bold: true, italic: false, upper: true },
     ],
   };
-  const lhConfig = lh || fallbackLh;
+  const lhConfig = locals.lh || fallbackLh;
   const lhFonts = { serif: '"Times New Roman", Times, Georgia, serif', sans: 'Arial, Helvetica, sans-serif', calibri: 'Calibri, "Segoe UI", Tahoma, sans-serif', mono: '"Courier New", Courier, monospace' };
   const lhBorders = { thick: '3px solid #000', thin: '1px solid #000', double: '3px double #000', none: 'none' };
   const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
@@ -23,7 +23,7 @@
   const align = lhConfig.align || 'center';
 %>
 
-<% if (showOfficialHeader !== false && lhConfig.mode !== 'delete' && lhConfig.mode !== 'hide') { %>
+<% if (locals.showOfficialHeader !== false && lhConfig.mode !== 'delete' && lhConfig.mode !== 'hide') { %>
   <% if (lhConfig.logo_layout === 'center') { %>
     <div class="report-head unified-report-head-center" style="border-bottom: <%= borderCss %>; margin-bottom: <%= mbCss %>; text-align: <%= align %>;">
       <% if (lhConfig.centerLogos && lhConfig.centerLogos.length) { %><div class="unified-report-head-logos" style="justify-content: center; margin-bottom: 6px;"><% lhConfig.centerLogos.forEach(img => { %><img src="<%= img.src %>" alt="" style="width: <%= img.size || '76' %>px; height: <%= img.size || '76' %>px; object-fit: contain;"><% }) %></div><% } %>
@@ -42,7 +42,7 @@
 <div class="unified-doc-header-block" style="text-align: <%= align %>; margin-bottom: 16px;">
   <div class="unified-print-title" style="font-size: 1.35em; font-weight: 700; margin: 4px 0; text-transform: uppercase;"><%= title %></div>
   <% if (subtitleSafe) { %><div class="unified-print-subtitle" style="font-size: 1.05em; margin: 2px 0; color: #333;"><%= subtitleSafe %></div><% } %>
-  <div class="unified-print-date" style="margin: 2px 0; font-size: 0.9em; color: #555;"><%= printDate || (new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) %></div>
+  <div class="unified-print-date" style="margin: 2px 0; font-size: 0.9em; color: #555;"><%= locals.printDate || (new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) %></div>
   <% if (extraMetaItems && extraMetaItems.length > 0) { %>
     <div class="unified-print-meta" style="display: flex; flex-wrap: wrap; justify-content: <%= align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start') %>; gap: 4px 16px; margin-top: 8px; font-size: 0.85em; color: #444;">
       <% extraMetaItems.forEach(m => { %><div><strong><%= m.label %>:</strong> <%= m.value %></div><% }) %>

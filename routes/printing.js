@@ -926,6 +926,29 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     targetRows = batchMode ? matching.slice(0, 200) : matching.slice(0, 1);
   }
 
+  const isSingle = targetRows.length === 1;
+  const defaultSide = isSingle ? 'front' : 'both';
+  const sideMode = ['front', 'back', 'both'].includes(req.query.side) ? req.query.side : defaultSide;
+  const pageMode = req.query.page_mode === 'letter' ? 'letter' : 'id';
+  const printFilters = Object.entries(req.query)
+    .filter(([key]) => ['scope','sitios','household','family','status','sexes','civil_statuses','occupations',
+      'occupation_q','q','age_unit','age_min','age_max','sectors','org','org_role','role'].includes(key) ||
+      /^x(f|min|max)\d+$/.test(key))
+    .flatMap(([key, values]) => [].concat(values).filter(v => typeof v === 'string').map(v => [key, v]));
+  const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
+
+  // Opening format settings must not assign dates or create an issuance record.
+  if (req.query.preview !== '1') {
+    const first = targetRows[0];
+    return res.render('residents/barangay-id-print', {
+      cards: [], isSingle, batchMode, residentOptions, printFilters,
+      title: isSingle ? 'Barangay ID — ' + u.fullName(first) : 'Barangay ID Cards (' + targetRows.length + ')',
+      selectedId: isSingle ? first.id : '', pageMode, sideMode, isReleased,
+      issuedDate: first?.id_issued_on || issuedDate, validUntil: first?.id_valid_until || validUntil,
+      hasRecords: targetRows.length > 0
+    });
+  }
+
   // Each ID keeps its own issue / expiry dates (saved on the resident's record the first time, or when
   // changed above), so verification shows the same dates as the printed card.
   await ensureDocKind();
@@ -972,12 +995,7 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
   const shownIssued = targetRows[0] ? (pickedIssued || targetRows[0].id_issued_on || issuedDate) : issuedDate;
   const shownValid = savedValidDates[0] || validUntil;
 
-  const isSingle = cards.length === 1;
-  const defaultSide = isSingle ? 'front' : 'both';
-  const sideMode = ['front', 'back', 'both'].includes(req.query.side) ? req.query.side : defaultSide;
-  const pageMode = ['id', 'letter'].includes(req.query.page_mode) ? req.query.page_mode : (isSingle ? 'id' : 'letter');
-  const isReleased = isSingle && !!(rf.extraOf(targetRows[0])._id_released);
-  const autoPrint = !isReleased && req.query.autoprint === '1';
+
 
   await u.audit(
     req,
@@ -994,13 +1012,13 @@ async function renderBarangayIdBatch(req, res, explicitResidentId = null) {
     cards,
     isSingle,
     batchMode,
+    printFilters,
     residentOptions,
     selectedId: isSingle ? cards[0].id : (requestedId || ''),
     pageMode,
     issuedDate: shownIssued,
     validUntil: shownValid,
     sideMode,
-    autoPrint,
     isReleased,
     relationships: require('../lib/emergency').RELATIONSHIPS,
   });
@@ -1082,6 +1100,8 @@ router.get('/residents/print/household-stickers', async (req, res) => {
   res.render('residents/household-stickers-print', {
     title: `Household Stickers (${stickers.length})`,
     stickers,
+    stickerFilters: Object.entries(req.query)
+      .filter(([name, value]) => ['sitio', 'household'].includes(name) && typeof value === 'string'),
     perPage: ['4', '6', '8'].includes(String(req.query.per_page)) ? String(req.query.per_page) : '6',
     year: req.query.year || u.today().slice(0, 4),
   });

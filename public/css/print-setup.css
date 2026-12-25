@@ -1,0 +1,36 @@
+@media screen {
+  html.bims-setup body > :is(.report,.paper,.sheet,.report-paper,.kp-hint),
+  html.bims-setup button[onclick*="window.print"], html.bims-setup .pt-word,
+  html.bims-setup #report-actions .btn-success, html.bims-setup form[action$="/mark-id-released"] {
+    display:none !important;
+  }
+  #bims-format {
+    display:flex; flex-wrap:wrap; align-items:end; gap:12px; max-width:1050px;
+    margin:16px auto; padding:16px; font:14px/1.4 system-ui,sans-serif;
+    background:white; border:1px solid #d6dee8; border-radius:10px; color:#19364d;
+  }
+  #bims-format label { display:grid; gap:4px; font-weight:600; }
+  #bims-format :is(select,input,button), .bims-preview {
+    border-radius:6px; border:1px solid #bdc9d6; padding:8px; font:14px/1.4 system-ui,sans-serif;
+    color:#183553; background:white;
+  }
+  #bims-format input { width:76px }
+  #bims-format button[type=submit], button.bims-preview {
+    background:#113e68; color:white; border-color:#113e68; font-weight:600; padding:8px 18px;
+  }
+  #bims-format [hidden], html:not(.bims-setup) #bims-format > :not(.format-summary,button[type=submit]) { display:none !important }
+  #bims-format .format-summary { align-self:center; margin-right:auto; font-weight:600 }
+  html:not(.bims-setup) #bims-format { padding:8px 12px; margin:8px auto; align-items:center }
+  #report-actions { display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; font-family:system-ui,sans-serif }
+  body > .report:has(.custom-print-body) .custom-print-body { width:auto; padding:0; min-height:0; box-shadow:none }
+}
+@media print {
+  body #bims-format, body .no-print, body .bims-preview, body .modal-backdrop { display:none !important }
+  body > :is(.report,.report-paper,.paper) {
+    margin:0 !important; padding:0 !important; width:auto !important; min-height:0 !important;
+    max-width:none !important; box-shadow:none !important;
+  }
+  body > .sheet:has(.qcard) { width:auto !important; padding:0 !important; margin:0 !important; }
+  body > .report table { max-width:100% }
+  thead { display:table-header-group }
+}

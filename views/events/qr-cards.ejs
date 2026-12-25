@@ -18,6 +18,7 @@
     .opts { max-width: 8.5in; margin: 16px auto 0; }
     @media print { body { background: #fff; } .no-print { display: none !important; } .sheet { box-shadow: none; margin: 0; padding: 0; width: auto; } }
   </style>
+<%- include('../partials/print-setup', { setupMode: 'paper' }) %>
 </head>
 <body>
 <div class="opts no-print card p-3">

@@ -27,6 +27,8 @@
     .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; position: sticky; top: 0; z-index: 50; font-size: 13px; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { background: #e2e8f0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; }
+    .sticker-grid + .sticker-grid { break-before: page; }
+    @media screen { .sticker-grid + .sticker-grid { margin-top: 32px; } }
     .sticker-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -43,9 +45,9 @@
       page-break-inside: avoid;
       break-inside: avoid;
     }
-    .grid-4 .sticker { min-height: 4.6in; }
-    .grid-6 .sticker { min-height: 3.05in; }
-    .grid-8 .sticker { min-height: 2.25in; padding: 8px 10px; }
+    .grid-4 .sticker { min-height: var(--sticker-height, 4.6in); }
+    .grid-6 .sticker { min-height: var(--sticker-height, 3.05in); }
+    .grid-8 .sticker { min-height: var(--sticker-height, 2.25in); padding: 8px 10px; }
 
     .st-head {
       display: flex;
@@ -113,6 +115,7 @@
       .toolbar { display: none !important; }
     }
   </style>
+<%- include('../partials/print-setup', { setupMode: 'paper' }) %>
 </head>
 <body>
 
@@ -121,39 +124,35 @@
     <a href="/residents/print" class="btn btn-sm btn-outline-light"><i class="fa-solid fa-arrow-left me-1"></i>Print Builder</a>
     <span class="fw-semibold"><%= title %></span>
   </div>
-  <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+  <form method="get" id="stickerForm">
+    <% (locals.stickerFilters || []).forEach(([name, value]) => { %>
+      <input type="hidden" name="<%= name %>" value="<%= value %>">
+    <% }) %>
+    <div class="d-flex flex-wrap align-items-center gap-2">
     <label class="small mb-0">Layout:</label>
-    <select name="per_page" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+    <select name="per_page" class="form-select form-select-sm" style="width:auto;">
       <option value="4" <%= perPage === '4' ? 'selected' : '' %>>4 Stickers / Page (Large)</option>
       <option value="6" <%= perPage === '6' ? 'selected' : '' %>>6 Stickers / Page (Medium)</option>
       <option value="8" <%= perPage === '8' ? 'selected' : '' %>>8 Stickers / Page (Compact)</option>
     </select>
     <label class="small mb-0">Census Year:</label>
     <input type="text" name="year" value="<%= year %>" class="form-control form-control-sm" style="width:75px;">
-    <button type="submit" class="btn btn-sm btn-secondary">Apply</button>
+    <noscript><button type="submit">Apply</button></noscript>
     <button type="button" class="btn btn-sm btn-primary" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print Stickers</button>
+    </div>
   </form>
 </div>
 
-<%- include('../partials/unified-print-header', {
-  title: customTitle,
-  subtitle: subtitle,
-  printDate: printDate,
-  lh: locals.lh,
-  settings: settings,
-  headerAlign: 'center',
-  headerBorder: 'thick',
-  headerMarginBottom: '14',
-  disclosure: '',
-  showSignatories: false
-}) %>
+
 
 <div class="report">
+
   <% if (!stickers.length) { %>
     <div class="alert alert-warning mb-0">No households found for sticker printing.</div>
   <% } else { %>
+    <% for (let start=0; start<stickers.length; start+=Number(perPage)) { %>
     <div class="sticker-grid grid-<%= perPage %>">
-      <% stickers.forEach((st) => { %>
+      <% stickers.slice(start,start+Number(perPage)).forEach((st) => { %>
         <div class="sticker">
           <div class="st-head">
             <div>
@@ -187,10 +186,11 @@
         </div>
       <% }) %>
     </div>
+    <% } %>
   <% } %>
 </div>
 
-<%- include('../partials/unified-print-signatories', { signatories: [], settings: settings }) %>
+
 
 </body>
 </html>

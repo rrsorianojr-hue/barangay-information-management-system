@@ -1,3 +1,4 @@
+<%- include('../partials/print-head') %>
 <style>
   @page {
     size: <%= pageWidth %> <%= pageHeight %>;
@@ -12,7 +13,7 @@
   .report { margin: 20px auto 32px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.16); }
   .report-table { table-layout: auto; width: 100%; }
   .report-table th, .report-table td { padding: 3px 5px; font-size: calc(<%= fontSize %>pt - 1pt) !important; word-break: break-word; }
-  .report-table th { white-space: nowrap; }
+  .report-table th { white-space: normal; overflow-wrap: anywhere; }
 </style>
 
 <%- include('../partials/unified-print-header', {

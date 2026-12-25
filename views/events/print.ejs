@@ -54,6 +54,7 @@
     }
   </style>
 <script src="/js/print-inline-edit.js"></script>
+<%- include('../partials/print-setup', { setupMode: 'paper' }) %>
 </head>
 <body data-report-mode="1" data-barangay="<%= settings.barangay || "" %>">
 <div class="opts no-print card p-3">
@@ -74,7 +75,7 @@
       <% [['time', 'Time in'], ['name', 'Name (A–Z)'], ['sitio', 'Sitio']].forEach(([v, l]) => { %><option value="<%= v %>" <%= opts.sort === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
     <div class="col-6 col-md-3"><label class="form-label mb-0">Blank rows for walk-ins</label><input type="number" name="blank" min="0" max="60" class="form-control form-control-sm" value="<%= opts.blank %>"></div>
     <div class="col-6 col-md-2"><label class="form-label mb-0">Paper</label><select name="paper" class="form-select form-select-sm">
-      <% [['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal / Long']].forEach(([v, l]) => { %><option value="<%= v %>" <%= opts.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
+      <% [['letter', 'Letter'], ['a4', 'A4'], ['legal', 'Legal (8.5 × 14 in)']].forEach(([v, l]) => { %><option value="<%= v %>" <%= opts.paper === v ? 'selected' : '' %>><%= l %></option><% }) %></select></div>
     <div class="col-6 col-md-2"><label class="form-label mb-0">Orientation</label><select name="orient" class="form-select form-select-sm">
       <option value="portrait" <%= opts.orient === 'portrait' ? 'selected' : '' %>>Portrait</option><option value="landscape" <%= opts.orient === 'landscape' ? 'selected' : '' %>>Landscape</option></select></div>
     <div class="col-6 col-md-2"><label class="form-label mb-0">Font size (pt)</label><input type="number" name="font" min="8" max="14" class="form-control form-control-sm" value="<%= opts.font %>"></div>
@@ -88,13 +89,16 @@
     <div class="col-6 col-md-3"><label class="form-label mb-0">Noted by</label><input name="noted_name" class="form-control form-control-sm" value="<%= opts.noted_name %>"></div>
     <div class="col-6 col-md-3"><label class="form-label mb-0">Position</label><input name="noted_pos" class="form-control form-control-sm" value="<%= opts.noted_pos %>"></div>
     <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
-      <button class="btn btn-sm btn-outline-primary">Update preview</button>
+      <noscript><button>Apply</button></noscript>
       <button class="btn btn-sm btn-outline-secondary" formmethod="post" formaction="/events/print-defaults" name="event_id" value="<%= ev.id %>">Save as default for all events</button>
       <span class="ms-auto"><%- include('../partials/print-tools', { sheet: '.report', defaults: [0.5, 0.5, 0.5, 0.5], docName: 'attendance-' + ev.id }) %></span>
     </div>
   </form>
 </div>
 
+
+
+<div class="report">
 <%- include('../partials/unified-print-header', {
   title: customTitle || ev.title,
   subtitle: subtitle,
@@ -107,9 +111,8 @@
   disclosure: opts.disclosure || '',
   showSignatories: false
 }) %>
-
-<div class="report">
-  <div class="ev"><b><%= ev.title %></b><% if (when) { %><br><%= when %><% } %><% if (opts.note) { %><br><i><%= opts.note %></i><% } %></div>
+  <% if (customTitle && customTitle !== ev.title) { %><div class="ev"><%= ev.title %></div><% } %>
+  <% if (when && opts.note) { %><div class="text-center"><i><%= opts.note %></i></div><% } %>
   <div class="small text-center">Total attendees: <b><%= rows.length %></b></div>
 
   <table class="report-table att">
@@ -146,11 +149,8 @@
   <% } %>
 </div>
 
-<%- include('../partials/unified-print-signatories', { signatories: [], settings: settings }) %>
 
-<script>
-  // Changing a choice refreshes the preview right away.
-  document.querySelectorAll('#optForm select, #optForm input[type=checkbox]').forEach((el) => el.addEventListener('change', () => document.getElementById('optForm').requestSubmit()));
-</script>
+
+
 </body>
 </html>
