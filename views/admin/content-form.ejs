@@ -4,6 +4,26 @@
 </div>
 <form class="card p-4" method="post" action="<%= item.id ? `/website/${type}/${item.id}` : `/website/${type}` %>" enctype="multipart/form-data" style="max-width:980px">
   <%- include('../partials/ai-assistant', { contextType: 'collection', itemType: type, itemLabel: d.singular }) %>
+  <% if (locals.officialChoices) { %>
+  <section class="border rounded p-3 mb-3 bg-light">
+    <label for="officialLink" class="form-label fw-bold">Resident and household</label>
+    <input type="search" class="form-control mb-2" aria-label="Filter residents" placeholder="Search name, ID or household number" oninput="const s=document.getElementById('officialLink');for(const opt of s.options)opt.hidden=!!opt.dataset.name &amp;&amp; !opt.text.toLowerCase().includes(this.value.trim().toLowerCase())">
+    <select id="officialLink" name="official_link" class="form-select">
+      <option value="auto">Automatically match a unique full name</option>
+      <option value="none" <%= selectedResident === 'none' ? 'selected':'' %>>No link</option>
+      <% officialChoices.forEach(person=>{ %>
+        <option data-name="<%= fullName(person) %>" value="<%= person.id %>" <%= Number(selectedResident)===person.id?'selected':'' %>><%= fullName(person) %> · <%= person.barangay_id_no || '#'+person.id %> · <%= person.sitio || '' %> · <%= person.household_no || 'No household yet' %></option>
+      <% }) %>
+    </select>
+    <small>Household details stay private. Choose a specific resident for duplicate names. The link follows future household changes.</small>
+    <script>
+      document.getElementById('officialLink').onchange = function(){
+        const name = this.selectedOptions[0].dataset.name;
+        if (name) this.form.elements.namedItem('name').value = name;
+      };
+    </script>
+  </section>
+  <% } %>
   <div class="row g-3">
     <% fields.forEach(f => { %><%- include('../partials/field', { f, value: item[f.key], bulkPhoto: type === 'photo' && !item.id }) %><% }) %>
   </div>

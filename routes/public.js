@@ -76,16 +76,10 @@ const safeNext = (v) => {
 
 // The Android app: download page (the app file is built in the cloud and placed in public/downloads).
 router.get('/download-app', async (req, res) => {
-  const fs = require('fs');
-  const path = require('path');
-  const dir = path.join(__dirname, '..', 'public', 'downloads');
-  let version = null;
-  try { version = JSON.parse(fs.readFileSync(path.join(dir, 'app-version.json'), 'utf8')); } catch (e) { version = null; }
-  let apk = null;
-  try { apk = (fs.statSync(path.join(dir, 'MandaugBIMS.apk')).size / 1048576).toFixed(1); } catch (e) { apk = null; }
+  const release = require('../lib/barangay-app').native(req);
   const pageUrl = `${req.protocol}://${req.get('host')}/download-app`;
   const qr = await u.qrDataUrl(pageUrl, { width: 400, margin: 1 }).catch(() => null);
-  res.render('site/download-app', { title: 'Mandaug BIMS app', version, apk, qr, pageUrl });
+  res.render('site/download-app', { title: 'B.I.M.S. app', release, qr, pageUrl });
 });
 
 router.get('/login', (req, res) => {

@@ -296,7 +296,10 @@ router.get('/website/:type', async (req, res, next) => {
   const d = def(req);
   if (!d) return next();
   const fields = await content.resolveFields(req.params.type);
-  res.render('admin/content-list', { title: d.label, type: req.params.type, d, fields, rows: await content.list(req.params.type, { all: true }) });
+  const officialLinks = req.params.type==='official' && req.user.role==='admin'
+    ? Object.fromEntries((await db.q("SELECT c.id,r.id AS rid,h.id AS hid,h.household_no FROM content c JOIN residents r ON r.id=c.official_resident_id LEFT JOIN households h ON h.id=r.household_id WHERE c.type='official'")).map(row=>[row.id,row]))
+    : null;
+  res.render('admin/content-list', { officialLinks, title: d.label, type: req.params.type, d, fields, rows: await content.list(req.params.type, { all: true }) });
 });
 
 // The News editor shows whether the Facebook Page is connected.
@@ -310,14 +313,14 @@ router.get('/website/:type/new', async (req, res, next) => {
   if (!d) return next();
   const item = {};
   for (const f of d.fields) if (f.default !== undefined) item[f.key] = typeof f.default === 'function' ? f.default() : f.default;
-  res.render('admin/content-form', { title: 'New ' + d.singular, type: req.params.type, d, fields: await content.resolveFields(req.params.type), item });
+  res.render('admin/content-form', { ...await require('../lib/official-links').form(req), title: 'New ' + d.singular, type: req.params.type, d, fields: await content.resolveFields(req.params.type), item });
 });
 
 router.get('/website/:type/:id/edit', async (req, res, next) => {
   const d = def(req);
   const item = d && await content.get(req.params.type, req.params.id);
   if (!item) return next();
-  res.render('admin/content-form', { title: 'Edit ' + d.singular, type: req.params.type, d, fields: await content.resolveFields(req.params.type), item });
+  res.render('admin/content-form', { ...await require('../lib/official-links').form(req,item.id), title: 'Edit ' + d.singular, type: req.params.type, d, fields: await content.resolveFields(req.params.type), item });
 });
 
 async function saveItem(req, res, id) {
@@ -343,15 +346,19 @@ async function saveItem(req, res, id) {
     u.flash(req, 'success', `${savedCount} photo(s) uploaded to the gallery.`);
     return res.redirect(req.body.after === 'new' ? `/website/${type}/new` : `/website/${type}`);
   }
-  const { item, errors } = await content.save(type, id, req.body, req.files);
+  const selection = req.user.role === 'admin' ? req.body.official_link : undefined;
+  const { item, errors } = await content.save(type, id, req.body, req.files, selection);
   if (errors.length) {
     return res.status(400).render('admin/content-form', {
+      ...await require('../lib/official-links').form(req,id),
       title: (id ? 'Edit ' : 'New ') + d.singular, type, d, fields: await content.resolveFields(type),
       item: { ...(id ? await content.get(type, id) : {}), ...req.body, id }, flash: { type: 'danger', message: errors.join(' ') },
     });
   }
   await u.audit(req, id ? 'updated' : 'added', 'website ' + d.singular, item.id, item.title || item.name || item.area || '');
-  u.flash(req, 'success', `${d.singular[0].toUpperCase() + d.singular.slice(1)} saved.`);
+  if (type === 'official' && selection === 'auto' && !(await db.one('SELECT official_resident_id FROM content WHERE id=$1',[item.id]))?.official_resident_id)
+    u.flash(req,'warning','Official saved without a link. Select the resident on Edit to resolve missing or duplicate names.');
+  else u.flash(req, 'success', `${d.singular[0].toUpperCase() + d.singular.slice(1)} saved.`);
   // News and announcements: also post to the barangay Facebook Page when ticked.
   if (type === 'post' && req.body.post_facebook) {
     const link = `${req.protocol}://${req.get('host')}/news/${item.id}`;

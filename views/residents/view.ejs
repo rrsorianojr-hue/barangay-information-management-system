@@ -1,6 +1,13 @@
 <%- include('../partials/head') %>
 <% const editable = canEdit(r.sitio_id) && canEditModule('residents');
    const gone = ['deceased', 'transferred', 'archived'].includes(r.status); %>
+<% if (locals.officialRoles?.length) { %>
+<section class="alert alert-primary d-flex flex-wrap gap-2 align-items-center">
+  <i class="fa-solid fa-landmark"></i><strong>Barangay official · <%= settings.barangay %></strong>
+  <span><%= officialRoles.map(o=>o.position).filter(Boolean).join(' · ') %></span>
+  <% if (r.household_id) { %><a class="ms-auto" href="/households/<%= r.household_id %>">View household</a><% } %>
+</section>
+<% } %>
 <% if (r.signature_pending_id && editable) { %>
   <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 no-print">
     <img src="/resident-signature/<%= r.id %>?pending=1" alt="Signature sent by the resident" style="max-height:56px;max-width:200px;background:#fff;border-radius:6px;padding:2px">

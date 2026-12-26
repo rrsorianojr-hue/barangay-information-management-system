@@ -2,42 +2,74 @@
 <%
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // **bold** and web links
-  const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(https:\/\/[^\s,)]+)/g, '<a href="$1">$1</a>');
-  let n = 0;
-  const ids = blocks.map((b) => (b.t === 'h1' || b.t === 'h2' || b.t === 'developer') ? 'g' + (++n) : null);
-  const toc = [];
-  blocks.forEach((b, i) => { if (b.t === 'developer') toc.push({ id: ids[i], part: 'Profile', text: 'About the Developer', subs: [] }); else if (b.t === 'h1') toc.push({ id: ids[i], part: b.part, text: b.text, subs: [] }); else if (b.t === 'h2' && toc.length) toc[toc.length - 1].subs.push({ id: ids[i], text: b.text }); });
+  const rich = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(https?:\/\/[^\s,)]+)/g, '<a href="$1">$1</a>');
+  const chapters=[];
+  for (const block of blocks) {
+    if (block.t==='h1' || block.t==='developer') {
+      chapters.push({title:block.t==='developer'?'About the developer':block.text,topics:[]});
+    }
+    const chapter=chapters.at(-1);
+    if(block.t==='h1')continue;
+    if(block.t==='h2' || !chapter.topics.length) chapter.topics.push({title:block.t==='h2'?block.text:chapter.title,items:[]});
+    if(block.t!=='h2') chapter.topics.at(-1).items.push(block);
+  }
+  const quick=staff?['Household heads','Disaster operations','Logos','Messages','Install']:['Getting an account','Resident Portal','Install'];
 %>
-<div class="guide">
-  <header class="guide-cover">
-    <div class="guide-kicker">Barangay Mandaug · Calape, Bohol</div>
-    <h1>Help &amp; user guide</h1>
-    <p><%= staff ? 'System overview, features and the complete guide to the web system, the Resident Portal and the app.' : 'How to use the Resident Portal and the Mandaug BIMS app.' %></p>
-    <div class="d-flex flex-wrap gap-2">
-      <a class="btn btn-gold" href="/help/guide.pdf"><i class="fa-solid fa-file-pdf me-1"></i>Download PDF</a>
-      <a class="btn btn-outline-light" href="/help/guide.docx"><i class="fa-solid fa-file-word me-1"></i>Download Word</a>
-    </div>
+<style>
+.help-hub{max-width:1080px;margin:auto;color:#183450}
+.help-hero{background:#102f4d;color:#fff;padding:clamp(20px,4vw,42px);border-radius:18px;border-bottom:5px solid #e7b65a}
+.help-hero h1{color:white;font-size:clamp(1.8rem,4vw,2.6rem);margin:.4rem 0 1rem}
+.help-hero small{color:#f8d994;font-weight:700;letter-spacing:.04em}
+.help-search{border:0;border-radius:9px;width:100%;padding:14px 17px}
+.help-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.help-tags button{border:1px solid #7993ae;background:#214967;color:white;padding:5px 12px;border-radius:20px;font-size:.88rem}
+.help-tags button:hover{background:#32638a}
+.help-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px}
+.help-index{position:sticky;top:86px;align-self:start;display:grid;gap:5px}
+.help-index a{color:#264864;padding:9px 12px;border-radius:8px;text-decoration:none;font-weight:600}
+.help-index a:hover,.help-index a:focus{background:#e2edf7}
+.help-chapter{scroll-margin-top:100px;margin-bottom:30px}
+.help-chapter h2{display:flex;gap:12px;align-items:center;font-size:1.2rem}
+.help-chapter h2 span{color:#31698a;font-size:.85rem;font-weight:bold}
+.help-topic{margin:9px 0;background:#fff;border:1px solid #d8e2ed;border-radius:12px;overflow:hidden}
+.help-topic summary{cursor:pointer;font-weight:650;padding:15px 18px;color:#143d61}
+.help-topic[open] summary{background:#eaf2fa}
+.help-answer{padding:18px;line-height:1.65;overflow-wrap:anywhere}
+.help-answer h4{font-size:1rem;margin-top:18px}
+.help-answer li{margin-bottom:6px}
+.help-answer img{max-width:100%}
+.help-answer .guide-tip{padding:14px;background:#fef6e2;border-radius:9px}
+@media(max-width:850px){.help-grid{display:block}.help-index{display:flex;overflow:auto;position:static;white-space:nowrap;margin-bottom:18px}}
+@media print{.help-grid{display:block}.help-index,.help-actions,.help-search,.help-tags{display:none!important}.help-hero{padding:0;background:none}.help-hero *{color:black!important}.help-topic{overflow:visible;border:0}.help-topic summary,.help-chapter h2{break-after:avoid}.help-answer{padding:4px}.help-topic summary{padding:7px 0}}
+</style>
+<div class="help-hub">
+  <header class="help-hero">
+    <small><%= barangay %> · <%= staff?'Office edition':'Resident edition' %></small>
+    <h1>How can we help?</h1>
+    <input class="help-search" id="helpSearch" type="search" aria-label="Search the guide" placeholder="<%= staff?'Search for household heads, QR check-in, printing…':'Search for accounts, requests, app setup…' %>">
+    <div class="help-tags"><% quick.forEach(q=>{ %><button type="button" data-topic="<%= q %>"><%= q %></button><% }) %></div>
   </header>
-
-  <div class="row g-4">
-    <aside class="col-lg-3">
-      <nav class="guide-toc">
-        <div class="guide-toc-title">Contents</div>
-        <% toc.forEach((p) => { %>
-          <details <%= toc.length <= 4 ? 'open' : '' %>>
-            <summary><a href="#<%= p.id %>"><span><%= p.part %></span> <%= p.text %></a></summary>
-            <% p.subs.forEach((s) => { %><a class="sub" href="#<%= s.id %>"><%= s.text %></a><% }) %>
-          </details>
-        <% }) %>
-      </nav>
-    </aside>
-    <article class="col-lg-9 guide-body">
-      <% blocks.forEach((b, i) => { %>
-        <% if (b.t === 'h1') { %>
-          <div class="guide-part" id="<%= ids[i] %>"><span><%= b.part %></span><h2><%= b.text %></h2></div>
-        <% } else if (b.t === 'h2') { %>
-          <h3 id="<%= ids[i] %>"><%= b.text %></h3>
-        <% } else if (b.t === 'h3') { %>
+  <div class="help-actions d-flex align-items-center gap-2 flex-wrap my-3">
+    <a href="<%= site %>" class="me-auto text-break"><%= site %></a>
+    <button class="btn btn-sm btn-outline-primary" id="printGuide">Print / Save PDF</button>
+    <a class="btn btn-sm btn-outline-primary" href="/help/guide.docx" download>Download Word</a>
+    <button class="btn btn-sm btn-light" id="resetGuide">Clear search</button>
+  </div>
+  <div class="help-grid">
+    <nav class="help-index" aria-label="Guide contents">
+      <% chapters.forEach((ch,i)=>{ %><a href="#chapter-<%= i %>"><%= ch.title %></a><% }) %>
+    </nav>
+    <article>
+      <p id="helpEmpty" role="status" hidden>No matching topic. Try a shorter search.</p>
+      <% chapters.forEach((ch,i)=>{ %>
+      <section class="help-chapter" id="chapter-<%= i %>">
+        <h2><span><%= String(i+1).padStart(2,'0') %></span><%= ch.title %></h2>
+        <% ch.topics.forEach((topic,j)=>{ %>
+        <details class="help-topic" <%= !i && !j?'open':'' %>>
+          <summary><%= topic.title===ch.title?(i===chapters.length-1?DEV.name:'Overview'):topic.title %></summary>
+          <div class="help-answer">
+          <% topic.items.forEach(b=>{ %>
+        <% if (b.t === 'h3') { %>
           <h4><%= b.text %></h4>
         <% } else if (b.t === 'p') { %>
           <p><%- rich(b.text) %></p>
@@ -57,7 +89,6 @@
         <% } else if (b.t === 'organizer') { %>
           <figure class="my-3"><img src="/img/bims-organizer.svg" alt="Graphic organizer of the parts of BIMS" class="img-fluid rounded-3 border"><figcaption class="small text-muted text-center mt-1">Graphic organizer: the parts of BIMS</figcaption></figure>
         <% } else if (b.t === 'developer') { %>
-          <div class="guide-part" id="<%= ids[i] %>"><span>Profile</span><h2>About the Developer</h2></div>
           <div class="guide-dev">
             <img src="/img/developer.jpg" alt="<%= DEV.name %>">
             <div>
@@ -94,8 +125,54 @@
           <div class="guide-tip"><strong>Acknowledgment</strong> <% DEV.thanks.forEach((p) => { %><%= p %> <% }) %></div>
           <div class="guide-motto"><%= DEV.motto %></div>
         <% } %>
+          <% }) %>
+          </div>
+        </details>
+        <% }) %>
+      </section>
       <% }) %>
     </article>
   </div>
 </div>
+<script>
+(function(){
+  const search=document.getElementById('helpSearch');
+  const groups=[...document.querySelectorAll('.help-chapter')];
+  const links=document.querySelectorAll('.help-index a');
+  const topics=[...document.querySelectorAll('.help-topic')];
+  function filter(){
+    const query=search.value.trim().toLowerCase();
+    groups.forEach((group,i)=>{
+      let count=0;
+      for(const item of group.querySelectorAll('details')){
+        const text=(group.querySelector('h2').textContent+' '+item.textContent).toLowerCase();
+        item.hidden=!query.split(/\s+/).every(word=>text.includes(word));
+        if(!item.hidden) count++;
+        item.open=query?!item.hidden:item===topics[0];
+      }
+      group.hidden=links[i].hidden=!count;
+    });
+    document.getElementById('helpEmpty').hidden=groups.some(g=>!g.hidden);
+  }
+  search.oninput=filter;
+  for(const button of document.querySelectorAll('[data-topic],#resetGuide')){
+    button.onclick=()=>{search.value=button.dataset.topic||'';filter();search.focus();};
+  }
+  links.forEach((link,i)=>link.onclick=()=>{groups[i].querySelector('details:not([hidden])').open=true;});
+  let states;
+  function expand(){
+    if(states)return;
+    states=topics.map(t=>t.open);
+    topics.forEach(t=>t.open=true);
+  }
+  window.addEventListener('beforeprint',expand);
+  window.addEventListener('afterprint',()=>{
+    if(states) topics.forEach((t,i)=>t.open=states[i]);
+    states=null;
+  });
+  function print(){expand();window.print();}
+  document.getElementById('printGuide').onclick=print;
+  if(new URLSearchParams(location.search).get('print')==='1')window.addEventListener('load',print);
+})();
+</script>
 <%- include('partials/foot') %>

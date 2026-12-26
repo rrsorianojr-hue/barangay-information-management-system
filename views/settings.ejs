@@ -48,6 +48,7 @@
   <input type="search" class="form-control mb-3" id="setupSearch" aria-label="Search settings" placeholder="Find a setting, e.g. logo, ID, SMS or evacuation">
   <% const setupGroups = [
     ['Barangay and staff', [
+      ['/website/official','Officials & staff','Link officials to resident and household records'],
       ['#general','Barangay & officials','Location, signatories, designations and language'],
       ['/org-charts','Organization charts','Officials and reporting structure'],
       ['/users','Users & permissions','Accounts, modules and sitio access'],
@@ -63,6 +64,7 @@
       ['/templates','Forms & templates','Certificates, layouts, fees and availability'],
       ['/settings/signatures','Signatures','Manage electronic signatures']]],
     ['Public website and communication', [
+      ['/download-app','Install B.I.M.S.','Open this barangay’s app link and QR code'],
       ['#website','Website & privacy','Office details, contact and privacy'],
       ['/website','Pages & content','Homepage, officials, photos, news and emergency information'],
       ['/website/service','Online services','Descriptions linked to templates'],
@@ -290,7 +292,17 @@
     </div>
 
     <p class="small mb-0">Drop PNG, JPG or WebP files into a position or use Add logo. Drag the handle to reorder logos or move them between sides. Removing a position keeps the original seal.</p>
-    <!-- Side Logos Panel (Multiple Left & Multiple Right Logos) -->
+<div class="col-12 mb-2">
+      <div class="row g-2">
+      <% for(const [key,label,limit,val] of [['distance','Distance from heading',96,lh.logo_distance ?? 10],['gap','Space between logos',48,lh.logo_gap ?? 6]]) { %>
+        <label class="col-md-6 small fw-semibold"><%= label %> · <output><%= val %></output> px
+          <input type="range" class="form-range" name="lh_logo_<%= key %>" min="0" max="<%= limit %>" value="<%= val %>" oninput="this.previousElementSibling.value=this.value">
+        </label>
+      <% } %>
+      </div>
+      <small>Set the size beside each logo in pixels (20–160). Lower the distance to move the logos closer to the heading.</small>
+    </div>
+        <!-- Side Logos Panel (Multiple Left & Multiple Right Logos) -->
     <div class="col-12" id="lhSideLogosPanel" style="<%= lh.logo_layout !== 'center' ? '' : 'display:none;' %>">
       <div class="row g-3">
         <div class="col-md-6">
@@ -311,11 +323,7 @@
                       </select>
                     </div>
                     <div class="col-4">
-                      <select class="form-select form-select-sm logo-size-sel" name="lh_left_size">
-                        <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                          <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                        <% }) %>
-                      </select>
+                      <input class="form-control form-control-sm logo-size-sel" name="lh_left_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                     </div>
                     <div class="col-1 text-end">
                       <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
@@ -349,11 +357,7 @@
                       </select>
                     </div>
                     <div class="col-4">
-                      <select class="form-select form-select-sm logo-size-sel" name="lh_right_size">
-                        <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                          <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                        <% }) %>
-                      </select>
+                      <input class="form-control form-control-sm logo-size-sel" name="lh_right_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                     </div>
                     <div class="col-1 text-end">
                       <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
@@ -390,11 +394,7 @@
                   </select>
                 </div>
                 <div class="col-4">
-                  <select class="form-select form-select-sm logo-size-sel" name="lh_center_size">
-                    <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                      <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                    <% }) %>
-                  </select>
+                  <input class="form-control form-control-sm logo-size-sel" name="lh_center_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                 </div>
                 <div class="col-1 text-end">
                   <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>
@@ -850,7 +850,7 @@
       const imgs = [];
       document.querySelectorAll('#' + listId + ' .logo-slot-row').forEach((row) => {
         const type = row.querySelector('.logo-type-sel').value;
-        const size = row.querySelector('.logo-size-sel').value || '64';
+        const size = Math.min(160,Math.max(20,Number(row.querySelector('.logo-size-sel').value)||64));
         let src = '';
         if (type === 'barangay') {
           const up = document.getElementById('logo_barangay')?.value;
@@ -878,6 +878,8 @@
 
     function renderLivePreview() {
       const box = document.getElementById('lhLivePreview');
+      const distance = document.querySelector('[name="lh_logo_distance"]').value;
+      const gap = document.querySelector('[name="lh_logo_gap"]').value;
       const layout = document.querySelector('input[name="lh_logo_layout"]:checked')?.value || 'sides';
       const align = document.getElementById('lhAlign').value;
       const border = document.getElementById('lhBorder').value;
@@ -909,18 +911,18 @@
         const centerImgs = resolveSlotImgs('lhCenterLogosList');
         box.innerHTML =
           '<div style="padding-bottom:10px; border-bottom:' + borderCss + '; text-align:' + align + ';">' +
-            (centerImgs.length ? '<div style="display:flex; justify-content:center; align-items:center; gap:12px; margin-bottom:6px;">' + centerImgs.join('') + '</div>' : '') +
+            (centerImgs.length ? '<div style="display:flex; justify-content:center; align-items:center; gap:' + gap + 'px; margin-bottom:' + distance + 'px;">' + centerImgs.join('') + '</div>' : '') +
             textBlock +
           '</div>';
       } else {
         const leftImgs = resolveSlotImgs('lhLeftLogosList');
         const rightImgs = resolveSlotImgs('lhRightLogosList');
-        const columns = leftImgs.length || rightImgs.length ? '1fr 2.2fr 1fr' : '0 1fr 0';
+        const columns = leftImgs.length || rightImgs.length ? 'minmax(0,1fr) fit-content(55%) minmax(0,1fr)' : '0 1fr 0';
         box.innerHTML =
-          '<div style="display:grid;grid-template-columns:' + columns + ';align-items:center;gap:10px; padding-bottom:10px; border-bottom:' + borderCss + ';">' +
-            '<div style="display:flex;align-items:center;gap:6px;min-width:0">' + leftImgs.join('') + '</div>' +
+          '<div style="display:grid;grid-template-columns:' + columns + ';align-items:center;gap:0; padding-bottom:10px; border-bottom:' + borderCss + ';">' +
+            '<div style="display:flex;align-items:center;gap:' + gap + 'px;min-width:0;justify-content:flex-end;padding-right:' + distance + 'px">' + leftImgs.join('') + '</div>' +
             textBlock +
-            '<div style="display:flex;align-items:center;gap:6px;min-width:0">' + rightImgs.join('') + '</div>' +
+            '<div style="display:flex;align-items:center;gap:' + gap + 'px;min-width:0;justify-content:flex-start;padding-left:' + distance + 'px">' + rightImgs.join('') + '</div>' +
           '</div>';
       }
     }
@@ -942,9 +944,7 @@
             '</select>' +
           '</div>' +
           '<div class="col-4">' +
-            '<select class="form-select form-select-sm logo-size-sel" name="' + prefix + '_size">' +
-              ['40','48','56','64','76','90','105','120'].map(s => '<option value="' + s + '"' + (s === defaultSize ? ' selected' : '') + '>' + s + ' px</option>').join('') +
-            '</select>' +
+            '<input type="number" required min="20" max="160" class="form-control form-control-sm logo-size-sel" aria-label="Logo size in pixels" name="' + prefix + '_size" value="' + defaultSize + '">' +
           '</div>' +
           '<div class="col-1 text-end">' +
             '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 remove-logo-btn" title="Remove logo">×</button>' +
@@ -1135,7 +1135,7 @@
   .logo-zone {border:2px dashed #9eb4cc;padding:10px;border-radius:10px;background:#f4f8fb}
   .logo-zone::before {content:"Drop logos here";display:block;text-align:center;color:#375476;padding:8px;font-size:.9rem}
   .logo-zone.dragging {border-color:#1566ae;background:#e1f0ff}
-  #lhLivePreview img {min-width:0}
+  #lhLivePreview img {min-width:0;aspect-ratio:1;height:auto!important;flex:none}
   #lhLivePreview > div > div:has(img) {flex-wrap:wrap;justify-content:center;max-width:100%}
   .settings-tabs .nav-link { background: #fff; border: 1px solid #dbe3ef; font-weight: 600; font-size: .92rem; }
   .settings-tabs .nav-link.active { border-color: var(--navy); }

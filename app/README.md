@@ -1,22 +1,18 @@
-# Mandaug BIMS Android app
+# B.I.M.S. mobile app
 
-A native Android app (Capacitor) that opens the barangay website (`https://mandaug.onrender.com/app`) with:
+Every deployment provides a home-screen app at its own /download-app address. The browser uses that origin for its login, QR links and local storage.
 
-- the right start page for whoever signs in (staff: Dashboard, residents: their portal),
-- bottom tabs and a menu sheet made for phones,
-- printing / Save as PDF through Android's print screen (documents, IDs, KP forms, reports),
-- downloads (Excel, CSV, Word, PDF) into the phone's Downloads folder,
-- camera for QR attendance scanning, photos and signatures,
-- an offline page that opens the Offline Field App when there is no signal,
-- an "update available" notice when a newer version is published.
+## Native Android releases
 
-Website changes appear in the app at once; a new app build is only needed when this folder changes.
+Use an isolated checkout for each build. Run the following from app/, replacing both example values with the verified site and barangay name.
 
-## How it is built (free)
+    node configure.cjs https://barangay.example.org "Example"
+    npm ci --ignore-scripts
+    npx cap sync android
 
-GitHub Actions builds the app (`.github/workflows/android-app.yml`) whenever `app/` changes, or by hand
-(GitHub › Actions › Android app › Run workflow). The finished file is committed to
-`public/downloads/MandaugBIMS.apk`, so Render publishes it at `/download-app`.
+Build a signed release from android/ using the existing signing setup. The Java namespace is shared. The application ID is derived from the domain so different sites can coexist. The old Mandaug package ID stays compatible.
+
+Publish the signed file as native-builds/<hostname>/BIMS.apk alongside app-version.json containing the exact hostname and version, for example {"host":"barangay.example.org","version":"1.0.17"}. The server only offers matching builds. Leave the folder absent to use the browser install alone. The legacy main-branch Android workflow publishes only the original site. Do not publish a configured checkout through that workflow.
 
 ## Signing key (one-time setup)
 

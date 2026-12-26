@@ -2147,6 +2147,7 @@ router.get('/residents/:id', async (req, res, next) => {
   const smsReady = !!(await require('../lib/sms').config(res.locals.settings));
   const mailReady = !!(await require('../lib/mailer').config(res.locals.settings));
   res.render('residents/view', {
+    officialRoles:await db.q("SELECT data->>'position' AS position FROM content WHERE type='official' AND official_resident_id=$1",[r.id]),
     portalAccount: await require('../lib/accounts').accountOf(r.id),
     suggestedUsername: await require('../lib/accounts').suggestUsername(r),
     sharedPhone: await samePhone(r),
@@ -2248,6 +2249,7 @@ router.post('/residents/:id/merge', async (req, res, next) => {
   await db.q('UPDATE requests SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
   await db.q('UPDATE permits SET resident_id=$1 WHERE resident_id=$2', [targetId, sourceId]);
   await db.q('UPDATE incidents SET respondent_resident_id=$1 WHERE respondent_resident_id=$2', [targetId, sourceId]);
+  await db.q('UPDATE content SET official_resident_id=$1 WHERE official_resident_id=$2',[targetId,sourceId]);
   await db.q('UPDATE households SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
   await db.q('UPDATE families SET head_resident_id=$1 WHERE head_resident_id=$2', [targetId, sourceId]);
 
@@ -2458,6 +2460,31 @@ router.get('/households', (req, res) => {
   res.redirect(`/sitios/${sitio || 'all'}?view=heads${req.query.q ? '&q=' + encodeURIComponent(req.query.q) : ''}`);
 });
 
+function mayAssignHead(req) {
+  return u.canEditModule(req.user,'households') && u.canEditModule(req.user,'residents');
+}
+router.get('/households/from-resident',async(req,res)=>{
+  if (!mayAssignHead(req)) return denyModule(req,res,'/residents');
+  const search = String(req.query.q || '').trim().slice(0,90);
+  const places = (await db.q('SELECT id,name FROM sitios ORDER BY name')).filter(s=>u.canEditSitio(req.user,s.id));
+  const rows = await db.q("SELECT id,first_name,middle_name,last_name,suffix,barangay_id_no,sitio_id FROM residents WHERE status='active' AND household_id IS NULL AND family_id IS NULL AND concat_ws(' ',first_name,middle_name,last_name,suffix,barangay_id_no) ILIKE $1 AND ($2::boolean OR sitio_id=ANY($3::int[])) ORDER BY last_name,first_name,id LIMIT 101",['%'+search+'%',u.canEditSitio(req.user,null),places.map(s=>s.id)]);
+  res.render('households/from-resident',{title:'New household from an existing resident',places,rows,search});
+});
+router.post('/households/from-resident',async(req,res)=>{
+  if (!mayAssignHead(req)) return denyModule(req,res,'/residents');
+  const id = await db.transaction(async()=>{
+    const person = await db.one("SELECT * FROM residents WHERE id=$1 AND status='active' AND household_id IS NULL AND family_id IS NULL FOR UPDATE",[u.toInt(req.body.resident_id)||0]);
+    const sitio = u.toInt(req.body.sitio_id);
+    if (!person || !u.canEditSitio(req.user,person.sitio_id) || !u.canEditSitio(req.user,sitio) || !await db.one('SELECT id FROM sitios WHERE id=$1 FOR UPDATE',[sitio])) return null;
+    const plan = await planPlacement(req,{hh_role:'new_head',sitio_id:sitio});
+    if (plan.error) return null;
+    await applyPlacement(req,person.id,plan,person.address);
+    return (await db.one('SELECT household_id FROM residents WHERE id=$1',[person.id])).household_id;
+  });
+  u.flash(req,id?'success':'warning',id?'Household created from the existing resident.':'Check the sitio and resident. The resident may already belong to a household.');
+  res.redirect(id?'/households/'+id:'/households/from-resident');
+});
+
 router.get('/households/new', (req, res) => res.redirect('/residents/new?role=new_head' + (req.query.sitio ? '&sitio=' + u.toInt(req.query.sitio) : '')));
 
 router.get('/households/print', async (req, res) => {
@@ -2632,13 +2659,15 @@ router.post('/households/:id/members/:rid/remove', async (req, res) => {
 router.post('/households/:id/head', async (req, res) => {
   const h = req.household;
   const rid = u.toInt(req.body.resident_id);
-  const member = h && await db.one('SELECT * FROM residents WHERE id=$1 AND household_id=$2', [rid, h.id]);
-  if (member) {
-    await db.upd('households', h.id, { head_resident_id: rid });
+  const changed = h && await db.transaction(async()=>{
+    const member = await db.one("SELECT * FROM residents WHERE id=$1 AND household_id=$2 AND status='active' FOR UPDATE", [rid,h.id]);
+    if (!member || !u.canEditSitio(req.user,member.sitio_id)) return false;
+    await db.upd('households',h.id,{head_resident_id:rid});
     await syncHouseholdFamilyLabels(h.id);
-    await u.audit(req, 'set household head', 'household', h.id, u.fullName(member));
-    u.flash(req, 'success', 'Household head updated.');
-  }
+    await u.audit(req,'set household head','household',h.id,u.fullName(member));
+    return true;
+  });
+  u.flash(req,changed?'success':'warning',changed?'Household head updated.':'Choose an active member of this household.');
   res.redirect('/households/' + (h ? h.id : ''));
 });
 

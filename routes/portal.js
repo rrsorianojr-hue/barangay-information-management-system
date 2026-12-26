@@ -220,6 +220,7 @@ router.get('/', async (req, res) => {
     : null;
 
   res.render('portal', {
+    officialRoles:resident && resident.status==='active' ? await db.q("SELECT data->>'position' AS position FROM content WHERE type='official' AND official_resident_id=$1",[resident.id]) : [],
     title: 'Resident portal',
     resident,
     familyHead,

@@ -321,7 +321,17 @@
             </div>
           </div>
 
-          <div id="pbSideLogosPanel" style="<%= globalLh.logo_layout !== 'center' ? '' : 'display:none;' %>">
+<div class="col-12 mb-2">
+      <div class="row g-2">
+      <% for(const [key,label,limit,val] of [['distance','Distance from heading',96,globalLh.logo_distance ?? 10],['gap','Space between logos',48,globalLh.logo_gap ?? 6]]) { %>
+        <label class="col-md-6 small fw-semibold"><%= label %> · <output><%= val %></output> px
+          <input type="range" class="form-range" name="lh_logo_<%= key %>" min="0" max="<%= limit %>" value="<%= val %>" oninput="this.previousElementSibling.value=this.value">
+        </label>
+      <% } %>
+      </div>
+      <small>Set the size beside each logo in pixels (20–160). Lower the distance to move the logos closer to the heading.</small>
+    </div>
+              <div id="pbSideLogosPanel" style="<%= globalLh.logo_layout !== 'center' ? '' : 'display:none;' %>">
             <div class="row g-2 mb-2">
               <div class="col-sm-6">
                 <div class="border rounded p-2 bg-light">
@@ -341,11 +351,7 @@
                             </select>
                           </div>
                           <div class="col-4">
-                            <select class="form-select form-select-sm" name="lh_left_size">
-                              <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                                <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                              <% }) %>
-                            </select>
+                            <input class="form-control form-control-sm logo-size-sel" name="lh_left_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                           </div>
                           <div class="col-1 text-end">
                             <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
@@ -379,11 +385,7 @@
                             </select>
                           </div>
                           <div class="col-4">
-                            <select class="form-select form-select-sm" name="lh_right_size">
-                              <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                                <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                              <% }) %>
-                            </select>
+                            <input class="form-control form-control-sm logo-size-sel" name="lh_right_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                           </div>
                           <div class="col-1 text-end">
                             <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
@@ -419,11 +421,7 @@
                         </select>
                       </div>
                       <div class="col-4">
-                        <select class="form-select form-select-sm" name="lh_center_size">
-                          <% ['40', '48', '56', '64', '76', '90', '105', '120'].forEach(sz => { %>
-                            <option value="<%= sz %>" <%= String(logo.size) === sz ? 'selected' : '' %>><%= sz %> px</option>
-                          <% }) %>
-                        </select>
+                        <input class="form-control form-control-sm logo-size-sel" name="lh_center_size" type="number" min="20" max="160" required value="<%= logo.size %>" aria-label="Logo size in pixels" title="Size in pixels, 20 to 160">
                       </div>
                       <div class="col-1 text-end">
                         <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>
@@ -1155,9 +1153,7 @@
             '</select>' +
           '</div>' +
           '<div class="col-4">' +
-            '<select class="form-select form-select-sm" name="' + prefix + '_size">' +
-              ['40','48','56','64','76','90','105','120'].map(s => '<option value="' + s + '"' + (s === defaultSize ? ' selected' : '') + '>' + s + ' px</option>').join('') +
-            '</select>' +
+            '<input type="number" required min="20" max="160" class="form-control form-control-sm logo-size-sel" aria-label="Logo size in pixels" name="' + prefix + '_size" value="' + defaultSize + '">' +
           '</div>' +
           '<div class="col-1 text-end">' +
             '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 pb-remove-logo">×</button>' +

@@ -28,6 +28,11 @@
 <div class="card card-body mb-3">
   <a href="/bdrrmc/disasters">All operations</a>
   <h2 class="h5 mt-3"><%= detail.title %> · <%= detail.type_name || 'Unclassified' %></h2>
+  <button class="btn btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#evacPrintModal">Customize &amp; print check-ins</button>
+  <%- include('../partials/evac-print-modal',{activeDisaster:detail,historyMode:locals.query?.print!=='present'||detail.status==='closed',sitios:[...new Set(visits.map(v=>v.sitio_name).filter(Boolean))].map(name=>({name})),hhRows:[...new Set(visits.map(v=>v.household_no).filter(Boolean))].map(household_no=>({household_no}))}) %>
+  <% if(locals.query?.print){ %>
+  <script>window.addEventListener('load',()=>bootstrap.Modal.getOrCreateInstance(document.getElementById('evacPrintModal')).show());</script>
+  <% } %>
   <% if(isManager && detail.status==='active'){ %>
     <form action="/bdrrmc/disasters/close" method="post" onsubmit="return confirm('Close this operation? Pending offline check-ins will need manual review.')">
       <input type="hidden" name="id" value="<%= detail.id %>">
@@ -36,9 +41,10 @@
     </form>
   <% } %>
   <div class="table-responsive"><table class="table"><caption>Check-in history · Philippine time</caption>
-    <thead><tr><th>Name</th><th>People</th><th>Center</th><th>In</th><th>Out</th></tr></thead>
+    <thead><tr><th>Name</th><th>People</th><th>Center</th><th>In</th><th>Out</th><% if(isManager){ %><th>Correction</th><% } %></tr></thead>
     <tbody><% visits.forEach(v=>{ %><tr><td><%= v.full_name %></td><td><%= v.headcount %></td><td><%= v.evacuation_center %></td>
-    <% [v.checked_in_at,v.checked_out_at].forEach(time=>{ %><td><%= time?new Date(time).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'Present' %></td><% }) %></tr><% }) %></tbody>
+    <% [v.checked_in_at,v.checked_out_at].forEach(time=>{ %><td><%= time?new Date(time).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'Present' %></td><% }) %>
+    <% if(isManager){ %><td><%- include('../partials/evac-delete',{visit:v,operation:detail,source:'history'}) %></td><% } %></tr><% }) %></tbody>
   </table></div>
 </div>
 <% } %>
@@ -55,8 +61,8 @@
     <td><a href="/bdrrmc/disasters?operation=<%= o.id %>"><%= o.title %></a></td><td><%= o.evacuation_center %></td>
     <td><%= o.visits %></td><td><%= o.present %></td><td><%= o.status %></td><td><% if(o.status==='active'){ %>
       <a class="btn btn-sm btn-primary" href="/bdrrmc/evacuation?disaster_id=<%= o.id %>">Check in</a>
-      <a class="btn btn-sm btn-outline-secondary" href="/bdrrmc/evacuation/print?disaster_id=<%= o.id %>">Print roster</a>
-    <% } else { %><a href="/bdrrmc/disasters?operation=<%= o.id %>">View history</a><% } %></td>
+      <a class="btn btn-sm btn-outline-secondary" href="/bdrrmc/disasters?operation=<%= o.id %>&amp;print=present">Print roster</a>
+    <% } else { %><a href="/bdrrmc/disasters?operation=<%= o.id %>">View history</a> · <a href="/bdrrmc/disasters?operation=<%= o.id %>&amp;print=all">Print visits</a><% } %></td>
   </tr><% }) %></tbody></table></div>
   <% if(!operations.length){ %><p>No operations recorded yet.</p><% } %>
 </div>

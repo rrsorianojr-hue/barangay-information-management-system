@@ -13,6 +13,7 @@
     <% } %>
     <div class="btn-group"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-file-excel me-1"></i>Excel</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="/residents/export.xlsx?status=<%= status %>&sitio=<%= sitio %>&q=<%= encodeURIComponent(search) %>&dupes=<%= dupOnly ? '1' : '' %>">Export Filtered (.xlsx)</a></li><li><a class="dropdown-item" href="/residents/export/template.xlsx">Download Template (.xlsx)</a></li></ul></div>
     <% if (canEditModule('residents')) { %>
+      <% if (canEditModule('households')) { %><a class="btn btn-outline-primary" href="/households/from-resident">New household from resident</a><% } %>
       <a class="btn btn-outline-success" href="/residents/import"><i class="fa-solid fa-file-excel me-1"></i>Import Excel</a>
       <a class="btn btn-primary" href="/residents/new<%= sitio ? '?sitio=' + sitio : '' %>"><i class="fa-solid fa-plus me-1"></i>Add resident</a>
     <% } %>

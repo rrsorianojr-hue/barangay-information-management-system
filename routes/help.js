@@ -1,28 +1,19 @@
-// Help & user guide for signed-in users. Staff see the whole guide; residents see the parts meant for them.
-// The text comes from tools/guide/content.js (built into lib/guide.json); the Word and PDF files are in docs/guide.
-const path = require('path');
 const router = require('express').Router();
-
-const FILES = {
-  full: 'Mandaug-BIMS-User-Guide',
-  residents: 'Mandaug-BIMS-Guide-for-Residents',
-};
-const isStaff = (user) => user && user.role !== 'resident';
-const needLogin = (req, res, next) => (req.user ? next() : res.redirect('/login?next=' + encodeURIComponent(req.originalUrl)));
-
-router.get('/help', needLogin, (req, res) => {
-  const staff = isStaff(req.user);
-  const guide = require('../lib/guide.json');
-  const blocks = guide.blocks.filter((b) => staff || b.aud === 'all');
-  res.render('help', { title: 'Help & user guide', blocks, DEV: guide.DEV, staff });
+const guide = require('../lib/guide.json');
+const needLogin = (req,res,next) => req.user ? next() : res.redirect('/login?next='+encodeURIComponent(req.originalUrl));
+function edition(req,res) {
+  const staff = req.user.role !== 'resident';
+  const site = new URL(req.protocol+'://'+req.get('host')).origin;
+  const barangay = 'Barangay '+(res.locals.settings.barangay || 'Office');
+  const blocks = JSON.parse(JSON.stringify(guide.blocks.filter(b=>staff || b.aud==='all')),(_,v)=>
+    typeof v==='string' ? v.replaceAll('{{origin}}',()=>site).replaceAll('{{barangay}}',()=>barangay) : v);
+  return {title:'Help & user guide',staff,blocks,site,barangay,DEV:guide.DEV};
+}
+router.get('/help',needLogin,(req,res)=>res.render('help',edition(req,res)));
+router.get('/help/guide.pdf',needLogin,(req,res)=>res.redirect('/help?print=1'));
+router.get('/help/guide.docx',needLogin,async(req,res)=>{
+  const data=edition(req,res);
+  const doc=await require('../lib/guide-word')(data);
+  res.set('Cache-Control','private, no-store').attachment('BIMS-Guide.docx').send(doc);
 });
-
-// /help/guide.pdf or /help/guide.docx: the staff edition for staff, the residents' edition for residents.
-router.get('/help/guide.:ext', needLogin, (req, res, next) => {
-  if (!['pdf', 'docx'].includes(req.params.ext)) return next();
-  const name = FILES[isStaff(req.user) ? 'full' : 'residents'];
-  res.set('Cache-Control', 'private, max-age=300');
-  res.download(path.join(__dirname, '..', 'docs', 'guide', `${name}.${req.params.ext}`), `${name}.${req.params.ext}`);
-});
-
-module.exports = router;
+module.exports=router;

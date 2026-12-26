@@ -24,7 +24,18 @@
   <div class="col-6 col-md-3"><div class="card stat"><div class="num"><%= families.length %></div><div class="lbl">Famil<%= families.length === 1 ? 'y' : 'ies' %></div></div></div>
   <div class="col-6 col-md-3"><div class="card stat"><div class="num"><%= members.length %></div><div class="lbl">Members</div></div></div>
 </div>
-<% if (!head && editable && families.some(f => f.head)) { %><div class="alert alert-warning">This household has no head. Use "Make household head" on one of the family heads below.</div><% } %>
+<% if (editable && members.some(m=>m.status==='active')) { %>
+<form class="d-flex flex-wrap gap-2 align-items-center mb-3" action="/households/<%= h.id %>/head" method="post">
+  <label for="householdHead">Household head</label>
+  <select class="form-select w-auto" name="resident_id" required id="householdHead">
+    <option value="">Choose a member</option>
+    <% members.filter(m=>m.status==='active').forEach(m=>{ %><option value="<%= m.id %>" <%= m.id===h.head_resident_id?'selected':'' %>><%= fullName(m) %> · <%= m.barangay_id_no || m.id %></option><% }) %>
+  </select>
+  <button class="btn btn-outline-primary">Set household head</button>
+  <small>Family heads stay unchanged.</small>
+</form>
+<% } %>
+
 
 <% families.forEach(f => {
      const famTitle = f.letter ? `Family ${f.letter}` : 'Primary Family';

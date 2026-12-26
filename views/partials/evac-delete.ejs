@@ -1,0 +1,7 @@
+<form method="post" class="d-inline" action="/bdrrmc/evacuation/<%= visit.id %>/delete"
+  onsubmit="const why=prompt('Delete this check-in for '+this.dataset.person+'? Enter a correction reason. For a departure, cancel and choose Check Out.');if(!why?.trim())return false;this.elements.reason.value=why.trim();return confirm('Permanently delete this check-in?');"
+  data-person="<%= visit.full_name %>">
+  <input type="hidden" name="disaster_id" value="<%= operation.id %>">
+  <input type="hidden" name="reason"><input type="hidden" name="source" value="<%= source %>">
+  <button class="btn btn-sm btn-outline-danger">Delete</button>
+</form>

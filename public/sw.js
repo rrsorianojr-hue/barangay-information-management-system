@@ -3,7 +3,7 @@ const PUBLIC = 'bims-public-v11';
 const FIELD = 'bims-field-v11';
 const START = '/bims-start';
 const ASSETS = [
- '/css/style.css','/js/main.js','/js/offline-sync.js','/icon.svg','/manifest.json',
+ '/css/style.css','/js/main.js','/js/offline-sync.js','/icon.svg',
  '/field-assets/bootstrap.min.css',
  '/field-assets/bootstrap.bundle.min.js',
  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css',
@@ -51,7 +51,7 @@ self.addEventListener('fetch',e=>{
  }
  if(!same || req.mode!=='navigate') return;
  const field=['/offline-app','/events/scan'].includes(url.pathname);
- if(!field && (url.pathname!=='/' || url.search)) return;
+ if(!field && (!['/','/app'].includes(url.pathname) || url.search)) return;
  e.respondWith(openPage(req,field));
  if(!field) e.waitUntil(refreshStart().catch(()=>{}));
 });

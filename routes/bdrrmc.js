@@ -90,7 +90,7 @@ async function ensureEvacCols() {
   await db.q('ALTER TABLE disaster_evacuations ADD COLUMN IF NOT EXISTS is_visitor BOOLEAN DEFAULT false');
   await db.q('ALTER TABLE residents ADD COLUMN IF NOT EXISTS relationship_to_head TEXT');
 }
-const EVAC_RES = "SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, h.head_name, COALESCE(f.family_hh_no,h.household_no) AS fam_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id";
+const EVAC_RES = "SELECT r.*, COALESCE(s.name,r.purok,'Unassigned') AS sitio_name, h.household_no, h.head_resident_id AS hh_head_id, COALESCE(f.family_hh_no,h.household_no) AS fam_no, CASE WHEN r.birthdate ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN EXTRACT(YEAR FROM AGE((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, r.birthdate::date))::int ELSE NULL END AS age FROM residents r LEFT JOIN sitios s ON s.id=r.sitio_id LEFT JOIN households h ON h.id=r.household_id LEFT JOIN families f ON f.id=r.family_id";
 function getTags(r) { const t = []; if (r.age !== null && r.age >= 60) t.push('Senior'); if (r.is_pwd) t.push('PWD'); if (r.is_pregnant) t.push('Pregnant'); if (r.age !== null && r.age <= 2) t.push('Infant'); return t; }
 async function getEvacCenters(ac) {
   const st = await u.getSettings();
@@ -188,13 +188,13 @@ router.get('/bdrrmc/evacuation', async (req, res) => {
   }
   const evacCenters = await getEvacCenters(activeDisaster.evacuation_center);
   const [evacuees, sitios, rosterList, hhRows] = await Promise.all([
-    db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relationship_to_head FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC', [activeDisaster.id]),
+    db.q('SELECT e.*, r.barangay_id_no, r.phone, r.relation_to_head AS relationship_to_head FROM disaster_evacuations e LEFT JOIN residents r ON r.id=e.resident_id WHERE e.disaster_id=$1 AND e.checked_out_at IS NULL ORDER BY e.id DESC', [activeDisaster.id]),
     db.q('SELECT id, name FROM sitios ORDER BY name'),
     db.q(EVAC_RES + " WHERE r.status='active' ORDER BY r.last_name ASC, r.first_name ASC LIMIT 5000"),
-    db.q("SELECT h.id, h.household_no, h.head_name, COALESCE(s.name,'Unassigned') AS sitio_name FROM households h LEFT JOIN sitios s ON s.id=h.sitio_id ORDER BY h.household_no ASC"),
+    db.q("SELECT h.id, h.household_no, NULLIF(concat_ws(' ',head.first_name,head.middle_name,head.last_name,head.suffix),'') AS head_name, COALESCE(s.name,'Unassigned') AS sitio_name FROM households h LEFT JOIN residents head ON head.id=h.head_resident_id LEFT JOIN sitios s ON s.id=h.sitio_id ORDER BY h.household_no ASC"),
   ]);
   const evacResIds = new Set(evacuees.map((e) => Number(e.resident_id)).filter(Boolean));
-  const residentsJson = rosterList.map((r) => { const isHead = /head/i.test(r.relationship_to_head || '') || (r.head_name && u.fullName(r).toLowerCase().includes(r.head_name.toLowerCase())); return { id: r.id, name: u.fullName(r), label: [r.last_name, r.first_name].filter(Boolean).join(', ') + (r.suffix ? ' ' + r.suffix : ''), bid: r.barangay_id_no || '', sitio: r.sitio_name, hhId: r.household_id || null, hh: r.household_no || '', famNo: r.fam_no || r.household_no || '', rel: r.relationship_to_head || (isHead ? 'Head' : 'Member'), isHead, evacuated: evacResIds.has(Number(r.id)), tags: getTags(r) }; });
+  const residentsJson = rosterList.map((r) => { const isHead = r.id === r.hh_head_id; return { id: r.id, name: u.fullName(r), label: [r.last_name, r.first_name].filter(Boolean).join(', ') + (r.suffix ? ' ' + r.suffix : ''), bid: r.barangay_id_no || '', sitio: r.sitio_name, hhId: r.household_id || null, hh: r.household_no || '', famNo: r.fam_no || r.household_no || '', rel: isHead ? 'Household head' : (r.relation_to_head || 'Member'), isHead, evacuated: evacResIds.has(Number(r.id)), tags: getTags(r) }; });
   const bySitioMap = new Map(), familiesSet = new Set(), hhTracker = new Map();
   for (const h of hhRows) hhTracker.set(Number(h.id), { id: h.id, hhNo: h.household_no, headName: h.head_name || 'Unassigned Head', sitio: h.sitio_name, members: [], evacuatedMembers: [], missingMembers: [], visitors: [] });
   for (const r of residentsJson) { if (r.hhId && hhTracker.has(Number(r.hhId))) { const ht = hhTracker.get(Number(r.hhId)); ht.members.push(r); if (r.evacuated) ht.evacuatedMembers.push(r); else ht.missingMembers.push(r); if (r.isHead && (!ht.headName || ht.headName === 'Unassigned Head')) ht.headName = r.name; } }
@@ -282,15 +282,34 @@ router.post('/bdrrmc/evacuation/checkin', forActive(async (req,active) => {
   }
 
 }));
+router.post('/bdrrmc/evacuation/:id/delete',u.requireAdmin,async(req,res)=>{
+  const operation = u.toInt(req.body.disaster_id);
+  const visit = u.toInt(req.params.id);
+  const reason = String(req.body.reason || '').trim().slice(0,200);
+  const result = operation && visit && reason && await db.transaction(async()=>{
+    const event = await db.one('SELECT id,status FROM disaster_events WHERE id=$1 FOR UPDATE',[operation]);
+    if (!event || (req.body.source !== 'history' && event.status !== 'active')) return false;
+    const removed = await db.one('DELETE FROM disaster_evacuations WHERE id=$1 AND disaster_id=$2 AND ($3::boolean OR checked_out_at IS NULL) RETURNING id,headcount',[visit,operation,req.body.source==='history']);
+    if (!removed) return false;
+    await u.audit(req,'deleted','disaster check-in',visit,'Operation #'+operation+' · '+removed.headcount+' people · '+reason);
+    return true;
+  });
+  u.flash(req,result?'success':'warning',result?'Incorrect check-in deleted.':'No entry deleted. Check the operation, visit and correction reason.');
+  res.redirect(!operation ? historyUrl : req.body.source==='history' ? historyUrl+'?operation='+operation : '/bdrrmc/evacuation?disaster_id='+operation);
+});
 router.post('/bdrrmc/evacuation/:id/checkout', forActive(async (req,active) => {
   const row=await db.one('UPDATE disaster_evacuations SET checked_out_at=now() WHERE id=$1 AND disaster_id=$2 AND checked_out_at IS NULL RETURNING id',[u.toInt(req.params.id),active.id]);
   u.flash(req,row?'success':'warning',row?'Checked out.':'Check-in no longer active.');
 }));
 router.get('/bdrrmc/evacuation/print', async (req, res) => {
   if (!/^[1-9]\d*$/.test(req.query.disaster_id||'')) return res.redirect('/bdrrmc/evacuation?print=1');
+  if (req.user.role!=='admin' && !u.canPrintModule(req.user,'printing') && !u.canPrintModule(req.user,'residents')) {
+    u.flash(req,'warning','Ask your administrator for print access.');
+    return res.redirect(historyUrl);
+  }
   const data = await require('../lib/evac-print-helper').buildEvacPrintData(req, res);
   if (!data.activeDisaster || (req.query.disaster_id && u.toInt(req.query.disaster_id)!==data.activeDisaster.id)) {
-    u.flash(req,'warning','Operation changed. Reopen check-in to print.');
+    u.flash(req,'warning','Choose a valid operation to print.');
     return res.redirect(historyUrl);
   }
   res.render('bdrrmc/evacuation-print', data);

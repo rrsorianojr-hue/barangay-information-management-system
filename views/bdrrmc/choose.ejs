@@ -11,14 +11,15 @@
   <% if (expired) { %><div class="alert alert-warning">That operation is closed or unavailable. Choose another disaster.</div><% } %>
   <div class="card card-body shadow-sm">
   <% if (operations.length) { %>
-    <form action="<%= printing?'/bdrrmc/evacuation/print':'/bdrrmc/evacuation' %>" method="get">
+    <form action="<%= printing?'/bdrrmc/disasters':'/bdrrmc/evacuation' %>" method="get">
       <label class="form-label fw-semibold" for="disasterChoice">Which disaster are you handling?</label>
-      <select class="form-select mb-3" name="disaster_id" id="disasterChoice" required>
+      <select class="form-select mb-3" name="<%= printing?'operation':'disaster_id' %>" id="disasterChoice"  required>
         <option value="" selected disabled>Choose an active disaster</option>
         <% operations.forEach(o=>{ %>
           <option value="<%= o.id %>"><%= o.type_name || 'Unclassified' %> · <%= o.title %> · <%= o.evacuation_center %> · #<%= o.id %></option>
         <% }) %>
       </select>
+      <% if(printing){ %><input type="hidden" name="print" value="present"><% } %>
       <button class="btn btn-primary"><%= printing?'Open print settings':'Continue to check-in' %></button>
     </form>
   <% } else { %>

@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<a href="/residents">← Residents &amp; households</a>
+<h1 class="h3 my-3">New household from an existing resident</h1>
+<p>Choose an active resident without a household. To change the head of an existing household, open that household instead. If someone moves out to form a new household, open their resident profile, choose Edit and select Household head.</p>
+<form class="input-group mb-3" method="get">
+  <input class="form-control" name="q" aria-label="Name or ID" placeholder="Name or barangay ID" value="<%= search %>">
+  <button class="btn btn-outline-primary">Search</button>
+</form>
+<% if (rows.length && places.length) { %>
+<form class="card p-3" method="post" action="/households/from-resident">
+  <label for="resident">Household head</label>
+  <select id="resident" name="resident_id" class="form-select mb-3" required onchange="this.form.elements.sitio_id.value=this.selectedOptions[0].dataset.sitio || ''">
+    <option value="">Select a resident</option>
+    <% rows.slice(0,100).forEach(r=>{ %><option value="<%= r.id %>" data-sitio="<%= r.sitio_id %>"><%= fullName(r) %> · <%= r.barangay_id_no || '#'+r.id %> · <%= places.find(s=>s.id===r.sitio_id)?.name %></option><% }) %>
+  </select>
+  <% if(rows.length>100){ %><small>Showing the first 100 matches. Search by ID to narrow the list.</small><% } %>
+  <label for="sitio">Sitio / purok</label><select id="sitio" class="form-select mb-3" name="sitio_id" required>
+    <option value="">Choose a sitio</option><% places.forEach(s=>{ %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+  </select>
+  <p>B.I.M.S. will assign the next household number and make this resident the first family head.</p>
+  <div><button class="btn btn-primary">Create household</button></div>
+</form>
+<% } else { %><p>No eligible residents or sitios found.</p><% } %>
+<%- include('../partials/foot') %>

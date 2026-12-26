@@ -1,4 +1,4 @@
-// Inside the Mandaug BIMS Android app: printing and saving files go through the phone (Android's print
+// Inside the B.I.M.S. Android app: printing and saving files go through the phone (Android's print
 // screen / Downloads folder), and the app offers an update when a newer version is published.
 // In a normal browser this file does nothing.
 (function () {
@@ -7,7 +7,7 @@
   document.documentElement.classList.add('in-app');
 
   // Print / Save as PDF -> Android print screen (the page's own print styles still apply).
-  window.print = function () { try { N.print(document.title || 'Mandaug BIMS'); } catch (e) { alert('Printing is not available on this phone.'); } };
+  window.print = function () { try { N.print(document.title || 'B.I.M.S.'); } catch (e) { alert('Printing is not available on this phone.'); } };
 
   // Files made in the page (Save as Word, exports built in the browser): blob:/data: links -> Downloads.
   async function saveLink(a) {

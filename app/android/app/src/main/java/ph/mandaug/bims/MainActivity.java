@@ -31,7 +31,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 /**
- * Mandaug BIMS: the barangay website in a native Android app.
+ * BIMS: the barangay website in a native Android app.
  * Adds what a plain web view cannot do on its own:
  *  - printing / saving as PDF (documents, IDs, KP forms, reports) through Android's print service,
  *  - downloads (Excel, CSV, PDF, Word) into the phone's Downloads folder,
@@ -111,7 +111,7 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 try {
                     WebView web = getBridge().getWebView();
-                    String name = (jobName == null || jobName.trim().isEmpty()) ? "Mandaug BIMS" : jobName.trim();
+                    String name = (jobName == null || jobName.trim().isEmpty()) ? getString(R.string.app_name) : jobName.trim();
                     PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                     PrintDocumentAdapter adapter = web.createPrintDocumentAdapter(name);
                     pm.print(name, adapter, new PrintAttributes.Builder().build());

@@ -30,6 +30,11 @@
           <% if (thumbField || imagesField) { %><td><% if (img) { %><img class="thumb" src="/files/<%= img %>" alt=""><% } %></td><% } %>
           <% d.columns.forEach((c, i) => { %>
             <td><% if (i === 0) { %><a href="/website/<%= type %>/<%= r.id %>/edit"><b><%= show(r, c) %></b></a>
+              <% if (locals.officialLinks) { const link=officialLinks[r.id]; %>
+                <div class="small mt-1"><% if(link){ %><a href="/residents/<%= link.rid %>">Resident profile</a>
+                <% if(link.hid){ %> · <a href="/households/<%= link.hid %>"><%= link.household_no %></a><% }else{ %> · No household<% } %>
+                <% } else { %><a href="/website/official/<%= r.id %>/edit">Link resident</a><% } %></div>
+              <% } %>
               <% if (r.published === false || r.active === false) { %> <span class="badge text-bg-secondary">hidden</span><% } %>
               <% if (r.pinned) { %> <span class="badge text-bg-warning">important</span><% } %>
               <% } else { %><%= show(r, c) %><% } %></td>

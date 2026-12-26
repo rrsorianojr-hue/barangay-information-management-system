@@ -170,3 +170,21 @@ test('disaster type setup returns to its Settings section',async()=>{
   h.db.one=async()=>({id:9});
   assert.equal(await h.run('/bdrrmc/disasters/types',{name:'Storm',source:'settings'}),'/settings#operations');
 });
+
+test('check-in deletion requires admin, a reason and the matching operation',async()=>{
+  const h=harness(), path='/bdrrmc/evacuation/:id/delete';
+  assert.equal(h.routes[path][0],h.u.requireAdmin);
+  const rows=[{id:8,operation:3}];
+  h.db.one=async(sql,params)=>{
+    if(sql.includes('FOR UPDATE')) return {id:params[0],status:'active'};
+    assert.match(sql,/DELETE FROM disaster_evacuations WHERE id=\$1 AND disaster_id=\$2/);
+    if(rows[0]?.id===params[0]&&rows[0]?.operation===params[1])return rows.pop();
+  };
+  await h.run(path,{disaster_id:3,reason:' '},{id:8});
+  await h.run(path,{disaster_id:9,reason:'mistake'},{id:8});
+  assert.equal(rows.length,1);
+  assert.equal(h.audit.length,0);
+  await h.run(path,{disaster_id:3,reason:'duplicate',source:'history'},{id:8});
+  assert.equal(rows.length,0);
+  assert.equal(h.audit.length,1);
+});

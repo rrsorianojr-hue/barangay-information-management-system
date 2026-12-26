@@ -9,6 +9,7 @@ const useSecureCookie = process.env.HTTPS === 'true';
 
 async function main() {
   await db.init();
+  await require('./lib/official-links').initialize();
   // One-time switch of existing residents to MAN-01-003 ID numbers (order added, per sitio).
   if (!(await db.one("SELECT value FROM settings WHERE key='_resident_ids_v3'"))) {
     const n = await require('./lib/numbering').renumberAll();
@@ -36,6 +37,7 @@ app.locals.buildNavSections = require('./lib/nav-sections');
   app.get('/field-assets/bootstrap.min.css',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','bootstrap/dist/css/bootstrap.min.css')));
   app.get('/field-assets/bootstrap.bundle.min.js',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','bootstrap/dist/js/bootstrap.bundle.min.js')));
   app.get('/field-assets/html5-qrcode.min.js',(req,res)=>res.sendFile(path.join(__dirname,'node_modules','html5-qrcode/html5-qrcode.min.js')));
+  require('./lib/barangay-app').mount(app,u);
   app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, file) => {
       // The Android app file and its version note are never cached, so phones get the newest one.
@@ -115,8 +117,8 @@ app.locals.buildNavSections = require('./lib/nav-sections');
       canEdit: (sitioId) => u.canEditSitio(req.user, sitioId),
       canPrintSitio: (sitioId) => u.canPrintSitio(req.user, sitioId),
       canViewModule: (mod) => u.canViewModule(req.user, mod),
-      // Opened inside the Mandaug BIMS Android app (or ?app=1 for trying the app layout in a browser).
-      inApp: /MandaugBIMSApp/.test(req.get('user-agent') || '') || req.cookies?.bims_app === '1' || /(^|;\s*)bims_app=1/.test(req.get('cookie') || ''),
+      // Opened inside the BIMS Android app (or ?app=1 for trying the app layout in a browser).
+      inApp: /BIMSApp/.test(req.get('user-agent') || '') || req.cookies?.bims_app === '1' || /(^|;\s*)bims_app=1/.test(req.get('cookie') || ''),
       canMessage: () => require('./lib/messaging').canSend(req.user),
       canEditModule: (mod) => u.canEditModule(req.user, mod),
       canPrintModule: (mod) => u.canPrintModule(req.user, mod),

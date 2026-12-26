@@ -42,7 +42,7 @@ for (const file of ['print','partials/unified-print-header']) {
 }
 test('per-document logo and report suppression take priority',async()=>{
   const globalLh = resolveConfig({},settings);
-  assert.match(await render('print',{globalLh,layout:{paper:'a4',show_logos:false}}),/marks-left" hidden/);
+  assert.match(await render('print',{globalLh,layout:{paper:'a4',show_logos:false}}),/marks-left"[^>]* hidden/);
   assert.doesNotMatch(await render('partials/unified-print-header',{globalLh,lh:{mode:'delete'}}),/bims-print-logos/);
   assert.doesNotMatch(await render('partials/unified-print-header',{globalLh,lh:{...globalLh,enabled:false}}),/bims-print-logos/);
   assert.doesNotMatch(await render('print',{globalLh,layout:{original_layout:true}}),/bims-print-logos/);
